@@ -11,6 +11,8 @@ import time
 from datetime import date, timedelta
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..', 'thuon_platform'))
 
 
@@ -104,6 +106,137 @@ class TestGeneratorPreview:
 		assert out['preview'] is True
 		assert len(out['files']) == 9
 		assert (tmp_path / 'profile.md').read_text().strip() == 'old content'
+
+
+class TestPasskeyAuth:
+	@pytest.fixture(autouse=True)
+	def _pk_db(self, tmp_path, monkeypatch):
+		from core import passkey_auth
+
+		monkeypatch.setenv('THUON_PASSKEY_DB_PATH', str(tmp_path / 'pk.db'))
+		monkeypatch.setenv('THUON_PASSKEY_ENABLED', '1')
+		passkey_auth.reset_for_tests()
+		yield
+		passkey_auth.reset_for_tests()
+
+	def _client(self):
+		from unittest.mock import MagicMock, patch
+
+		with patch('interfaces.web_app.OllamaModel', return_value=MagicMock(generate_text=lambda *a, **k: '{}')), \
+		     patch('interfaces.web_app.DuckDuckGoSearch', return_value=MagicMock(search=lambda *a, **k: [])), \
+		     patch('interfaces.web_app.DatabaseHandler'), \
+		     patch('interfaces.web_app.KnowledgeGraphManager'), \
+		     patch('interfaces.web_app.RAGEngine'), \
+		     patch('interfaces.web_app.TemplateManager'):
+			from interfaces.web_app import create_app
+			app = create_app()
+			app.config['TESTING'] = True
+			return app.test_client()
+
+	def test_login_options_and_verify_sets_session(self, monkeypatch):
+		from core import passkey_auth
+		from types import SimpleNamespace
+
+		passkey_auth.add_credential('cred-1', 'user-1', 'cHVi', sign_count=3, name='Key')
+		monkeypatch.setattr(passkey_auth, 'gen_authentication_options',
+		                    lambda rp_id, allow: {'challenge': 'ch-1', 'rpId': rp_id, 'allowCredentials': allow})
+		monkeypatch.setattr(passkey_auth, 'verify_authentication',
+		                    lambda *a, **k: SimpleNamespace(new_sign_count=4))
+		client = self._client()
+		r = client.post('/api/auth/passkey/login/options', json={})
+		assert r.status_code == 200
+		assert r.get_json()['challenge'] == 'ch-1'
+		r = client.post('/api/auth/passkey/login/verify', json={'credential': {'id': 'cred-1'}})
+		assert r.status_code == 200 and r.get_json()['ok'] is True
+		with client.session_transaction() as s:
+			assert s.get('thuon_passkey_user') == 'user-1'
+		assert passkey_auth.get_credential('cred-1')['sign_count'] == 4
+
+	def test_login_verify_unknown_credential_404(self, monkeypatch):
+		from core import passkey_auth
+
+		monkeypatch.setattr(passkey_auth, 'gen_authentication_options',
+		                    lambda rp_id, allow: {'challenge': 'ch-1'})
+		client = self._client()
+		client.post('/api/auth/passkey/login/options', json={})
+		r = client.post('/api/auth/passkey/login/verify', json={'credential': {'id': 'nope'}})
+		assert r.status_code == 404
+
+	def test_register_flow_stores_credential(self, monkeypatch):
+		from core import passkey_auth
+		from types import SimpleNamespace
+
+		def fake_gen(rp_id, rp_name, user_handle, user_name, exclude):
+			import base64
+
+			ch = base64.urlsafe_b64encode(b'challenge-bytes').decode().rstrip('=')
+			return {'challenge': ch, 'rp': {'id': rp_id, 'name': rp_name}}
+
+		monkeypatch.setattr(passkey_auth, 'gen_registration_options', fake_gen)
+		monkeypatch.setattr(passkey_auth, 'verify_registration',
+		                    lambda *a, **k: SimpleNamespace(credential_id=b'cred-9', credential_public_key=b'pubkey', sign_count=0))
+		client = self._client()
+		r = client.post('/api/auth/passkey/register/options', json={'name': 'Laptop'})
+		assert r.status_code == 200
+		r = client.post('/api/auth/passkey/register/verify', json={'credential': {'id': 'cred-9'}})
+		assert r.status_code == 201
+		creds = passkey_auth.list_credentials()
+		assert len(creds) == 1 and creds[0]['name'] == 'Laptop'
+
+
+class TestSsoCallback:
+	def _client(self):
+		from unittest.mock import MagicMock, patch
+
+		with patch('interfaces.web_app.OllamaModel', return_value=MagicMock(generate_text=lambda *a, **k: '{}')), \
+		     patch('interfaces.web_app.DuckDuckGoSearch', return_value=MagicMock(search=lambda *a, **k: [])), \
+		     patch('interfaces.web_app.DatabaseHandler'), \
+		     patch('interfaces.web_app.KnowledgeGraphManager'), \
+		     patch('interfaces.web_app.RAGEngine'), \
+		     patch('interfaces.web_app.TemplateManager'):
+			from interfaces.web_app import create_app
+			app = create_app()
+			app.config['TESTING'] = True
+			return app
+
+	def test_sso_login_and_callback(self, monkeypatch):
+		monkeypatch.setenv('THUON_SSO_ISSUER', 'https://idp.example.com')
+		monkeypatch.setenv('THUON_SSO_CLIENT_ID', 'cid')
+		monkeypatch.setenv('THUON_SSO_CLIENT_SECRET', 'secret')
+
+		class Resp:
+			def __init__(self, payload):
+				self._p = payload
+				self.ok = True
+
+			def json(self):
+				return self._p
+
+			def raise_for_status(self):
+				pass
+
+		def fake_get(url, **kw):
+			if 'openid-configuration' in url:
+				return Resp({'authorization_endpoint': 'https://idp.example.com/authorize',
+				             'token_endpoint': 'https://idp.example.com/token',
+				             'userinfo_endpoint': 'https://idp.example.com/userinfo'})
+			return Resp({'email': 'jane@example.com', 'sub': '42'})
+
+		monkeypatch.setattr('requests.get', fake_get)
+		monkeypatch.setattr('requests.post', lambda url, **kw: Resp({'access_token': 'tok-1'}))
+		app = self._client()
+		client = app.test_client()
+		r = client.get('/login/sso?next=/tasks')
+		assert r.status_code == 302
+		assert 'idp.example.com/authorize' in r.headers['Location']
+		with client.session_transaction() as s:
+			state = s.get('sso_state')
+			assert state
+		r = client.get(f'/login/sso/callback?code=abc&state={state}')
+		assert r.status_code == 302
+		assert r.headers['Location'].endswith('/tasks')
+		with client.session_transaction() as s:
+			assert s.get('thuon_sso_user') == 'jane@example.com'
 
 
 class TestTaskReminderJob:

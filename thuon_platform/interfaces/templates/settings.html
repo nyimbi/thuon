@@ -141,6 +141,16 @@
     <h2>Account &amp; sign-in</h2>
     <p class="sec-note" id="authStatus">Checking sign-in status…</p>
     <div id="sessionInfo" style="font-size:12.5px;color:var(--text-secondary);line-height:1.7;margin-bottom:12px">Session info loading…</div>
+    {% if passkey_enabled %}
+    <div style="border-top:1px solid var(--border);padding-top:12px;margin-top:4px">
+      <div style="font-weight:650;font-size:13px;margin-bottom:6px">Passkeys (this device + authenticator)</div>
+      <div class="set-row">
+        <button type="button" class="t-btn t-btn-secondary" id="pkRegisterBtn">Register a passkey…</button>
+        <span id="pkStatus" style="font-size:12.5px;color:var(--text-muted)"></span>
+      </div>
+      <div id="pkList" style="font-size:12.5px;color:var(--text-secondary);margin-top:8px;line-height:1.8"></div>
+    </div>
+    {% endif %}
     <div class="set-row">
       <a class="t-btn t-btn-secondary" href="/health" style="text-decoration:none">System health</a>
       <a class="t-btn t-btn-secondary" href="/settings/company" style="text-decoration:none">Company KB</a>
@@ -277,6 +287,50 @@ document.getElementById('pingModelBtn')?.addEventListener('click', async () => {
     ' · model ' + _esc(health.model || '—') + (health.model_cloud ? ' (cloud)' : '') +
     ' · ' + (health.capabilities_registered ?? '?') + ' capabilities registered' +
     '<br><span style="color:var(--text-muted);word-break:break-all">' + _esc(ua) + '</span>';
+})();
+
+(function passkeyCard() {
+  const btn = document.getElementById('pkRegisterBtn');
+  if (!btn) return;
+  const status = document.getElementById('pkStatus');
+  async function refresh() {
+    try {
+      const d = await (await fetch('/api/auth/passkey/credentials')).json();
+      const list = document.getElementById('pkList');
+      const creds = d.credentials || [];
+      list.innerHTML = creds.length ? creds.map(c =>
+        '<div>' + _esc(c.name || 'Passkey') + ' <span style="color:var(--text-muted)">· added ' + new Date((c.created_at || 0) * 1000).toLocaleDateString() + '</span> ' +
+        '<button type="button" class="t-btn t-btn-ghost" data-pk-del="' + _esc(c.credential_id) + '" style="font-size:11px;padding:2px 8px">Delete</button></div>'
+      ).join('') : '<span style="color:var(--text-muted)">No passkeys registered yet.</span>';
+      list.querySelectorAll('[data-pk-del]').forEach(b => b.addEventListener('click', async () => {
+        if (!confirm('Delete this passkey?')) return;
+        await fetch('/api/auth/passkey/credentials/' + encodeURIComponent(b.dataset.pkDel), { method: 'DELETE' });
+        refresh();
+      }));
+    } catch (e) { if (status) status.textContent = 'Could not list passkeys.'; }
+  }
+  btn.addEventListener('click', async () => {
+    const name = prompt('Name for this passkey:', 'My passkey');
+    if (name === null) return;
+    try {
+      const r = await fetch('/api/auth/passkey/register/options', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) });
+      const opts = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(opts.error || ('HTTP ' + r.status));
+      const pub = opts.publicKey || opts;
+      const cred = await navigator.credentials.create({ publicKey: pub });
+      if (!cred) throw new Error('Registration cancelled');
+      const v = await fetch('/api/auth/passkey/register/verify', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ credential: cred.toJSON() }),
+      });
+      const vd = await v.json().catch(() => ({}));
+      if (!v.ok) throw new Error(vd.error || ('HTTP ' + v.status));
+      status.textContent = 'Passkey registered.';
+      showToast('Passkey registered', '✓');
+      refresh();
+    } catch (e) { status.textContent = 'Registration failed: ' + e.message; }
+  });
+  refresh();
 })();
 
 document.getElementById('signOutBtn').addEventListener('click', () => { location.href = '/logout'; });

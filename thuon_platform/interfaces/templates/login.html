@@ -61,8 +61,8 @@
 		<div class="show-row"><input type="checkbox" id="remember" name="remember" value="1"><label for="remember">Remember this device (30 days)</label></div>
 		<div class="hint" id="capsHint" aria-live="polite"></div>
 		<button type="button" class="paste-btn" id="pasteTokenBtn">Paste token from clipboard</button>
-		{% if sso_url %}<div class="alt-auth"><button type="button" id="ssoBtn">Sign in with SSO</button></div>{% endif %}
-		{% if passkey_options_url %}<div class="alt-auth"><button type="button" id="passkeyBtn">Sign in with passkey</button></div>{% endif %}
+		{% if sso_enabled %}<div class="alt-auth"><button type="button" id="ssoBtn">Sign in with SSO</button></div>{% elif sso_url %}<div class="alt-auth"><button type="button" id="ssoBtn">Sign in with SSO</button></div>{% endif %}
+		{% if passkey_enabled %}<div class="alt-auth"><button type="button" id="passkeyBtn">Sign in with passkey</button></div>{% elif passkey_options_url %}<div class="alt-auth"><button type="button" id="passkeyBtnLegacy">Sign in with passkey</button></div>{% endif %}
 		<button type="submit">Unlock</button>
 		<div class="help">Where is my token? It is the <code>THUON_AUTH_TOKEN</code> value set in the Thuon server environment (see Settings → Account on the server machine). It is used only as this sign-in credential.</div>
 		{% if error %}<div class="error" id="loginError" role="alert">{{ error }}</div>{% endif %}
@@ -72,15 +72,34 @@
 		['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => document.getElementById('holdPeek').addEventListener(ev, () => {
 			if (!document.getElementById('showToken').checked) document.getElementById('token').type = 'password';
 		}));
-		{% if sso_url %}
+		{% if sso_enabled %}
+		document.getElementById('ssoBtn').addEventListener('click', () => { location.href = '/login/sso'; });
+		{% elif sso_url %}
 		document.getElementById('ssoBtn').addEventListener('click', () => { location.href = {{ sso_url | tojson }}; });
 		{% endif %}
-		{% if passkey_options_url %}
+		{% if passkey_enabled %}
 		document.getElementById('passkeyBtn').addEventListener('click', async () => {
+			try {
+				const opts = await (await fetch('/api/auth/passkey/login/options', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).json();
+				if (opts.error) throw new Error(opts.error);
+				const pub = opts.publicKey || opts;
+				const cred = await navigator.credentials.get({ publicKey: pub });
+				if (!cred) { document.getElementById('capsHint').textContent = 'Passkey cancelled'; return; }
+				const r = await fetch('/api/auth/passkey/login/verify', {
+					method: 'POST', headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify({ credential: cred.toJSON(), remember: document.getElementById('remember').checked }),
+				});
+				const d = await r.json().catch(() => ({}));
+				if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
+				location.href = '/';
+			} catch (e) { document.getElementById('capsHint').textContent = 'Passkey failed: ' + e.message; }
+		});
+		{% elif passkey_options_url %}
+		document.getElementById('passkeyBtnLegacy').addEventListener('click', async () => {
 			try {
 				const opts = await (await fetch({{ passkey_options_url | tojson }})).json();
 				const cred = await navigator.credentials.get({ publicKey: opts.publicKey || opts });
-				document.getElementById('capsHint').textContent = cred ? 'Passkey asserted — if your server is configured for passkey login, post the assertion to its verify endpoint.' : 'Passkey cancelled';
+				document.getElementById('capsHint').textContent = cred ? 'Passkey asserted — post it to your configured verify endpoint.' : 'Passkey cancelled';
 			} catch (e) { document.getElementById('capsHint').textContent = 'Passkey failed: ' + e.message; }
 		});
 		{% endif %}

@@ -46,6 +46,7 @@ dependencies = [
     "playwright",
     "paramiko>=3.0.0",
     "transformers>=5.27.1",
+    "webauthn>=3.0.1",
 ]
 
 [tool.pyright]

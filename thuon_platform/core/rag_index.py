@@ -206,6 +206,20 @@ class RAGIndex:
 				df = self._df.get(token, 0)
 				idf = math.log(1 + (n_docs - df + 0.5) / (df + 0.5))
 				score += idf * (tf * (k1 + 1)) / (tf + k1 * (1 - b + b * chunk.length / self._avgdl))
+			# Path/title affinity: a doc *named* for the query topic should not
+			# lose to incidental term density elsewhere (e.g. a guide called
+			# creating-capabilities.md vs code full of the word "register").
+			# Light prefix stemming (creating ~ created) via 5-char prefixes.
+			path_tokens = _tokens(chunk.path) + _tokens(chunk.title)
+			for token in tokens:
+				df = self._df.get(token, 0)
+				if not df:
+					continue
+				idf = math.log(1 + (n_docs - df + 0.5) / (df + 0.5))
+				for pt in path_tokens:
+					if pt == token or (len(pt) >= 5 and len(token) >= 5 and pt[:5] == token[:5]):
+						score += idf * 1.5
+						break
 			# Exact name/title matches get a strong boost.
 			q = query.lower()
 			if chunk.title.lower() == q or q in chunk.title.lower():
