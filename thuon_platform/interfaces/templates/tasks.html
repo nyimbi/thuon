@@ -59,6 +59,8 @@
   <div style="display:flex;gap:8px;align-items:center">
     <input class="t-input" id="taskSearch" type="search" placeholder="Filter tasks…  ( / )" aria-label="Filter tasks" style="width:200px" />
     <button class="t-btn t-btn-secondary" id="taskSortDue" aria-pressed="false" title="Soonest due first in each column">⇅ Due soonest</button>
+    <button class="t-btn t-btn-secondary" id="taskFocusToday" aria-pressed="false" title="Show only tasks due today or overdue">◎ Today</button>
+    <button class="t-btn t-btn-secondary" id="taskExportBtn" title="Download the board as a markdown checklist">⬇ .md</button>
     <button class="t-btn t-btn-primary" onclick="focusTaskTitle()">+ Add Task</button>
   </div>
 </div>
@@ -91,6 +93,11 @@
 </div>
 
 <!-- Kanban board -->
+<div id="taskUndoBar" style="display:none;align-items:center;gap:10px;border:1px solid var(--border-mid);border-radius:8px;padding:8px 12px;margin-bottom:12px;font-size:12.5px;background:var(--bg-surface)">
+  <span id="taskUndoText">Task deleted.</span>
+  <button type="button" class="t-btn t-btn-secondary" id="taskUndoBtn">↶ Undo delete</button>
+</div>
+
 <div class="task-board">
   {% set cols = [
     ('pending',     'Pending',     '#94a3b8'),
@@ -105,7 +112,8 @@
     </div>
     <div class="task-col-body" id="col-{{ status }}">
       {% for task in by_status.get(status, []) %}
-      <div class="task-card" id="task-{{ task.id }}" data-due="{{ task.due_date or '9999-99-99' }}">
+      <div class="task-card" id="task-{{ task.id }}" data-due="{{ task.due_date or '9999-99-99' }}" draggable="true" title="Drag to another column to change status">
+        <button type="button" class="task-action" style="float:right;padding:0 4px" title="Rename task" onclick="renameTask('{{ task.id }}', this)">✎</button>
         <div class="task-card-title">{{ task.title }}</div>
         <div class="task-card-meta">
           {% set today = now_date %}
@@ -195,11 +203,87 @@ async function addTaskToCalendar(title, date) {
   showToast('Added to calendar: ' + date, '✓');
 }
 
+let _deletedTask = null;
 async function deleteTask(id) {
   if (!confirm('Delete this task?')) return;
+  const card = document.getElementById('task-' + id);
+  const due = card?.dataset.due;
+  _deletedTask = {
+    title: card?.querySelector('.task-card-title')?.textContent.trim() || 'Task',
+    due_date: due && due !== '9999-99-99' ? due : null,
+    priority: card?.querySelector('.p1') ? 1 : (card?.querySelector('.p3') ? 3 : 2),
+    project: '',
+  };
   await fetch('/api/tasks/' + id, { method: 'DELETE' });
-  document.getElementById('task-' + id)?.remove();
+  card?.remove();
+  const bar = document.getElementById('taskUndoBar');
+  document.getElementById('taskUndoText').textContent = 'Deleted: ' + _deletedTask.title;
+  bar.style.display = 'flex';
 }
+document.getElementById('taskUndoBtn')?.addEventListener('click', async () => {
+  if (!_deletedTask) return;
+  const r = await fetch('/api/tasks', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(_deletedTask),
+  });
+  if (r.ok) { showToast('Task restored', '✓'); setTimeout(() => location.reload(), 300); }
+  else showToast('Could not restore task', '✗');
+});
+async function renameTask(id, btn) {
+  const card = btn.closest('.task-card');
+  const titleEl = card?.querySelector('.task-card-title');
+  const title = prompt('Rename task:', titleEl?.textContent.trim() || '');
+  if (!title || !title.trim()) return;
+  const r = await fetch('/api/tasks/' + id, {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: title.trim() }),
+  });
+  if (r.ok) { if (titleEl) titleEl.textContent = title.trim(); showToast('Task renamed', '✓'); }
+  else showToast('Rename failed', '✗');
+}
+/* Drag between columns */
+document.querySelectorAll('.task-card').forEach(c => {
+  c.addEventListener('dragstart', e => { e.dataTransfer.setData('text/plain', c.id.replace('task-', '')); });
+});
+document.querySelectorAll('.task-col-body').forEach(col => {
+  col.addEventListener('dragover', e => e.preventDefault());
+  col.addEventListener('drop', e => {
+    e.preventDefault();
+    const tid = e.dataTransfer.getData('text/plain');
+    if (tid) updateStatus(tid, col.id.replace('col-', ''));
+  });
+});
+/* Export + focus-today */
+document.getElementById('taskExportBtn')?.addEventListener('click', () => {
+  const lines = ['# Tasks — ' + new Date().toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' }), ''];
+  document.querySelectorAll('.task-col').forEach(col => {
+    const head = col.querySelector('.task-col-label')?.textContent.trim() || 'Tasks';
+    lines.push('## ' + head, '');
+    col.querySelectorAll('.task-card').forEach(c => {
+      const t = c.querySelector('.task-card-title')?.textContent.trim() || '';
+      const due = c.dataset.due && c.dataset.due !== '9999-99-99' ? ' (due ' + c.dataset.due + ')' : '';
+      lines.push('- [' + (head === 'Completed' ? 'x' : ' ') + '] ' + t + due);
+    });
+    lines.push('');
+  });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/markdown' }));
+  a.download = 'thuon-tasks.md'; a.click();
+  URL.revokeObjectURL(a.href);
+  showToast('Tasks exported', '✓');
+});
+let _focusToday = false;
+document.getElementById('taskFocusToday')?.addEventListener('click', e => {
+  _focusToday = !_focusToday;
+  e.currentTarget.setAttribute('aria-pressed', _focusToday ? 'true' : 'false');
+  e.currentTarget.style.borderColor = _focusToday ? 'var(--accent)' : '';
+  e.currentTarget.style.color = _focusToday ? 'var(--accent)' : '';
+  const today = new Date(); const tstr = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
+  document.querySelectorAll('.task-card').forEach(c => {
+    const inDone = c.closest('.task-col-body')?.id === 'col-completed';
+    c.style.display = (!_focusToday || (!inDone && c.dataset.due <= tstr)) ? '' : 'none';
+  });
+});
 
 document.getElementById('task-title')?.addEventListener('keydown', e => {
   if (e.key === 'Enter') addTask();

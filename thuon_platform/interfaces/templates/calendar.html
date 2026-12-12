@@ -61,7 +61,7 @@
 <div class="cal-header">
   <div>
     <h1>Calendar</h1>
-    <p>{{ upcoming_count }} upcoming events in next 30 days</p>
+    <p>{{ upcoming_count }} upcoming events in next 30 days <span id="syncStatus" style="color:var(--text-muted)"></span></p>
   </div>
   <div style="display:flex;gap:10px">
     <button class="t-btn t-btn-secondary" id="calAgendaBtn" aria-pressed="false" title="Show only the next 7 days in the panel">Agenda · 7d</button>
@@ -76,6 +76,11 @@
   <div>
     <div class="cal-grid-wrap">
       <div class="cal-nav">
+        <div style="display:flex;gap:4px" role="group" aria-label="Event type filter">
+          <button type="button" class="t-btn t-btn-ghost cal-type-chip" data-cal-type="all" style="border:1px solid var(--accent);color:var(--accent)">All</button>
+          <button type="button" class="t-btn t-btn-ghost cal-type-chip" data-cal-type="rfp_deadline">RFP</button>
+          <button type="button" class="t-btn t-btn-ghost cal-type-chip" data-cal-type="other">Other</button>
+        </div>
         <button class="cal-nav-btn" onclick="navMonth(-1)" aria-label="Previous month">←</button>
         <button class="t-btn t-btn-ghost" onclick="goToday()" title="Jump to this month (t)">Today</button>
         <div class="cal-nav-title" id="cal-title"></div>
@@ -102,7 +107,9 @@
           {% endfor %}
         </select>
         <input class="t-input" id="ev-notes" placeholder="Notes (optional)" />
-        <button class="t-btn t-btn-primary" onclick="addEvent()">Add</button>
+        <button class="t-btn t-btn-primary" id="evSubmitBtn" onclick="addEvent()">Add</button>
+        <button class="t-btn t-btn-ghost" id="evCancelEditBtn" style="display:none" onclick="cancelEventEdit()">Cancel edit</button>
+        <button class="t-btn t-btn-ghost" id="evDeleteBtn" style="display:none;color:var(--red)" onclick="deleteEditingEvent()">Delete event</button>
       </div>
     </div>
   </div>
@@ -134,7 +141,7 @@
       <div class="upcoming-body">
         {% for ev in upcoming %}
         {% set days_until = (ev.date | todelta) %}
-        <div class="event-row" draggable="true" data-ev-id="{{ ev.id }}" data-days="{{ days_until }}" title="Drag onto a calendar day to reschedule">
+        <div class="event-row" draggable="true" data-ev-id="{{ ev.id }}" data-days="{{ days_until }}" data-ev-type="{{ ev.event_type }}" title="Drag onto a day to reschedule · click to edit">
           <div class="event-icon">{{ ev._type_meta.icon }}</div>
           <div class="event-info">
             <div class="event-title">{{ ev.title }}</div>
@@ -267,32 +274,92 @@ function navMonth(delta) {
   });
 }
 
+let _editingId = null;
+function _setEditMode(on) {
+  document.getElementById('evSubmitBtn').textContent = on ? 'Save changes' : 'Add';
+  document.getElementById('evCancelEditBtn').style.display = on ? '' : 'none';
+  document.getElementById('evDeleteBtn').style.display = on ? '' : 'none';
+}
+function cancelEventEdit() {
+  _editingId = null; _setEditMode(false);
+  document.getElementById('ev-title').value = '';
+  document.getElementById('ev-notes').value = '';
+  showToast('Edit cancelled', '↩');
+}
+async function deleteEditingEvent() {
+  if (!_editingId || !confirm('Delete this event?')) return;
+  const r = await fetch('/api/events/' + _editingId, { method: 'DELETE' });
+  if (r.ok) { showToast('Event deleted', '✓'); setTimeout(() => location.reload(), 400); }
+  else showToast('Delete failed', '✗');
+}
+async function editEventById(id) {
+  let ev = _events.find(e => String(e.id) === String(id));
+  if (!ev) {
+    try {
+      const all = await (await fetch('/api/events')).json();
+      ev = (Array.isArray(all) ? all : []).find(e => String(e.id) === String(id));
+    } catch (e) {}
+  }
+  if (!ev) { showToast('Event not found in loaded range', '⚠️'); return; }
+  _editingId = id;
+  document.getElementById('ev-title').value = ev.title || '';
+  document.getElementById('ev-date').value = (ev.date || '').slice(0, 10);
+  document.getElementById('ev-type').value = ev.event_type || 'other';
+  document.getElementById('ev-notes').value = ev.notes || '';
+  _setEditMode(true);
+  document.getElementById('add-event').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
 async function addEvent() {
   const title = document.getElementById('ev-title').value.trim();
   const date  = document.getElementById('ev-date').value;
   if (!title || !date) { showToast('Title and date are required', '⚠️'); return; }
-  const r = await fetch('/api/events', {
-    method: 'POST',
-    headers: {'Content-Type':'application/json'},
-    body: JSON.stringify({
-      title,
-      date,
-      event_type: document.getElementById('ev-type').value,
-      notes: document.getElementById('ev-notes').value.trim(),
-    })
-  });
+  const payload = {
+    title, date,
+    event_type: document.getElementById('ev-type').value,
+    notes: document.getElementById('ev-notes').value.trim(),
+  };
+  const r = _editingId
+    ? await fetch('/api/events/' + _editingId, { method: 'PATCH', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload) })
+    : await fetch('/api/events', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload) });
   const d = await r.json();
   if (d.error) { showToast(d.error,'✕'); return; }
-  showToast('Event added','✓');
+  showToast(_editingId ? 'Event updated' : 'Event added','✓');
   setTimeout(()=>location.reload(), 400);
 }
 
 async function syncRfp() {
   const r = await fetch('/api/events/sync_rfp', { method:'POST' });
   const d = await r.json();
+  try { localStorage.setItem('thuon_cal_sync', String(Date.now())); } catch (e) {}
   showToast(`Synced ${d.added} RFP deadlines`, '✓');
   setTimeout(()=>location.reload(), 600);
 }
+(function () {
+  let ts = 0;
+  try { ts = parseInt(localStorage.getItem('thuon_cal_sync') || '0', 10); } catch (e) {}
+  if (ts) {
+    const mins = Math.floor((Date.now() - ts) / 60000);
+    document.getElementById('syncStatus').textContent = '· RFP deadlines synced ' + (mins < 1 ? 'just now' : mins < 60 ? mins + 'm ago' : Math.floor(mins / 60) + 'h ago');
+  }
+})();
+document.querySelectorAll('.cal-type-chip').forEach(btn => btn.addEventListener('click', () => {
+  const t = btn.dataset.calType;
+  document.querySelectorAll('.cal-type-chip').forEach(b => {
+    const on = b === btn;
+    b.style.borderColor = on ? 'var(--accent)' : '';
+    b.style.color = on ? 'var(--accent)' : '';
+  });
+  document.querySelectorAll('.event-row[data-ev-type]').forEach(r => {
+    const match = t === 'all' || (t === 'rfp_deadline' ? r.dataset.evType === 'rfp_deadline' : r.dataset.evType !== 'rfp_deadline');
+    r.style.display = match ? '' : 'none';
+  });
+}));
+document.querySelectorAll('.event-row[data-ev-id]').forEach(r => {
+  r.addEventListener('click', e => {
+    if (e.dataTransfer) return;
+    editEventById(r.dataset.evId);
+  });
+});
 
 renderCalendar(_year, _month);
 const _cs = document.getElementById('calSearch');

@@ -65,7 +65,7 @@ User job: run one capability well, read the result, iterate.
 6. **[x]** Share menu (link/md/json) from the topbar.
 7. **[x]** Skill guidance/examples per capability.
 8. **[now]** ⌘K to jump between capabilities mid-task; `?` help; scale for dense forms.
-9. **[next]** "Run again with same params" one-click on history entries.
+9. **[now]** "Run again with same params" one-click on history entries.
 10. **[now]** Param presets: save named parameter sets (localStorage).
 11. **[next]** Form validation inline (required/type) before submit, not after a round-trip.
 12. **[next]** Estimate-before-run hint (model tier, slow/fast) from skill frontmatter.
@@ -242,7 +242,7 @@ User job: find and resume anything I've ever run or written.
 11. **[next]** Group runs by capability with collapsibles.
 12. **[now]** Copy deep-link per row.
 13. **[next]** Bulk delete runs (multi-select).
-14. **[next]** Export filtered set as .md/.json.
+14. **[now]** Export filtered set as .md/.json.
 15. **[now]** Date-range filter (Today / This week / All).
 16. **[next]** Full-text search inside run params/results.
 17. **[next]** Sort columns (when/capability).
@@ -260,19 +260,19 @@ User job: capture and work a personal task list.
 4. **[now]** Filter by status/priority/project; search box.
 5. **[next]** Overdue highlighting + "due today" section.
 6. **[next]** Enter submits the add form; Esc clears.
-7. **[next]** Drag between status columns (or keyboard move).
-8. **[next]** Edit title/due inline.
+7. **[now]** Drag between status columns (or keyboard move).
+8. **[now]** Edit title/due inline.
 9. **[next]** Comment/notes per task.
 10. **[next]** Convert task → chat intent / terminal session.
 11. **[next]** Recurring tasks (daily/weekly).
 12. **[now]** Sort by due/priority/created.
 13. **[next]** Counts header (open/overdue/done this week).
 14. **[next]** Attach task to a project (picker, not free text).
-15. **[next]** Undo delete toast.
-16. **[next]** "Focus mode": only today's tasks.
+15. **[now]** Undo delete toast.
+16. **[now]** "Focus mode": only today's tasks.
 17. **[next]** Reminder via notifications at due time.
 18. **[next]** Keyboard: arrows move between tasks, Space toggles done.
-19. **[next]** Export tasks as .md checklist.
+19. **[now]** Export tasks as .md checklist.
 20. **[next]** Completed tasks collapse into a "Done" archive.
 
 ## Calendar (`calendar.html`)
@@ -283,7 +283,7 @@ User job: see time commitments and deadlines at a glance.
 3. **[now]** Click a day → add-event prefilled with that date.
 4. **[now]** Today button + `t` key; keyboard month navigation.
 5. **[now]** Week agenda view toggle.
-6. **[next]** Event edit/delete inline (API exists).
+6. **[now]** Event edit/delete inline (API exists).
 7. **[next]** Overdue/deadline color coding; RFP deadlines distinct.
 8. **[next]** Mini upcoming-list sidebar (next 7 days).
 9. **[now]** Search events by title.
@@ -295,9 +295,9 @@ User job: see time commitments and deadlines at a glance.
 15. **[next]** Export .ics.
 16. **[next]** Recurring events support.
 17. **[next]** Keyboard grid navigation with Enter to open day.
-18. **[next]** Sync status line ("RFP deadlines synced just now").
-19. **[next]** Filter chips: mine / RFP / all.
-20. **[next]** Relative "in 3 days" labels on upcoming list.
+18. **[now]** Sync status line ("RFP deadlines synced just now").
+19. **[now]** Filter chips: mine / RFP / all.
+20. **[now]** Relative "in 3 days" labels on upcoming list.
 
 ## CRM (`crm.html`)
 
@@ -308,17 +308,17 @@ User job: keep contacts straight and log touches.
 4. **[now]** Click contact → detail drawer with interactions timeline.
 5. **[now]** Log interaction (call/email/meeting) from the drawer.
 6. **[next]** Edit contact inline; required-field hints.
-7. **[next]** Dedupe hint when email already exists.
+7. **[now]** Dedupe hint when email already exists.
 8. **[next]** Org grouping/filter; org page rollup.
 9. **[next]** "No touches in 30 days" follow-up list.
 10. **[now]** Export contacts CSV.
 11. **[now]** Copy email/phone buttons on the card.
 12. **[now]** mailto: from the card.
-13. **[next]** Keyboard: `/` search, `n` new contact.
+13. **[now]** Keyboard: `/` search, `n` new contact.
 14. **[next]** Empty state with "add your first contact" + import hint.
 15. **[next]** Recently added section.
 16. **[next]** Attach contact to a project.
-17. **[next]** Notes field visible on card preview.
+17. **[now]** Notes field visible on card preview.
 18. **[next]** Bulk actions (tag, export selection).
 19. **[now]** Search also matches org/role, not just name.
 20. **[next]** Last-touch relative time.
@@ -356,11 +356,11 @@ User job: track pursuits from intake to submission.
 4. **[now]** Search/filter by status, due-soon sorting.
 5. **[now]** Deadline countdown badges ("due in 4d", red when overdue).
 6. **[now]** Kanban-ish status columns option.
-7. **[next]** One-click "add deadline to calendar" (sync endpoint exists).
+7. **[now]** One-click "add deadline to calendar" (sync endpoint exists).
 8. **[next]** Attach pursuit team/notes; activity timeline.
 9. **[next]** Win/loss outcome capture feeding learned gates.
 10. **[next]** Parse-failure panel with retry + raw-source view.
-11. **[next]** Export pursuit pack (.zip/.md).
+11. **[now]** Export pursuit pack (.zip/.md).
 12. **[next]** Duplicate detection on ingest (same URL twice).
 13. **[now]** Checklist of submission requirements with checkboxes.
 14. **[next]** Progress bar: parsed → qualified → drafting → submitted.
@@ -368,7 +368,7 @@ User job: track pursuits from intake to submission.
 16. **[next]** Empty state explaining ingest options (URL/file/note).
 17. **[next]** Recent-first ordering with relative times.
 18. **[next]** Bulk archive dead pursuits.
-19. **[next]** Print-friendly pursuit summary.
+19. **[now]** Print-friendly pursuit summary.
 20. **[now]** Keyboard: Enter in URL field starts ingest.
 
 ## Content hub + studios (`content_*.html`)
@@ -429,7 +429,7 @@ User job: configure model, see cost, get access, give feedback.
 5. **[now]** Section anchor chips (Model / Usage / Mobile / Guide / Feedback / Account) with scroll-margin.
 6. **[now]** Shared ⌘K/`?`/scale reach Settings deep sections (`/settings#usage` from Health).
 7. **[next]** Usage range toggle (7d/30d/all) and CSV export.
-8. **[next]** "This model is cloud — bills apply" cost warning inline before switching.
+8. **[now]** "This model is cloud — bills apply" cost warning inline before switching.
 9. **[next]** Copy-feedback-prompt: prefilled bug template (steps/expected/actual).
 10. **[next]** Feedback success state with reference id.
 11. **[next]** Guide table-of-contents with scroll-spy highlight.

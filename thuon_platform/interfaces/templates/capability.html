@@ -1003,6 +1003,7 @@ function appendRun(data, elapsed, httpStatus, payload, opts) {
   block.id = 'run-' + n;
   const paramsLine = _runParamsLine(payload);
   block.innerHTML = _runHead(n, elapsed, httpStatus,
+    '<button type="button" class="tool-btn run-rerun" title="Refill the form with this run\'s parameters">↻ Re-run</button>' +
     '<button type="button" class="tool-btn run-ask">✦ Chat about this run</button>' +
     '<button type="button" class="tool-btn run-raw">Raw</button>' +
     '<button type="button" class="tool-btn run-copy">Copy</button>', timeStr) +
@@ -1016,6 +1017,12 @@ function appendRun(data, elapsed, httpStatus, payload, opts) {
   });
   block.querySelector('.run-copy').addEventListener('click', () => {
     navigator.clipboard.writeText(JSON.stringify(data, null, 2)).then(() => showToast('Run ' + n + ' copied', '✓'));
+  });
+  const _rerunBtn = block.querySelector('.run-rerun');
+  if (_rerunBtn) _rerunBtn.addEventListener('click', () => {
+    _applyPayloadToForm(payload || {});
+    document.getElementById('capForm')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    showToast('Run ' + n + ' parameters restored to the form — press Run', '↻');
   });
   block.querySelector('.run-ask').addEventListener('click', () => {
     resetCapChat(data, payload || {});
@@ -1133,16 +1140,20 @@ document.getElementById('presetSaveBtn')?.addEventListener('click', () => {
   _renderPresets();
   showToast('Preset "' + name + '" saved', '✓');
 });
-document.getElementById('presetSelect')?.addEventListener('change', e => {
-  const payload = (_loadPresets())[e.target.value];
-  if (!payload) return;
-  Object.entries(payload).forEach(([k, v]) => {
-    const el = form.querySelector('[name="' + CSS.escape(k) + '"]');
+function _applyPayloadToForm(payload) {
+  Object.entries(payload || {}).forEach(([k, v]) => {
+    let el = null;
+    try { el = form.querySelector('[name="' + CSS.escape(k) + '"]'); } catch (e) { el = form.querySelector('[name="' + k + '"]'); }
     if (!el) return;
     if (el.type === 'checkbox') el.checked = !!v;
     else if (el.tagName === 'TEXTAREA') el.value = Array.isArray(v) ? v.join('\n') : (typeof v === 'object' ? JSON.stringify(v) : String(v ?? ''));
     else el.value = v ?? '';
   });
+}
+document.getElementById('presetSelect')?.addEventListener('change', e => {
+  const payload = (_loadPresets())[e.target.value];
+  if (!payload) return;
+  _applyPayloadToForm(payload);
   showToast('Preset applied: ' + e.target.value, '✓');
 });
 _renderPresets();

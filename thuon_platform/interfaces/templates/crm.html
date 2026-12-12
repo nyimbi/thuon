@@ -49,6 +49,7 @@
     {% if c.org_name %}<div class="crm-card-org">{{ c.org_name }}</div>{% endif %}
     {% if c.email %}<div class="crm-card-email">{{ c.email }}</div>{% endif %}
     {% if c.phone %}<div class="crm-card-email">{{ c.phone }}</div>{% endif %}
+    {% if c.notes %}<div style="font-size:11.5px;color:var(--text-muted);margin-top:6px;line-height:1.45">{{ c.notes[:140] }}{% if c.notes|length > 140 %}…{% endif %}</div>{% endif %}
     <div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap">
       {% if c.email %}<a class="cancel-btn" style="text-decoration:none;padding:4px 10px;font-size:12px" href="mailto:{{ c.email }}">Email</a>
       <button type="button" class="cancel-btn crm-copy" data-copy="{{ c.email }}" style="padding:4px 10px;font-size:12px">Copy email</button>{% endif %}
@@ -157,6 +158,9 @@ document.getElementById('crmExportBtn')?.addEventListener('click', () => {
   URL.revokeObjectURL(a.href);
   showToast('Contacts exported (' + (rows.length - 1) + ')', '✓');
 });
+document.addEventListener('keydown', e => {
+  if (e.key === 'n' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName || '')) { openModal(); document.getElementById('f_name')?.focus(); }
+});
 document.getElementById('searchInput').addEventListener('keydown', e => {
   if (e.key === 'Escape') { e.target.value = ''; filterContacts(''); }
 });
@@ -164,6 +168,10 @@ document.getElementById('searchInput').addEventListener('keydown', e => {
 async function saveContact() {
   const name = document.getElementById('f_name').value.trim();
   if (!name) { alert('Name is required'); return; }
+  const email = document.getElementById('f_email').value.trim().toLowerCase();
+  if (email && [...document.querySelectorAll('.crm-card')].some(c => c.dataset.email === email)) {
+    if (!confirm('A contact with this email already exists. Add another anyway?')) return;
+  }
   const body = {
     name, email: document.getElementById('f_email').value,
     phone: document.getElementById('f_phone').value,

@@ -47,6 +47,7 @@
       <button type="button" class="inter-btn" data-age-filter="week">This week</button>
     </span>
     <button type="button" class="inter-btn" id="interRefresh">↻ Refresh</button>
+    <button type="button" class="inter-btn" id="interExportBtn" title="Download the currently visible rows as markdown">⬇ Export visible (.md)</button>
     <button type="button" class="inter-btn" id="interClear" style="display:none">Clear filter</button>
     <span id="interMatch" style="font-size:12px;color:var(--text-muted)" aria-live="polite"></span>
   </div>
@@ -220,6 +221,22 @@ document.getElementById('interSearch').addEventListener('input', e => {
   }, 300);
 });
 document.getElementById('interSearch').addEventListener('keydown', e => { if (e.key === 'Escape') { e.target.value = ''; applyInterFilter(); } });
+document.getElementById('interExportBtn')?.addEventListener('click', () => {
+  const lines = ['# Interactions export — ' + new Date().toLocaleString(), ''];
+  document.querySelectorAll('.inter-sec').forEach(sec => {
+    const h = sec.querySelector('h2')?.textContent.trim() || 'Section';
+    const rows = [...sec.querySelectorAll('tbody tr')].filter(tr => tr.style.display !== 'none');
+    if (!rows.length) return;
+    lines.push('## ' + h, '');
+    rows.forEach(tr => lines.push('- ' + [...tr.querySelectorAll('td')].map(td => td.textContent.trim().replace(/\s+/g, ' ')).join(' · ')));
+    lines.push('');
+  });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/markdown' }));
+  a.download = 'thuon-interactions.md'; a.click();
+  URL.revokeObjectURL(a.href);
+  showToast('Visible interactions exported', '✓');
+});
 document.getElementById('interRefresh').addEventListener('click', loadAll);
 document.getElementById('interClear').addEventListener('click', () => {
   document.getElementById('interSearch').value = ''; _runStatusFilter = 'all';

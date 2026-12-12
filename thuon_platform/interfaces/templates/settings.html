@@ -125,6 +125,7 @@
   document.getElementById('settingsModelSave').addEventListener('click', async () => {
     const model = sel.value;
     if (!model) return;
+    if (model.includes(':cloud') && !confirm('"' + model + '" is a CLOUD model — usage is billed by your Ollama Cloud subscription, not locally.\n\nSwitch anyway?')) return;
     status.textContent = 'Switching…';
     try {
       const r = await fetch('/api/settings/model', {

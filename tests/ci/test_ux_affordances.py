@@ -215,6 +215,28 @@ def test_company_kb_export_zip_and_freshness(tmp_path):
     assert 'kb-fresh' in html and 'data-mtime' in html
 
 
+def test_sixth_tranche_affordances():
+    tasks = _tpl('tasks.html')
+    for marker in ('taskFocusToday', 'taskExportBtn', 'taskUndoBtn', 'renameTask', "col.id.replace('col-'"):
+        assert marker in tasks, marker
+    cal = _tpl('calendar.html')
+    for marker in ('_editingId', 'cal-type-chip', 'syncStatus', 'data-ev-type'):
+        assert marker in cal, marker
+    cap = _tpl('capability.html')
+    for marker in ('run-rerun', '_applyPayloadToForm'):
+        assert marker in cap, marker
+    inter = _tpl('interactions.html')
+    assert 'interExportBtn' in inter
+    crm = _tpl('crm.html')
+    for marker in ('already exists. Add another anyway', "e.key === 'n'"):
+        assert marker in crm, marker
+    settings = _tpl('settings.html')
+    assert 'CLOUD model — usage is billed' in settings
+    rfp = _tpl('rfp_detail.html')
+    for marker in ('rfpCalBtn', 'rfpExportBtn', 'window.print'):
+        assert marker in rfp, marker
+
+
 def test_audit_lists_at_least_20_affordances_per_screen():
     doc = (ROOT / 'docs' / 'plans' / 'ux-affordances.md').read_text()
     sections = re.split(r'\n## ', doc)[1:]
