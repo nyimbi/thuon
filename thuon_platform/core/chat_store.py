@@ -269,6 +269,33 @@ class ChatStore:
 			)
 		return self.get_conversation(conversation_id)
 
+	def rename_conversation(self, conversation_id: str, title: str) -> dict | None:
+		conv = self.get_conversation(conversation_id)
+		if conv is None:
+			return None
+		clean = re.sub(r'\s+', ' ', (title or '').strip())[:120]
+		if not clean:
+			return conv
+		with _LOCK, self._connect() as conn:
+			conn.execute('UPDATE conversations SET title = ?, updated_at = ? WHERE id = ?',
+			             (clean, time.time(), conversation_id))
+		return self.get_conversation(conversation_id)
+
+	def duplicate_conversation(self, conversation_id: str, title: str = '') -> dict | None:
+		conv = self.get_conversation(conversation_id)
+		if conv is None:
+			return None
+		new_title = (title or '').strip()[:120] or ((conv.get('title') or 'Conversation') + ' copy')[:120]
+		cid = _new_id('c')
+		now = time.time()
+		with _LOCK, self._connect() as conn:
+			conn.execute(
+				'INSERT INTO conversations (id, project_id, title, messages, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
+				(cid, conv['project_id'], new_title,
+				 json.dumps(conv.get('messages') or [], default=str), now, now),
+			)
+		return self.get_conversation(cid)
+
 	def delete_conversation(self, conversation_id: str) -> bool:
 		with _LOCK, self._connect() as conn:
 			cur = conn.execute('DELETE FROM conversations WHERE id = ?', (conversation_id,))

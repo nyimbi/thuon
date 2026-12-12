@@ -51,6 +51,7 @@
 <div class="proj-wrap">
   <h1>Projects</h1>
   <p class="proj-sub">A project groups conversations, attachments, artifacts and schedules — with standing instructions the chat always applies. Open one to continue in chat, or edit its instructions here.</p>
+  <p id="projKbHealth" style="font-size:12px;color:var(--text-muted);margin:-8px 0 14px" aria-live="polite"></p>
   <div class="proj-head-row">
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
       <input class="t-input" id="projSearch" type="search" placeholder="Search projects…  ( / )" aria-label="Search projects" style="max-width:280px">
@@ -127,11 +128,18 @@ async function loadProjectsPage() {
         '<a class="proj-btn primary" href="/?project=' + p.id + '">Open in chat</a>' +
         '<button type="button" class="proj-btn" onclick="toggleEdit(\'' + p.id + '\')">Edit</button>' +
         '<button type="button" class="proj-btn" onclick="duplicateProjectPage(\'' + p.id + '\')">Duplicate</button>' +
+        '<a class="proj-btn" href="/api/chat/projects/' + p.id + '/export.zip" title="Download conversations + artifacts as a ZIP">⬇ Export</a>' +
         '<button type="button" class="proj-btn danger" onclick="deleteProjectPage(\'' + p.id + '\')">Delete</button>' +
       '</div>' +
       '<div class="proj-editor" id="ed-' + p.id + '">' +
         '<label>Name</label><input type="text" id="name-' + p.id + '" value="' + _esc(p.name) + '">' +
-        '<label>Standing instructions</label><textarea id="ins-' + p.id + '" rows="4">' + _esc(p.instructions || '') + '</textarea>' +
+        '<label>Standing instructions</label>' +
+        '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px">' +
+          '<button type="button" class="proj-btn" onclick="applyProjTemplate(\'' + p.id + '\', \'research\')">Research sprint</button>' +
+          '<button type="button" class="proj-btn" onclick="applyProjTemplate(\'' + p.id + '\', \'client\')">Client operations</button>' +
+          '<button type="button" class="proj-btn" onclick="applyProjTemplate(\'' + p.id + '\', \'rfp\')">RFP pursuit</button>' +
+        '</div>' +
+        '<textarea id="ins-' + p.id + '" rows="4">' + _esc(p.instructions || '') + '</textarea>' +
         '<div class="proj-actions"><button type="button" class="proj-btn primary" onclick="saveProjectPage(\'' + p.id + '\')">Save</button></div>' +
       '</div>';
     wrap.appendChild(card);
@@ -212,6 +220,18 @@ document.getElementById('projectsGrid').addEventListener('keydown', e => {
   if (e.key === 'Escape') { ed.classList.remove('open'); }
   else if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); saveProjectPage(pid); }
 });
+const _PROJ_TEMPLATES = {
+  research: 'Research sprint: prefer primary sources with URLs; mark uncertainty explicitly (TBD, low confidence); save key findings as artifacts; keep answers skimmable with headings.',
+  client: 'Client operations: professional, concise tone; always cite the company KB; flag anything client-facing as DRAFT until approved; dates in ISO format.',
+  rfp: 'RFP pursuit: compliance first — requirements traceability for every claim; deadlines in ISO dates; no invented past performance; every submission section needs evidence or a TBD.',
+};
+function applyProjTemplate(projectId, key) {
+  const ta = document.getElementById('ins-' + projectId);
+  if (!ta) return;
+  ta.value = _PROJ_TEMPLATES[key] || '';
+  ta.focus();
+  showToast('Template inserted — edit, then Save', '✓');
+}
 async function saveProjectPage(projectId) {
   await _j('/api/chat/projects/' + projectId + '/update', _post({
     name: document.getElementById('name-' + projectId).value,
@@ -234,5 +254,10 @@ async function createProjectUIPage() {
   if (input) { input.focus(); input.select(); }
 }
 loadProjectsPage();
+fetch('/settings/company').then(r => r.text()).then(h => {
+  const m = h.match(/(\d+)% complete/);
+  const el = document.getElementById('projKbHealth');
+  if (el && m) el.innerHTML = 'Company KB: <strong>' + m[1] + '% complete</strong> — <a href="/settings/company" style="color:var(--accent);font-weight:600">fill the gaps</a>';
+}).catch(() => {});
 </script>
 {% endblock %}

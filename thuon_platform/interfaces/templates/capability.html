@@ -816,6 +816,7 @@
         </button>
       </div>
     </form>
+    <div id="capPinnedStrip" style="display:none;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0 2px;font-size:12px;color:var(--text-muted)"></div>
   </div>
 
   <!-- RIGHT: Result panel -->
@@ -1046,7 +1047,14 @@ function appendErrorRun(message, elapsed, httpStatus) {
   const block = document.createElement('article');
   block.className = 'run-block';
   block.innerHTML = _runHead(runSeq, elapsed, httpStatus) +
-    '<div class="run-error">' + _esc(String(message || 'Run failed.')) + '</div>';
+    '<div class="run-error">' + _esc(String(message || 'Run failed.')) + '</div>' +
+    '<button type="button" class="tool-btn run-ask">✦ Ask chat why this failed</button>';
+  const _ab = block.querySelector('.run-ask');
+  if (_ab) _ab.addEventListener('click', () => {
+    resetCapChat({ error: String(message || 'Run failed'), httpStatus }, {});
+    const ci = document.getElementById('capChatInput');
+    if (ci) { ci.value = 'Why did this capability run fail, and how do I fix the parameters? '; ci.focus(); }
+  });
   resultStack.appendChild(block);
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   requestAnimationFrame(() => block.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' }));
@@ -1138,6 +1146,17 @@ document.getElementById('presetSaveBtn')?.addEventListener('click', () => {
   presets[name] = payload;
   localStorage.setItem(_presetKey(), JSON.stringify(presets));
   _renderPresets();
+function _renderPinnedStrip() {
+  const strip = document.getElementById('capPinnedStrip');
+  if (!strip || !window.ThuonPins) return;
+  const pins = window.ThuonPins.get().filter(n => n !== CAP_NAME);
+  if (!pins.length) { strip.style.display = 'none'; return; }
+  strip.style.display = 'flex';
+  strip.innerHTML = '<span>Your pinned:</span>' + pins.slice(0, 6).map(n =>
+    '<a class="inter-link" style="color:var(--accent);font-weight:600" href="/capability/' + _esc(n) + '">' + _esc(n.replace(/_/g, ' ')) + '</a>').join('');
+}
+_renderPinnedStrip();
+window.addEventListener('thuon:pins-changed', _renderPinnedStrip);
   showToast('Preset "' + name + '" saved', '✓');
 });
 function _applyPayloadToForm(payload) {

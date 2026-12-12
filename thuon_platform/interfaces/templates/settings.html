@@ -239,8 +239,9 @@ document.getElementById('fbSend').addEventListener('click', async () => {
     const d = await r.json();
     if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
     document.getElementById('fbMessage').value = '';
-    status.textContent = 'Saved — thank you!';
-    showToast('Feedback saved', '✓');
+    const ref = d.saved ? String(d.saved).split('/').pop().replace(/\.md$/, '') : '';
+    status.textContent = 'Saved — thank you!' + (ref ? ' (ref ' + ref + ')' : '');
+    showToast('Feedback saved' + (ref ? ' · ref ' + ref : ''), '✓');
   } catch (e) { status.textContent = 'Failed: ' + e.message; }
 });
 </script>

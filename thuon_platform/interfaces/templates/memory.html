@@ -144,6 +144,7 @@
   <h3>🔄 Auto-Consolidate Memory</h3>
   <p>Scan recent activity and extract durable facts into USER.md and MEMORY.md automatically — Hermes background review pattern.</p>
   <button class="t-btn t-btn-primary" id="consolidate-btn" onclick="consolidate()">Run Memory Consolidation</button>
+  <button type="button" class="t-btn t-btn-secondary" id="memExportBtn" style="margin-left:8px">⬇ Export memory (.md)</button>
   <div id="consolidate-result" style="margin-top:10px;font-size:12.5px;color:var(--text-muted)"></div>
 </div>
 {% endblock %}
@@ -201,11 +202,19 @@ async function searchEpisodes() {
   const episodes = await r.json();
   const list = document.getElementById('episode-list');
   if (!episodes.length) { list.innerHTML = '<div style="text-align:center;padding:16px;color:var(--text-muted);font-size:12px">No results</div>'; return; }
-  list.innerHTML = episodes.map(ep => `
+  const byDay = {};
+  episodes.forEach(ep => {
+    const day = ep.created_at ? new Date(ep.created_at * 1000).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' }) : 'Unknown day';
+    (byDay[day] = byDay[day] || []).push(ep);
+  });
+  list.innerHTML = Object.entries(byDay).map(([day, eps]) =>
+    '<div style="font-size:11px;font-weight:700;color:var(--text-muted);padding:8px 2px 2px">' + day.replace(/</g, '&lt;') + ' (' + eps.length + ')</div>' +
+    eps.map(ep => `
     <div class="episode-row">
       <div><span class="ep-type">${ep.type}</span></div>
       <div class="ep-content">${ep.content.slice(0,200).replace(/</g,'&lt;')}${ep.content.length>200?'…':''}</div>
-    </div>`).join('');
+    </div>`).join('')
+  ).join('');
 }
 
 async function consolidate() {
@@ -288,6 +297,16 @@ function _updChars() {
   if (m) document.getElementById('mem-chars').textContent = m.value.length + ' chars';
   if (typeof renderFacts === 'function') renderFacts();
 }
+document.getElementById('memExportBtn')?.addEventListener('click', () => {
+  const md = '# Thuon memory export — ' + new Date().toLocaleString() + '\n\n## User profile (USER.md)\n\n' +
+    document.getElementById('user-editor').value + '\n\n## Company memory (MEMORY.md)\n\n' +
+    document.getElementById('mem-editor').value + '\n';
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([md], { type: 'text/markdown' }));
+  a.download = 'thuon-memory.md'; a.click();
+  URL.revokeObjectURL(a.href);
+  showToast('Memory exported', '✓');
+});
 document.getElementById('consolidate-btn')?.insertAdjacentHTML('afterend',
   ' <button type="button" class="t-btn t-btn-secondary" id="mem-undo-btn" onclick="undoConsolidate()">↶ Undo last consolidation</button>');
 async function undoConsolidate() {

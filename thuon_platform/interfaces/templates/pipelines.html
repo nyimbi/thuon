@@ -160,7 +160,7 @@
 <div class="pipe-header">
   <div>
     <h1>Pipelines</h1>
-    <p class="pipe-subtitle">Multi-step YAML workflows chaining capabilities together</p>
+    <p class="pipe-subtitle">Multi-step YAML workflows chaining capabilities together · New pipeline? Drop a YAML file in <code>thuon_platform/data/pipelines/</code> or <a href="/workflow" style="color:var(--accent);font-weight:600">build one visually</a></p>
   </div>
   <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
     <input class="t-input" id="pipeSearch" type="search" placeholder="Search pipelines…  ( / )" aria-label="Search pipelines" style="max-width:260px">
@@ -191,10 +191,10 @@
 
   <div class="pipe-steps">
     {% for step in pipe.steps %}
-    <span class="pipe-step-chip">
+    <a class="pipe-step-chip" href="/capability/{{ step.capability }}" title="{{ step.capability }}">
       <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="3"/></svg>
       {{ step.name }}
-    </span>
+    </a>
     {% if not loop.last %}
     <span class="pipe-step-arrow">→</span>
     {% endif %}
@@ -209,6 +209,7 @@
     Run Pipeline
   </a>
   <a href="/workflow?load={{ pipe.name | urlencode }}" class="pipe-run-btn" style="background:var(--bg-surface);color:var(--accent)" title="Open this pipeline in the visual Workflow IDE">Open in IDE →</a>
+  <button type="button" class="pipe-run-btn pipe-copy-def" data-pipe-def="{{ pipe.name }}" style="background:var(--bg-surface);color:var(--accent);cursor:pointer;font-family:inherit" title="Copy this pipeline's definition (JSON)">Copy definition</button>
   </span>
 </div>
 {% endfor %}
@@ -265,6 +266,13 @@
   input.addEventListener('input', apply);
   input.addEventListener('keydown', e => { if (e.key === 'Escape') { input.value = ''; apply(); } });
   document.getElementById('pipeClear').addEventListener('click', () => { input.value = ''; apply(); input.focus(); });
+  document.querySelectorAll('.pipe-copy-def').forEach(b => b.addEventListener('click', async () => {
+    try {
+      const d = await (await fetch('/api/workflow/' + encodeURIComponent(b.dataset.pipeDef))).json();
+      await navigator.clipboard.writeText(JSON.stringify(d, null, 2));
+      showToast('Pipeline definition copied', '✓');
+    } catch (e) { showToast('Copy failed: ' + e.message, '✗'); }
+  }));
   syncFavBtns();
   apply();
 })();

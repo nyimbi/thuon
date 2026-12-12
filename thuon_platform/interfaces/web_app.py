@@ -2501,6 +2501,58 @@ def create_app() -> Flask:
 			return jsonify({'error': 'Conversation not found'}), 404
 		return jsonify(conv)
 
+	@app.route('/api/chat/conversations/<conversation_id>/rename', methods=['POST'])
+	def chat_conversation_rename(conversation_id):
+		from core.chat_store import get_chat_store
+		body = request.get_json(force=True, silent=True) or {}
+		conv = get_chat_store().rename_conversation(conversation_id, str(body.get('title') or ''))
+		if conv is None:
+			return jsonify({'error': 'Conversation not found'}), 404
+		return jsonify(conv)
+
+	@app.route('/api/chat/conversations/<conversation_id>/duplicate', methods=['POST'])
+	def chat_conversation_duplicate(conversation_id):
+		from core.chat_store import get_chat_store
+		body = request.get_json(force=True, silent=True) or {}
+		conv = get_chat_store().duplicate_conversation(conversation_id, str(body.get('title') or ''))
+		if conv is None:
+			return jsonify({'error': 'Conversation not found'}), 404
+		return jsonify(conv), 201
+
+	@app.route('/api/chat/projects/<project_id>/export.zip')
+	def chat_project_export(project_id):
+		import io
+		import json as _json
+		import zipfile
+
+		from flask import send_file
+
+		from core.chat_store import get_chat_store
+
+		store = get_chat_store()
+		project = store.get_project(project_id)
+		if project is None:
+			return jsonify({'error': 'Project not found'}), 404
+		buf = io.BytesIO()
+		with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as zf:
+			zf.writestr('project.json', _json.dumps(project, indent=2, default=str))
+			for conv in store.list_conversations(project_id):
+				full = store.get_conversation(conv['id'])
+				lines = ['# ' + (full.get('title') or 'Conversation'), '']
+				for m in full.get('messages') or []:
+					lines.append('## ' + str(m.get('role') or ''))
+					lines.append('')
+					lines.append(str(m.get('content') or ''))
+					lines.append('')
+				safe = ''.join(c if c.isalnum() or c in ' _-' else '_' for c in (full.get('title') or 'conversation'))[:60]
+				zf.writestr(f'conversations/{conv["id"]}-{safe}.md', '\n'.join(lines))
+			for art in store.list_artifacts(project_id):
+				safe = ''.join(c if c.isalnum() or c in ' _-' else '_' for c in (art.get('title') or 'artifact'))[:60]
+				zf.writestr(f'artifacts/{art["id"]}-{safe}.md', str(art.get('content') or ''))
+		buf.seek(0)
+		return send_file(buf, mimetype='application/zip', as_attachment=True,
+		                 download_name=f'thuon-project-{project_id}.zip')
+
 	@app.route('/api/chat/conversations/<conversation_id>/delete', methods=['POST'])
 	def chat_conversation_delete(conversation_id):
 		from core.chat_store import get_chat_store

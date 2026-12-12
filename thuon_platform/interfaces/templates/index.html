@@ -783,11 +783,34 @@ async function loadConversationsUI() {
   const d = await _apiJson('/api/chat/conversations?project_id=' + encodeURIComponent(_projectId));
   list.innerHTML = '';
   if (!d.conversations.length) { list.innerHTML = '<div class="rail-empty">No conversations yet</div>'; return; }
-  d.conversations.forEach(c => {
+  let _pins = [];
+  try { _pins = JSON.parse(localStorage.getItem('thuon_pin_convs') || '[]'); } catch (e) {}
+  const convs = [...d.conversations].sort((a, b) => (_pins.includes(b.id) ? 1 : 0) - (_pins.includes(a.id) ? 1 : 0));
+  convs.forEach(c => {
     const row = document.createElement('div');
     row.className = 'rail-item' + (c.id === _conversationId ? ' active' : '');
-    row.innerHTML = '<span class="rail-item-name">' + _esc(c.title || 'New conversation') + '</span>' +
+    const pinned = _pins.includes(c.id);
+    row.innerHTML = '<button type="button" class="rail-del" title="' + (pinned ? 'Unpin' : 'Pin') + ' conversation" style="' + (pinned ? 'color:var(--accent)' : '') + '">' + (pinned ? '★' : '☆') + '</button>' +
+      '<span class="rail-item-name" title="Double-click to rename">' + _esc(c.title || 'New conversation') + '</span>' +
+      '<button type="button" class="rail-del" title="Duplicate conversation" onclick="event.stopPropagation(); duplicateConversationUI(\'' + c.id + '\')">⧉</button>' +
+      '<button type="button" class="rail-del" title="Export as markdown" onclick="event.stopPropagation(); exportConversationUI(\'' + c.id + '\')">⬇</button>' +
       '<button type="button" class="rail-del" title="Delete conversation" onclick="event.stopPropagation(); deleteConversationUI(\'' + c.id + '\')">×</button>';
+    row.querySelector('.rail-del').addEventListener('click', ev => {
+      ev.stopPropagation();
+      let pins = [];
+      try { pins = JSON.parse(localStorage.getItem('thuon_pin_convs') || '[]'); } catch (e) {}
+      pins = pins.includes(c.id) ? pins.filter(x => x !== c.id) : [...pins, c.id];
+      localStorage.setItem('thuon_pin_convs', JSON.stringify(pins));
+      loadConversationsUI();
+    });
+    row.querySelector('.rail-item-name').addEventListener('dblclick', async ev => {
+      ev.stopPropagation();
+      const title = prompt('Rename conversation:', c.title || '');
+      if (!title || !title.trim()) return;
+      await _apiJson('/api/chat/conversations/' + c.id + '/rename', _jsonPost({ title: title.trim() }));
+      showToast('Conversation renamed', '✓');
+      await loadConversationsUI();
+    });
     row.onclick = () => loadConversationUI(c.id);
     list.appendChild(row);
   });
@@ -821,6 +844,28 @@ async function loadConversationUI(conversationId) {
   await loadConversationsUI();
 }
 
+async function duplicateConversationUI(conversationId) {
+  const c = await _apiJson('/api/chat/conversations/' + conversationId + '/duplicate', _jsonPost({}));
+  showToast('Conversation duplicated', '⧉');
+  await loadConversationsUI();
+  if (c && c.id) loadConversationUI(c.id);
+}
+async function exportConversationUI(conversationId) {
+  const c = await _apiJson('/api/chat/conversations/' + conversationId);
+  const lines = ['# ' + (c.title || 'Conversation'), ''];
+  (c.messages || []).forEach(m => {
+    lines.push('## ' + String(m.role || ''), '', String(m.content || ''), '');
+    (m.tool_calls || []).forEach(tc => {
+      lines.push('### Tool: ' + String(tc.name || tc.capability || 'tool'), '', '```json', JSON.stringify(tc.result ?? tc, null, 2).slice(0, 8000), '```', '');
+    });
+  });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/markdown' }));
+  a.download = ((c.title || 'conversation').replace(/[^a-z0-9]+/gi, '-').slice(0, 60) || 'conversation') + '.md';
+  a.click();
+  URL.revokeObjectURL(a.href);
+  showToast('Conversation exported (.md)', '✓');
+}
 async function deleteConversationUI(conversationId) {
   if (!confirm('Delete this conversation?')) return;
   await _apiJson('/api/chat/conversations/' + conversationId + '/delete', _jsonPost({}));
@@ -1016,6 +1061,8 @@ async function deleteScheduleUI(jobId) {
 async function openDeepLinksUI() {
   const q = new URLSearchParams(location.search);
   const convId = q.get('conversation');
+  const prefill = q.get('q');
+  if (prefill) { _input.value = prefill; _send.disabled = false; setTimeout(() => _input.focus(), 300); }
   const artId = q.get('artifact');
   const projId = q.get('project');
   try {

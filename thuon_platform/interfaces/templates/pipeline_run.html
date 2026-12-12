@@ -250,6 +250,8 @@
           </svg>
           <span id="pipeLabel">Run Pipeline</span>
         </button>
+        <button type="button" class="pipe-run-btn" id="pipePrintBtn" style="background:var(--bg-surface);color:var(--accent);margin-left:8px" title="Print this run report">Print</button>
+        <span id="pipePresetNote" style="font-size:11.5px;color:var(--text-muted);margin-left:10px"></span>
       </div>
     </form>
   </div>
@@ -266,7 +268,7 @@
           <div class="pipe-step-num">{{ loop.index }}</div>
           <div class="pipe-step-info">
             <div class="pipe-step-name">{{ step.name | replace('_', ' ') | title }}</div>
-            <div class="pipe-step-cap">{{ step.capability }}</div>
+            <div class="pipe-step-cap"><a href="/capability/{{ step.capability }}" style="color:var(--accent);text-decoration:none;font-weight:600">{{ step.capability }}</a></div>
           </div>
           <div class="pipe-step-status" id="step-status-{{ loop.index0 }}">pending</div>
         </div>
@@ -348,11 +350,33 @@ function copyPipeResult() {
   });
 }
 
+document.getElementById('pipePrintBtn')?.addEventListener('click', () => window.print());
+document.addEventListener('keydown', e => {
+  if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+    const f = document.getElementById('pipeForm');
+    if (f) { e.preventDefault(); f.requestSubmit(); }
+  }
+});
+const _pipePresetKey = 'thuon_pipe_inputs_{{ spec.name }}';
+try {
+  const saved = JSON.parse(localStorage.getItem(_pipePresetKey) || 'null');
+  const form0 = document.getElementById('pipeForm');
+  if (saved && form0) {
+    Object.entries(saved).forEach(([k, v]) => {
+      const el = form0.querySelector('[name="' + k + '"]');
+      if (el) el.value = v;
+    });
+    const note = document.getElementById('pipePresetNote');
+    if (note) note.textContent = 'Last inputs restored — safe to close mid-run and resume below.';
+  }
+} catch (e) {}
+
 document.getElementById('pipeForm').addEventListener('submit', async function(e) {
   e.preventDefault();
 
   const fd      = new FormData(this);
   const payload = Object.fromEntries(fd.entries());
+  try { localStorage.setItem(_pipePresetKey, JSON.stringify(payload)); } catch (err) {}
   try {
     const pid = localStorage.getItem('thuon_project_id');
     if (pid) payload._project_id = pid;

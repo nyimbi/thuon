@@ -94,6 +94,7 @@
       <span class="editor-filename">{{ selected }}</span>
       <div style="display:flex;align-items:center;gap:10px">
         <span class="save-indicator" id="save-indicator">✓ Saved</span>
+        <button type="button" class="t-btn t-btn-secondary" id="kb-undo-btn" onclick="undoKbSave()" style="display:none">↶ Undo last save</button>
         <button class="t-btn t-btn-primary" onclick="saveFile()">Save</button>
       </div>
     </div>
@@ -137,6 +138,20 @@ function insertExample() {
 
 function onEdit() { _dirty = true; }
 
+async function undoKbSave() {
+  let prev = null;
+  try { prev = localStorage.getItem('thuon_kb_undo_{{ selected }}'); } catch (e) {}
+  if (prev === null) { showToast('No previous version saved yet', '⚠️'); return; }
+  if (!confirm('Restore the version from before your last save?')) return;
+  document.getElementById('editor').value = prev;
+  await saveFile();
+  try { localStorage.removeItem('thuon_kb_undo_{{ selected }}'); } catch (e) {}
+  document.getElementById('kb-undo-btn').style.display = 'none';
+  showToast('Previous version restored', '✓');
+}
+try { if (localStorage.getItem('thuon_kb_undo_{{ selected }}') !== null) document.getElementById('kb-undo-btn').style.display = ''; } catch (e) {}
+window._kbLastSaved = document.getElementById('editor')?.value ?? '';
+
 async function saveFile() {
   const content = document.getElementById('editor').value;
   const filename = '{{ selected }}';
@@ -147,6 +162,11 @@ async function saveFile() {
     });
     const d = await r.json();
     if (d.error) throw new Error(d.error);
+    try {
+      localStorage.setItem('thuon_kb_undo_{{ selected }}', window._kbLastSaved ?? '');
+      document.getElementById('kb-undo-btn').style.display = '';
+    } catch (e) {}
+    window._kbLastSaved = content;
     _dirty = false;
     const ind = document.getElementById('save-indicator');
     ind.style.display = 'inline';

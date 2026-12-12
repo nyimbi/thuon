@@ -44,12 +44,12 @@ User job: ask anything, get tool-backed answers, resume work.
 10. **[now]** Conversation search across titles/messages (⌘K does pages+caps today).
 11. **[next]** Drag-and-drop attachments anywhere on the page (files panel exists).
 12. **[next]** Voice input affordance on the composer (TTS endpoint exists).
-13. **[next]** Duplicate conversation; fork from a message.
-14. **[next]** Export conversation as .md from the conversation menu.
+13. **[now]** Duplicate conversation; fork from a message.
+14. **[now]** Export conversation as .md from the conversation menu.
 15. **[next]** Unread/activity summary ("since you were away") on load.
 16. **[next]** Inline artifact preview instead of navigation.
-17. **[next]** Rename conversation inline (double-click title).
-18. **[next]** Pin conversations; archive finished ones.
+17. **[now]** Rename conversation inline (double-click title).
+18. **[now]** Pin conversations; archive finished ones.
 19. **[next]** Schedule quick-add from any artifact/run ("remind me / re-run daily").
 20. **[now]** Keyboard: ↑ in empty composer recalls last prompt.
 21. **[now]** Focus composer on `/` when not typing.
@@ -75,7 +75,7 @@ User job: run one capability well, read the result, iterate.
 16. **[now]** Copy-as-curl / copy-as-Python snippet of the exact call.
 17. **[now]** Keyboard: ⌘Enter submits the form.
 18. **[next]** Output copy buttons never lose formatting (markdown preserved).
-19. **[next]** Error panel with retry + "ask chat why this failed".
+19. **[now]** Error panel with retry + "ask chat why this failed".
 20. **[next]** Full-length result panel mode for long outputs.
 21. **[next]** Related capabilities strip ("often used with").
 
@@ -93,15 +93,15 @@ User job: find the right tool fast.
 9. **[now]** Empty state with one-click clear when nothing matches.
 10. **[now]** ⌘K palette searches the same catalog from any page.
 11. **[now]** Sort: name / most-used (from run history) / pinned-first.
-12. **[next]** Filter chips: pinned only, run-in-last-30d.
+12. **[now]** Filter chips: pinned only, run-in-last-30d.
 13. **[now]** Recently used row at top.
 14. **[next]** Keyboard grid navigation (arrows + Enter opens).
 15. **[next]** "Ask chat to pick" — natural-language capability finder on the page.
 16. **[now]** Category jump-chips sticky under the header.
 17. **[next]** Compact/list density toggle.
 18. **[next]** Show skill model-tier badge (fast/standard/deep).
-19. **[next]** New-capability CTA card (capability_builder) at the end of the grid.
-20. **[next]** Result count announced to screen readers (`aria-live`).
+19. **[now]** New-capability CTA card (capability_builder) at the end of the grid.
+20. **[now]** Result count announced to screen readers (`aria-live`).
 
 ## Workflow IDE (`/workflow`)
 
@@ -117,16 +117,16 @@ User job: compose and run multi-capability pipelines visually.
 9. **[next]** Duplicate node; copy/paste subgraph.
 10. **[next]** Validation panel listing unwired inputs before run.
 11. **[next]** Saved templates gallery with preview.
-12. **[next]** Run-from-node (execute downstream only).
+12. **[now]** Run-from-node (execute downstream only).
 13. **[now]** Export canvas as PNG and YAML from the toolbar.
 14. **[next]** Keyboard: Delete removes selected node; arrows nudge.
-15. **[next]** Sample starter workflows (blog, RFP) one-click load.
+15. **[now]** Sample starter workflows (blog, RFP) one-click load.
 16. **[next]** Per-node run history sparkline.
 17. **[now]** Shareable `?workflow=` deep link encodes the graph.
 18. **[next]** Comments/notes pinned on the canvas.
 19. **[next]** Execution timeline scrubber.
-20. **[next]** "Explain this workflow" button → chat summary.
-21. **[next]** Autosave draft with restore banner.
+20. **[now]** "Explain this workflow" button → chat summary.
+21. **[now]** Autosave draft with restore banner.
 
 ## Pipelines (`pipelines.html`)
 
@@ -148,9 +148,9 @@ User job: pick a ready-made multi-step flow and run it.
 15. **[next]** Category tags (content/research/ops).
 16. **[next]** Keyboard grid navigation.
 17. **[next]** Preview pane: parameters modal before navigating away.
-18. **[next]** Copy pipeline YAML button.
-19. **[next]** "New pipeline" CTA explaining YAML file location + builder.
-20. **[next]** Step chips link to each capability page.
+18. **[now]** Copy pipeline definition button.
+19. **[now]** "New pipeline" CTA explaining YAML file location + builder.
+20. **[now]** Step chips link to each capability page.
 
 ## Pipeline run (`pipeline_run.html`)
 
@@ -158,7 +158,7 @@ User job: supply inputs, watch steps, resume failures.
 1. **[x]** Parameter form; step-by-step run with statuses.
 2. **[x]** Resume endpoint for failed runs.
 3. **[now]** Shared: ⌘K, scale, toasts, skip link, reduced motion.
-4. **[next]** ⌘Enter to start run.
+4. **[now]** ⌘Enter to start run.
 5. **[next]** Per-step expand/collapse output; copy step output.
 6. **[now]** Retry-from-step button on failure.
 7. **[next]** Progress persistence note ("safe to close; resume below").
@@ -166,15 +166,15 @@ User job: supply inputs, watch steps, resume failures.
 9. **[next]** Ask-chat-about-this-step on each output.
 10. **[next]** Estimated remaining time per step.
 11. **[next]** Cancel run with confirm; partial results kept.
-12. **[next]** Parameter presets / reuse last inputs (localStorage).
+12. **[now]** Parameter presets / reuse last inputs (localStorage).
 13. **[next]** Inline validation before run.
 14. **[next]** Step output rendered readably, raw JSON behind toggle.
 15. **[next]** Share deep link to this exact run state.
 16. **[next]** Notification when a long pipeline finishes (bell exists).
 17. **[next]** Restart with edited inputs prefilled.
 18. **[next]** Step timing breakdown (slowest step highlighted).
-19. **[next]** Print-friendly run report.
-20. **[next]** Link each step name to its capability page.
+19. **[now]** Print-friendly run report.
+20. **[now]** Link each step name to its capability page.
 
 ## Agent terminals (`terminals.html`)
 
@@ -217,14 +217,14 @@ User job: organize work into standing contexts.
 10. **[now]** Pin favourite project to the top.
 11. **[next]** Show latest artifact/chat snippet on the card.
 12. **[next]** Archive instead of delete for finished projects.
-13. **[next]** Instructions templates (research/client/ops presets).
-14. **[next]** Export project (conversations+artifacts) as .zip.
+13. **[now]** Instructions templates (research/client/ops presets).
+14. **[now]** Export project (conversations+artifacts) as .zip.
 15. **[next]** Attach-terminal summary button (exists per-session; surface here).
 16. **[next]** Color/tag projects; filter by tag.
 17. **[next]** Keyboard: `n` new project when list focused.
 18. **[next]** Empty state with "create from template" choices.
 19. **[next]** Bulk select → archive/delete.
-20. **[next]** Project health line: KB completeness from company settings.
+20. **[now]** Project health line: KB completeness from company settings.
 
 ## Interactions (`interactions.html`)
 
@@ -333,10 +333,10 @@ User job: inspect and curate what Thuon remembers.
 5. **[next]** Edit fact inline with save/cancel.
 6. **[next]** Fact source/date shown ("learned 3d ago from chat").
 7. **[now]** Search across facts too, not only episodes.
-8. **[next]** Group episodes by day with counts.
+8. **[now]** Group episodes by day with counts.
 9. **[next]** Consolidation preview: what will merge/disappear, confirm step.
 10. **[now]** Undo last consolidation (snapshot restore).
-11. **[next]** Export memory as .md/printable.
+11. **[now]** Export memory as .md/printable.
 12. **[next]** Pin "core facts" that consolidation must never drop.
 13. **[next]** Empty states with examples ("try: 'Prefers metric units'").
 14. **[now]** Keyboard: Enter adds fact in the fact inputs.
@@ -408,7 +408,7 @@ User job: teach Thuon about the company, correctly.
 8. **[next]** Import-URL prefill from wizard with fetch-status per source tried.
 9. **[next]** "Skip for now" per section with explicit incomplete badge (not silent gaps).
 10. **[next]** Review screen diffs vs current KB before generating/saving.
-11. **[next]** Undo last save per file (previous value restore).
+11. **[now]** Undo last save per file (previous value restore).
 12. **[next]** Attach example docs (upload) alongside typed answers.
 13. **[next]** Chat-interview resume: "continue where you left off" banner.
 14. **[next]** Tone picker previews a sample paragraph in the chosen voice.
@@ -431,7 +431,7 @@ User job: configure model, see cost, get access, give feedback.
 7. **[next]** Usage range toggle (7d/30d/all) and CSV export.
 8. **[now]** "This model is cloud — bills apply" cost warning inline before switching.
 9. **[next]** Copy-feedback-prompt: prefilled bug template (steps/expected/actual).
-10. **[next]** Feedback success state with reference id.
+10. **[now]** Feedback success state with reference id.
 11. **[next]** Guide table-of-contents with scroll-spy highlight.
 12. **[next]** Mobile section: detect phone UA → big tap target + add-to-homescreen steps.
 13. **[next]** Language picker also covers deeper pages (currently chrome-only note).

@@ -237,6 +237,57 @@ def test_sixth_tranche_affordances():
         assert marker in rfp, marker
 
 
+def test_seventh_tranche_affordances():
+    home = _tpl('index.html')
+    for marker in ('duplicateConversationUI', 'exportConversationUI', 'thuon_pin_convs', 'prefill'):
+        assert marker in home, marker
+    wf = _tpl('workflow.html')
+    for marker in ('wfRunFrom', 'wfExplain', 'wfTemplate', 'thuon_wf_draft', '_downstreamIds'):
+        assert marker in wf, marker
+    pipes = _tpl('pipelines.html')
+    for marker in ('pipe-copy-def', '/capability/{{ step.capability }}'):
+        assert marker in pipes, marker
+    pipe = _tpl('pipeline_run.html')
+    for marker in ('pipePresetNote', 'thuon_pipe_inputs_', "e.key === 'Enter'"):
+        assert marker in pipe, marker
+    proj = _tpl('projects.html')
+    for marker in ('applyProjTemplate', 'export.zip', 'projKbHealth'):
+        assert marker in proj, marker
+    caps = _tpl('capabilities.html')
+    for marker in ('capsPinnedOnly', 'capability_builder'):
+        assert marker in caps, marker
+    cap = _tpl('capability.html')
+    for marker in ('run-rerun', 'Ask chat why this failed', 'capPinnedStrip'):
+        assert marker in cap, marker
+    mem = _tpl('memory.html')
+    for marker in ('memExportBtn', 'byDay'):
+        assert marker in mem, marker
+    kb = _tpl('company_settings.html')
+    assert 'undoKbSave' in kb and '_kbLastSaved' in kb
+    settings = _tpl('settings.html')
+    assert 'ref ' in settings
+
+
+def test_conversation_rename_and_duplicate_store(tmp_path):
+    import sys
+
+    sys.path.insert(0, str(ROOT / 'thuon_platform'))
+    from core.chat_store import ChatStore
+
+    store = ChatStore(tmp_path / 'chat.db', tmp_path / 'atts')
+    project = store.create_project('P', '')
+    conv = store.create_conversation(project['id'], 'Original')
+    store.append_message(conv['id'], 'user', 'hello there')
+    renamed = store.rename_conversation(conv['id'], 'Renamed chat')
+    assert renamed['title'] == 'Renamed chat'
+    dup = store.duplicate_conversation(conv['id'])
+    assert dup['id'] != conv['id']
+    assert dup['title'] == 'Renamed chat copy'
+    assert dup['messages'][0]['content'] == 'hello there'
+    assert store.rename_conversation('missing-id', 'x') is None
+    assert store.duplicate_conversation('missing-id') is None
+
+
 def test_audit_lists_at_least_20_affordances_per_screen():
     doc = (ROOT / 'docs' / 'plans' / 'ux-affordances.md').read_text()
     sections = re.split(r'\n## ', doc)[1:]

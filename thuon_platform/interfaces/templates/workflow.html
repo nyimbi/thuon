@@ -156,6 +156,10 @@
     <button type="button" class="wf-btn" id="wfDeleteSel" disabled>Delete selection</button>
     <span class="wf-spacer"></span>
     <button type="button" class="wf-btn primary" id="wfRun">▶ Run workflow</button>
+    <button type="button" class="wf-btn" id="wfRunFrom" disabled title="Run only this node and everything downstream of it">▶ From selected</button>
+    <button type="button" class="wf-btn" id="wfExplain" title="Ask chat to explain this workflow">✦ Explain</button>
+    <button type="button" class="wf-btn" id="wfTemplate" title="Reset canvas to the lead-generation starter template">Lead funnel template</button>
+    <button type="button" class="wf-btn" id="wfRestoreDraft" style="display:none" title="Restore the autosaved draft from this browser">Restore draft</button>
     <button type="button" class="wf-btn" id="wfDry" title="Validate and show the execution plan without running any capability (no AI calls)">▷ Dry run</button>
     <button type="button" class="wf-btn" id="wfZoomOut" title="Zoom out">−</button>
     <span class="wf-zoom-label" id="wfZoomLabel">100%</span>
@@ -326,6 +330,7 @@ function paramsSummary(node) {
 }
 function syncDeleteBtn() {
   document.getElementById('wfDeleteSel').disabled = !(selectedNode || selectedEdge >= 0);
+  const _rf = document.getElementById('wfRunFrom'); if (_rf) _rf.disabled = !selectedNode;
 }
 
 /* ── Inspector ───────────────────────────────────────────────────────── */
@@ -587,7 +592,16 @@ document.addEventListener('keydown', e => {
 });
 
 /* ── Collect / run / save / load ───────────────────────────────────────── */
-function collect(strict) {
+function _downstreamIds(fromId) {
+  const keep = new Set([fromId]);
+  let grew = true;
+  while (grew) {
+    grew = false;
+    edges.forEach(e => { if (keep.has(e.from) && !keep.has(e.to)) { keep.add(e.to); grew = true; } });
+  }
+  return keep;
+}
+function collect(strict, fromId) {
   if (strict !== false) {
     const missingAll = [];
     nodes.forEach(n => {
@@ -598,7 +612,8 @@ function collect(strict) {
     });
     if (missingAll.length) throw new Error('Missing required params — ' + missingAll.join('; '));
   }
-  return nodes.map(n => ({ id: n.id, label: n.label, capability: n.capability, params: { ...n.params } }));
+  const pool = fromId ? nodes.filter(n => _downstreamIds(fromId).has(n.id)) : nodes;
+  return pool.map(n => ({ id: n.id, label: n.label, capability: n.capability, params: { ...n.params } }));
 }
 function summarize(result) {
   if (!result || typeof result !== 'object') return String(result == null ? 'done' : result).slice(0, 110);
@@ -609,10 +624,10 @@ function summarize(result) {
   return '✓ ' + keys.length + ' fields: ' + keys.slice(0, 4).join(', ');
 }
 
-async function runWorkflow(dry) {
+async function runWorkflow(dry, fromId) {
   dry = !!dry;
   let steps;
-  try { steps = collect(!dry); }
+  try { steps = collect(!dry, fromId || null); }
   catch (err) { showToast(err.message, '✗'); return; }
   if (!steps.length) { showToast('Add at least one node', '✗'); return; }
   const btn = document.getElementById(dry ? 'wfDry' : 'wfRun');
@@ -627,7 +642,7 @@ async function runWorkflow(dry) {
     try { pid = localStorage.getItem('thuon_project_id'); } catch (_) {}
     const r = await fetch('/api/workflow/run', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: document.getElementById('wfName').value, steps, edges, inputs: wfInputs, _project_id: pid || '', dry_run: dry }),
+      body: JSON.stringify({ name: document.getElementById('wfName').value, steps, edges: fromId ? edges.filter(e => steps.some(s => s.id === e.from) && steps.some(s => s.id === e.to)) : edges, inputs: wfInputs, _project_id: pid || '', dry_run: dry }),
     });
     const d = await r.json();
     if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
@@ -743,6 +758,46 @@ document.getElementById('wfNew').addEventListener('click', () => {
   renderNodes(); renderInspector(); fitView();
 });
 document.getElementById('wfRun').addEventListener('click', () => runWorkflow(false));
+document.getElementById('wfRunFrom')?.addEventListener('click', () => { if (selectedNode) runWorkflow(false, selectedNode); });
+document.getElementById('wfTemplate')?.addEventListener('click', () => {
+  nodes = []; edges = []; selectedNode = null; selectedEdge = -1; nodeSeq = 0;
+  const a = addNode('lead_discovery', { label: 'Find leads', x: 90, y: 110 });
+  const b = addNode('draft_outreach', { label: 'Draft outreach', x: 480, y: 110 });
+  edges.push({ from: a.id, to: b.id });
+  selectedNode = null;
+  renderNodes(); renderInspector(); fitView();
+  showToast('Lead funnel template loaded', '✓');
+});
+document.getElementById('wfExplain')?.addEventListener('click', () => {
+  if (!nodes.length) { showToast('Add a node first', '⚠️'); return; }
+  const desc = nodes.map(n => n.label + ' (' + n.capability + ')').join(' → ');
+  const wiring = edges.map(e => {
+    const a = nodes.find(n => n.id === e.from), b = nodes.find(n => n.id === e.to);
+    return (a ? a.label : e.from) + ' → ' + (b ? b.label : e.to);
+  }).join('; ');
+  const prompt = 'Explain this Thuon workflow to me: what it does step by step, what could fail or be improved, and how the data flows.\n\nWorkflow "' + (document.getElementById('wfName').value || '') + '" nodes: ' + desc + '\nEdges: ' + (wiring || 'none');
+  location.href = '/?q=' + encodeURIComponent(prompt);
+});
+/* Autosave draft (this browser) + restore */
+setInterval(() => {
+  try {
+    if (nodes.length) localStorage.setItem('thuon_wf_draft', JSON.stringify({ sig: _wfSignature(), name: document.getElementById('wfName').value, ts: Date.now(), starter: nodes.length === 2 && nodes[0].capability === 'lead_discovery' }));
+  } catch (e) {}
+}, 4000);
+try {
+  const _draft = JSON.parse(localStorage.getItem('thuon_wf_draft') || 'null');
+  if (_draft && _draft.sig && !_draft.starter) {
+    const btn = document.getElementById('wfRestoreDraft');
+    btn.style.display = '';
+    btn.textContent = 'Restore draft (' + new Date(_draft.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ')';
+    btn.addEventListener('click', () => {
+      _wfRestore(_draft.sig);
+      if (_draft.name) document.getElementById('wfName').value = _draft.name;
+      btn.style.display = 'none';
+      showToast('Autosaved draft restored', '✓');
+    });
+  }
+} catch (e) {}
 document.getElementById('wfDry').addEventListener('click', () => runWorkflow(true));
 document.getElementById('wfSave').addEventListener('click', saveWorkflow);
 

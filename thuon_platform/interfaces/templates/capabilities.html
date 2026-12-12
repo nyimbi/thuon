@@ -53,6 +53,7 @@
       <option value="recent">Recently used first</option>
     </select>
   </label>
+  <button type="button" class="t-btn t-btn-secondary" id="capsPinnedOnly" aria-pressed="false" title="Show only pinned capabilities" style="margin-bottom:12px">★ Pinned only</button>
   <div id="capsNoMatch" style="display:none;padding:28px;text-align:center;color:var(--text-muted);border:1px dashed var(--border-bright);border-radius:var(--r-lg);margin-bottom:24px">
     No capabilities match — <button type="button" class="inter-link" id="capsNoMatchClear" style="background:none;border:none;cursor:pointer;font:inherit;color:var(--accent);font-weight:600">clear the search</button>
   </div>
@@ -99,6 +100,10 @@
     </section>
   {% endfor %}
   </div>
+  <a class="cap-card" href="/capability/capability_builder" style="display:block;border-style:dashed;margin-top:6px">
+    <h3>＋ Need one that does not exist yet?</h3>
+    <p>Describe it to the Capability Builder — it will find the closest existing capability or design a new one (code, skill file, registry snippets).</p>
+  </a>
 </div>
 {% endblock %}
 
@@ -108,9 +113,10 @@ const _search = document.getElementById('capsSearch');
 function applyCapFilter(q) {
   q = (q || '').trim().toLowerCase();
   let shown = 0, total = 0;
+  const pinnedOnly = document.getElementById('capsPinnedOnly')?.getAttribute('aria-pressed') === 'true';
   document.querySelectorAll('#capsGroups .cap-card').forEach(card => {
     total++;
-    const vis = !q || card.dataset.search.includes(q);
+    const vis = (!q || card.dataset.search.includes(q)) && (!pinnedOnly || window.ThuonPins.isPinned(card.dataset.cap));
     card.style.display = vis ? '' : 'none';
     if (vis) shown++;
   });
@@ -193,6 +199,13 @@ function applyCapsSort() {
   });
 }
 document.getElementById('capsSort').addEventListener('change', applyCapsSort);
+document.getElementById('capsPinnedOnly')?.addEventListener('click', e => {
+  const on = e.currentTarget.getAttribute('aria-pressed') !== 'true';
+  e.currentTarget.setAttribute('aria-pressed', on ? 'true' : 'false');
+  e.currentTarget.style.borderColor = on ? 'var(--accent)' : '';
+  e.currentTarget.style.color = on ? 'var(--accent)' : '';
+  applyCapFilter(_search.value);
+});
 applyCapFilter(_search.value);
 
 /* ?cat= deep link from the sidebar groups: show only that category */
