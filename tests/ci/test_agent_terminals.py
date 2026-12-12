@@ -632,6 +632,112 @@ class TestIntentAndProactive:
 		assert calls == []  # cautious autonomy -> no proactive proposals
 
 
+class TestPlanLoop:
+	PLAN_V1 = '## Plan\nGoal restated.\nSteps:\n1. Do X (depends: none)\nRisks: low.\nPLAN_READY_FOR_REVIEW\n'
+	PLAN_V2 = '## Plan\nGoal restated.\nSteps:\n1. Do X (depends: none); verify: run tests\nRisks: low, mitigated by tests.\nVerification: full suite.\nPLAN_READY_FOR_REVIEW\n'
+
+	def _setup(self, tmp_path, decisions, **create_kw):
+		runner = _FakeRunner()
+		mgr = AgentTerminalManager(tmp_path / 'db.sqlite', runner=runner)
+		rec = mgr.create_session(kind='shell', cwd=str(tmp_path), supervisor_enabled=True, **create_kw)
+		mgr.save_intent(rec['id'], {'goal': 'Verify the build', 'deliverables': 'green tests'})
+		ctxs = []
+		def reviewer(ctx):
+			ctxs.append(ctx)
+			return decisions.pop(0)
+		mgr.plan_reviewer_fn = reviewer
+		return mgr, runner, rec, ctxs
+
+	def test_request_plan_sends_prompt_and_writes_file(self, tmp_path):
+		mgr, runner, rec, ctxs = self._setup(tmp_path, [])
+		plan = mgr.request_plan(rec['id'])
+		assert plan['status'] == 'drafting'
+		sent = ' '.join(' '.join(c) for c in runner.calls if 'send-keys' in c)
+		assert 'PLAN_READY_FOR_REVIEW' in sent and 'Verify the build' in sent
+		files = list((tmp_path / 'docs' / 'plans').glob('*.md'))
+		assert files and 'Verify the build' in files[0].read_text()
+
+	def test_revise_then_ready_implements(self, tmp_path):
+		mgr, runner, rec, ctxs = self._setup(tmp_path, [
+			{'verdict': 'revise', 'score': 0.4, 'issues': ['Add verification per step'], 'summary': 'thin'},
+			{'verdict': 'ready', 'score': 0.9, 'issues': [], 'summary': 'solid'},
+		])
+		mgr.request_plan(rec['id'])
+		runner.pane_text = self.PLAN_V1
+		mgr.poll_once()
+		plan = mgr.get_plan(rec['id'])
+		assert plan['status'] == 'drafting' and plan['rounds'] == 1
+		sent = ' '.join(' '.join(c) for c in runner.calls if 'send-keys' in c)
+		assert 'Add verification per step' in sent  # critique sent back to agent
+		runner.pane_text = self.PLAN_V2
+		mgr.poll_once()
+		plan = mgr.get_plan(rec['id'])
+		assert plan['status'] == 'implementing' and plan['rounds'] == 2
+		assert len(plan['critiques']) == 2
+		sent = ' '.join(' '.join(c) for c in runner.calls if 'send-keys' in c)
+		assert 'Plan approved' in sent and 'Do X' in sent
+		# Every iteration lives in docs/plans/: request, round files, final.
+		names = sorted(p.name for p in (tmp_path / 'docs' / 'plans').glob('*.md'))
+		assert any(n.endswith('-request.md') for n in names)
+		assert any('-round-1.md' in n for n in names) and any('-round-2.md' in n for n in names)
+		final = [p for p in (tmp_path / 'docs' / 'plans').glob('*.md')
+		         if '-round-' not in p.name and '-request' not in p.name]
+		assert final and 'Approved plan' in final[0].read_text()
+		assert 'Add verification per step' in (tmp_path / 'docs' / 'plans').glob('*-round-1.md').__next__().read_text()
+		assert plan['plan_path'] == str(final[0])
+		log = mgr.list_supervisor_log(rec['id'])
+		assert {e['action'] for e in log} >= {'plan_review', 'plan_implement'}
+
+	def test_exhausted_rounds_need_human(self, tmp_path):
+		mgr, runner, rec, ctxs = self._setup(tmp_path, [
+			{'verdict': 'revise', 'score': 0.3, 'issues': ['still vague'], 'summary': 'thin'},
+		], plan_max_rounds=1)
+		mgr.request_plan(rec['id'])
+		runner.pane_text = self.PLAN_V1
+		mgr.poll_once()
+		plan = mgr.get_plan(rec['id'])
+		assert plan['status'] == 'needs_human'
+		assert mgr.get_session(rec['id'])['state'] == 'waiting'
+		sent = ' '.join(' '.join(c) for c in runner.calls if 'send-keys' in c)
+		assert 'Plan approved' not in sent
+
+	def test_ready_below_threshold_revises(self, tmp_path):
+		mgr, runner, rec, ctxs = self._setup(tmp_path, [
+			{'verdict': 'ready', 'score': 0.5, 'issues': [], 'summary': 'meh'},
+		])
+		mgr.request_plan(rec['id'])
+		runner.pane_text = self.PLAN_V1
+		mgr.poll_once()
+		assert mgr.get_plan(rec['id'])['status'] == 'drafting'
+
+	def test_manual_approve_implements(self, tmp_path):
+		mgr, runner, rec, ctxs = self._setup(tmp_path, [])
+		mgr.request_plan(rec['id'])
+		mgr._save_plan(rec['id'], status='needs_human', current_plan='## Plan\n1. Step one')
+		plan = mgr.approve_plan(rec['id'])
+		assert plan['status'] == 'implementing'
+		sent = ' '.join(' '.join(c) for c in runner.calls if 'send-keys' in c)
+		assert 'Step one' in sent
+
+	def test_plan_first_blank_requests_plan_not_implementation(self, tmp_path):
+		runner = _FakeRunner()
+		runner.pane_text = '➜ Thuon\n'
+		mgr = AgentTerminalManager(tmp_path / 'db.sqlite', runner=runner)
+		rec = mgr.create_session(kind='shell', cwd=str(tmp_path), supervisor_enabled=True,
+		                         plan_first=True)
+		mgr.save_intent(rec['id'], {'goal': 'Verify the build'})
+		calls = []
+		mgr.supervisor_fn = lambda ctx: calls.append(ctx) or {'action': 'send_text', 'text': 'x', 'confidence': 0.99}
+		mgr.poll_once()
+		text = mgr.capture(rec['id'])['scrollback']
+		mgr._seen[rec['id']] = (str(hash(text)), time.time() - 5)
+		mgr.poll_once()
+		assert mgr.get_plan(rec['id'])['status'] == 'drafting'
+		assert calls == []  # plan requested deterministically, no LLM decision needed
+		sent = ' '.join(' '.join(c) for c in runner.calls if 'send-keys' in c)
+		assert 'PLAN_READY_FOR_REVIEW' in sent
+
+
 class TestCapabilityWrapper:
 	def test_wrapper_delegates(self, monkeypatch):
 		from capabilities.agent_terminal import AgentTerminal
@@ -782,7 +888,8 @@ class TestTerminalsPage:
 		               'id="snippetToggle"', 'id="snippetMenu"', 'data-snippet',
 		               'id="apSupervisor"', 'id="apSupThreshold"', 'id="apSupDry"', 'id="nfSupervisor"',
 		               'id="supervisorLogList"', 'id="termOptionChips"', '_renderOptionChips', 'loadSupervisorLog',
-		               'id="panelIntent"', 'id="ivStart"', 'id="inGoal"', 'id="apProactive"', 'loadIntent'):
+		               'id="panelIntent"', 'id="ivStart"', 'id="inGoal"', 'id="apProactive"', 'loadIntent',
+		               'id="panelPlan"', 'id="planRequest"', 'id="planApprove"', 'id="apPlanFirst"', 'loadPlan'):
 			assert marker in html, marker
 
 	def test_templates_rules_doctor_export_endpoints(self, tmp_path, monkeypatch):
@@ -814,6 +921,24 @@ class TestTerminalsPage:
 				'trigger': 'when_contains', 'pattern': 'never-matches-xyz', 'text': 'later'})
 			assert fu.status_code == 201
 			assert client.get(f'/api/agent-terminals/{sid}/followups').get_json()['followups']
+		finally:
+			client.post(f'/api/agent-terminals/{sid}/kill', json={})
+			client.post(f'/api/agent-terminals/{sid}/delete', json={'purge': True})
+
+	def test_plan_endpoints_and_docs_plans_files(self, tmp_path, monkeypatch):
+		monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
+		client = _create_test_app().test_client()
+		created = client.post('/api/agent-terminals', json={'label': 'Plan EP', 'kind': 'shell', 'cwd': str(tmp_path)})
+		sid = created.get_json()['id']
+		try:
+			assert client.post(f'/api/agent-terminals/{sid}/plan/request', json={}).status_code == 400  # no intent yet
+			client.post(f'/api/agent-terminals/{sid}/intent', json={'goal': 'Verify the build'})
+			req = client.post(f'/api/agent-terminals/{sid}/plan/request', json={})
+			assert req.status_code == 201 and req.get_json()['status'] == 'drafting'
+			plan = client.get(f'/api/agent-terminals/{sid}/plan').get_json()['plan']
+			assert plan['plan_path'].startswith(str(tmp_path / 'docs' / 'plans'))
+			assert (tmp_path / 'docs' / 'plans').exists()
+			assert list((tmp_path / 'docs' / 'plans').glob('*.md'))
 		finally:
 			client.post(f'/api/agent-terminals/{sid}/kill', json={})
 			client.post(f'/api/agent-terminals/{sid}/delete', json={'purge': True})

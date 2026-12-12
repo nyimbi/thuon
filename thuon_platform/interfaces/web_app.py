@@ -2791,6 +2791,9 @@ def create_app() -> Flask:
 					supervisor_dry_run=_term_bool(body.get('supervisor_dry_run'), False),
 					supervisor_model=str(body.get('supervisor_model') or ''),
 					supervisor_proactive=_term_bool(body.get('supervisor_proactive'), True),
+					plan_first=_term_bool(body.get('plan_first'), False),
+					plan_max_rounds=int(body.get('plan_max_rounds') if body.get('plan_max_rounds') is not None else 3),
+					plan_ready_threshold=float(body.get('plan_ready_threshold') if body.get('plan_ready_threshold') is not None else 0.75),
 				)
 				kind = str(body.get('kind') or 'shell')
 				if body.get('template_id'):
@@ -2954,6 +2957,9 @@ def create_app() -> Flask:
 				supervisor_dry_run=_term_bool(body.get('supervisor_dry_run')),
 				supervisor_model=body.get('supervisor_model'),
 				supervisor_proactive=_term_bool(body.get('supervisor_proactive')),
+				plan_first=_term_bool(body.get('plan_first')),
+				plan_max_rounds=body.get('plan_max_rounds'),
+				plan_ready_threshold=body.get('plan_ready_threshold'),
 			)
 			return jsonify(rec)
 		except Exception as exc:
@@ -3077,6 +3083,42 @@ def create_app() -> Flask:
 		body = request.get_json(force=True, silent=True) or {}
 		try:
 			return jsonify(_term_manager().interview_answer(session_id, str(body.get('answer') or '')))
+		except Exception as exc:
+			return _term_error(exc)
+
+	@app.route('/api/agent-terminals/<session_id>/plan', methods=['GET'])
+	def agent_terminal_plan_get(session_id):
+		try:
+			return jsonify({'plan': _term_manager().get_plan(session_id)})
+		except Exception as exc:
+			return _term_error(exc)
+
+	@app.route('/api/agent-terminals/<session_id>/plan/request', methods=['POST'])
+	def agent_terminal_plan_request(session_id):
+		try:
+			return jsonify(_term_manager().request_plan(session_id, source='manual')), 201
+		except Exception as exc:
+			return _term_error(exc)
+
+	@app.route('/api/agent-terminals/<session_id>/plan/approve', methods=['POST'])
+	def agent_terminal_plan_approve(session_id):
+		try:
+			return jsonify(_term_manager().approve_plan(session_id, source='manual'))
+		except Exception as exc:
+			return _term_error(exc)
+
+	@app.route('/api/agent-terminals/<session_id>/plan/revise', methods=['POST'])
+	def agent_terminal_plan_revise(session_id):
+		body = request.get_json(force=True, silent=True) or {}
+		try:
+			return jsonify(_term_manager().revise_plan(session_id, issues=body.get('issues')))
+		except Exception as exc:
+			return _term_error(exc)
+
+	@app.route('/api/agent-terminals/<session_id>/plan/abandon', methods=['POST'])
+	def agent_terminal_plan_abandon(session_id):
+		try:
+			return jsonify(_term_manager().abandon_plan(session_id))
 		except Exception as exc:
 			return _term_error(exc)
 

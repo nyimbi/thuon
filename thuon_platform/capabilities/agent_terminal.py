@@ -37,7 +37,8 @@ class AgentTerminal:
 	                  auto_resume_dead: bool | str = False, initial_prompt: str = '',
 	                  template_id: str = '', supervisor_enabled: bool | str = False,
 	                  supervisor_threshold: float | str = 0.75,
-	                  supervisor_dry_run: bool | str = False, supervisor_model: str = '') -> dict:
+	                  supervisor_dry_run: bool | str = False, supervisor_model: str = '',
+	                  plan_first: bool | str = False, supervisor_proactive: bool | str = True) -> dict:
 		if template_id:
 			rec = self.manager.create_from_template(template_id, {
 				'label': label, 'kind': kind, 'command': command or None, 'cwd': cwd or '',
@@ -47,6 +48,8 @@ class AgentTerminal:
 				'supervisor_threshold': float(supervisor_threshold or 0.75),
 				'supervisor_dry_run': _as_bool(supervisor_dry_run),
 				'supervisor_model': supervisor_model or '',
+				'supervisor_proactive': _as_bool(supervisor_proactive),
+				'plan_first': _as_bool(plan_first),
 			})
 			return {'status': 'success', 'session': _summary(rec)}
 		rec = self.manager.create_session(
@@ -63,6 +66,8 @@ class AgentTerminal:
 			supervisor_threshold=float(supervisor_threshold or 0.75),
 			supervisor_dry_run=_as_bool(supervisor_dry_run),
 			supervisor_model=supervisor_model or '',
+			supervisor_proactive=_as_bool(supervisor_proactive),
+			plan_first=_as_bool(plan_first),
 		)
 		return {'status': 'success', 'session': _summary(rec)}
 
@@ -76,7 +81,11 @@ class AgentTerminal:
 	                     supervisor_enabled: bool | str | None = None,
 	                     supervisor_threshold: float | str | None = None,
 	                     supervisor_dry_run: bool | str | None = None,
-	                     supervisor_model: str | None = None) -> dict:
+	                     supervisor_model: str | None = None,
+	                     supervisor_proactive: bool | str | None = None,
+	                     plan_first: bool | str | None = None,
+	                     plan_max_rounds: int | str | None = None,
+	                     plan_ready_threshold: float | str | None = None) -> dict:
 		require_text(session_id=session_id)
 		rec = self.manager.update_settings(
 			session_id,
@@ -91,6 +100,10 @@ class AgentTerminal:
 			supervisor_threshold=None if supervisor_threshold is None else float(supervisor_threshold),
 			supervisor_dry_run=None if supervisor_dry_run is None else _as_bool(supervisor_dry_run),
 			supervisor_model=supervisor_model,
+			supervisor_proactive=None if supervisor_proactive is None else _as_bool(supervisor_proactive),
+			plan_first=None if plan_first is None else _as_bool(plan_first),
+			plan_max_rounds=None if plan_max_rounds is None else int(plan_max_rounds),
+			plan_ready_threshold=None if plan_ready_threshold is None else float(plan_ready_threshold),
 		)
 		return {'status': 'success', 'session': _summary(rec)}
 
@@ -158,6 +171,26 @@ class AgentTerminal:
 	def answer_intent_interview(self, session_id: str, answer: str = '') -> dict:
 		require_text(session_id=session_id)
 		return {'status': 'success', **self.manager.interview_answer(session_id, answer or '')}
+
+	def request_plan(self, session_id: str) -> dict:
+		require_text(session_id=session_id)
+		return {'status': 'success', 'plan': self.manager.request_plan(session_id, source='capability')}
+
+	def get_plan(self, session_id: str) -> dict:
+		require_text(session_id=session_id)
+		return {'status': 'success', 'plan': self.manager.get_plan(session_id)}
+
+	def approve_plan(self, session_id: str) -> dict:
+		require_text(session_id=session_id)
+		return {'status': 'success', 'plan': self.manager.approve_plan(session_id, source='capability')}
+
+	def revise_plan(self, session_id: str, issues: list = None) -> dict:
+		require_text(session_id=session_id)
+		return {'status': 'success', 'plan': self.manager.revise_plan(session_id, issues=list(issues or []))}
+
+	def abandon_plan(self, session_id: str) -> dict:
+		require_text(session_id=session_id)
+		return {'status': 'success', 'plan': self.manager.abandon_plan(session_id)}
 
 	def supervisor_log(self, session_id: str = '') -> dict:
 		entries = self.manager.list_supervisor_log(session_id or None)

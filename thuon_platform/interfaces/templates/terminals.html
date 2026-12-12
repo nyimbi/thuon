@@ -370,6 +370,9 @@
         <label>min confidence <input class="t-input" id="apSupThreshold" type="number" min="0" max="1" step="0.05" value="0.75" style="width:70px"></label>
         <label><input type="checkbox" id="apSupDry"> Dry-run (suggest only)</label>
         <label title="From a blank screen or when idle, the supervisor proposes the next step toward the intent"><input type="checkbox" id="apProactive" checked> Proactive next steps</label>
+        <label title="Plan first: the agent drafts a plan, the supervisor critiques it, and only an approved plan gets implemented"><input type="checkbox" id="apPlanFirst"> Plan first (review loop)</label>
+        <label>plan rounds <input class="t-input" id="apPlanRounds" type="number" min="1" max="10" value="3" style="width:56px"></label>
+        <label>ready ≥ <input class="t-input" id="apPlanThreshold" type="number" min="0" max="1" step="0.05" value="0.75" style="width:70px"></label>
         <label>supervisor model <input class="t-input" id="apSupModel" type="text" placeholder="active model" style="width:170px"></label>
         <button type="button" class="t-btn t-btn-secondary" id="apSave">Save</button>
         <span id="apStatus" style="color:var(--text-muted)"></span>
@@ -480,6 +483,21 @@
             <button type="button" class="t-btn t-btn-primary" id="ivSend">Answer</button>
             <button type="button" class="t-btn t-btn-secondary" id="ivStart">Start / restart interview</button>
           </div>
+        </div>
+      </details>
+      <details class="term-hooks" id="panelPlan">
+        <summary style="cursor:pointer;font-weight:650;color:var(--text-secondary)">Plan — draft, supervisor review loop, implementation</summary>
+        <div class="term-panel-body" style="margin-top:10px">
+          <div id="planStatus" style="font-size:12.5px;color:var(--text-secondary)">No plan yet. Ask the agent for a plan (intent required), and the supervisor will critique it until it is ready — every draft and critique is written to <code>docs/plans/</code> in the repo.</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+            <button type="button" class="t-btn t-btn-secondary" id="planRequest">Ask agent for a plan</button>
+            <button type="button" class="t-btn t-btn-primary" id="planApprove">Approve &amp; implement</button>
+            <button type="button" class="t-btn t-btn-secondary" id="planRevise">Request revision</button>
+            <button type="button" class="t-btn t-btn-danger" id="planAbandon">Abandon plan</button>
+            <button type="button" class="t-btn t-btn-secondary" id="planOpen" style="display:none">Open in editor</button>
+          </div>
+          <div class="term-mini-list" id="planCritiques"></div>
+          <pre class="term-inspector" id="planCurrent" style="display:none;white-space:pre-wrap"></pre>
         </div>
       </details>
       <details class="term-hooks" id="panelRules">
@@ -774,6 +792,8 @@ function selectSession(id) {
   _supLogLastTs = 0;
   loadSupervisorLog();
   loadIntent();
+  _planLastTs = 0;
+  loadPlan();
   refreshScreen();
   startPoll();
   if (!_readonly) setTimeout(() => promptEl.focus({ preventScroll: true }), 50);
@@ -925,6 +945,9 @@ async function refreshScreen() {
       document.getElementById('apSupDry').checked = !!s.supervisor_dry_run;
       document.getElementById('apSupModel').value = s.supervisor_model || '';
       document.getElementById('apProactive').checked = s.supervisor_proactive !== 0 && s.supervisor_proactive !== false;
+      document.getElementById('apPlanFirst').checked = !!s.plan_first;
+      document.getElementById('apPlanRounds').value = s.plan_max_rounds != null ? s.plan_max_rounds : 3;
+      document.getElementById('apPlanThreshold').value = s.plan_ready_threshold != null ? s.plan_ready_threshold : 0.75;
       document.getElementById('apLogPath').textContent = s.log_path || '';
       const logLink = document.getElementById('termLog');
       logLink.href = '/api/agent-terminals/' + s.id + '/log';
@@ -959,6 +982,8 @@ async function refreshScreen() {
     _renderOptionChips(s.classification);
     const _supTs = Math.max(0, ...(s.events || []).filter(e => String(e.type || '').startsWith('supervisor')).map(e => e.ts || 0));
     if (_supTs > _supLogLastTs) { _supLogLastTs = _supTs; loadSupervisorLog(); }
+    const _planTs = Math.max(0, ...(s.events || []).filter(e => String(e.type || '').startsWith('plan')).map(e => e.ts || 0));
+    if (_planTs > _planLastTs) { _planLastTs = _planTs; loadPlan(); }
     if (_gitFor !== s.id || _pollCount % 10 === 0) loadGitStatus(s);
     if (_compare.size) refreshCompare();
     _updateBadges();
@@ -1207,6 +1232,9 @@ document.getElementById('apSave').addEventListener('click', async () => {
       supervisor_dry_run: document.getElementById('apSupDry').checked,
       supervisor_model: document.getElementById('apSupModel').value.trim(),
       supervisor_proactive: document.getElementById('apProactive').checked,
+      plan_first: document.getElementById('apPlanFirst').checked,
+      plan_max_rounds: parseInt(document.getElementById('apPlanRounds').value || '3', 10),
+      plan_ready_threshold: parseFloat(document.getElementById('apPlanThreshold').value || '0.75'),
     }));
     status.textContent = 'Saved ✓';
     showToast('Autopilot settings saved', '✓');
@@ -1879,6 +1907,79 @@ async function loadSupervisorLog() {
     }).join('') : '<div style="color:var(--text-muted)">No supervisor decisions yet for this session. Enable “AI supervisor on pause” in the Autopilot bar.</div>';
   } catch (_) {}
 }
+
+/* ── Plan-first loop UI ────────────────────────────────────────────────── */
+let _planLastTs = 0;
+let _planPath = '';
+async function loadPlan() {
+  const statusEl = document.getElementById('planStatus');
+  const critBox = document.getElementById('planCritiques');
+  const curEl = document.getElementById('planCurrent');
+  const openBtn = document.getElementById('planOpen');
+  if (!_selected) return;
+  try {
+    const d = await _j('/api/agent-terminals/' + _selected + '/plan');
+    const p = d.plan;
+    if (!p) {
+      statusEl.textContent = 'No plan yet. Ask the agent for a plan (intent required); drafts and critiques land in docs/plans/.';
+      critBox.innerHTML = ''; curEl.style.display = 'none'; openBtn.style.display = 'none';
+      _planPath = '';
+      return;
+    }
+    _planPath = p.plan_path || '';
+    statusEl.textContent = 'Plan: ' + (p.status || 'none') + ' · round ' + (p.rounds || 0) +
+      ' · last score ' + (p.last_score || 0) + (p.last_verdict ? ' · ' + p.last_verdict : '') +
+      (_planPath ? ' · ' + _planPath : '');
+    openBtn.style.display = _planPath ? '' : 'none';
+    const crits = p.critiques || [];
+    critBox.innerHTML = crits.length ? crits.slice().reverse().map(c =>
+      '<div class="term-mini-row"><strong>Round ' + _esc(c.round) + ' — ' + _esc(c.verdict) + '</strong>' +
+      '<span>score ' + _esc(c.score) + '</span>' +
+      ((c.issues && c.issues.length) ? '<span style="flex-basis:100%">Issues: ' + _esc(c.issues.join(' · ')) + '</span>' : '') +
+      (c.summary ? '<span style="flex-basis:100%;color:var(--text-muted)">' + _esc(c.summary) + '</span>' : '') + '</div>').join('')
+      : '<div style="color:var(--text-muted)">No reviews yet.</div>';
+    if ((p.current_plan || '').trim()) {
+      curEl.style.display = '';
+      curEl.textContent = p.current_plan.slice(-4000);
+    } else {
+      curEl.style.display = 'none';
+    }
+  } catch (_) {}
+}
+document.getElementById('planRequest').addEventListener('click', async () => {
+  if (!_selected) return;
+  try {
+    await _j('/api/agent-terminals/' + _selected + '/plan/request', _post({}));
+    showToast('Plan requested from agent', '✓');
+    _planLastTs = 0; loadPlan(); refreshScreen();
+  } catch (e) { showToast(e.message, '✗'); }
+});
+document.getElementById('planApprove').addEventListener('click', async () => {
+  if (!_selected || !confirm('Approve this plan and task the agent to implement it?')) return;
+  try {
+    await _j('/api/agent-terminals/' + _selected + '/plan/approve', _post({}));
+    showToast('Plan approved — implementing', '✓');
+    _planLastTs = 0; loadPlan(); refreshScreen();
+  } catch (e) { showToast(e.message, '✗'); }
+});
+document.getElementById('planRevise').addEventListener('click', async () => {
+  if (!_selected) return;
+  try {
+    await _j('/api/agent-terminals/' + _selected + '/plan/revise', _post({}));
+    showToast('Revision requested', '✓');
+    _planLastTs = 0; loadPlan(); refreshScreen();
+  } catch (e) { showToast(e.message, '✗'); }
+});
+document.getElementById('planAbandon').addEventListener('click', async () => {
+  if (!_selected || !confirm('Abandon this plan? The docs/plans/ files stay in the repo.')) return;
+  try {
+    await _j('/api/agent-terminals/' + _selected + '/plan/abandon', _post({}));
+    _planLastTs = 0; loadPlan();
+  } catch (e) { showToast(e.message, '✗'); }
+});
+document.getElementById('planOpen').addEventListener('click', () => {
+  if (_planPath) _openPath(_planPath, 'editor');
+});
 
 /* New session */
 document.getElementById('termNewToggle').addEventListener('click', () => {
