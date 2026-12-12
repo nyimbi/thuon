@@ -3151,6 +3151,7 @@ def create_app() -> Flask:
 		return jsonify({
 			'fields': fields,
 			'pages_fetched': pages,
+			'text_chars': len(text),
 			'status': status,
 			'warnings': warnings + extract_warnings,
 		})

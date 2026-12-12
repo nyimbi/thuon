@@ -53,6 +53,32 @@ class TestWebsiteExtraction:
 		assert pages == ['https://acme.example/', 'https://acme.example/about']
 		assert 'Acme Federal Solutions' in text
 
+	def test_fallbacks_when_primary_fetch_blocked(self, monkeypatch):
+		class _BlockedFetcher:
+			def fetch(self, url, extract_text=True, selector=''):
+				return {'status': 'error', 'error': '403 Client Error: Forbidden'}
+		monkeypatch.setattr('tools.web_fetch.WebFetcher', _BlockedFetcher)
+
+		class _Resp:
+			status_code = 200
+			text = 'Datacraft builds verified software. ' * 12
+
+			def raise_for_status(self):
+				return None
+
+		def fake_get(url, **kw):
+			if url.startswith('https://r.jina.ai/'):
+				return _Resp()
+			raise ConnectionError('blocked')
+
+		with patch('core.settings_manager.get_settings') as gs, \
+		     patch('core.company_kb_guide.requests.get', side_effect=fake_get):
+			gs.return_value.get_setting.return_value = True
+			text, pages, warnings = fetch_company_pages('https://datacraft.example/')
+		assert pages and pages[0] == 'https://datacraft.example/'
+		assert 'Datacraft builds verified software' in text
+		assert any('fallbacks' in w for w in warnings)
+
 	def test_extract_fields_filters_empty(self):
 		class _AI:
 			def generate_text(self, prompt, generation_parameters=None):

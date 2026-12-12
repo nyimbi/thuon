@@ -184,18 +184,20 @@ async function handleWebsite(url) {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ url }),
     });
-    const d = await r.json();
-    if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error((d.error || ('HTTP ' + r.status)) + (d.warnings && d.warnings.length ? ' — ' + d.warnings.join('; ') : ''));
     const fields = d.fields || {};
-    const found = Object.keys(fields);
+    const found = Object.keys(fields).filter(k => fields[k] && String(fields[k]).trim());
     found.forEach(k => { if (!answers[k]) answers[k] = fields[k]; });
     answers.website = url;
     thinking.remove();
-    if (found.length) {
-      sysSay('Pulled from your website (' + (d.pages_fetched || []).length + ' pages): ' + found.join(', '));
+    const npages = (d.pages_fetched || []).length;
+    if (d.warnings && d.warnings.length) sysSay('Fetch notes: ' + d.warnings.join('; '));
+    if (found.length > 1 || (found.length === 1 && found[0] !== 'website')) {
+      sysSay('Fetched ' + npages + ' page(s), ' + (d.text_chars || 0) + ' chars. Pulled: ' + found.join(', '));
       aiSay('Here is what I picked up:\n' + found.map(k => '• ' + k.replace(/_/g, ' ') + ': ' + String(fields[k]).slice(0, 120)).join('\n') + '\n\nI will skip questions already answered — correct anything wrong in the review step.');
     } else {
-      aiSay('I could fetch the site but could not confidently extract structured details. No problem — let us go question by question.');
+      aiSay('I fetched ' + npages + ' page(s) (' + (d.text_chars || 0) + ' chars) but could not extract company details — the site may need JavaScript or block scrapers. Try pasting your /about page URL directly, or just answer the questions and skip this.');
     }
   } catch (err) {
     thinking.remove();

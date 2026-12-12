@@ -64,8 +64,12 @@ class WebFetcher:
 			url = _validate_url(str(url or '').strip(), allow_private)
 
 			resp = requests.get(
-				url, timeout=15, headers={'User-Agent': 'Mozilla/5.0'},
-				stream=True,
+				url, timeout=15, stream=True,
+				headers={
+					'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+					'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+					'Accept-Language': 'en-US,en;q=0.9',
+				},
 			)
 			resp.raise_for_status()
 			raw = resp.raw.read(_MAX_BYTES + 1, decode_content=True)

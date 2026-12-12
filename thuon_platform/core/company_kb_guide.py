@@ -6,6 +6,10 @@ KB_GUIDES tells the user (in the Company KB page) what each markdown file
 is for, what to put in it, and shows a worked example. The extraction
 helpers power the setup wizard's "start from my website" flow.
 """
+import re
+import urllib.parse
+
+import requests
 
 KB_GUIDES: dict[str, dict] = {
 	'profile.md': {
@@ -215,37 +219,131 @@ def file_status(content: str) -> str:
 	return 'filled'
 
 
+_BROWSER_HEADERS = {
+	'User-Agent': (
+		'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 '
+		'(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
+	),
+	'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+	'Accept-Language': 'en-US,en;q=0.9',
+}
+
+
+def _fetch_direct(url: str) -> tuple[str, list[str]]:
+	"""Plain requests fetch with browser headers + soup text extraction."""
+	from bs4 import BeautifulSoup
+
+	resp = requests.get(url, timeout=20, headers=_BROWSER_HEADERS)
+	resp.raise_for_status()
+	soup = BeautifulSoup(resp.text, 'html.parser')
+	for tag in soup(['script', 'style', 'noscript']):
+		tag.decompose()
+	text = soup.get_text(separator=' ', strip=True)
+	links = []
+	for a in soup.find_all('a', href=True):
+		links.append(urllib.parse.urljoin(url, a['href']))
+	return text, links
+
+
+def _fetch_reader(url: str) -> tuple[str, list[str]]:
+	"""Reader-proxy fetch (r.jina.ai) — renders JS and passes many bot walls."""
+	resp = requests.get(f'https://r.jina.ai/{url}', timeout=30, headers=_BROWSER_HEADERS)
+	resp.raise_for_status()
+	text = resp.text or ''
+	links = [u.rstrip(')') for u in re.findall(r'https?://[^\s"\'()<>]+', text)]
+	return text, links
+
+
+def _fetch_one(url: str, warnings: list[str]) -> tuple[str, list[str]]:
+	"""Try primary fetcher, then direct, then reader proxy. (url pre-validated.)"""
+	try:
+		from tools.web_fetch import WebFetcher
+		res = WebFetcher().fetch(url)
+		if res.get('status') == 'success' and len((res.get('text') or '').strip()) >= 40:
+			return res['text'], list(res.get('links') or [])
+		warnings.append(f'{url}: primary fetch failed ({res.get("error") or "empty"}); trying fallbacks')
+	except Exception as exc:
+		warnings.append(f'{url}: primary fetch error ({exc}); trying fallbacks')
+	try:
+		text, links = _fetch_direct(url)
+		if len(text.strip()) >= 40:
+			return text, links
+		warnings.append(f'{url}: direct fetch returned little text; trying reader proxy')
+	except Exception as exc:
+		warnings.append(f'{url}: direct fetch failed ({exc}); trying reader proxy')
+	try:
+		text, links = _fetch_reader(url)
+		if len(text.strip()) >= 40:
+			return text, links
+		warnings.append(f'{url}: reader proxy returned little text')
+	except Exception as exc:
+		warnings.append(f'{url}: reader proxy failed ({exc})')
+	return '', []
+
+
 def fetch_company_pages(url: str, max_pages: int = 3) -> tuple[str, list[str], list[str]]:
-	"""Fetch a company site's key pages (home + about/services-style links)."""
+	"""Fetch a company site's key pages (home + about/services-style links).
+
+	Strategies per page: WebFetcher (trafilatura) → direct browser-header
+	fetch → reader proxy (JS-rendering, bot-wall friendly). SSRF validation
+	runs on the target URL before every strategy.
+	"""
 	warnings: list[str] = []
 	pages: list[str] = []
 	texts: list[str] = []
 	try:
-		from tools.web_fetch import WebFetcher, _validate_url
+		from tools.web_fetch import _validate_url
 		from core.settings_manager import get_settings
 		allow_private = bool(get_settings().get_setting('tools.web_fetch.allow_private_hosts', False))
 		base = _validate_url(str(url or '').strip(), allow_private)
 	except Exception as exc:
 		return '', [], [f'invalid url: {exc}']
-	fetcher = WebFetcher()
-	host = base.split('/')[2] if '://' in base else ''
-	main = fetcher.fetch(base)
-	if main.get('status') != 'success' or not (main.get('text') or '').strip():
-		return '', [], [f'could not fetch {base}: {main.get("error") or "empty page"}']
+	host = urllib.parse.urlsplit(base).netloc
+	main_text, main_links = _fetch_one(base, warnings)
+	if not main_text:
+		# Scheme/www variants before giving up
+		alt = None
+		if base.startswith('https://') and not base.startswith('https://www.'):
+			alt = 'https://www.' + base[len('https://'):]
+		elif base.startswith('https://www.'):
+			alt = 'https://' + base[len('https://www.'):]
+		if alt:
+			try:
+				from tools.web_fetch import _validate_url as _v
+				alt = _v(alt, allow_private)
+				main_text, main_links = _fetch_one(alt, warnings)
+				if main_text:
+					base = alt
+			except Exception:
+				pass
+	if not main_text:
+		return '', [], warnings + [f'could not fetch {base} by any method']
 	pages.append(base)
-	texts.append(f'# {base}\n{main["text"][:25000]}')
-	for link in main.get('links') or []:
+	texts.append(f'# {base}\n{main_text[:25000]}')
+
+	candidates: list[str] = []
+	for link in main_links:
+		if len(pages) + len(candidates) >= max_pages:
+			break
+		if host and urllib.parse.urlsplit(link).netloc != host:
+			continue
+		if any(k in link.lower() for k in ('about', 'service', 'product', 'team', 'company', 'capabilit')) and link not in candidates:
+			candidates.append(link)
+	if len(candidates) < max_pages - 1 and len(main_text) < 6000:
+		origin = f'{urllib.parse.urlsplit(base).scheme}://{host}'
+		for guess in ('/about', '/services', '/products', '/company'):
+			if len(candidates) >= max_pages - 1:
+				break
+			u = origin + guess
+			if u not in candidates and u != base:
+				candidates.append(u)
+	for link in candidates:
 		if len(pages) >= max_pages:
 			break
-		if host and f'://{host}/' not in link:
-			continue
-		if any(k in link.lower() for k in ('about', 'service', 'product', 'team', 'company', 'capabilit')):
-			page = fetcher.fetch(link)
-			if page.get('status') == 'success' and (page.get('text') or '').strip():
-				pages.append(link)
-				texts.append(f'# {link}\n{page["text"][:25000]}')
-			else:
-				warnings.append(f'skipped {link}: {page.get("error") or "empty"}')
+		text, _links = _fetch_one(link, warnings)
+		if text:
+			pages.append(link)
+			texts.append(f'# {link}\n{text[:25000]}')
 	return '\n\n'.join(texts)[:60000], pages, warnings
 
 
