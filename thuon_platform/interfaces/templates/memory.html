@@ -258,6 +258,14 @@ function _factLines(editorId) {
   if (!el) return [];
   return el.value.split('\n').map(s => s.trim()).filter(Boolean);
 }
+function _episodeMatchFor(line) {
+  const needle = line.slice(0, 40).toLowerCase();
+  if (needle.length < 8) return null;
+  const row = [...document.querySelectorAll('.episode-row')].find(r => (r.textContent || '').toLowerCase().includes(needle));
+  if (!row) return null;
+  const when = row.querySelector('.ep-time')?.textContent.trim() || '';
+  return when || 'logged';
+}
 function renderFacts() {
   const list = document.getElementById('fact-list');
   if (!list) return;
@@ -276,6 +284,14 @@ function renderFacts() {
     div.style.cssText = 'display:flex;gap:10px;align-items:center;font-size:12.5px;border:1px solid var(--border);border-radius:6px;padding:7px 10px';
     div.innerHTML = '<span style="color:var(--text-muted);flex-shrink:0">' + r.src + '</span><span style="flex:1;min-width:0;word-break:break-word"></span>';
     div.querySelector('span:nth-child(2)').textContent = r.line;
+    const _epHit = _episodeMatchFor(r.line);
+    if (_epHit) {
+      const badge = document.createElement('span');
+      badge.style.cssText = 'font-size:10px;color:var(--text-muted);flex-shrink:0';
+      badge.textContent = 'seen in episode · ' + _epHit;
+      badge.title = 'This wording appears in Thuon\'s episodic log';
+      div.appendChild(badge);
+    }
     const pinBtn = document.createElement('button');
     pinBtn.type = 'button'; pinBtn.className = 't-btn t-btn-ghost';
     pinBtn.style.color = (window._coreFacts || []).includes(r.line) ? 'var(--accent)' : '';

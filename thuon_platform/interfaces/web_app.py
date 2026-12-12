@@ -4562,6 +4562,7 @@ def create_app() -> Flask:
 		if 'phone' in body: fields['phone'] = str(body.get('phone') or '')
 		if 'linkedin' in body: fields['linkedin'] = str(body.get('linkedin') or '')
 		if 'notes' in body: fields['notes'] = str(body.get('notes') or '')
+		if 'tags' in body: fields['tags'] = body.get('tags') if isinstance(body.get('tags'), list) else []
 		updated = get_crm_store().update_contact(contact_id, **fields)
 		if updated is None:
 			return jsonify({'error': 'Contact not found'}), 404

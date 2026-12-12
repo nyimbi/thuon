@@ -39,6 +39,7 @@
   <button class="cancel-btn" id="crmSortBtn" title="Sort cards A–Z by name">⇅ A–Z</button>
   <button class="cancel-btn" id="crmExportBtn" title="Download contacts as CSV">Export CSV</button>
   <button class="cancel-btn" id="crmExportSelBtn" title="Export only ticked contacts" style="display:none">Export selected</button>
+  <button class="cancel-btn" id="crmTagSelBtn" title="Add a tag to all ticked contacts" style="display:none">🏷 Tag selected</button>
   <button class="add-btn" onclick="openModal()">+ Add Contact</button>
 </div>
 
@@ -53,6 +54,7 @@
     {% if c.email %}<div class="crm-card-email">{{ c.email }}</div>{% endif %}
     {% if c.phone %}<div class="crm-card-email">{{ c.phone }}</div>{% endif %}
     {% if c.notes %}<div style="font-size:11.5px;color:var(--text-muted);margin-top:6px;line-height:1.45">{{ c.notes[:140] }}{% if c.notes|length > 140 %}…{% endif %}</div>{% endif %}
+    {% if c.tags %}<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:6px">{% for tg in c.tags %}<span style="font-size:10px;font-weight:650;border:1px solid var(--border-mid);border-radius:9px;padding:1px 7px;color:var(--text-muted)">#{{ tg }}</span>{% endfor %}</div>{% endif %}
     <div class="crm-touch" data-ts="{{ last_touch.get(c.id) or 0 }}" style="font-size:11.5px;margin-top:6px"></div>
     <label style="display:inline-flex;gap:5px;align-items:center;font-size:11.5px;color:var(--text-muted);margin-right:auto"><input type="checkbox" class="crm-select" data-sel="{{ c.id }}"> select</label>
     <div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap">
@@ -197,6 +199,32 @@ document.addEventListener('change', e => {
   const btn = document.getElementById('crmExportSelBtn');
   btn.style.display = n ? '' : 'none';
   btn.textContent = 'Export selected (' + n + ')';
+  const tb = document.getElementById('crmTagSelBtn');
+  if (tb) { tb.style.display = n ? '' : 'none'; tb.textContent = '🏷 Tag selected (' + n + ')'; }
+});
+document.getElementById('crmTagSelBtn')?.addEventListener('click', async () => {
+  const boxes = [...document.querySelectorAll('.crm-select:checked')];
+  if (!boxes.length) return;
+  const tag = prompt('Tag to add to ' + boxes.length + ' contact(s):');
+  if (!tag || !tag.trim()) return;
+  const clean = tag.trim().replace(/^#/, '');
+  let ok = 0;
+  for (const cb of boxes) {
+    const card = cb.closest('.crm-card');
+    const id = card && card.dataset.contactId;
+    if (!id) continue;
+    try {
+      const cur = await (await fetch('/api/crm/contacts/' + id)).json();
+      const tags = [...new Set([...(cur.tags || []), clean])];
+      const r = await fetch('/api/crm/contacts/' + id, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tags }),
+      });
+      if (r.ok) ok++;
+    } catch (e) {}
+  }
+  showToast(ok + ' contact(s) tagged #' + clean, '🏷');
+  if (ok) setTimeout(() => location.reload(), 500);
 });
 document.getElementById('crmExportSelBtn')?.addEventListener('click', () => {
   const rows = [['name', 'email', 'phone', 'org', 'role']];

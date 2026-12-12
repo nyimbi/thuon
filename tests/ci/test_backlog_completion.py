@@ -121,6 +121,8 @@ class TestCrmUpdateById:
 		# exactly one contact row for Jane — org rename must not duplicate
 		assert len(store.search_contacts(query='Jane')) == 1
 		assert store.update_contact('missing-id', organization='X') is None
+		updated2 = store.update_contact(cid, tags=['vip', 'q1'])
+		assert updated2['tags'] == ['vip', 'q1']
 
 
 class TestKbUsageLog:

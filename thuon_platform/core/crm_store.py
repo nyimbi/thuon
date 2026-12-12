@@ -223,8 +223,10 @@ class CRMStore:
 
 	def update_contact(self, contact_id: str, **fields: Any) -> dict[str, Any] | None:
 		"""Update only the provided editable columns of an existing contact."""
-		allowed = {'name', 'role', 'organization', 'email', 'phone', 'linkedin', 'notes'}
+		allowed = {'name', 'role', 'organization', 'email', 'phone', 'linkedin', 'notes', 'tags'}
 		updates = {k: v for k, v in fields.items() if k in allowed and v is not None}
+		if isinstance(updates.get('tags'), list):
+			updates['tags'] = _dumps(updates['tags'])
 		if self.get_contact(contact_id) is None:
 			return None
 		if updates:
