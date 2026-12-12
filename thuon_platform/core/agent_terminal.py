@@ -43,6 +43,11 @@ _PRESETS: dict[str, list[str]] = {
 	'claude': ['claude'],
 	'codex': ['codex'],
 	'opencode': ['opencode'],
+	'pi': ['pi'],
+	'qwen': ['qwen'],
+	'gemini': ['gemini'],
+	'copilot': ['copilot'],
+	'crush': ['crush'],
 	'aider': ['aider'],
 	'goose': ['goose'],
 }
@@ -114,6 +119,20 @@ class AgentTerminalManager:
 			return rc == 0
 		except Exception:
 			return False
+
+	def available_harnesses(self) -> list[dict]:
+		"""Preset harness kinds with their command binary and install status."""
+		import shutil
+
+		out = []
+		for kind, cmd in _PRESETS.items():
+			binary = cmd[0] if cmd else (os.environ.get('SHELL') or '/bin/zsh')
+			out.append({
+				'kind': kind,
+				'command': binary,
+				'available': True if not cmd else shutil.which(binary) is not None,
+			})
+		return out
 
 	def _session_alive(self, tmux_name: str) -> bool:
 		rc, out, _err = self._tmux('list-sessions', '-F', '#{session_name}')

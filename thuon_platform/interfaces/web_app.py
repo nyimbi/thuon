@@ -2658,6 +2658,38 @@ def create_app() -> Flask:
 	def terminals_page():
 		return render_template('terminals.html')
 
+	@app.route('/api/fs/list-dir', methods=['GET'])
+	def fs_list_dir():
+		"""List subdirectories of a path (for the anchored folder picker)."""
+		raw = str(request.args.get('path') or '~').strip() or '~'
+		target = Path(raw).expanduser()
+		prefix = ''
+		if not target.is_dir():
+			prefix = target.name
+			target = target.parent
+		if not target.is_dir():
+			return jsonify({'error': f'not a directory: {target}'}), 400
+		entries = []
+		try:
+			for child in sorted(target.iterdir(), key=lambda p: p.name.lower()):
+				if child.name.startswith('.'):
+					continue
+				if prefix and not child.name.lower().startswith(prefix.lower()):
+					continue
+				try:
+					if child.is_dir():
+						entries.append({'name': child.name, 'path': str(child)})
+				except OSError:
+					continue
+		except OSError as exc:
+			return jsonify({'error': str(exc)}), 400
+		return jsonify({
+			'path': str(target),
+			'parent': str(target.parent) if target.parent != target else '',
+			'prefix': prefix,
+			'entries': entries[:200],
+		})
+
 	@app.route('/api/agent-terminals', methods=['GET', 'POST'])
 	def agent_terminals():
 		mgr = _term_manager()
@@ -2682,7 +2714,7 @@ def create_app() -> Flask:
 				return _term_error(exc)
 			return jsonify(rec), 201
 		sessions = mgr.list_sessions(request.args.get('project_id') or None)
-		return jsonify({'sessions': sessions, 'tmux_available': mgr.available()})
+		return jsonify({'sessions': sessions, 'tmux_available': mgr.available(), 'harnesses': mgr.available_harnesses()})
 
 	@app.route('/api/agent-terminals/<session_id>', methods=['GET'])
 	def agent_terminal_detail(session_id):

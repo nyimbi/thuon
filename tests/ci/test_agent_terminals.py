@@ -178,3 +178,27 @@ class TestTerminalsPage:
 			assert marker in html, marker
 		home = client.get('/').get_data(as_text=True)
 		assert 'href="/terminals"' in home
+
+	def test_ansi_renderer_and_folder_picker_present(self, tmp_path, monkeypatch):
+		monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
+		html = _create_test_app().test_client().get('/terminals').get_data(as_text=True)
+		assert 'ansiToHtml' in html
+		assert 'id="nfCwdMenu"' in html
+		assert '/api/fs/list-dir' in html
+		assert 'data-capability' in html  # sidebar drag sources still present
+
+
+class TestFolderListing:
+	def test_list_dir_prefix_and_parent(self, tmp_path, monkeypatch):
+		monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
+		(tmp_path / 'src' / 'alpha').mkdir(parents=True)
+		(tmp_path / 'src' / 'beta').mkdir(parents=True)
+		(tmp_path / 'src' / 'file.txt').write_text('x')
+		(tmp_path / 'other').mkdir()
+		client = _create_test_app().test_client()
+		d = client.get('/api/fs/list-dir', query_string={'path': str(tmp_path / 'sr')}).get_json()
+		assert [e['name'] for e in d['entries']] == ['src']
+		assert d['parent'] == str(tmp_path.parent)  # parent of the listed directory
+		d2 = client.get('/api/fs/list-dir', query_string={'path': str(tmp_path / 'src')}).get_json()
+		assert [e['name'] for e in d2['entries']] == ['alpha', 'beta']  # files excluded
+		assert client.get('/api/fs/list-dir', query_string={'path': '/definitely/not/here-xyz'}).status_code == 400

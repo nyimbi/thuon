@@ -46,6 +46,8 @@
 .term-state.dead, .term-state.killed { color: var(--red); border-color: var(--red); }
 .term-screen {
   flex: 1; min-height: 0; overflow: auto; padding: 16px 18px;
+  margin: 12px 16px;
+  border-radius: 10px; border: 1px solid rgba(0,0,0,0.35);
   background: #171410; color: #e9e2d0;
   font-family: 'JetBrains Mono', monospace; font-size: 12.5px; line-height: 1.55;
   white-space: pre-wrap; word-break: break-word;
@@ -65,6 +67,21 @@
 .term-hooks { font-size: 12px; color: var(--text-muted); line-height: 1.6; padding: 10px 14px; border-top: 1px solid var(--border); background: var(--bg-elevated); }
 .term-hooks code { font-family: 'JetBrains Mono', monospace; font-size: 11px; background: var(--bg-surface); padding: 1px 5px; border-radius: 4px; }
 @media (max-width: 860px) { .term-list { display: none; } }
+.cwd-wrap { position: relative; }
+.cwd-menu {
+  position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 60;
+  max-height: 244px; overflow-y: auto; padding: 4px;
+  background: var(--bg-surface); border: 1px solid var(--border-mid); border-radius: var(--r-md);
+  box-shadow: 0 12px 32px rgba(0,0,0,.18);
+}
+.cwd-current { padding: 5px 9px 7px; font-size: 10.5px; color: var(--text-muted); font-family: 'JetBrains Mono', monospace; word-break: break-all; border-bottom: 1px solid var(--border); margin-bottom: 4px; }
+.cwd-item {
+  display: flex; align-items: center; gap: 8px; width: 100%; text-align: left;
+  padding: 6px 9px; border: none; background: none; cursor: pointer; border-radius: var(--r-sm);
+  color: var(--text-primary); font-size: 12.5px; font-family: 'JetBrains Mono', monospace;
+}
+.cwd-item:hover, .cwd-item.hl { background: var(--bg-hover); }
+.cwd-item .cwd-ic { color: var(--accent); flex-shrink: 0; font-size: 11px; }
 {% endblock %}
 
 {% block content %}
@@ -86,12 +103,21 @@
           <option value="claude">Claude Code</option>
           <option value="codex">Codex</option>
           <option value="opencode">OpenCode</option>
+          <option value="pi">Pi</option>
+          <option value="qwen">Qwen Code</option>
+          <option value="gemini">Gemini CLI</option>
+          <option value="copilot">Copilot CLI</option>
+          <option value="crush">Crush</option>
           <option value="aider">Aider</option>
-          <option value="goose">Goose</option>
         </select>
       </div>
       <div><label for="nfCommand">Custom command (optional)</label><input class="t-input" id="nfCommand" type="text" placeholder="overrides harness preset"></div>
-      <div><label for="nfCwd">Working directory (optional)</label><input class="t-input" id="nfCwd" type="text" placeholder="~/src/myrepo"></div>
+      <div><label for="nfCwd">Working directory (optional)</label>
+        <div class="cwd-wrap">
+          <input class="t-input" id="nfCwd" type="text" placeholder="~/src/myrepo" autocomplete="off" aria-label="Working directory">
+          <div class="cwd-menu" id="nfCwdMenu" style="display:none" role="listbox" aria-label="Subfolders"></div>
+        </div>
+      </div>
       <div><label for="nfBranch">Worktree branch (if worktree)</label><input class="t-input" id="nfBranch" type="text" placeholder="thuon/…"></div>
       <div><label for="nfProject">Project</label><select class="t-input" id="nfProject"><option value="">None</option></select></div>
     </div>
@@ -165,12 +191,27 @@ async function loadSessions() {
     const d = await _j('/api/agent-terminals');
     _sessions = d.sessions || [];
     document.getElementById('tmuxStatus').textContent = d.tmux_available ? 'tmux ready' : 'tmux not found on this machine';
+    if (d.harnesses) renderHarnessOptions(d.harnesses);
     renderList();
     if (_selected && !_sessions.find(s => s.id === _selected)) selectSession(null);
     else if (!_selected && _sessions.length) selectSession(_sessions[0].id);
   } catch (e) {
     listEl.innerHTML = '<div style="padding:14px;color:var(--text-muted);font-size:12.5px">Could not load sessions: ' + _esc(e.message) + '</div>';
   }
+}
+function renderHarnessOptions(harnesses) {
+  const sel = document.getElementById('nfKind');
+  if (!sel) return;
+  const cur = sel.value;
+  const names = {
+    shell: 'Shell', claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode',
+    pi: 'Pi', qwen: 'Qwen Code', gemini: 'Gemini CLI', copilot: 'Copilot CLI',
+    crush: 'Crush', aider: 'Aider', goose: 'Goose',
+  };
+  sel.innerHTML = harnesses.map(h =>
+    '<option value="' + _esc(h.kind) + '"' + (h.available ? '' : ' disabled') + '>' +
+    _esc(names[h.kind] || h.kind) + ' — ' + _esc(h.command) + (h.available ? '' : ' (not installed)') + '</option>').join('');
+  if (cur && [...sel.options].some(o => o.value === cur && !o.disabled)) sel.value = cur;
 }
 function renderList() {
   if (!_sessions.length) {
@@ -201,6 +242,79 @@ function selectSession(id) {
   refreshScreen();
   startPoll();
 }
+/* ── ANSI SGR → HTML (capture-pane -e output renders as rich text) ─────── */
+function _ansiColor(n) {
+  const std = ['#000000','#cd3131','#0dbc79','#e5e510','#2472c8','#bc3fbc','#11a8cd','#e5e5e5',
+               '#666666','#f14c4c','#23d18b','#f5f543','#3b8eea','#d670d6','#29b8db','#ffffff'];
+  if (n < 16) return std[n];
+  if (n < 232) {
+    const v = n - 16, lvl = x => x ? 55 + 40 * x : 0;
+    return 'rgb(' + lvl(Math.floor(v / 36)) + ',' + lvl(Math.floor(v / 36) % 6) + ',' + lvl(v % 6) + ')';
+  }
+  const g = 8 + 10 * (n - 232);
+  return 'rgb(' + g + ',' + g + ',' + g + ')';
+}
+function ansiToHtml(text) {
+  const state = { fg: null, bg: null, bold: false, dim: false, italic: false, underline: false };
+  let html = '', inSpan = false;
+  const openSpan = () => {
+    const st = [];
+    if (state.fg) st.push('color:' + state.fg);
+    if (state.bg) st.push('background:' + state.bg);
+    if (state.bold) st.push('font-weight:700');
+    if (state.dim) st.push('opacity:.65');
+    if (state.italic) st.push('font-style:italic');
+    if (state.underline) st.push('text-decoration:underline');
+    return st.length ? '<span style="' + st.join(';') + '">' : '';
+  };
+  const pushText = t => {
+    if (!t) return;
+    if (!inSpan) { const o = openSpan(); if (o) { html += o; inSpan = true; } }
+    html += _esc(t);
+  };
+  const closeSpan = () => { if (inSpan) { html += '</span>'; inSpan = false; } };
+  const applySgr = params => {
+    for (let i = 0; i < params.length; i++) {
+      const c = params[i];
+      if (c === 0) { state.fg = state.bg = null; state.bold = state.dim = state.italic = state.underline = false; }
+      else if (c === 1) state.bold = true;
+      else if (c === 2) state.dim = true;
+      else if (c === 3) state.italic = true;
+      else if (c === 4) state.underline = true;
+      else if (c === 22) { state.bold = false; state.dim = false; }
+      else if (c === 23) state.italic = false;
+      else if (c === 24) state.underline = false;
+      else if (c === 39) state.fg = null;
+      else if (c === 49) state.bg = null;
+      else if (c === 38) { if (params[i + 1] === 5 && params[i + 2] != null) { state.fg = _ansiColor(params[i + 2]); i += 2; } }
+      else if (c === 48) { if (params[i + 1] === 5 && params[i + 2] != null) { state.bg = _ansiColor(params[i + 2]); i += 2; } }
+      else if (c >= 30 && c <= 37) state.fg = _ansiColor(c - 30);
+      else if (c >= 40 && c <= 47) state.bg = _ansiColor(c - 40);
+      else if (c >= 90 && c <= 97) state.fg = _ansiColor(c - 90 + 8);
+      else if (c >= 100 && c <= 107) state.bg = _ansiColor(c - 100 + 8);
+    }
+  };
+  let i = 0;
+  const src = String(text == null ? '' : text);
+  while (i < src.length) {
+    const esc = src.indexOf('\x1b', i);
+    if (esc === -1) { pushText(src.slice(i)); break; }
+    if (esc > i) pushText(src.slice(i, esc));
+    const rest = src.slice(esc);
+    let m = rest.match(/^\x1b\[([0-9;]*)m/);
+    if (m) { closeSpan(); applySgr(m[1] === '' ? [0] : m[1].split(';').map(Number)); i = esc + m[0].length; continue; }
+    m = rest.match(/^\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/);
+    if (m) { i = esc + m[0].length; continue; }  // OSC (incl. hyperlinks): drop, keep link text
+    m = rest.match(/^\x1b\[[0-9;?]*[A-Za-z]/);
+    if (m) { i = esc + m[0].length; continue; }  // other CSI: strip
+    m = rest.match(/^\x1b[()][0-9A-B]/);
+    if (m) { i = esc + m[0].length; continue; }
+    i = esc + 1;  // lone ESC: drop
+  }
+  closeSpan();
+  return html;
+}
+
 async function refreshScreen() {
   if (!_selected) return;
   try {
@@ -215,7 +329,8 @@ async function refreshScreen() {
     const text = s.scrollback || '';
     if (text !== _lastScreen) {
       const nearBottom = screenEl.scrollHeight - screenEl.scrollTop - screenEl.clientHeight < 120;
-      screenEl.textContent = text;
+      const tail = text.split('\n').slice(-600).join('\n');
+      screenEl.innerHTML = ansiToHtml(tail);
       if (nearBottom) screenEl.scrollTop = screenEl.scrollHeight;
       _lastScreen = text;
     }
@@ -307,6 +422,73 @@ document.getElementById('nfCreate').addEventListener('click', async () => {
     showToast('Session created', '✓');
   } catch (e) { status.textContent = 'Failed: ' + e.message; }
 });
+
+/* ── Anchored folder picker for the cwd field ──────────────────────────── */
+(function () {
+  const input = document.getElementById('nfCwd');
+  const menu = document.getElementById('nfCwdMenu');
+  if (!input || !menu) return;
+  let items = [], highlighted = -1, debounce = null, querySeq = 0;
+
+  function renderMenu(data) {
+    items = [];
+    if (data.parent) items.push({ label: '..', path: data.parent, up: true });
+    (data.entries || []).forEach(e => items.push({ label: e.name + '/', path: e.path }));
+    highlighted = items.length ? 0 : -1;
+    let h = '<div class="cwd-current">' + _esc(data.path) + '</div>';
+    if (!items.length) h += '<div class="cwd-current">No subfolders</div>';
+    items.forEach((it, i) => {
+      h += '<button type="button" class="cwd-item' + (i === highlighted ? ' hl' : '') + '" data-idx="' + i + '" role="option">' +
+        '<span class="cwd-ic">' + (it.up ? '↩' : '▸') + '</span>' + _esc(it.label) + '</button>';
+    });
+    menu.innerHTML = h;
+    menu.style.display = 'block';
+  }
+  async function query() {
+    const seq = ++querySeq;
+    const raw = input.value.trim() || '~';
+    try {
+      const d = await _j('/api/fs/list-dir?path=' + encodeURIComponent(raw));
+      if (seq !== querySeq) return;
+      renderMenu(d);
+    } catch (_) {
+      if (seq === querySeq) menu.style.display = 'none';
+    }
+  }
+  function choose(item) {
+    if (!item) return;
+    input.value = item.path;
+    query();
+    input.focus();
+  }
+  input.addEventListener('input', () => { clearTimeout(debounce); debounce = setTimeout(query, 150); });
+  input.addEventListener('focus', query);
+  input.addEventListener('keydown', e => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (!items.length) return;
+      highlighted = e.key === 'ArrowDown'
+        ? Math.min(items.length - 1, highlighted + 1)
+        : Math.max(0, highlighted - 1);
+      menu.querySelectorAll('.cwd-item').forEach((el, i) => el.classList.toggle('hl', i === highlighted));
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (highlighted >= 0 && items[highlighted]) choose(items[highlighted]);
+      else menu.style.display = 'none';
+    } else if (e.key === 'Escape') {
+      menu.style.display = 'none';
+    }
+  });
+  menu.addEventListener('mousedown', e => {
+    const btn = e.target.closest('.cwd-item');
+    if (!btn) return;
+    e.preventDefault();
+    choose(items[parseInt(btn.dataset.idx, 10)]);
+  });
+  document.addEventListener('click', e => {
+    if (!e.target.closest('.cwd-wrap')) menu.style.display = 'none';
+  });
+})();
 
 loadSessions();
 </script>
