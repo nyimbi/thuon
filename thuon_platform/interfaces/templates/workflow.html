@@ -616,7 +616,7 @@ async function runWorkflow(dry) {
   const panel = document.getElementById('resultsPanel');
   const body = document.getElementById('resultsBody');
   panel.style.display = '';
-  body.innerHTML = '<p style="color:var(--text-muted)">' + (dry ? 'Validating and planning (nothing will execute)…' : 'Running workflow…') + '</p>';
+  body.innerHTML = '<p style="color:var(--text-muted)">' + (dry ? 'Validating and planning (nothing will execute)…' : 'Running workflow…') + window.ThuonUI.activityDots() + '</p>';
   try {
     let pid = null;
     try { pid = localStorage.getItem('thuon_project_id'); } catch (_) {}

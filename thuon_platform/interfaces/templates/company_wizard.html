@@ -217,7 +217,7 @@ function ask() {
 }
 
 async function handleWebsite(url) {
-  const thinking = bubble('ai', '<span class="wz-hint">Fetching your website and extracting company details…</span>');
+  const thinking = bubble('ai', 'Fetching your website and extracting company details…' + window.ThuonUI.activityDots());
   try {
     const r = await fetch('/api/settings/company/extract', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -319,7 +319,8 @@ document.getElementById('wizGenerate').addEventListener('click', async () => {
   if (!answers.company_name) { showToast('Company name is required', '✗'); return; }
   const status = document.getElementById('genStatus');
   const chips = document.getElementById('fileChips');
-  status.textContent = 'Generating all 9 KB files with AI — this takes a minute…';
+  status.innerHTML = 'Generating all 9 KB files with AI — this takes a minute…' + window.ThuonUI.activityDots() +
+    '<div class="activity-bar" aria-hidden="true"></div>';
   chips.innerHTML = '';
   try {
     const r = await fetch('/api/company_profile_generator', {

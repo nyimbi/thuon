@@ -167,6 +167,7 @@ class TestWorkflowPageAndPins:
 		# Temp connection curve must end exactly at the cursor (no port offset).
 		assert ("tempTo.y + PORT_Y" not in html) and ("tempTo.y + ', ' + tempTo.x" in html)
 		assert 'wf-edge-hit' in html  # fat invisible hit area so connections are clickable
+		assert 'activityDots' in html  # run/dry-run progress indicator
 		home = client.get('/').get_data(as_text=True)
 		assert 'data-capability="lead_discovery"' in home
 		assert 'draggable="true"' in home

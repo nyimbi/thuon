@@ -123,6 +123,9 @@ class TestKBUIAndEndpoint:
 		assert "thuon_wiz_answers" in html
 		assert 'id="wizResetBtn"' in html
 		assert 'Click to edit this answer' in html
+		# Long-running fetch/generate phases show the animated dot wave.
+		assert 'activityDots' in html
+		assert 'activity-bar' in html
 
 	def test_extract_endpoint(self, monkeypatch):
 		monkeypatch.setattr('tools.web_fetch.WebFetcher', _FakeFetcher)

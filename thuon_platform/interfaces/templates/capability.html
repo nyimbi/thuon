@@ -1410,8 +1410,8 @@ async function sendCapChat() {
   _capAdd('user', text);
   _capHistory.push({ role: 'user', content: text });
   const statusEl = _capAdd('assistant', '');
-  statusEl.innerHTML = '<span class="cc-status">Thinking…</span>';
-  const setStatus = t => { statusEl.innerHTML = '<span class="cc-status">' + _esc(t) + '</span>'; };
+  statusEl.innerHTML = '<span class="cc-status">Thinking…' + window.ThuonUI.activityDots() + '</span>';
+  const setStatus = t => { statusEl.innerHTML = '<span class="cc-status">' + _esc(t) + window.ThuonUI.activityDots() + '</span>'; };
 
   const payload = [];
   if (_capContext) {
