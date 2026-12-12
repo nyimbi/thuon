@@ -55,7 +55,7 @@ python3 -c "
 import subprocess
 def run(c):
     try: return subprocess.check_output(c,shell=True,stderr=subprocess.DEVNULL).decode().strip()
-    except: return ''
+    except Exception: return ''
 hostname = run('hostname -s')
 uptime   = run('uptime')
 mem      = run(\"free -h | awk '/Mem/{print \$2,\$3}'\")

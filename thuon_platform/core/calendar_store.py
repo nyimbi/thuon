@@ -218,8 +218,37 @@ class CalendarStore:
 			if base > end:
 				continue
 			exceptions = set(row.get('exceptions') or [])
-			n = 0
-			cur = base
+			import calendar as _cal
+
+			def _occurrence(index: int) -> date:
+				if rec == 'daily':
+					return base + timedelta(days=index)
+				if rec == 'weekly':
+					return base + timedelta(days=7 * index)
+				if rec == 'monthly':
+					total = base.year * 12 + (base.month - 1) + index
+					year, month0 = divmod(total, 12)
+					month = month0 + 1
+					return date(year, month, min(base.day, _cal.monthrange(year, month)[1]))
+				year = base.year + index
+				return date(year, base.month, min(base.day, _cal.monthrange(year, base.month)[1]))
+
+			# Fast-forward to the requested window. Iterating from the series
+			# base with a fixed guard makes an old daily series vanish from
+			# today's calendar (found live with an 800-day-old series).
+			if rec == 'daily':
+				n = max(0, (start - base).days)
+			elif rec == 'weekly':
+				n = max(0, (start - base).days // 7)
+			elif rec == 'monthly':
+				n = max(0, (start.year - base.year) * 12 + start.month - base.month - 1)
+			else:
+				n = max(0, start.year - base.year - 1)
+			while n > 0 and _occurrence(n - 1) >= start:
+				n -= 1
+			while _occurrence(n) < start:
+				n += 1
+			cur = _occurrence(n)
 			guard = 0
 			while cur <= end and guard < 400:
 				guard += 1
@@ -283,11 +312,13 @@ class CalendarStore:
 		return self._expand([self._row(r) for r in rows], start_iso, end_iso)
 
 	def for_date(self, date_str: str) -> list[dict[str, Any]]:
+		day = str(date_str or '')[:10]
 		rows = self._db.execute(
-			'SELECT * FROM events WHERE date=? ORDER BY time ASC',
-			(date_str,),
+			'SELECT * FROM events WHERE date <= ? ORDER BY time ASC',
+			(day,),
 		).fetchall()
-		return [self._row(r) for r in rows]
+		expanded = self._expand([self._row(r) for r in rows], day, day)
+		return [e for e in expanded if str(e.get('date') or '')[:10] == day]
 
 	def due_alerts(self) -> list[dict[str, Any]]:
 		"""Return events whose alert_days threshold has been crossed but not yet fired.

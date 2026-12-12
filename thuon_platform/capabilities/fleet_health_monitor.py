@@ -33,7 +33,7 @@ python3 -c "
 import subprocess, re, os
 def run(cmd):
     try: return subprocess.check_output(cmd,shell=True,stderr=subprocess.DEVNULL).decode().strip()
-    except: return ''
+    except Exception: return ''
 
 uptime_s   = run('cat /proc/uptime').split()[0]
 uptime_d   = round(float(uptime_s)/86400, 2)

@@ -7,6 +7,16 @@ import json
 import hashlib
 
 
+def _cell(row, key, index=0):
+	"""Read a column from either a RealDictRow/dict or a tuple row."""
+	if isinstance(row, dict):
+		return row.get(key)
+	try:
+		return row[index]
+	except (IndexError, KeyError, TypeError):
+		return None
+
+
 class ResultStore:
 	"""
 	Append-only store for capability results with diff support.
@@ -84,10 +94,10 @@ class ResultStore:
 				)
 				return [
 					{
-						'version':      r[0],
-						'content_hash': r[1],
-						'result':       json.loads(r[2]),
-						'created_at':   str(r[3]),
+						'version':      _cell(r, 'version', 0),
+						'content_hash': _cell(r, 'content_hash', 1),
+						'result':       json.loads(_cell(r, 'result_json', 2) or 'null'),
+						'created_at':   str(_cell(r, 'created_at', 3)),
 					}
 					for r in (rows or [])
 				]

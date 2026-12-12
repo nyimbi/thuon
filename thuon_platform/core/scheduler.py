@@ -65,6 +65,26 @@ def _job_task_reminders() -> None:
 	log.info('task_reminders job ran (today=%s overdue=%s)', due_today, overdue)
 
 
+def _job_calendar_alerts() -> None:
+	from core.calendar_store import get_calendar_store
+	from core.notification_bus import get_notification_bus
+
+	store = get_calendar_store()
+	alerts = store.due_alerts()
+	bus = get_notification_bus()
+	for alert in alerts:
+		bus.publish(
+			event='calendar_alert',
+			title=alert.get('title') or 'Calendar alert',
+			body=f"In {alert.get('_days_until')} day(s) ({alert.get('date')})",
+			url='/calendar',
+		)
+		store.mark_alerted(alert['id'], int(alert.get('_threshold') or 0),
+		                   occ_date=alert.get('date') if alert.get('recurrence') else None)
+	if alerts:
+		log.info('calendar_alerts fired %s alert(s)', len(alerts))
+
+
 def _job_blog_suggestions() -> None:
 	from core.notification_bus import get_notification_bus
 	bus = get_notification_bus()
@@ -134,13 +154,14 @@ def start(app=None) -> None:
 	with _start_lock:
 		if _started:
 			return
+		settings = get_settings()
+		enabled = settings.get_setting('scheduler.enabled', True)
+		if not enabled:
+			# Do NOT latch _started: re-enabling the config at runtime must
+			# allow a later start() to take effect.
+			log.info('Scheduler disabled by config.')
+			return
 		_started = True
-
-	settings = get_settings()
-	enabled = settings.get_setting('scheduler.enabled', True)
-	if not enabled:
-		log.info('Scheduler disabled by config.')
-		return
 
 	interval_h = settings.get_setting('scheduler.rfp_discovery_interval_hours', 6)
 	blog_day   = settings.get_setting('scheduler.blog_suggestions_day', 'monday').lower()
@@ -151,6 +172,7 @@ def start(app=None) -> None:
 	schedule.every(1).hours.do(lambda: _run_job('kb_reload', _job_kb_reload))
 	schedule.every().day.at(f'{social_h:02d}:00').do(lambda: _run_job('social_daily', _job_social_daily))
 	schedule.every().day.at('08:00').do(lambda: _run_job('task_reminders', _job_task_reminders))
+	schedule.every(1).hours.do(lambda: _run_job('calendar_alerts', _job_calendar_alerts))
 
 	_day_map = {
 		'monday': schedule.every().monday,

@@ -99,12 +99,19 @@ class RAGIndex:
 		self._avgdl = (sum(c.length for c in self.chunks) / len(self.chunks)) if self.chunks else 1.0
 		self._signature = (sig, registry_sig)
 
-	def _registry_signature(self) -> int:
+	def _registry_signature(self) -> str:
+		# Hash the serialized registry contents: editing an existing
+		# capability's description/params must invalidate cached chunks,
+		# not just adding/removing one.
 		try:
+			import hashlib
+			import json as _json
+
 			from interfaces.web_app import CAPABILITY_REGISTRY
-			return len(CAPABILITY_REGISTRY)
+			blob = _json.dumps(CAPABILITY_REGISTRY, sort_keys=True, default=str)
+			return hashlib.sha256(blob.encode('utf-8', errors='replace')).hexdigest()[:16]
 		except Exception:
-			return -1
+			return 'none'
 
 	# ── Chunk builders ────────────────────────────────────────────────────
 

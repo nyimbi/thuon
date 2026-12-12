@@ -1,11 +1,33 @@
 # core/data_handler.py
 
 import logging
+import re
 import psycopg2
 import psycopg2.extras
 from core.settings_manager import get_settings
 
 logger = logging.getLogger('thuon.data_handler')
+
+_IDENT_RE = re.compile(r'[A-Za-z_][A-Za-z0-9_\-]*')
+_CONDITION_RE = re.compile(r"[A-Za-z0-9_\.\s=<>!%+\-(),']*(?:%s)?[A-Za-z0-9_\.\s=<>!%+\-(),']*")
+
+
+def _ident(name: str) -> str:
+	"""Validate an SQL identifier (never a quoted literal)."""
+	value = str(name or '').strip()
+	if not _IDENT_RE.fullmatch(value):
+		raise ValueError(f'invalid SQL identifier {value!r}')
+	return value
+
+
+def _condition(value: str) -> str:
+	"""Allow only simple, parameterised WHERE fragments — no statements/comments."""
+	text = str(value or '').strip()
+	if not text or not _CONDITION_RE.fullmatch(text) or any(
+		tok in text.lower() for tok in (';', '--', '/*', '*/', 'drop ', 'insert ', 'update ', 'delete ', 'union ')):
+		raise ValueError(f'invalid SQL condition {value!r}')
+	return text
+
 
 
 class DatabaseHandler:
@@ -69,8 +91,8 @@ class DatabaseHandler:
 			return []
 
 	def create_table(self, table_name: str, schema: dict) -> bool:
-		cols = ', '.join(f'"{k}" {v}' for k, v in schema.items())
-		sql = f'CREATE TABLE IF NOT EXISTS "{table_name}" ({cols})'
+		cols = ', '.join(f'"{_ident(k)}" {v}' for k, v in schema.items())
+		sql = f'CREATE TABLE IF NOT EXISTS "{_ident(table_name)}" ({cols})'
 		conn = self._ensure_connected()
 		if conn is None:
 			return False
@@ -90,7 +112,7 @@ class DatabaseHandler:
 			return False
 		try:
 			with conn.cursor() as cur:
-				cur.execute(f'DROP TABLE IF EXISTS "{table_name}"')
+				cur.execute(f'DROP TABLE IF EXISTS "{_ident(table_name)}"')
 			conn.commit()
 			return True
 		except Exception as e:
@@ -102,9 +124,9 @@ class DatabaseHandler:
 		conn = self._ensure_connected()
 		if conn is None:
 			return False
-		cols = ', '.join(f'"{k}"' for k in data)
+		cols = ', '.join(f'"{_ident(k)}"' for k in data)
 		placeholders = ', '.join(['%s'] * len(data))
-		sql = f'INSERT INTO "{table_name}" ({cols}) VALUES ({placeholders})'
+		sql = f'INSERT INTO "{_ident(table_name)}" ({cols}) VALUES ({placeholders})'
 		try:
 			with conn.cursor() as cur:
 				cur.execute(sql, list(data.values()))
@@ -116,17 +138,17 @@ class DatabaseHandler:
 			return False
 
 	def fetch_data(self, table_name: str, condition: str | None = None, params: tuple = ()) -> list[dict]:
-		sql = f'SELECT * FROM "{table_name}"'
+		sql = f'SELECT * FROM "{_ident(table_name)}"'
 		if condition:
-			sql += f' WHERE {condition}'
+			sql += f' WHERE {_condition(condition)}'
 		return self.execute_query(sql, params)
 
 	def update_data(self, table_name: str, updates: dict, condition: str, params: tuple = ()) -> bool:
 		conn = self._ensure_connected()
 		if conn is None:
 			return False
-		set_clause = ', '.join(f'"{k}" = %s' for k in updates)
-		sql = f'UPDATE "{table_name}" SET {set_clause} WHERE {condition}'
+		set_clause = ', '.join(f'"{_ident(k)}" = %s' for k in updates)
+		sql = f'UPDATE "{_ident(table_name)}" SET {set_clause} WHERE {_condition(condition)}'
 		all_params = list(updates.values()) + list(params)
 		try:
 			with conn.cursor() as cur:
@@ -142,7 +164,7 @@ class DatabaseHandler:
 		conn = self._ensure_connected()
 		if conn is None:
 			return False
-		sql = f'DELETE FROM "{table_name}" WHERE {condition}'
+		sql = f'DELETE FROM "{_ident(table_name)}" WHERE {_condition(condition)}'
 		try:
 			with conn.cursor() as cur:
 				cur.execute(sql, params)

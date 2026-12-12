@@ -4724,6 +4724,12 @@ def create_app() -> Flask:
 		ok = _store.delete_occurrence(event_id, occ) if occ else _store.delete(event_id)
 		return jsonify({'ok': ok})
 
+	@app.route('/api/calendar/alerts')
+	def calendar_alerts():
+		from core.calendar_store import get_calendar_store
+
+		return jsonify({'alerts': get_calendar_store().due_alerts()})
+
 	@app.route('/api/events/sync_rfp', methods=['POST'])
 	def events_sync_rfp():
 		from core.calendar_store import get_calendar_store

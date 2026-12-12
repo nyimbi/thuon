@@ -25,7 +25,7 @@ import subprocess, re
 
 def run(cmd):
     try: return subprocess.check_output(cmd,shell=True,stderr=subprocess.DEVNULL).decode().strip()
-    except: return ''
+    except Exception: return ''
 
 miners = {names}
 procs  = run('ps aux')
@@ -41,7 +41,7 @@ for line in auth_log.splitlines():
 # Count authorized_keys entries
 auth_keys = run('cat /root/.ssh/authorized_keys 2>/dev/null | grep -c ^ssh || echo 0')
 try: auth_key_count = int(auth_keys)
-except: auth_key_count = -1
+except Exception: auth_key_count = -1
 
 # Listening ports
 ports = run(\"ss -tlnp | awk 'NR>1{{print \$4}}' | sort -u\")

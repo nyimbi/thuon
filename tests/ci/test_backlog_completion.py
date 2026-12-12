@@ -74,6 +74,19 @@ class TestCalendarOccurrences:
 		dates = [r['date'] for r in store._expand([ev], '2026-01-01', '2026-05-31')]
 		assert dates == ['2026-01-31', '2026-02-28', '2026-03-31', '2026-04-30', '2026-05-31']
 
+	def test_old_recurring_series_still_expands_into_current_window(self, tmp_path):
+		from core.calendar_store import CalendarStore
+
+		store = CalendarStore(tmp_path / 'cal.db')
+		today = date.today()
+		old = (today - timedelta(days=800)).isoformat()
+		ev = store.create('Ancient daily', old, 'other', recurrence='daily')
+		mon = store.for_month(today.year, today.month)
+		occ = [e for e in mon if e['title'] == 'Ancient daily']
+		assert len(occ) >= 25  # full current month, not truncated by iteration guard
+		assert all(e['date'].startswith(f'{today.year:04d}-{today.month:02d}') for e in occ)
+		assert len([e for e in store.upcoming(days=7) if e['title'] == 'Ancient daily']) == 8  # today through +7d inclusive
+
 	def test_recurring_alerts_fire_per_occurrence(self, tmp_path):
 		from core.calendar_store import CalendarStore
 

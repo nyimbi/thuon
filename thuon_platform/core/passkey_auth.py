@@ -26,12 +26,16 @@ def _db_path() -> Path:
 
 def _connect() -> sqlite3.Connection:
 	global _conn
-	if _conn is None:
-		path = _db_path()
-		path.parent.mkdir(parents=True, exist_ok=True)
-		_conn = sqlite3.connect(str(path), check_same_thread=False)
-		_conn.row_factory = sqlite3.Row
-		with _LOCK:
+	if _conn is not None:
+		return _conn
+	# Fully serialized init (RLock: callers like add_credential already
+	# hold it); without this, concurrent first calls leak connections.
+	with _LOCK:
+		if _conn is None:
+			path = _db_path()
+			path.parent.mkdir(parents=True, exist_ok=True)
+			_conn = sqlite3.connect(str(path), check_same_thread=False)
+			_conn.row_factory = sqlite3.Row
 			_conn.execute(
 				"""CREATE TABLE IF NOT EXISTS passkey_credentials (
 					credential_id TEXT PRIMARY KEY,

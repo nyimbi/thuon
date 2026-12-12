@@ -37,7 +37,8 @@ CREATE TABLE IF NOT EXISTS runs (
 	current_step  TEXT,
 	started_at    REAL NOT NULL,
 	updated_at    REAL NOT NULL,
-	error         TEXT
+	error         TEXT,
+	spec          TEXT
 );
 
 CREATE TABLE IF NOT EXISTS step_results (
@@ -76,6 +77,13 @@ class PipelineCheckpointStore:
 		conn = sqlite3.connect(str(self._path), check_same_thread=False)
 		conn.row_factory = sqlite3.Row
 		conn.executescript(_DDL)
+		# Migration: runs.spec for dynamic/inline pipeline resume.
+		try:
+			cols = {r[1] for r in conn.execute('PRAGMA table_info(runs)').fetchall()}
+			if 'spec' not in cols:
+				conn.execute('ALTER TABLE runs ADD COLUMN spec TEXT')
+		except Exception:
+			pass
 		conn.commit()
 		return conn
 
@@ -103,16 +111,17 @@ class PipelineCheckpointStore:
 
 	# ── public API ────────────────────────────────────────────────────────────
 
-	def start_run(self, pipeline_name: str, inputs: dict) -> str:
+	def start_run(self, pipeline_name: str, inputs: dict, spec: dict | None = None) -> str:
 		"""Create a new run record and return its run_id."""
 		run_id = self._new_id()
 		now    = self._now()
 		with self._lock:
 			self._db.execute(
 				"""INSERT INTO runs
-				   (id, pipeline_name, inputs, status, current_step, started_at, updated_at)
-				   VALUES (?, ?, ?, 'running', NULL, ?, ?)""",
-				(run_id, pipeline_name, self._dumps(inputs), now, now),
+				   (id, pipeline_name, inputs, status, current_step, started_at, updated_at, spec)
+				   VALUES (?, ?, ?, 'running', NULL, ?, ?, ?)""",
+				(run_id, pipeline_name, self._dumps(inputs), now, now,
+				 self._dumps(spec) if spec is not None else None),
 			)
 			self._db.commit()
 		return run_id
@@ -226,6 +235,8 @@ class PipelineCheckpointStore:
 			return None
 		d = dict(row)
 		d['inputs'] = self._loads(d.get('inputs'))
+		if d.get('spec') is not None:
+			d['spec'] = self._loads(d.get('spec'))
 		return d
 
 	def list_runs(
@@ -260,6 +271,8 @@ class PipelineCheckpointStore:
 		for row in rows:
 			d = dict(row)
 			d['inputs'] = self._loads(d.get('inputs'))
+			if d.get('spec') is not None:
+				d['spec'] = self._loads(d.get('spec'))
 			result.append(d)
 		return result
 

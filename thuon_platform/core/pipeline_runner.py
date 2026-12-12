@@ -142,13 +142,17 @@ class PipelineRunner:
 		if run_id:
 			resume_data = cs.resume_run(run_id) if cs else None
 		else:
-			run_id = cs.start_run(pipeline_name, inputs) if cs else None
+			run_id = cs.start_run(pipeline_name, inputs, spec=spec) if cs else None
 			resume_data = None
 		self.last_run_id = run_id
 
 		# Restore already-completed steps
 		if resume_data:
-			step_results: dict[str, dict] = dict(resume_data.get('completed_steps', {}))
+			_raw_steps: dict[str, dict] = dict(resume_data.get('completed_steps', {}))
+			step_results = {
+				k: (v.get('result') if isinstance(v, dict) and 'result' in v else v)
+				for k, v in _raw_steps.items()
+			}
 			resume_from: str | None = resume_data.get('resume_from_step')
 			logger.info(
 				'Resuming pipeline %s run %s (%d steps already done)',
@@ -335,10 +339,14 @@ class PipelineRunner:
 		resume_data = cs.resume_run(run_id)
 		if not resume_data:
 			raise ValueError(f'Run {run_id!r} not found or not resumable')
+		stored_spec = (resume_data.get('run') or {}).get('spec')
 		pipeline_name = resume_data['run']['pipeline_name']
 		stored_inputs = resume_data['run'].get('inputs', {})
 		merged_inputs = {**stored_inputs, **(inputs or {})}
-		return self.run(pipeline_name, merged_inputs, run_id=run_id)
+		# Dynamic/inline pipelines were never written to disk, so resume
+		# from the persisted spec when the name does not resolve to a file.
+		target: Any = stored_spec if isinstance(stored_spec, dict) and stored_spec.get('steps') else pipeline_name
+		return self.run(target, merged_inputs, run_id=run_id)
 
 	def _load(self, pipeline: str | dict) -> dict:
 		if isinstance(pipeline, dict):
