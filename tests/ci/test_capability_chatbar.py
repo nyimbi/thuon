@@ -84,3 +84,34 @@ class TestCapabilityPageChat:
 		home = _create_test_app().test_client().get('/').get_data(as_text=True)
 		assert 'id="scrollLatestPill"' in home
 		assert 'thuon:ask-item' in home
+
+
+class TestFieldTypes:
+	"""Each param type renders its appropriate input (checkbox, number, select…)."""
+
+	def _page(self, cap):
+		return _create_test_app().test_client().get(f'/capability/{cap}').get_data(as_text=True)
+
+	def test_bool_and_checkbox_params_render_checkboxes(self):
+		html = self._page('blog_section_writer')
+		assert 'type="checkbox"' in html and 'name="is_full_post"' in html
+		builder = self._page('capability_builder')
+		assert 'name="write_files"' in builder and 'type="checkbox"' in builder
+
+	def test_float_renders_number_with_any_step(self):
+		html = self._page('proposal_win_probability')
+		assert 'name="bid_score"' in html and 'step="any"' in html
+
+	def test_select_param_renders_dropdown_with_choices(self):
+		html = self._page('deep_researcher')
+		assert '<select' in html and 'name="level"' in html
+		assert '<option value="phd"' in html
+
+	def test_dict_param_renders_json_textarea(self):
+		html = self._page('proposal_compositor')
+		assert 'name="context_data"' in html and 'data-ptype="json"' in html
+
+	def test_textarea_param_submits_as_string_not_list(self):
+		html = self._page('capability_builder')
+		assert 'data-ptype="str"' in html  # description textarea keeps its string value
+		assert "el.dataset.ptype === 'str'" in html

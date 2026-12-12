@@ -117,11 +117,12 @@
 .wf-inspector h3 { font-family: var(--heading-font); font-size: 13.5px; margin-bottom: 4px; }
 .wf-inspector .insp-sub { font-size: 11.5px; color: var(--text-muted); margin-bottom: 12px; word-break: break-word; }
 .wf-inspector label { display: block; font-size: 11px; font-weight: 650; color: var(--text-secondary); margin: 12px 0 4px; }
-.wf-inspector input, .wf-inspector textarea {
+.wf-inspector input, .wf-inspector textarea, .wf-inspector select {
   width: 100%; padding: 8px 10px; border: 1px solid var(--border-mid); border-radius: var(--r-sm);
   background: var(--bg-elevated); color: var(--text-primary); font-size: 12.5px; font-family: inherit; resize: vertical;
 }
 .wf-inspector textarea.mono { font-family: 'JetBrains Mono', monospace; font-size: 11.5px; line-height: 1.5; }
+.wf-check-input { width: 18px !important; height: 18px; accent-color: var(--accent); cursor: pointer; margin-top: 4px; }
 .wf-inspector textarea.invalid { border-color: var(--red); }
 .insp-err { color: var(--red); font-size: 11.5px; margin-top: 4px; display: none; }
 .insp-help { font-size: 11.5px; color: var(--text-muted); line-height: 1.6; margin-top: 12px; }
@@ -354,16 +355,28 @@ function renderInspector() {
     const has = node.params && p.name in node.params;
     const val = has ? node.params[p.name] : p.default;
     let input = '';
-    if (p.type === 'list') {
+    if (p.type === 'bool' || p.type === 'checkbox') {
+      const checked = val === true || val === 'true' || val === 1;
+      input = '<input type="checkbox" class="wf-check-input" data-param="' + _esc(p.name) + '" data-ptype="bool"' + (checked ? ' checked' : '') + '>';
+    } else if (p.type === 'list') {
       const text = Array.isArray(val) ? val.join('\n') : (val == null ? '' : String(val));
       input = '<textarea class="mono" rows="3" data-param="' + _esc(p.name) + '" data-ptype="list">' + _esc(text) + '</textarea>';
-    } else if (p.type === 'textarea') {
+    } else if (p.type === 'textarea' || p.type === 'text') {
       const text = val == null ? '' : String(val);
       input = '<textarea class="mono" rows="4" data-param="' + _esc(p.name) + '" data-ptype="str" placeholder="' + _esc(p.description || '') + '">' + _esc(text) + '</textarea>';
+    } else if (p.type === 'dict') {
+      const text = val == null ? '{}' : (typeof val === 'string' ? val : JSON.stringify(val, null, 2));
+      input = '<textarea class="mono" rows="4" data-param="' + _esc(p.name) + '" data-ptype="json" placeholder="{}">' + _esc(text) + '</textarea>';
+    } else if (p.type === 'select' || p.choices || p.options) {
+      const opts = p.choices || p.options || [];
+      input = '<select data-param="' + _esc(p.name) + '" data-ptype="str">' +
+        opts.map(o => '<option value="' + _esc(o) + '"' + (String(o) === String(val == null ? '' : val) ? ' selected' : '') + '>' + _esc(o) + '</option>').join('') + '</select>';
     } else if (p.type === 'date') {
       input = '<input type="date" data-param="' + _esc(p.name) + '" data-ptype="date" value="' + _esc(val || todayStr) + '">';
-    } else if (p.type === 'int') {
-      input = '<input type="number" data-param="' + _esc(p.name) + '" data-ptype="int" value="' + _esc(val == null ? '' : val) + '">';
+    } else if (p.type === 'int' || p.type === 'number') {
+      input = '<input type="number" step="1" data-param="' + _esc(p.name) + '" data-ptype="int" value="' + _esc(val == null ? '' : val) + '">';
+    } else if (p.type === 'float') {
+      input = '<input type="number" step="any" data-param="' + _esc(p.name) + '" data-ptype="float" value="' + _esc(val == null ? '' : val) + '">';
     } else {
       input = '<input type="text" data-param="' + _esc(p.name) + '" data-ptype="str" value="' + _esc(val == null ? '' : val) + '" placeholder="' + _esc(p.description || '') + '">';
     }
@@ -393,6 +406,10 @@ function renderInspector() {
       if (body) body.textContent = paramsSummary(node);
       validateNodeParams(node);
     });
+    field.addEventListener('change', () => {
+      node.params = collectFormParams(node);
+      validateNodeParams(node);
+    });
   });
   document.getElementById('inspDelNode').addEventListener('click', () => deleteNode(node.id));
 }
@@ -401,9 +418,13 @@ function collectFormParams(node) {
   const out = { ...node.params };
   document.querySelectorAll('#nodeParamsForm [data-param]').forEach(field => {
     const key = field.dataset.param;
-    if (field.dataset.ptype === 'list') {
+    if (field.type === 'checkbox') {
+      out[key] = field.checked;
+    } else if (field.dataset.ptype === 'list') {
       out[key] = field.value.split('\n').map(s => s.trim()).filter(Boolean);
-    } else if (field.dataset.ptype === 'int') {
+    } else if (field.dataset.ptype === 'json') {
+      try { out[key] = JSON.parse(field.value || '{}'); } catch (_) { out[key] = field.value; }
+    } else if (field.dataset.ptype === 'int' || field.dataset.ptype === 'float') {
       if (field.value === '') delete out[key]; else out[key] = Number(field.value);
     } else {
       out[key] = field.value;

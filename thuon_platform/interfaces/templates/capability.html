@@ -166,6 +166,10 @@
   margin-top: 4px;
   font-family: 'JetBrains Mono', monospace;
 }
+.cap-check {
+  width: 18px; height: 18px; flex-shrink: 0;
+  accent-color: var(--accent); cursor: pointer;
+}
 
 /* Run button */
 .form-panel-footer {
@@ -684,16 +688,74 @@
           <textarea
             class="t-input t-textarea"
             name="{{ param.name }}"
+            data-ptype="list"
             rows="3"
             placeholder="One item per line{% if param.default %} (default: {{ param.default | join(', ') }}){% endif %}"
             aria-label="{{ param.name }}"
           >{% if param.default %}{{ param.default | join('\n') }}{% endif %}</textarea>
           <div class="cap-hint">↵ One value per line</div>
 
-          {% elif param.type == 'textarea' %}
+          {% elif param.type in ('bool', 'checkbox') %}
+          <label style="display:flex;align-items:center;gap:9px;font-size:13px;color:var(--text-primary);padding:4px 0;cursor:pointer">
+            <input
+              type="checkbox"
+              class="cap-check"
+              name="{{ param.name }}"
+              data-ptype="bool"
+              {% if param.default %}checked{% endif %}
+              aria-label="{{ param.name }}"
+            >
+            <span>{{ param.description or param.name | replace('_', ' ') | title }}</span>
+          </label>
+
+          {% elif param.type in ('int', 'number') %}
+          <input
+            type="number"
+            step="1"
+            class="t-input"
+            name="{{ param.name }}"
+            value="{{ param.default if param.default is not none else '' }}"
+            {% if param.required %}required aria-required="true"{% endif %}
+            aria-label="{{ param.name }}"
+          >
+          {% if param.description %}<div class="cap-hint">{{ param.description }}</div>{% endif %}
+
+          {% elif param.type == 'float' %}
+          <input
+            type="number"
+            step="any"
+            class="t-input"
+            name="{{ param.name }}"
+            value="{{ param.default if param.default is not none else '' }}"
+            {% if param.required %}required aria-required="true"{% endif %}
+            aria-label="{{ param.name }}"
+          >
+          {% if param.description %}<div class="cap-hint">{{ param.description }}</div>{% endif %}
+
+          {% elif param.type == 'select' or param.choices or param.options %}
+          <select class="t-input" name="{{ param.name }}" aria-label="{{ param.name }}">
+            {% for opt in (param.choices or param.options or []) %}
+            <option value="{{ opt }}" {% if opt == param.default %}selected{% endif %}>{{ opt }}</option>
+            {% endfor %}
+          </select>
+          {% if param.description %}<div class="cap-hint">{{ param.description }}</div>{% endif %}
+
+          {% elif param.type == 'dict' %}
+          <textarea
+            class="t-input t-textarea mono"
+            name="{{ param.name }}"
+            data-ptype="json"
+            rows="4"
+            placeholder="{}"
+            aria-label="{{ param.name }}"
+          >{% if param.default %}{{ param.default | tojson }}{% endif %}</textarea>
+          <div class="cap-hint">JSON object{% if param.description %} · {{ param.description }}{% endif %}</div>
+
+          {% elif param.type in ('textarea', 'text') %}
           <textarea
             class="t-input t-textarea"
             name="{{ param.name }}"
+            data-ptype="str"
             rows="4"
             placeholder="{{ param.description or ('Enter ' ~ param.name | replace('_', ' ')) }}"
             {% if param.required %}required aria-required="true"{% endif %}
@@ -711,21 +773,12 @@
           >
           <div class="cap-hint">Defaults to today ({{ today }})</div>
 
-          {% elif param.type == 'int' %}
-          <input
-            type="number"
-            class="t-input"
-            name="{{ param.name }}"
-            value="{{ param.default or '' }}"
-            {% if param.required %}required aria-required="true"{% endif %}
-            aria-label="{{ param.name }}"
-          >
-
           {% else %}
           <input
             type="text"
             class="t-input"
             name="{{ param.name }}"
+            data-ptype="str"
             placeholder="{% if param.default %}{{ param.default }}{% else %}Enter {{ param.name | replace('_', ' ') }}{% endif %}"
             {% if param.required %}required aria-required="true"{% endif %}
             aria-label="{{ param.name }}"
@@ -1021,14 +1074,25 @@ function buildPayload() {
   const payload = {};
   for (const [key, val] of fd.entries()) {
     const el = form.querySelector(`[name="${key}"]`);
-    if (el && el.tagName === 'TEXTAREA') {
-      payload[key] = val.split('\n').map(s => s.trim()).filter(Boolean);
+    if (el && el.type === 'checkbox') {
+      payload[key] = el.checked;
+    } else if (el && el.tagName === 'TEXTAREA') {
+      if (el.dataset.ptype === 'json') {
+        try { payload[key] = JSON.parse(val || '{}'); } catch (_) { payload[key] = {}; }
+      } else if (el.dataset.ptype === 'str') {
+        payload[key] = val;
+      } else {
+        payload[key] = val.split('\n').map(s => s.trim()).filter(Boolean);
+      }
     } else if (el && el.type === 'number') {
       payload[key] = val === '' ? undefined : Number(val);
     } else {
       payload[key] = val;
     }
   }
+  form.querySelectorAll('input[type="checkbox"][name]').forEach(el => {
+    payload[el.name] = el.checked;
+  });
   try {
     const pid = localStorage.getItem('thuon_project_id');
     if (pid) payload._project_id = pid;
