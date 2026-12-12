@@ -2184,6 +2184,29 @@ def create_app() -> Flask:
 						system_extra = (system_extra + '\n\n' + context).strip()
 			except Exception:
 				store = None
+		try:
+			from core.rag_index import format_context, search_system
+			last_user_text = next(
+				(str(m.get('content') or '') for m in reversed(messages)
+				 if isinstance(m, dict) and m.get('role') == 'user'),
+				'',
+			)
+			wants_rag = bool(body.get('rag')) or bool(re.search(
+				r'\b(capabilit|skills?|architect|how does|how do|which|workflow|pipeline|module|rag|config|endpoint|where is)\b',
+				last_user_text.lower(),
+			))
+			if wants_rag and last_user_text:
+				cap_name = str(body.get('capability_name') or '')
+				rag_query = f'{cap_name} {last_user_text}'.strip() if cap_name else last_user_text
+				hits = [h for h in search_system(rag_query, top_k=5) if h['score'] >= 2.0]
+				if hits:
+					system_extra = (
+						system_extra
+						+ '\n\nRetrieved Thuon system knowledge for this question (cite by title):\n'
+						+ format_context(hits)
+					).strip()
+		except Exception:
+			pass
 		for event in stream_chat(
 			messages, CAPABILITY_REGISTRY, _execute_tool, endpoint, model,
 			system_extra=system_extra,
@@ -2503,6 +2526,16 @@ def create_app() -> Flask:
 		payload = json.dumps(run.get('result'), indent=2, default=str)
 		return Response(payload, mimetype='application/json',
 		                headers={'Content-Disposition': f'attachment; filename="{run["capability"]}-{run_id}.json"'})
+
+	@app.route('/api/system-search', methods=['GET'])
+	def system_search_endpoint():
+		from core.rag_index import search_system
+		q = str(request.args.get('q') or '')
+		try:
+			top_k = max(1, min(20, int(request.args.get('limit') or 8)))
+		except Exception:
+			top_k = 8
+		return jsonify({'query': q, 'results': search_system(q, top_k=top_k)})
 
 	@app.route('/interactions')
 	def interactions_page():

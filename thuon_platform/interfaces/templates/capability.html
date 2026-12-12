@@ -1438,7 +1438,7 @@ async function sendCapChat() {
     const r = await fetch('/api/chat/stream', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ messages: payload, conversation_id: _capConversationId || '' }),
+      body: JSON.stringify({ messages: payload, conversation_id: _capConversationId || '', rag: true, capability_name: CAP_NAME }),
     });
     if (!r.ok || !r.body) { statusEl.innerHTML = '<span class="cc-error">Server error: ' + r.status + '</span>'; return; }
     const reader = r.body.getReader();

@@ -24,6 +24,7 @@ import time
 import requests
 
 SEARCH_TOOLS_NAME = 'thuon_search_tools'
+SEARCH_DOCS_NAME = 'thuon_search_docs'
 
 _TYPE_MAP = {
 	'str': 'string', 'string': 'string', 'int': 'integer', 'float': 'number',
@@ -42,7 +43,10 @@ _SYSTEM_PROMPT = (
 	'Write the final answer for a busy human: clear markdown with short '
 	'headings, bullets and tables where they help. Never dump raw JSON. '
 	'Summarise tool results faithfully — name the key findings, numbers '
-	'and entities — and say plainly when a tool returned little or failed.'
+	'and entities — and say plainly when a tool returned little or failed. '
+	'For questions about Thuon itself — how a capability, skill, pipeline or subsystem '
+	'works, where code lives, or which capability fits a need — call thuon_search_docs '
+	'first and cite the returned titles.'
 )
 
 
@@ -91,6 +95,26 @@ def build_tools(registry: dict, names: list[str]) -> list[dict]:
 				'type': 'object',
 				'properties': {
 					'query': {'type': 'string', 'description': 'Keywords describing the task, e.g. "lead generation prospects"'},
+				},
+				'required': ['query'],
+			},
+		},
+	})
+	tools.append({
+		'type': 'function',
+		'function': {
+			'name': SEARCH_DOCS_NAME,
+			'description': (
+				'Search Thuon\'s own system knowledge base: capability registry entries, '
+				'capability and core source code, docs, and SKILL.md skills. Use this '
+				'whenever the user asks how Thuon works, how a capability/skill/pipeline '
+				'is designed, where something lives, or which capability fits a need. '
+				'Cite the returned titles in your answer.'
+			),
+			'parameters': {
+				'type': 'object',
+				'properties': {
+					'query': {'type': 'string', 'description': 'Search terms, e.g. "lead_discovery Tier-3 push gate" or "how are capabilities registered"'},
 				},
 				'required': ['query'],
 			},
@@ -213,8 +237,18 @@ def stream_chat(
 			args = _parse_args(fn.get('arguments'))
 			yield {'type': 'tool_start', 'name': name, 'arguments': args}
 			started = time.time()
-			meta = name == SEARCH_TOOLS_NAME
-			if meta:
+			meta = name in (SEARCH_TOOLS_NAME, SEARCH_DOCS_NAME)
+			if name == SEARCH_DOCS_NAME:
+				from core.rag_index import search_system
+				hits = search_system(str(args.get('query') or ''), top_k=6)
+				result: object = {
+					'results': [
+						{'title': h['title'], 'path': h['path'], 'source': h['source'], 'text': h['text'][:1500]}
+						for h in hits
+					],
+					'note': 'Ground your answer in these sources and cite their titles.',
+				}
+			elif meta:
 				found = shortlist_names(registry, str(args.get('query') or ''), top_k=8)
 				for n in found:
 					if n not in names:
