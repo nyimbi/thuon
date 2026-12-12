@@ -745,10 +745,12 @@ class TestSpecLoop:
 	PRD_V2 = ('## PRD\n'
 	          '## Philosophy\nCategory-defining belief: verification is a computation, not a manual step. Axiom: every claim is checked.\n'
 	          '## Competitive research\nCompetitors: Alpha ($10/mo, https://alpha.example.com) and Beta (https://beta.example.com). Gap: no cited verification.\n'
+	          'Feature parity matrix: vs Alpha/Beta best-in-class leaders — every material feature marked Adopt/Exceed/Waive with rationale.\n'
 	          '## Jobs to be done\nWhen a release is cut, the operator wants confidence it works (functional), calm (emotional), and auditability (social).\n'
 	          '## Pain points\nPain point: manual checks are skipped under deadline. Root cause: no automation. Severity: high.\n'
 	          '## TRIZ analysis\nContradiction: more checks slow releases; Ideal Final Result: checks verify themselves. Principle: feedback.\n'
 	          '## Innovation\nNovel: self-verifying release gate. Differentiation: cited competitor gap.\n'
+	          'Moat: proprietary verification-evidence corpus plus regulator partnerships; code alone cannot replicate the accumulated evidence.\n'
 	          'Problem: checkout is broken.\nGoals: verify output. Non-goals: deploys.\n'
 	          'FR-1: The system shall echo hello.\nNon-functional requirements: fast (<1s).\n'
 	          'Acceptance criteria: stdout equals hello. Success criteria: suite green.\n'
@@ -807,7 +809,8 @@ class TestSpecLoop:
 		spec = mgr.get_spec(rec['id'])
 		assert spec['status'] == 'drafting'  # revised, not approved
 		issues = ' '.join(spec['critiques'][-1]['issues'])
-		for needle in ('philosophy', 'TRIZ', 'jobs to be done', 'pain points', 'cited competitor'):
+		for needle in ('philosophy', 'TRIZ', 'jobs to be done', 'pain points', 'cited competitor',
+		               'feature parity', 'moat'):
 			assert needle.lower() in issues.lower(), needle
 		assert mgr.get_plan(rec['id']) is None
 
@@ -815,7 +818,8 @@ class TestSpecLoop:
 		mgr, runner, rec = self._setup(tmp_path, [])
 		mgr.request_spec(rec['id'])
 		sent = ' '.join(' '.join(c) for c in runner.calls if 'send-keys' in c)
-		for needle in ('philosophy', 'COMPETITIVE RESEARCH', 'Jobs to be done', 'Pain points', 'TRIZ', 'Innovation'):
+		for needle in ('philosophy', 'COMPETITIVE RESEARCH', 'Jobs to be done', 'Pain points', 'TRIZ', 'Innovation',
+		               'FEATURE PARITY MATRIX', 'MOAT'):
 			assert needle.lower() in sent.lower(), needle
 
 	def test_fast_agent_response_still_reviews(self, tmp_path):

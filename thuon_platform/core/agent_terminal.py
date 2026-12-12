@@ -947,7 +947,10 @@ class AgentTerminalManager:
 		'refuses to be. A reader must be able to state the philosophy back nontrivially and see its consequences.\n'
 		'1) Market context and DEEP COMPETITIVE RESEARCH — direct competitors, indirect alternatives, and the status quo '
 		'(paper/Excel/manual). Include a feature-by-feature comparison, competitor intelligence (scale, pricing, known '
-		'weaknesses), and the gaps nobody serves. Cite sources with URLs; never invent statistics — mark unknowns as unknown.\n'
+		'weaknesses), and the gaps nobody serves. Identify the best-in-class leaders (top 2-3 per segment) and build a '
+		'FEATURE PARITY MATRIX against them: every material capability they offer must be listed and marked Adopt, Exceed, '
+		'or Waive (with a one-line rationale) — a silent omission is a completeness defect; parity-or-better with the best '
+		'in the business is the floor, not the goal. Cite sources with URLs; never invent statistics — mark unknowns as unknown.\n'
 		'2) Jobs to be done — per user segment: functional, emotional, and social jobs; the job map (trigger -> define -> '
 		'locate -> execute -> evaluate); switching forces (push from the old way, pull toward this, anxiety, habit); '
 		'what "progress" means in the customer\'s own terms.\n'
@@ -958,8 +961,12 @@ class AgentTerminalManager:
 		'(separation in time/space/condition, universality, dynamism, feedback, prior action, ...), ending with the '
 		'concrete design moves the contradiction resolution dictates.\n'
 		'5) Innovation and differentiation — what is genuinely novel versus table stakes, which competitive gaps and TRIZ '
-		'results it exploits, candidate moats (network effects, data, workflow lock-in, price-performance, regulation-native), '
-		'and how each novelty claim will be validated.\n'
+		'results it exploits, candidate moats, and how each novelty claim will be validated. '
+		'The MOAT must be deep and wide and must NOT be bridgeable with just code: name each moat mechanism '
+		'(proprietary data/feedback loops, network effects, distribution partnerships, regulatory licences/accreditation, '
+		'exclusive integrations or data rights, brand/trust, workflow embedding and switching costs, operational know-how, '
+		'capital/complexity barriers), explain why a well-funded competitor copying the features still cannot close it, '
+		'estimate time/cost-to-bridge, and show how the moat compounds with usage. A feature list or "better AI" is not a moat.\n'
 		'6) Clear-eyed goals — goals and non-goals, tradeoffs consciously accepted, and what failure looks like '
 		'(kill criteria: evidence that would prove the thesis wrong).\n'
 		'7) Users and actors, and what each needs\n'
@@ -974,6 +981,8 @@ class AgentTerminalManager:
 	_SPEC_REQUIRED = (
 		('product philosophy', ('philosoph',)),
 		('competitive research', ('competitive', 'competitor')),
+		('best-in-class feature parity', ('feature parity', 'parity matrix', 'best-in-class', 'best in class')),
+		('defensible moat (beyond code)', ('moat',)),
 		('jobs to be done', ('jobs to be done', 'job to be done', 'jtbd')),
 		('pain points', ('pain point',)),
 		('TRIZ analysis', ('triz',)),
@@ -1366,11 +1375,15 @@ class AgentTerminalManager:
 			   f'---\n{context["competitive_research"][:4000]}\n---\n' if context['competitive_research'] else '')
 			+ 'Completeness checklist: (0) product philosophy crystal-clear FIRST — a category-defining thesis with '
 			'numbered design axioms and what the product refuses to be; (1) deep competitive research — direct/indirect/'
-			'status-quo alternatives, feature-by-feature comparison, pricing, sourced gaps (uncited claims are defects); '
+			'status-quo alternatives, feature-by-feature comparison against the best-in-class leaders with a parity '
+			'matrix (every material leader feature Adopt/Exceed/Waive-with-rationale; silent omissions are defects), '
+			'pricing, sourced gaps (uncited claims are defects); '
 			'(2) jobs to be done per segment (functional/emotional/social, forces, job map); (3) pain points evidenced '
 			'(root cause, severity, source) with pain->response traceability; (4) TRIZ analysis — the core contradiction, '
 			'Ideal Final Result, available resources, inventive principles applied, resulting design moves; '
-			'(5) innovation/differentiation derived from the gaps and TRIZ results, with moat candidates and validation; '
+			'(5) innovation/differentiation derived from the gaps and TRIZ results, with a deep, wide moat that cannot '
+			'be bridged with just code (data/network effects, distribution, regulation, exclusive access, trust/embedding) '
+			'— a feature list or "better AI" is NOT a moat and is a blocking defect; '
 			'(6) clear-eyed goals — non-goals, accepted tradeoffs, kill criteria; then users/actors, numbered testable '
 			'functional requirements, non-functional requirements, constraints/assumptions, open questions surfaced as TBD '
 			'(hiding unknowns = incomplete), measurable success/acceptance criteria, scope/dependencies/risks.\n'

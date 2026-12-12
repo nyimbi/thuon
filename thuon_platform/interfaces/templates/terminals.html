@@ -500,7 +500,7 @@
       <details class="term-hooks" id="panelSpec">
         <summary style="cursor:pointer;font-weight:650;color:var(--text-secondary)">Specification — iterative PRD until complete, then planning</summary>
         <div class="term-panel-body" style="margin-top:10px">
-          <div id="specStatus" style="font-size:12.5px;color:var(--text-secondary)">No PRD yet. Ask the agent for a PRD (intent required); the supervisor critiques completeness each round and every draft/critique is written to <code>docs/specs/</code> in the repo. Only a complete PRD proceeds to planning.</div>
+          <div id="specStatus" style="font-size:12.5px;color:var(--text-secondary)">No PRD yet. Ask the agent for a PRD (intent required); the supervisor critiques completeness each round (philosophy, competitive research, feature parity vs best-in-class, JTBD, pain points, TRIZ, innovation and a moat code alone cannot bridge) and every draft/critique is written to <code>docs/specs/</code> in the repo. Only a complete PRD proceeds to planning.</div>
           <div id="specResearchStatus" style="font-size:12px;color:var(--text-muted)">Competitive research: not run yet — Thuon's deep-research capability runs it automatically before the PRD is drafted.</div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
             <button type="button" class="t-btn t-btn-secondary" id="specResearchBtn" title="Run (or re-run) deep competitive research now; spec requests reuse the cached report">Run competitive research</button>
@@ -2041,7 +2041,7 @@ async function loadSpec() {
     const p = d.spec;
     _specCache = p;
     if (!p) {
-      statusEl.textContent = 'No PRD yet. Ask the agent for a PRD (intent required); drafts and critiques land in docs/specs/.';
+      statusEl.textContent = 'No PRD yet. Ask the agent for a PRD (intent required); drafts and critiques land in docs/specs/ — parity with best-in-class features and a defensible moat required.';
       critBox.innerHTML = ''; curEl.style.display = 'none'; openBtn.style.display = 'none';
       _specPath = '';
       return;
