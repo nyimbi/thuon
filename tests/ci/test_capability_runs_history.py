@@ -82,3 +82,31 @@ class TestRunRecordingEndpoints:
 		client.post(f"/api/chat/projects/{project['id']}/artifacts", json={'title': 'D', 'content': 'body'})
 		listed = client.get('/api/chat/projects').get_json()['projects']
 		assert listed[0]['artifact_count'] == 1
+
+
+class TestSidebarAudit:
+	def test_health_json_and_html_page(self, tmp_path, monkeypatch):
+		monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
+		client = _create_test_app().test_client()
+		js = client.get('/health', headers={'Accept': 'application/json'}).get_json()
+		assert js['ollama'] in ('connected', 'unavailable')
+		assert 'model' in js
+		assert 'capabilities_registered' in js
+		page = client.get('/health', headers={'Accept': 'text/html'}).get_data(as_text=True)
+		assert 'System Health' in page
+		assert 'Active model' in page
+
+	def test_capabilities_index_and_collapsible_sidebar(self, tmp_path, monkeypatch):
+		monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
+		client = _create_test_app().test_client()
+		page = client.get('/capabilities').get_data(as_text=True)
+		assert 'lead_discovery' in page.lower() or 'Lead Discovery' in page
+		assert 'href="/capability/lead_discovery"' in page
+		home = client.get('/').get_data(as_text=True)
+		for sec in ('sb-sec-workflows', 'sb-sec-capabilities', 'sb-sec-workspace'):
+			assert f'id="{sec}"' in home
+		assert 'sb-collapse' in home
+		assert '/capabilities?cat=' in home
+		# Health pill parses the string form of ollama status and shows the model.
+		assert "d.ollama === 'connected'" in home
+		assert 'href="/health" class="health-pill"' in home

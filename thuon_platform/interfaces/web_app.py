@@ -2031,13 +2031,17 @@ def create_app() -> Flask:
 	@app.route('/health')
 	def health():
 		svc = _get_services()
+		settings = get_settings()
 		status = {
 			'status': 'ok',
 			'ollama': 'connected' if svc.get('ai_engine') else 'unavailable',
+			'model': str(settings.get_setting('ollama.model', '')),
 			'postgres': 'connected' if svc.get('db_handler') else 'unavailable',
 			'weaviate': 'connected' if svc.get('rag_engine') else 'unavailable',
 			'capabilities_registered': len(CAPABILITY_REGISTRY),
 		}
+		if 'text/html' in (request.headers.get('Accept') or ''):
+			return render_template('health.html', health=status)
 		return jsonify(status)
 
 	# ── Natural-language dispatch ──────────────────────────────────────────
@@ -2493,6 +2497,184 @@ def create_app() -> Flask:
 	@app.route('/projects')
 	def projects_page():
 		return render_template('projects.html')
+
+	@app.route('/capabilities')
+	def capabilities_page():
+		try:
+			from thuon import _REGISTRY as _facade
+		except Exception:
+			_facade = {}
+		_fallback_use = {
+			'research': 'Research, intelligence and market questions',
+			'content': 'Drafting, optimising or publishing content',
+			'strategy': 'Proposals, bids and business strategy',
+			'analytics': 'Numbers, forecasts and financial analysis',
+			'hr': 'Hiring, people and project staffing',
+			'risk': 'Compliance, legal and security checks',
+			'data': 'Moving, cleaning or querying data',
+			'dev': 'Code, deploys and developer tooling',
+			'sysadmin': 'Server and fleet operations',
+		}
+		enriched = {}
+		for name, cfg in CAPABILITY_REGISTRY.items():
+			keywords = list((_facade.get(name) or {}).get('keywords') or [])
+			use_when = ', '.join(keywords) if keywords else _fallback_use.get(_CATEGORY_MAP.get(name, 'other'), 'General business tasks')
+			enriched[name] = {**cfg, 'use_when': use_when, 'keywords': keywords}
+		return render_template('capabilities.html', capabilities=enriched, category_map=_CATEGORY_MAP)
+
+	# ── Visual workflow IDE backend ───────────────────────────────────────
+
+	def _workflow_ordered_steps(body: dict):
+		"""Validate builder steps and topologically order them by edges.
+
+		Returns (steps, error): steps are spec-ready dicts with unique slug
+		names; edges may reference nodes by id (preferred) or label.
+		"""
+		raw_steps = body.get('steps') or []
+		if not isinstance(raw_steps, list) or not raw_steps:
+			return None, 'steps must be a non-empty list'
+		steps: list[dict] = []
+		by_key: dict[str, dict] = {}
+		used_names: set[str] = set()
+		for i, step in enumerate(raw_steps):
+			if not isinstance(step, dict):
+				return None, f'step {i} is not an object'
+			cap = str(step.get('capability') or '')
+			if cap not in CAPABILITY_REGISTRY:
+				return None, f'unknown capability {cap!r}'
+			params = step.get('params') if isinstance(step.get('params'), dict) else {}
+			base_label = str(step.get('label') or step.get('name') or cap)
+			slug = re.sub(r'[^a-z0-9]+', '_', base_label.lower()).strip('_') or f'step_{i}'
+			name, suffix = slug, 2
+			while name in used_names:
+				name = f'{slug}_{suffix}'
+				suffix += 1
+			used_names.add(name)
+			rec = {'id': str(step.get('id') or name), 'name': name, 'label': base_label,
+			       'capability': cap, 'params': params}
+			steps.append(rec)
+			by_key[rec['id']] = rec
+			by_key[name] = rec
+			by_key[base_label] = rec
+		edges_in = body.get('edges') or []
+		deps: dict[str, set[str]] = {s['name']: set() for s in steps}
+		for edge in edges_in if isinstance(edges_in, list) else []:
+			if not isinstance(edge, dict):
+				continue
+			src = by_key.get(str(edge.get('from') or ''))
+			dst = by_key.get(str(edge.get('to') or ''))
+			if src is not None and dst is not None and src['name'] != dst['name']:
+				deps[dst['name']].add(src['name'])
+		ordered: list[dict] = []
+		done: set[str] = set()
+		remaining = list(steps)
+		while remaining:
+			ready = [s for s in remaining if deps[s['name']] <= done]
+			if not ready:
+				return None, 'Workflow connections contain a cycle'
+			for s in ready:
+				ordered.append(s)
+				done.add(s['name'])
+				remaining.remove(s)
+		return ordered, None
+
+	@app.route('/api/workflow/run', methods=['POST'])
+	def workflow_run():
+		body = request.get_json(force=True, silent=True) or {}
+		project_id = str(body.pop('_project_id', '') or body.pop('project_id', '') or '')
+		ordered, error = _workflow_ordered_steps(body)
+		if error:
+			return jsonify({'error': error}), 400
+		spec = {
+			'name': str(body.get('name') or 'visual_workflow'),
+			'description': 'Built in the Thuon visual workflow IDE',
+			'steps': [{'name': s['name'], 'capability': s['capability'], 'params': s['params']} for s in ordered],
+		}
+		inputs = body.get('inputs') if isinstance(body.get('inputs'), dict) else {}
+		results: dict[str, object] = {}
+		try:
+			from core.pipeline_hooks import PipelineHooks
+			from core.pipeline_runner import PipelineRunner
+			hooks = PipelineHooks()
+			hooks.after_step.append(lambda event: results.__setitem__(event.step_name, event.result))
+			runner = PipelineRunner(_PlatformShim(), hooks=hooks)  # type: ignore[arg-type]
+			t0 = time.time()
+			runner.run(spec, inputs)
+			elapsed = round(time.time() - t0, 2)
+		except Exception as exc:
+			return jsonify({'error': str(exc), 'steps': results}), 500
+		out = {'workflow': spec['name'], 'steps': results, 'elapsed': elapsed}
+		if project_id:
+			try:
+				from core.chat_store import get_chat_store
+				art = get_chat_store().add_artifact(
+					project_id, 'pipeline_output', f"{spec['name']} run",
+					json.dumps(out, indent=2, default=str),
+					metadata={'workflow': spec['name'], 'inputs': inputs, 'elapsed': elapsed, 'source': 'workflow_ide'},
+				)
+				if art:
+					out['artifact_id'] = art['id']
+			except Exception:
+				pass
+		return jsonify(out)
+
+	@app.route('/api/workflow/save', methods=['POST'])
+	def workflow_save():
+		import yaml as _yaml
+		body = request.get_json(force=True, silent=True) or {}
+		ordered, error = _workflow_ordered_steps(body)
+		if error:
+			return jsonify({'error': error}), 400
+		slug = re.sub(r'[^a-z0-9]+', '-', str(body.get('name') or 'workflow').lower()).strip('-') or 'workflow'
+		pipelines_dir = os.path.join(os.path.dirname(__file__), '..', 'data', 'pipelines')
+		os.makedirs(pipelines_dir, exist_ok=True)
+		spec = {
+			'name': slug,
+			'description': 'Built in the Thuon visual workflow IDE',
+			'steps': [{'name': s['name'], 'capability': s['capability'], 'params': s['params']} for s in ordered],
+		}
+		path = os.path.join(pipelines_dir, slug + '.yaml')
+		with open(path, 'w') as f:
+			_yaml.safe_dump(spec, f, sort_keys=False)
+		layout = body.get('layout')
+		if isinstance(layout, dict):
+			with open(os.path.join(pipelines_dir, slug + '.builder.json'), 'w') as f:
+				json.dump(layout, f)
+		return jsonify({'name': slug, 'path': path}), 201
+
+	@app.route('/api/workflow/<name>', methods=['GET'])
+	def workflow_load(name):
+		import yaml as _yaml
+		slug = re.sub(r'[^a-z0-9]+', '-', str(name).lower()).strip('-')
+		pipelines_dir = os.path.join(os.path.dirname(__file__), '..', 'data', 'pipelines')
+		path = os.path.join(pipelines_dir, slug + '.yaml')
+		if not os.path.exists(path):
+			return jsonify({'error': f'Workflow {name!r} not found'}), 404
+		with open(path) as f:
+			spec = _yaml.safe_load(f) or {}
+		layout = None
+		layout_path = os.path.join(pipelines_dir, slug + '.builder.json')
+		if os.path.exists(layout_path):
+			try:
+				with open(layout_path) as f:
+					layout = json.load(f)
+			except Exception:
+				layout = None
+		return jsonify({'name': slug, 'steps': spec.get('steps') or [], 'layout': layout})
+
+	@app.route('/api/workflows', methods=['GET'])
+	def workflows_list():
+		pipelines_dir = os.path.join(os.path.dirname(__file__), '..', 'data', 'pipelines')
+		names = []
+		if os.path.isdir(pipelines_dir):
+			for fname in sorted(os.listdir(pipelines_dir)):
+				if fname.endswith(('.yaml', '.yml')):
+					names.append(fname.rsplit('.', 1)[0])
+		return jsonify({'workflows': names})
+
+	@app.route('/workflow')
+	def workflow_builder_page():
+		return render_template('workflow.html', capabilities=CAPABILITY_REGISTRY, category_map=_CATEGORY_MAP)
 
 	# ── Run history ────────────────────────────────────────────────────────
 

@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}System Health — Thuon{% endblock %}
+{% block breadcrumb %}<span class="tb-bc-current">System Health</span>{% endblock %}
+
+{% block extra_styles %}
+.health-wrap { max-width: 860px; margin: 0 auto; padding: 26px 28px 48px; }
+.health-wrap h1 { font-family: var(--heading-font); font-size: 22px; letter-spacing: -.02em; margin-bottom: 6px; }
+.health-sub { color: var(--text-secondary); font-size: 13.5px; margin-bottom: 22px; }
+.health-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
+.health-card {
+  border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-surface);
+  padding: 18px; display: flex; flex-direction: column; gap: 6px;
+}
+.health-card .hc-label { font-size: 11px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted); }
+.health-card .hc-value { font-family: var(--heading-font); font-size: 17px; font-weight: 700; word-break: break-word; }
+.health-card .hc-note { font-size: 12px; color: var(--text-secondary); }
+.hc-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; margin-right: 7px; }
+.hc-dot.ok { background: var(--green); box-shadow: 0 0 7px var(--green); }
+.hc-dot.err { background: var(--red); box-shadow: 0 0 7px var(--red); }
+{% endblock %}
+
+{% block content %}
+<div class="health-wrap">
+  <h1>System Health</h1>
+  <p class="health-sub">Live status of Thuon's services and the model currently serving capability calls. This page is also available as JSON at <code class="mono">GET /health</code> for scripts.</p>
+  <div class="health-grid">
+    <div class="health-card">
+      <span class="hc-label">Overall</span>
+      <span class="hc-value"><span class="hc-dot ok"></span>{{ health.status }}</span>
+      <span class="hc-note">Web server responding</span>
+    </div>
+    <div class="health-card">
+      <span class="hc-label">Ollama</span>
+      <span class="hc-value"><span class="hc-dot {{ 'ok' if health.ollama == 'connected' else 'err' }}"></span>{{ health.ollama }}</span>
+      <span class="hc-note">Local / cloud model server</span>
+    </div>
+    <div class="health-card">
+      <span class="hc-label">Active model</span>
+      <span class="hc-value">{{ health.model or '—' }}</span>
+      <span class="hc-note">From <code class="mono">ollama.model</code> in config.yaml</span>
+    </div>
+    <div class="health-card">
+      <span class="hc-label">PostgreSQL</span>
+      <span class="hc-value"><span class="hc-dot {{ 'ok' if health.postgres == 'connected' else 'err' }}"></span>{{ health.postgres }}</span>
+      <span class="hc-note">Optional — DB-backed capabilities only</span>
+    </div>
+    <div class="health-card">
+      <span class="hc-label">Weaviate</span>
+      <span class="hc-value"><span class="hc-dot {{ 'ok' if health.weaviate == 'connected' else 'err' }}"></span>{{ health.weaviate }}</span>
+      <span class="hc-note">Optional — RAG capabilities only</span>
+    </div>
+    <div class="health-card">
+      <span class="hc-label">Capabilities registered</span>
+      <span class="hc-value">{{ health.capabilities_registered }}</span>
+      <span class="hc-note"><a class="inter-link" style="color:var(--accent);font-weight:600" href="/capabilities">Browse the catalog →</a></span>
+    </div>
+  </div>
+</div>
+{% endblock %}

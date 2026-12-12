@@ -645,6 +645,7 @@
   </div>
   <h1>{{ cap_name | replace('_', ' ') | title }}</h1>
   <p class="cap-desc-full">{{ cap_info.description }}</p>
+  <button type="button" class="tool-btn" id="pinCapBtn" data-pin="{{ cap_name }}" style="margin-top:10px">☆ Pin capability</button>
 </div>
 
 <!-- Two-column layout -->
@@ -1423,6 +1424,21 @@ async function restoreRuns() {
   } catch (_) {}
 }
 restoreRuns();
+
+/* ── Pin this capability ───────────────────────────────────────────────── */
+(function () {
+  const btn = document.getElementById('pinCapBtn');
+  if (!btn || !window.ThuonPins) return;
+  const sync = () => {
+    const pinned = window.ThuonPins.isPinned(CAP_NAME);
+    btn.textContent = pinned ? '★ Pinned' : '☆ Pin capability';
+    btn.style.color = pinned ? 'var(--accent)' : '';
+    btn.style.borderColor = pinned ? 'var(--accent)' : '';
+  };
+  btn.addEventListener('click', () => { window.ThuonPins.toggle(CAP_NAME); sync(); });
+  window.addEventListener('thuon:pins-changed', sync);
+  sync();
+})();
 
 /* ── Keyboard: Enter in text inputs submits ──────────────────────────── */
 form.querySelectorAll('input').forEach(inp => {

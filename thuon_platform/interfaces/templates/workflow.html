@@ -1,0 +1,652 @@
+{% extends "base.html" %}
+{% block title %}Workflow Builder — Thuon{% endblock %}
+{% block breadcrumb %}<a href="/pipelines" class="tb-bc-link">Pipelines</a><span class="tb-bc-sep">/</span><span class="tb-bc-current">Workflow builder</span>{% endblock %}
+
+{% block extra_styles %}
+.wf-shell { display: flex; flex-direction: column; height: calc(100dvh - 48px); min-height: 0; }
+.wf-toolbar {
+  flex-shrink: 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 10px 14px; border-bottom: 1px solid var(--border); background: var(--bg-surface);
+}
+.wf-toolbar input[type="text"] {
+  padding: 7px 10px; border: 1px solid var(--border-mid); border-radius: var(--r-sm);
+  background: var(--bg-elevated); color: var(--text-primary); font-size: 13px; font-family: inherit; width: 200px;
+}
+.wf-toolbar select {
+  padding: 7px 10px; border: 1px solid var(--border-mid); border-radius: var(--r-sm);
+  background: var(--bg-elevated); color: var(--text-primary); font-size: 13px; font-family: inherit;
+}
+.wf-btn {
+  padding: 7px 14px; border-radius: var(--r-md); border: 1px solid var(--border-mid);
+  background: var(--bg-surface); color: var(--text-secondary); font-size: 12.5px; font-weight: 600;
+  cursor: pointer; font-family: inherit;
+}
+.wf-btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+.wf-btn:disabled { opacity: .45; cursor: not-allowed; }
+.wf-btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.wf-btn.primary:hover:not(:disabled) { background: var(--accent-hover); color: #fff; }
+.wf-spacer { flex: 1; }
+.wf-zoom-label { font-size: 12px; color: var(--text-muted); min-width: 44px; text-align: center; font-variant-numeric: tabular-nums; }
+
+.wf-body { flex: 1; display: flex; min-height: 0; }
+
+/* Palette */
+.wf-palette {
+  width: 252px; flex-shrink: 0; border-right: 1px solid var(--border);
+  background: var(--bg-surface); display: flex; flex-direction: column; min-height: 0;
+}
+.wf-palette-head { padding: 12px 12px 8px; font-size: 10.5px; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; color: var(--text-muted); }
+.wf-palette-search { padding: 0 12px 10px; }
+.wf-palette-search input {
+  width: 100%; padding: 7px 10px; border: 1px solid var(--border-mid); border-radius: var(--r-sm);
+  background: var(--bg-elevated); color: var(--text-primary); font-size: 12.5px; font-family: inherit;
+}
+.wf-palette-list { flex: 1; overflow-y: auto; padding: 0 8px 12px; scrollbar-width: thin; }
+.pal-item {
+  display: flex; align-items: center; gap: 8px; width: 100%; text-align: left;
+  padding: 6px 9px; margin: 1px 0; border: 1px solid transparent; background: none; cursor: pointer;
+  border-radius: var(--r-sm); color: var(--text-secondary); font-size: 12.5px; font-family: inherit;
+}
+.pal-item:hover { background: var(--bg-hover); color: var(--text-primary); border-color: var(--border); }
+.pal-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.pal-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pal-add { color: var(--accent); font-weight: 700; flex-shrink: 0; }
+
+/* Canvas */
+.wf-canvas-wrap {
+  flex: 1; position: relative; overflow: hidden; min-width: 0;
+  background:
+    radial-gradient(circle, var(--border) 1px, transparent 1px);
+  background-size: 24px 24px;
+  background-color: var(--bg-void);
+  cursor: grab;
+}
+.wf-canvas-wrap.panning { cursor: grabbing; }
+.wf-world { position: absolute; left: 0; top: 0; width: 4000px; height: 2600px; transform-origin: 0 0; }
+#edgeLayer { position: absolute; inset: 0; width: 4000px; height: 2600px; overflow: visible; pointer-events: none; }
+.wf-edge { fill: none; stroke: var(--border-bright); stroke-width: 2; pointer-events: stroke; cursor: pointer; }
+.wf-edge:hover { stroke: var(--accent); }
+.wf-edge.selected { stroke: var(--accent); stroke-width: 3; }
+.wf-edge.temp { stroke: var(--accent); stroke-dasharray: 6 4; }
+.wf-canvas-hint {
+  position: absolute; left: 14px; bottom: 12px; z-index: 5; pointer-events: none;
+  font-size: 11.5px; color: var(--text-muted); background: var(--bg-surface);
+  border: 1px solid var(--border); border-radius: 16px; padding: 5px 12px;
+}
+.wf-empty-hint {
+  position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%);
+  text-align: center; color: var(--text-muted); pointer-events: none; z-index: 2;
+}
+.wf-empty-hint .big { font-size: 30px; margin-bottom: 6px; }
+
+/* Nodes */
+.wf-node {
+  position: absolute; width: 248px; border-radius: var(--r-md);
+  background: var(--bg-surface); border: 1px solid var(--border-mid);
+  box-shadow: 0 3px 12px rgba(0,0,0,0.08); user-select: none;
+}
+.wf-node.selected { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-glow), 0 6px 18px rgba(0,0,0,0.12); }
+.wf-node-head {
+  display: flex; align-items: center; gap: 7px; padding: 8px 10px;
+  border-bottom: 1px solid var(--border); cursor: grab; border-radius: var(--r-md) var(--r-md) 0 0;
+}
+.wf-node-head:active { cursor: grabbing; }
+.wf-drag { color: var(--text-muted); font-size: 13px; line-height: 1; }
+.wf-node-title { font-size: 12.5px; font-weight: 650; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wf-node-cap { font-size: 10px; color: var(--text-muted); font-family: 'JetBrains Mono', monospace; }
+.wf-node-del { background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: 14px; padding: 0 2px; line-height: 1; }
+.wf-node-del:hover { color: var(--red); }
+.wf-node-body { padding: 8px 10px 10px; font-size: 11.5px; color: var(--text-secondary); min-height: 34px; }
+.wf-node-out { display: block; margin-top: 4px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wf-node-out.ok { color: var(--green); }
+.wf-port {
+  position: absolute; top: 56px; width: 14px; height: 14px; border-radius: 50%;
+  background: var(--bg-surface); border: 2.5px solid var(--border-bright); cursor: crosshair; z-index: 3;
+}
+.wf-port.in { left: -8px; }
+.wf-port.out { right: -8px; border-color: var(--green); }
+.wf-port.out:hover, .wf-port.in:hover { border-color: var(--accent); transform: scale(1.25); }
+.wf-port.connecting { border-color: var(--accent); transform: scale(1.3); }
+
+/* Inspector */
+.wf-inspector {
+  width: 308px; flex-shrink: 0; border-left: 1px solid var(--border);
+  background: var(--bg-surface); overflow-y: auto; padding: 14px; scrollbar-width: thin;
+}
+.wf-inspector h3 { font-family: var(--heading-font); font-size: 13.5px; margin-bottom: 4px; }
+.wf-inspector .insp-sub { font-size: 11.5px; color: var(--text-muted); margin-bottom: 12px; word-break: break-word; }
+.wf-inspector label { display: block; font-size: 11px; font-weight: 650; color: var(--text-secondary); margin: 12px 0 4px; }
+.wf-inspector input[type="text"], .wf-inspector textarea {
+  width: 100%; padding: 8px 10px; border: 1px solid var(--border-mid); border-radius: var(--r-sm);
+  background: var(--bg-elevated); color: var(--text-primary); font-size: 12.5px; font-family: inherit; resize: vertical;
+}
+.wf-inspector textarea.mono { font-family: 'JetBrains Mono', monospace; font-size: 11.5px; line-height: 1.5; }
+.wf-inspector textarea.invalid { border-color: var(--red); }
+.insp-err { color: var(--red); font-size: 11.5px; margin-top: 4px; display: none; }
+.insp-help { font-size: 11.5px; color: var(--text-muted); line-height: 1.6; margin-top: 12px; }
+.insp-help code { font-family: 'JetBrains Mono', monospace; font-size: 11px; background: var(--bg-elevated); padding: 1px 5px; border-radius: 3px; }
+.insp-conns { font-size: 12px; color: var(--text-secondary); margin-top: 6px; line-height: 1.7; }
+.wf-danger {
+  margin-top: 16px; width: 100%; padding: 8px 12px; border-radius: var(--r-md);
+  border: 1px solid rgba(185,64,64,.4); color: var(--red); background: none;
+  font-weight: 600; font-size: 12.5px; cursor: pointer; font-family: inherit;
+}
+.wf-danger:hover { background: rgba(185,64,64,.08); }
+
+/* Results drawer */
+.wf-results { flex-shrink: 0; max-height: 42vh; overflow-y: auto; border-top: 1px solid var(--border); background: var(--bg-surface); padding: 14px 18px 20px; }
+.wf-results h3 { font-family: var(--heading-font); font-size: 14px; margin-bottom: 6px; }
+.wf-step-result { border-top: 1px solid var(--border); padding-top: 10px; margin-top: 10px; }
+
+@media (max-width: 980px) {
+  .wf-palette { display: none; }
+  .wf-inspector { width: 260px; }
+}
+{% endblock %}
+
+{% block content %}
+<div class="wf-shell">
+  <div class="wf-toolbar">
+    <input type="text" id="wfName" value="my_workflow" placeholder="Workflow name" aria-label="Workflow name">
+    <select id="wfLoad" aria-label="Load a saved pipeline"><option value="">Load pipeline…</option></select>
+    <button type="button" class="wf-btn" id="wfNew">New</button>
+    <button type="button" class="wf-btn" id="wfSave">Save</button>
+    <button type="button" class="wf-btn" id="wfDeleteSel" disabled>Delete selection</button>
+    <span class="wf-spacer"></span>
+    <button type="button" class="wf-btn primary" id="wfRun">▶ Run workflow</button>
+    <button type="button" class="wf-btn" id="wfZoomOut" title="Zoom out">−</button>
+    <span class="wf-zoom-label" id="wfZoomLabel">100%</span>
+    <button type="button" class="wf-btn" id="wfZoomIn" title="Zoom in">+</button>
+    <button type="button" class="wf-btn" id="wfFit" title="Fit all nodes">Fit</button>
+  </div>
+
+  <div class="wf-body">
+    <aside class="wf-palette" aria-label="Capability palette">
+      <div class="wf-palette-head">Capabilities — click to add</div>
+      <div class="wf-palette-search"><input type="search" id="palSearch" placeholder="Search…" aria-label="Search capabilities"></div>
+      <div class="wf-palette-list" id="paletteList"></div>
+    </aside>
+
+    <div class="wf-canvas-wrap" id="canvasWrap">
+      <div class="wf-world" id="canvasWorld">
+        <svg id="edgeLayer" aria-hidden="true"><path id="tempEdge" class="wf-edge temp" style="display:none" d=""/></svg>
+        <div id="nodeLayer"></div>
+      </div>
+      <div class="wf-empty-hint" id="emptyHint">
+        <div class="big">⇶</div>
+        <div>Add a capability from the palette,<br>then drag from its green port to another node's port.</div>
+      </div>
+      <div class="wf-canvas-hint">Drag nodes · drag ports to connect · drag background to pan · Ctrl+scroll zooms · Del removes selection</div>
+    </div>
+
+    <aside class="wf-inspector" id="inspector" aria-label="Inspector"></aside>
+  </div>
+
+  <section class="wf-results" id="resultsPanel" style="display:none" aria-label="Run results">
+    <h3>Run results</h3>
+    <div id="resultsBody"></div>
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const _CAPS = {{ capabilities | tojson }};
+const _CATS = {{ category_map | tojson }};
+const _CAT_CLR = { research:'#7c6af7', content:'#e07856', strategy:'#a855f7', analytics:'#d97706', hr:'#2e9e77', risk:'#d95555', data:'#4a90d9', dev:'#64748b', sysadmin:'#14b8a6', other:'#8a8175' };
+
+let nodes = [];       // {id,label,capability,x,y,paramsText,output,outputOk}
+let edges = [];       // {from,to} node ids
+let selectedNode = null;
+let selectedEdge = -1;
+let wfInputs = {};
+let nodeSeq = 0;
+const view = { x: 30, y: 20, z: 1 };
+const NODE_W = 248, PORT_Y = 64;
+
+const wrap = document.getElementById('canvasWrap');
+const world = document.getElementById('canvasWorld');
+const nodeLayer = document.getElementById('nodeLayer');
+const edgeLayer = document.getElementById('edgeLayer');
+
+function slugify(s) { return String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, ''); }
+function humanize(s) { return String(s).replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()); }
+function nodeById(id) { return nodes.find(n => n.id === id); }
+
+/* ── Palette ─────────────────────────────────────────────────────────── */
+function renderPalette(filter) {
+  const host = document.getElementById('paletteList');
+  const q = (filter || '').toLowerCase();
+  host.innerHTML = '';
+  Object.keys(_CAPS).sort().forEach(name => {
+    const cfg = _CAPS[name];
+    if (q && !(name.includes(q) || (cfg.description || '').toLowerCase().includes(q))) return;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'pal-item';
+    btn.innerHTML = '<span class="pal-dot" style="background:' + (_CAT_CLR[_CATS[name] || 'other'] || '#888') + '"></span>' +
+      '<span class="pal-name" title="' + _esc(cfg.description || '') + '">' + _esc(humanize(name)) + '</span><span class="pal-add">+</span>';
+    btn.addEventListener('click', () => addNode(name));
+    host.appendChild(btn);
+  });
+}
+document.getElementById('palSearch').addEventListener('input', e => renderPalette(e.target.value));
+
+function defaultParams(cap) {
+  const out = {};
+  (_CAPS[cap].params || []).forEach(p => {
+    if (p.default !== undefined && p.default !== '' && !(Array.isArray(p.default) && !p.default.length)) out[p.name] = p.default;
+  });
+  return out;
+}
+function addNode(capability, opts) {
+  opts = opts || {};
+  nodeSeq++;
+  const n = nodes.length;
+  const node = {
+    id: 'n' + nodeSeq,
+    label: opts.label || humanize(capability),
+    capability,
+    x: opts.x != null ? opts.x : 90 + (n % 4) * 60,
+    y: opts.y != null ? opts.y : 80 + (n % 6) * 44,
+    paramsText: opts.paramsText || JSON.stringify(defaultParams(capability), null, 2),
+    output: '', outputOk: false,
+  };
+  nodes.push(node);
+  renderNodes();
+  selectNode(node.id);
+  return node;
+}
+
+/* ── Rendering ───────────────────────────────────────────────────────── */
+function applyView() {
+  world.style.transform = 'translate(' + view.x + 'px,' + view.y + 'px) scale(' + view.z + ')';
+  document.getElementById('wfZoomLabel').textContent = Math.round(view.z * 100) + '%';
+}
+function portPos(node, side) {
+  return { x: node.x + (side === 'out' ? NODE_W : 0), y: node.y + PORT_Y };
+}
+function edgePath(a, b) {
+  const p1 = portPos(a, 'out'), p2 = portPos(b, 'in');
+  const dx = Math.max(60, Math.abs(p2.x - p1.x) * 0.4);
+  return 'M ' + p1.x + ' ' + p1.y + ' C ' + (p1.x + dx) + ' ' + p1.y + ', ' + (p2.x - dx) + ' ' + p2.y + ', ' + p2.x + ' ' + p2.y;
+}
+function renderEdges(tempTo) {
+  edgeLayer.querySelectorAll('.wf-edge:not(#tempEdge)').forEach(el => el.remove());
+  edges.forEach((e, i) => {
+    const a = nodeById(e.from), b = nodeById(e.to);
+    if (!a || !b) return;
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', edgePath(a, b));
+    path.setAttribute('class', 'wf-edge' + (i === selectedEdge ? ' selected' : ''));
+    path.dataset.idx = i;
+    edgeLayer.appendChild(path);
+  });
+  const temp = document.getElementById('tempEdge');
+  if (tempTo) {
+    temp.style.display = '';
+    temp.setAttribute('d', edgePath(tempTo.from, { x: tempTo.x, y: tempTo.y }));
+  } else temp.style.display = 'none';
+  document.getElementById('emptyHint').style.display = nodes.length ? 'none' : '';
+}
+function renderNodes() {
+  nodeLayer.innerHTML = '';
+  nodes.forEach(node => {
+    const el = document.createElement('div');
+    el.className = 'wf-node' + (node.id === selectedNode ? ' selected' : '');
+    el.dataset.id = node.id;
+    el.style.left = node.x + 'px';
+    el.style.top = node.y + 'px';
+    el.innerHTML =
+      '<div class="wf-node-head"><span class="wf-drag" title="Drag to move">⠿</span>' +
+      '<span class="wf-node-title">' + _esc(node.label) + '</span>' +
+      '<span class="wf-node-cap">' + _esc(node.capability) + '</span>' +
+      '<button type="button" class="wf-node-del" title="Delete node">×</button></div>' +
+      '<div class="wf-node-body"><span>' + _esc(paramsSummary(node)) + '</span>' +
+      (node.output ? '<span class="wf-node-out' + (node.outputOk ? ' ok' : '') + '">' + _esc(node.output) + '</span>' : '') + '</div>' +
+      '<span class="wf-port in" data-port="in" title="Input"></span>' +
+      '<span class="wf-port out" data-port="out" title="Drag to connect"></span>';
+    nodeLayer.appendChild(el);
+  });
+  renderEdges();
+  syncDeleteBtn();
+}
+function paramsSummary(node) {
+  try {
+    const keys = Object.keys(JSON.parse(node.paramsText || '{}'));
+    return keys.length ? keys.length + ' params: ' + keys.slice(0, 3).join(', ') : 'no params';
+  } catch (_) { return '⚠ invalid JSON params'; }
+}
+function syncDeleteBtn() {
+  document.getElementById('wfDeleteSel').disabled = !(selectedNode || selectedEdge >= 0);
+}
+
+/* ── Inspector ───────────────────────────────────────────────────────── */
+function renderInspector() {
+  const host = document.getElementById('inspector');
+  if (selectedEdge >= 0 && edges[selectedEdge]) {
+    const e = edges[selectedEdge];
+    const a = nodeById(e.from), b = nodeById(e.to);
+    host.innerHTML = '<h3>Connection</h3><div class="insp-sub">' + _esc(a ? a.label : e.from) + ' → ' + _esc(b ? b.label : e.to) + '</div>' +
+      '<button type="button" class="wf-danger" id="inspDelEdge">Delete connection</button>';
+    document.getElementById('inspDelEdge').addEventListener('click', deleteSelectedEdge);
+    return;
+  }
+  const node = nodeById(selectedNode);
+  if (!node) {
+    host.innerHTML = '<h3>Workflow</h3><div class="insp-sub">Select a node to edit its parameters, or click empty canvas.</div>' +
+      '<label for="wfInputs">Workflow inputs (JSON)</label>' +
+      '<textarea id="wfInputs" class="mono" rows="4">' + _esc(JSON.stringify(wfInputs, null, 2)) + '</textarea>' +
+      '<div class="insp-err" id="wfInputsErr"></div>' +
+      '<div class="insp-help">Reference outputs in a node\'s params with <code>{steps.&lt;label&gt;.&lt;key&gt;}</code> (e.g. <code>{steps.research.summary}</code>) or workflow inputs with <code>{input.&lt;name&gt;}</code>. Execution follows the connections.</div>';
+    const ta = document.getElementById('wfInputs');
+    ta.addEventListener('input', () => {
+      try { wfInputs = JSON.parse(ta.value || '{}'); ta.classList.remove('invalid'); document.getElementById('wfInputsErr').style.display = 'none'; }
+      catch (err) { ta.classList.add('invalid'); const e2 = document.getElementById('wfInputsErr'); e2.textContent = err.message; e2.style.display = 'block'; }
+    });
+    return;
+  }
+  const ins = edges.filter(e => e.to === node.id).map(e => (nodeById(e.from) || {}).label || e.from);
+  const outs = edges.filter(e => e.from === node.id).map(e => (nodeById(e.to) || {}).label || e.to);
+  host.innerHTML = '<h3>Node</h3><div class="insp-sub">' + _esc(node.capability) + '</div>' +
+    '<label for="nodeLabel">Label</label><input type="text" id="nodeLabel" value="' + _esc(node.label) + '">' +
+    '<label for="nodeParams">Parameters (JSON)</label>' +
+    '<textarea id="nodeParams" class="mono" rows="9">' + _esc(node.paramsText) + '</textarea>' +
+    '<div class="insp-err" id="nodeParamsErr"></div>' +
+    '<div class="insp-conns">' + (ins.length ? 'Inputs from: ' + _esc(ins.join(', ')) : 'No inputs') + '<br>' +
+    (outs.length ? 'Feeds: ' + _esc(outs.join(', ')) : 'No outgoing connections') + '</div>' +
+    '<div class="insp-help">Reference earlier outputs with <code>{steps.&lt;label&gt;.&lt;key&gt;}</code>.</div>' +
+    '<button type="button" class="wf-danger" id="inspDelNode">Delete node</button>';
+  document.getElementById('nodeLabel').addEventListener('input', e => {
+    node.label = e.target.value;
+    const el = nodeLayer.querySelector('[data-id="' + node.id + '"] .wf-node-title');
+    if (el) el.textContent = node.label;
+    renderEdges();
+  });
+  const ta = document.getElementById('nodeParams');
+  ta.addEventListener('input', () => {
+    node.paramsText = ta.value;
+    try { JSON.parse(ta.value || '{}'); ta.classList.remove('invalid'); document.getElementById('nodeParamsErr').style.display = 'none'; }
+    catch (err) { ta.classList.add('invalid'); const e2 = document.getElementById('nodeParamsErr'); e2.textContent = err.message; e2.style.display = 'block'; }
+    const body = nodeLayer.querySelector('[data-id="' + node.id + '"] .wf-node-body span');
+    if (body) body.textContent = paramsSummary(node);
+  });
+  document.getElementById('inspDelNode').addEventListener('click', () => deleteNode(node.id));
+}
+
+function selectNode(id) {
+  selectedNode = id;
+  selectedEdge = -1;
+  renderNodes();
+  renderInspector();
+}
+function deleteNode(id) {
+  nodes = nodes.filter(n => n.id !== id);
+  edges = edges.filter(e => e.from !== id && e.to !== id);
+  if (selectedNode === id) selectedNode = null;
+  selectedEdge = -1;
+  renderNodes();
+  renderInspector();
+}
+function deleteSelectedEdge() {
+  if (selectedEdge < 0) return;
+  edges.splice(selectedEdge, 1);
+  selectedEdge = -1;
+  renderNodes();
+  renderInspector();
+}
+
+/* ── Canvas interactions: drag nodes, pan, connect ports ─────────────── */
+function screenToWorld(cx, cy) {
+  const r = wrap.getBoundingClientRect();
+  return { x: (cx - r.left - view.x) / view.z, y: (cy - r.top - view.y) / view.z };
+}
+let dragNode = null, panning = null, connecting = null;
+wrap.addEventListener('pointerdown', e => {
+  const portOut = e.target.closest('.wf-port.out');
+  const nodeEl = e.target.closest('.wf-node');
+  if (e.target.closest('.wf-node-del')) return;
+  if (portOut && nodeEl) {
+    const from = nodeById(nodeEl.dataset.id);
+    connecting = { fromId: from.id, from };
+    e.preventDefault();
+    return;
+  }
+  if (e.target.closest('.wf-node-head') && nodeEl) {
+    const node = nodeById(nodeEl.dataset.id);
+    const w = screenToWorld(e.clientX, e.clientY);
+    dragNode = { id: node.id, dx: w.x - node.x, dy: w.y - node.y };
+    selectNode(node.id);
+    e.preventDefault();
+    return;
+  }
+  if (nodeEl) { selectNode(nodeEl.dataset.id); return; }
+  selectedNode = null; selectedEdge = -1;
+  renderNodes(); renderInspector();
+  panning = { sx: e.clientX, sy: e.clientY, ox: view.x, oy: view.y };
+  wrap.classList.add('panning');
+});
+window.addEventListener('pointermove', e => {
+  if (dragNode) {
+    const node = nodeById(dragNode.id);
+    const w = screenToWorld(e.clientX, e.clientY);
+    node.x = Math.max(0, Math.round(w.x - dragNode.dx));
+    node.y = Math.max(0, Math.round(w.y - dragNode.dy));
+    const el = nodeLayer.querySelector('[data-id="' + node.id + '"]');
+    if (el) { el.style.left = node.x + 'px'; el.style.top = node.y + 'px'; }
+    renderEdges();
+  } else if (panning) {
+    view.x = panning.ox + (e.clientX - panning.sx);
+    view.y = panning.oy + (e.clientY - panning.sy);
+    applyView();
+  } else if (connecting) {
+    const w = screenToWorld(e.clientX, e.clientY);
+    renderEdges({ from: connecting.from, x: w.x, y: w.y });
+  }
+});
+window.addEventListener('pointerup', e => {
+  if (connecting) {
+    const target = document.elementFromPoint(e.clientX, e.clientY);
+    const portIn = target && target.closest ? target.closest('.wf-port.in') : null;
+    const nodeEl = portIn && portIn.closest('.wf-node');
+    if (nodeEl && nodeEl.dataset.id !== connecting.fromId) {
+      const toId = nodeEl.dataset.id;
+      if (!edges.some(ed => ed.from === connecting.fromId && ed.to === toId)) {
+        edges.push({ from: connecting.fromId, to: toId });
+        showToast('Connected ' + (nodeById(connecting.fromId) || {}).label + ' → ' + (nodeById(toId) || {}).label, '✓');
+      }
+    }
+    connecting = null;
+    renderNodes();
+  }
+  dragNode = null;
+  panning = null;
+  wrap.classList.remove('panning');
+});
+edgeLayer.addEventListener('click', e => {
+  const path = e.target.closest ? e.target.closest('.wf-edge:not(#tempEdge)') : null;
+  if (!path) return;
+  selectedEdge = parseInt(path.dataset.idx, 10);
+  selectedNode = null;
+  renderNodes();
+  renderInspector();
+});
+wrap.addEventListener('wheel', e => {
+  if (!e.ctrlKey && !e.metaKey) return;
+  e.preventDefault();
+  const r = wrap.getBoundingClientRect();
+  const mx = e.clientX - r.left, my = e.clientY - r.top;
+  const wx = (mx - view.x) / view.z, wy = (my - view.y) / view.z;
+  view.z = Math.min(2, Math.max(0.3, view.z * (e.deltaY < 0 ? 1.1 : 0.9)));
+  view.x = mx - wx * view.z;
+  view.y = my - wy * view.z;
+  applyView();
+}, { passive: false });
+
+document.getElementById('wfZoomIn').addEventListener('click', () => { view.z = Math.min(2, view.z * 1.2); applyView(); });
+document.getElementById('wfZoomOut').addEventListener('click', () => { view.z = Math.max(0.3, view.z / 1.2); applyView(); });
+document.getElementById('wfFit').addEventListener('click', fitView);
+function fitView() {
+  if (!nodes.length) { view.x = 30; view.y = 20; view.z = 1; applyView(); return; }
+  const minX = Math.min(...nodes.map(n => n.x)), maxX = Math.max(...nodes.map(n => n.x + NODE_W));
+  const minY = Math.min(...nodes.map(n => n.y)), maxY = Math.max(...nodes.map(n => n.y + 120));
+  const r = wrap.getBoundingClientRect();
+  view.z = Math.min(1.5, Math.max(0.3, Math.min((r.width - 80) / Math.max(1, maxX - minX), (r.height - 80) / Math.max(1, maxY - minY))));
+  view.x = 40 - minX * view.z;
+  view.y = 40 - minY * view.z;
+  applyView();
+}
+document.getElementById('wfDeleteSel').addEventListener('click', () => {
+  if (selectedEdge >= 0) deleteSelectedEdge();
+  else if (selectedNode) deleteNode(selectedNode);
+});
+document.addEventListener('keydown', e => {
+  const tag = (e.target.tagName || '').toLowerCase();
+  if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+  if (e.key === 'Delete' || e.key === 'Backspace') {
+    if (selectedEdge >= 0) deleteSelectedEdge();
+    else if (selectedNode) deleteNode(selectedNode);
+  }
+  if ((e.metaKey || e.ctrlKey) && e.key === 's') { e.preventDefault(); saveWorkflow(); }
+  if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); runWorkflow(); }
+});
+
+/* ── Collect / run / save / load ───────────────────────────────────────── */
+function parseParams(node) {
+  try { return JSON.parse(node.paramsText || '{}'); }
+  catch (err) { throw new Error('Invalid params JSON for "' + node.label + '": ' + err.message); }
+}
+function collect() {
+  return nodes.map(n => ({ id: n.id, label: n.label, capability: n.capability, params: parseParams(n) }));
+}
+function summarize(result) {
+  if (!result || typeof result !== 'object') return String(result == null ? 'done' : result).slice(0, 110);
+  for (const k of ['summary', 'content', 'text', 'result', 'message']) {
+    if (typeof result[k] === 'string' && result[k]) return ('✓ ' + result[k]).slice(0, 110);
+  }
+  const keys = Object.keys(result);
+  return '✓ ' + keys.length + ' fields: ' + keys.slice(0, 4).join(', ');
+}
+
+async function runWorkflow() {
+  let steps;
+  try { steps = collect(); }
+  catch (err) { showToast(err.message, '✗'); return; }
+  if (!steps.length) { showToast('Add at least one node', '✗'); return; }
+  const btn = document.getElementById('wfRun');
+  btn.disabled = true; btn.textContent = 'Running…';
+  const panel = document.getElementById('resultsPanel');
+  const body = document.getElementById('resultsBody');
+  panel.style.display = '';
+  body.innerHTML = '<p style="color:var(--text-muted)">Running workflow…</p>';
+  try {
+    let pid = null;
+    try { pid = localStorage.getItem('thuon_project_id'); } catch (_) {}
+    const r = await fetch('/api/workflow/run', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: document.getElementById('wfName').value, steps, edges, inputs: wfInputs, _project_id: pid || '' }),
+    });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
+    // Map results back onto nodes by slugified label.
+    nodes.forEach(n => {
+      const res = d.steps[slugify(n.label)] || d.steps[n.capability];
+      if (res !== undefined) { n.output = summarize(res); n.outputOk = !(res && res.error); }
+    });
+    renderNodes();
+    let h = '<p style="color:var(--text-muted);font-size:12.5px">Finished in ' + d.elapsed + 's' +
+      (d.artifact_id ? ' · saved to project artifacts' : '') + '</p>';
+    Object.entries(d.steps || {}).forEach(([name, result]) => {
+      h += '<div class="wf-step-result"><h4 style="font-size:13px;margin-bottom:4px">' + _esc(humanize(name)) + '</h4>' +
+        window.ThuonUI.renderResultDoc(result) + '</div>';
+    });
+    body.innerHTML = h;
+  } catch (err) {
+    body.innerHTML = '<p style="color:var(--red)">' + _esc(err.message) + '</p>';
+  } finally {
+    btn.disabled = false; btn.textContent = '▶ Run workflow';
+  }
+}
+
+async function saveWorkflow() {
+  let steps;
+  try { steps = collect(); }
+  catch (err) { showToast(err.message, '✗'); return; }
+  const name = document.getElementById('wfName').value.trim();
+  if (!name) { showToast('Name your workflow first', '✗'); return; }
+  try {
+    const r = await fetch('/api/workflow/save', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name, steps, edges,
+        layout: {
+          nodes: nodes.map(n => ({ id: n.id, label: n.label, x: n.x, y: n.y })),
+          edges: edges.map(e => ({
+            from: e.from, to: e.to,
+            fromLabel: (nodeById(e.from) || {}).label, toLabel: (nodeById(e.to) || {}).label,
+          })),
+        },
+      }),
+    });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
+    document.getElementById('wfName').value = d.name;
+    showToast('Saved pipeline "' + d.name + '"', '✓');
+    await loadWorkflowList();
+  } catch (err) { showToast('Save failed: ' + err.message, '✗'); }
+}
+
+async function loadWorkflowList() {
+  try {
+    const d = await (await fetch('/api/workflows')).json();
+    const sel = document.getElementById('wfLoad');
+    sel.innerHTML = '<option value="">Load pipeline…</option>' +
+      (d.workflows || []).map(w => '<option value="' + _esc(w) + '">' + _esc(w) + '</option>').join('');
+  } catch (_) {}
+}
+document.getElementById('wfLoad').addEventListener('change', async e => {
+  const name = e.target.value;
+  if (!name) return;
+  try {
+    const d = await (await fetch('/api/workflow/' + encodeURIComponent(name))).json();
+    nodes = []; edges = []; selectedNode = null; selectedEdge = -1; nodeSeq = 0;
+    const layoutByLabel = {};
+    ((d.layout || {}).nodes || []).forEach(ln => { layoutByLabel[slugify(ln.label)] = ln; });
+    (d.steps || []).forEach((s, i) => {
+      const lay = layoutByLabel[slugify(s.name)] || {};
+      addNode(s.capability, {
+        label: humanize(s.name),
+        x: lay.x != null ? lay.x : 90 + i * 300,
+        y: lay.y != null ? lay.y : 100 + (i % 2) * 140,
+        paramsText: JSON.stringify(s.params || {}, null, 2),
+      });
+    });
+    ((d.layout || {}).edges || []).forEach(ed => {
+      const a = nodes.find(n => slugify(n.label) === slugify(ed.fromLabel || '')) || nodeById(ed.from);
+      const b = nodes.find(n => slugify(n.label) === slugify(ed.toLabel || '')) || nodeById(ed.to);
+      if (a && b) edges.push({ from: a.id, to: b.id });
+    });
+    document.getElementById('wfName').value = d.name;
+    selectedNode = null;
+    renderNodes(); renderInspector(); fitView();
+    showToast('Loaded "' + d.name + '"', '✓');
+  } catch (err) { showToast('Load failed: ' + err.message, '✗'); }
+});
+
+document.getElementById('wfNew').addEventListener('click', () => {
+  nodes = []; edges = []; selectedNode = null; selectedEdge = -1; wfInputs = {};
+  document.getElementById('wfName').value = 'my_workflow';
+  document.getElementById('resultsPanel').style.display = 'none';
+  renderNodes(); renderInspector(); fitView();
+});
+document.getElementById('wfRun').addEventListener('click', runWorkflow);
+document.getElementById('wfSave').addEventListener('click', saveWorkflow);
+
+/* Starter chain so the canvas isn't empty on first visit */
+addNode('lead_discovery', { label: 'Find leads', x: 90, y: 110 });
+const _second = addNode('draft_outreach', { label: 'Draft outreach', x: 480, y: 110 });
+if (nodes.length === 2) edges.push({ from: nodes[0].id, to: _second.id });
+selectedNode = null;
+renderNodes(); renderInspector(); renderPalette(''); loadWorkflowList(); applyView(); fitView();
+</script>
+{% endblock %}

@@ -143,6 +143,19 @@
       color: var(--text-muted);
     }
 
+    /* Collapsible sidebar sections (Workflows / Capabilities / Workspace) */
+    details.sb-collapse { margin-top: 16px; }
+    .sb-collapse-head {
+      display: flex; align-items: center; justify-content: space-between;
+      cursor: pointer; user-select: none; padding-right: 12px;
+    }
+    .sb-collapse-head:hover { color: var(--text-secondary); }
+    .sb-collapse-chevron {
+      width: 12px; height: 12px; color: var(--text-muted); flex-shrink: 0;
+      transition: transform .15s;
+    }
+    details.sb-collapse[open] .sb-collapse-chevron { transform: rotate(90deg); }
+
     .sb-item {
       display: flex;
       align-items: center;
@@ -793,9 +806,15 @@
         </a>
       </div>
 
+      <!-- Pinned capabilities (populated by ThuonPins when pins exist) -->
+      <div class="sb-section" id="sbPinnedSec" style="display:none">
+        <div class="sb-section-label">Pinned</div>
+        <div id="sbPinned"></div>
+      </div>
+
       <!-- Workflows -->
-      <div class="sb-section">
-        <div class="sb-section-label">Workflows</div>
+      <details class="sb-section sb-collapse" id="sb-sec-workflows" open>
+        <summary class="sb-section-label sb-collapse-head"><span>Workflows</span><svg class="sb-collapse-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></summary>
         <a href="/rfps" class="sb-item {% if current_path.startswith('/rfp') %}active{% endif %}">
           <svg class="sb-item-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/>
@@ -814,11 +833,24 @@
           </svg>
           <span class="sb-item-text">Pipelines</span>
         </a>
-      </div>
+        <a href="/workflow" class="sb-item {% if current_path == '/workflow' %}active{% endif %}">
+          <svg class="sb-item-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="5" cy="6" r="2.5"/><circle cx="19" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M7 7.5l3.5 8M17 7.5l-3.5 8M7.5 6h9"/>
+          </svg>
+          <span class="sb-item-text">Workflow builder</span>
+        </a>
+      </details>
 
       <!-- Capabilities — grouped by category -->
-      <div class="sb-section">
-        <div class="sb-section-label">Capabilities</div>
+      <details class="sb-section sb-collapse" id="sb-sec-capabilities" open>
+        <summary class="sb-section-label sb-collapse-head"><span>Capabilities</span><svg class="sb-collapse-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></summary>
+        <a href="/capabilities" class="sb-item {% if current_path == '/capabilities' %}active{% endif %}" style="font-weight:600">
+          <svg class="sb-item-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/>
+            <rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>
+          </svg>
+          <span class="sb-item-text">All capabilities</span>
+        </a>
         {% for cat, caps in sidebar_groups %}
         <details class="sb-group" id="sg-{{ cat }}">
           <summary class="sb-group-summary">
@@ -835,17 +867,17 @@
           </a>
           {% endfor %}
           {% if caps | length > 9 %}
-          <a href="/?cat={{ cat }}" class="sb-subitem sb-more">{{ caps | length - 9 }} more&nbsp;&rsaquo;</a>
+          <a href="/capabilities?cat={{ cat }}" class="sb-subitem sb-more">{{ caps | length - 9 }} more&nbsp;&rsaquo;</a>
           {% endif %}
         </details>
         {% endfor %}
-      </div>
+      </details>
 
       <div class="sb-divider"></div>
 
       <!-- Workspace -->
-      <div class="sb-section">
-        <div class="sb-section-label">Workspace</div>
+      <details class="sb-section sb-collapse" id="sb-sec-workspace" open>
+        <summary class="sb-section-label sb-collapse-head"><span>Workspace</span><svg class="sb-collapse-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></summary>
         <a href="/projects" class="sb-item {% if current_path == '/projects' %}active{% endif %}">
           <svg class="sb-item-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
@@ -882,7 +914,7 @@
           </svg>
           <span class="sb-item-text">Company KB</span>
         </a>
-      </div>
+      </details>
     </div>
 
     <!-- Sidebar footer -->
@@ -910,11 +942,11 @@
       <div class="tb-spacer"></div>
 
       <div class="tb-right">
-        <!-- Health indicator -->
-        <div class="health-pill" id="healthPill" title="Ollama status">
+        <!-- Health / model status pill -->
+        <a href="/health" class="health-pill" id="healthPill" title="Ollama status — click for system health" style="text-decoration:none">
           <span class="health-dot" id="healthDot"></span>
-          <span id="healthText" style="font-size:11.5px">Ollama</span>
-        </div>
+          <span id="healthText" style="font-size:11.5px">Model</span>
+        </a>
 
         <!-- Bell -->
         <button class="tb-bell" id="bellBtn" onclick="toggleBellPanel(event)" aria-label="Notifications">
@@ -996,13 +1028,16 @@ function _esc(s) {
 async function checkHealth() {
   const dot = document.getElementById('healthDot');
   const txt = document.getElementById('healthText');
+  const pill = document.getElementById('healthPill');
   try {
-    const r = await fetch('/health');
+    const r = await fetch('/health', { headers: { 'Accept': 'application/json' } });
     const d = await r.json();
-    const ok = d.ollama && (d.ollama.status === 'ok' || d.ollama.status === 'connected');
+    const ollamaVal = (d.ollama && typeof d.ollama === 'object') ? d.ollama.status : d.ollama;
+    const ok = d.ollama === 'connected' || ollamaVal === 'connected' || ollamaVal === 'ok';
     dot.className = 'health-dot ' + (ok ? 'ok' : 'err');
-    txt.textContent = ok ? 'Ollama' : 'Offline';
-    if (ok && d.ollama.model) txt.textContent = d.ollama.model.split(':')[0];
+    txt.textContent = ok ? (d.model ? String(d.model).split(':')[0] : 'Ollama') : 'Offline';
+    if (pill) pill.title = 'Ollama: ' + (ollamaVal || 'unknown') + ' · Model: ' + (d.model || '—') +
+      ' · ' + (d.capabilities_registered || '?') + ' capabilities — click for system health';
   } catch(_) {
     dot.className = 'health-dot err';
     txt.textContent = 'Offline';
@@ -1142,6 +1177,23 @@ async function markAllRead() {
   bottomBtn.addEventListener('click', toBottom);
   pill.addEventListener('click', toBottom);
   update();
+})();
+</script>
+
+<script>
+/* ── Collapsible sidebar sections: restore persisted open/closed state ── */
+(function () {
+  document.querySelectorAll('details.sb-collapse').forEach(sec => {
+    const key = 'thuon_sb_' + sec.id;
+    try {
+      const saved = localStorage.getItem(key);
+      if (saved === '0') sec.removeAttribute('open');
+      else if (saved === '1') sec.setAttribute('open', '');
+    } catch (_) {}
+    sec.addEventListener('toggle', () => {
+      try { localStorage.setItem(key, sec.open ? '1' : '0'); } catch (_) {}
+    });
+  });
 })();
 </script>
 
@@ -1370,6 +1422,40 @@ window.ThuonUI = (function () {
     return h + '</div>';
   }
   return { esc, humanize, renderMarkdown, renderResultDoc };
+})();
+</script>
+
+<script>
+/* ── Pinned capabilities (shared by sidebar, catalog, capability pages) ── */
+window.ThuonPins = (function () {
+  const KEY = 'thuon_pinned_caps';
+  function get() {
+    try { const v = JSON.parse(localStorage.getItem(KEY) || '[]'); return Array.isArray(v) ? v : []; }
+    catch (_) { return []; }
+  }
+  function isPinned(name) { return get().includes(name); }
+  function toggle(name) {
+    let pins = get();
+    pins = pins.includes(name) ? pins.filter(p => p !== name) : [name, ...pins];
+    try { localStorage.setItem(KEY, JSON.stringify(pins)); } catch (_) {}
+    window.dispatchEvent(new CustomEvent('thuon:pins-changed', { detail: { pins } }));
+    renderSidebar();
+    return pins;
+  }
+  function renderSidebar() {
+    const sec = document.getElementById('sbPinnedSec');
+    const host = document.getElementById('sbPinned');
+    if (!sec || !host) return;
+    const pins = get();
+    sec.style.display = pins.length ? '' : 'none';
+    host.innerHTML = pins.map(name =>
+      '<a href="/capability/' + _esc(name) + '" class="sb-subitem" title="' + _esc(name) + '">' +
+      '★ ' + _esc(name.replace(/_/g, ' ')) + '</a>').join('');
+  }
+  window.addEventListener('storage', e => { if (e.key === KEY) renderSidebar(); });
+  window.addEventListener('thuon:pins-changed', renderSidebar);
+  renderSidebar();
+  return { get, isPinned, toggle, renderSidebar };
 })();
 </script>
 

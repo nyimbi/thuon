@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+{% block title %}Capabilities — Thuon{% endblock %}
+{% block breadcrumb %}<span class="tb-bc-current">Capabilities</span>{% endblock %}
+
+{% block extra_styles %}
+.caps-wrap { max-width: 1160px; margin: 0 auto; padding: 26px 28px 48px; }
+.caps-wrap h1 { font-family: var(--heading-font); font-size: 22px; letter-spacing: -.02em; margin-bottom: 6px; }
+.caps-sub { color: var(--text-secondary); font-size: 13.5px; margin-bottom: 18px; max-width: 680px; }
+.caps-search { max-width: 520px; margin-bottom: 8px; }
+.caps-filter-note { font-size: 12.5px; color: var(--accent); font-weight: 600; margin-bottom: 14px; display: none; }
+.caps-filter-note a { color: var(--accent); }
+.caps-sec { margin-bottom: 30px; }
+.caps-sec h2 { font-family: var(--heading-font); font-size: 15px; margin-bottom: 10px; display: flex; align-items: center; gap: 10px; }
+.caps-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 12px; }
+.cap-card {
+  display: block; border: 1px solid var(--border); border-radius: var(--r-lg);
+  background: var(--bg-surface); padding: 14px 16px; text-decoration: none; color: inherit;
+}
+.cap-card:hover { border-color: var(--accent); }
+.cap-card h3 { font-size: 13.5px; font-weight: 650; margin-bottom: 4px; }
+.cap-card-head { display: flex; align-items: flex-start; gap: 8px; }
+.cap-card-head a { flex: 1; min-width: 0; text-decoration: none; color: inherit; }
+.pin-btn {
+  flex-shrink: 0; background: none; border: 1px solid var(--border-mid); color: var(--text-muted);
+  width: 28px; height: 28px; border-radius: 50%; cursor: pointer; font-size: 14px; line-height: 1;
+  display: inline-flex; align-items: center; justify-content: center; font-family: inherit;
+}
+.pin-btn:hover { border-color: var(--accent); color: var(--accent); }
+.pin-btn.pinned { background: var(--accent); border-color: var(--accent); color: #fff; }
+.cap-use { font-size: 12px; color: var(--text-secondary); margin-top: 6px !important; }
+.cap-use em { color: var(--accent); font-style: normal; font-weight: 650; }
+.cap-card a.cap-card-link { text-decoration: none; color: inherit; display: block; }
+.cap-card p {
+  font-size: 12px; color: var(--text-secondary); line-height: 1.5; margin: 0;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+}
+.cap-card .cap-card-cat { margin-top: 8px; }
+{% endblock %}
+
+{% block content %}
+<div class="caps-wrap">
+  <h1>Capabilities</h1>
+  <p class="caps-sub">Every registered capability — open one to run it with a form, stack its results, and chat about them.</p>
+  <div class="caps-search">
+    <input class="t-input" id="capsSearch" type="search" placeholder="Search capabilities…" aria-label="Search capabilities">
+  </div>
+  <p class="caps-filter-note" id="capsFilterNote"></p>
+  <section class="caps-sec" id="pinnedSec" style="display:none">
+    <h2>★ Pinned</h2>
+    <div class="caps-grid" id="pinnedGrid"></div>
+  </section>
+  <div id="capsGroups">
+  {% set groups = {} %}
+  {% for name, info in capabilities.items() %}
+    {% set cat = category_map.get(name, 'other') %}
+    {% if groups.update({cat: groups.get(cat, []) + [name]}) %}{% endif %}
+  {% endfor %}
+  {% for cat in groups.keys() | sort %}
+    <section class="caps-sec" data-cat="{{ cat }}" id="cat-{{ cat }}">
+      <h2>{{ cat | title }} <span class="task-col-count">{{ groups[cat]|length }}</span></h2>
+      <div class="caps-grid">
+        {% for name in groups[cat] %}
+        <div class="cap-card" data-cap="{{ name }}" data-search="{{ (name ~ ' ' ~ capabilities[name].description ~ ' ' ~ capabilities[name].use_when) | lower | e }}">
+          <div class="cap-card-head">
+            <a class="cap-card-link" href="/capability/{{ name }}"><h3>{{ name | replace('_', ' ') | title }}</h3></a>
+            <button type="button" class="pin-btn" data-pin="{{ name }}" title="Pin this capability" aria-label="Pin {{ name }}">☆</button>
+          </div>
+          <a class="cap-card-link" href="/capability/{{ name }}">
+            <p>{{ capabilities[name].description }}</p>
+            <p class="cap-use"><em>Use when:</em> {{ capabilities[name].use_when }}</p>
+          </a>
+          <div class="cap-card-cat"><span class="badge badge-{{ cat }}">{{ cat }}</span>
+            <span class="task-col-count" style="margin-left:6px">{{ capabilities[name].params | length }} params</span></div>
+        </div>
+        {% endfor %}
+      </div>
+    </section>
+  {% endfor %}
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const _search = document.getElementById('capsSearch');
+_search.addEventListener('input', () => {
+  const q = _search.value.trim().toLowerCase();
+  document.querySelectorAll('.cap-card').forEach(card => {
+    card.style.display = !q || card.dataset.search.includes(q) ? '' : 'none';
+  });
+  document.querySelectorAll('.caps-sec').forEach(sec => {
+    const any = sec.querySelector('.cap-card:not([style*="none"])');
+    sec.style.display = any ? '' : 'none';
+  });
+});
+/* Pinning: ★ toggles, Pinned section mirrors pinned cards at the top */
+function _syncPinButtons() {
+  document.querySelectorAll('.pin-btn[data-pin]').forEach(btn => {
+    const pinned = window.ThuonPins.isPinned(btn.dataset.pin);
+    btn.classList.toggle('pinned', pinned);
+    btn.textContent = pinned ? '★' : '☆';
+    btn.title = pinned ? 'Unpin this capability' : 'Pin this capability';
+  });
+}
+function _renderPinned() {
+  const sec = document.getElementById('pinnedSec');
+  const grid = document.getElementById('pinnedGrid');
+  if (!sec || !grid) return;
+  const pins = window.ThuonPins.get();
+  sec.style.display = pins.length ? '' : 'none';
+  grid.innerHTML = '';
+  pins.forEach(name => {
+    const src = document.querySelector('.cap-card[data-cap="' + name + '"]');
+    if (src) grid.appendChild(src.cloneNode(true));
+  });
+}
+document.addEventListener('click', e => {
+  const btn = e.target.closest ? e.target.closest('.pin-btn[data-pin]') : null;
+  if (!btn) return;
+  window.ThuonPins.toggle(btn.dataset.pin);
+});
+window.addEventListener('thuon:pins-changed', () => { _syncPinButtons(); _renderPinned(); });
+_syncPinButtons();
+_renderPinned();
+
+/* ?cat= deep link from the sidebar groups: show only that category */
+(function () {
+  const cat = new URLSearchParams(location.search).get('cat');
+  if (!cat) return;
+  document.querySelectorAll('.caps-sec').forEach(sec => {
+    sec.style.display = sec.dataset.cat === cat ? '' : 'none';
+  });
+  const note = document.getElementById('capsFilterNote');
+  note.style.display = 'block';
+  note.innerHTML = 'Showing <strong>' + _esc(cat) + '</strong> capabilities · <a href="/capabilities">show all</a>';
+  const el = document.getElementById('cat-' + cat);
+  if (el) el.scrollIntoView({ block: 'start' });
+})();
+</script>
+{% endblock %}

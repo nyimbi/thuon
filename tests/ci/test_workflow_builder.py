@@ -1,0 +1,131 @@
+# tests/ci/test_workflow_builder.py
+"""Visual workflow IDE backend + pinned capabilities + capabilities cards."""
+
+import os
+import sys
+from pathlib import Path
+from unittest.mock import MagicMock, patch
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..', 'thuon_platform'))
+
+PIPELINES_DIR = Path(__file__).resolve().parents[2] / 'thuon_platform' / 'data' / 'pipelines'
+
+
+def _create_test_app():
+	with patch('interfaces.web_app.OllamaModel', return_value=MagicMock(generate_text=lambda *a, **k: '{}')), \
+	     patch('interfaces.web_app.DuckDuckGoSearch', return_value=MagicMock(search=lambda *a, **k: [])), \
+	     patch('interfaces.web_app.DatabaseHandler'), \
+	     patch('interfaces.web_app.KnowledgeGraphManager'), \
+	     patch('interfaces.web_app.RAGEngine'), \
+	     patch('interfaces.web_app.TemplateManager'):
+		from interfaces.web_app import create_app
+		app = create_app()
+		app.config['TESTING'] = True
+		return app
+
+
+class _FakeRunner:
+	"""Fires after_step hooks in spec order, like the real runner."""
+	def __init__(self, platform, hooks=None, checkpoint_store=None):
+		self._hooks = hooks
+		self.seen_order = []
+
+	def run(self, spec, inputs):
+		from core.pipeline_hooks import StepEvent
+		for step in spec.get('steps', []):
+			self.seen_order.append(step['name'])
+			if self._hooks:
+				self._hooks.fire_after(StepEvent(
+					pipeline_name=spec.get('name', ''), step_name=step['name'],
+					cap_name=step['capability'], params=step.get('params') or {},
+					result={'result': step['name']}, elapsed=0.01,
+				))
+		return {'result': 'done'}
+
+
+class TestWorkflowRun:
+	def test_topological_order_and_hooks(self, tmp_path, monkeypatch):
+		monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
+		client = _create_test_app().test_client()
+		body = {
+			'name': 'chain_test',
+			'steps': [
+				{'id': 'c', 'label': 'Step C', 'capability': 'calculator', 'params': {'expression': '3'}},
+				{'id': 'a', 'label': 'Step A', 'capability': 'calculator', 'params': {'expression': '1'}},
+				{'id': 'b', 'label': 'Step B', 'capability': 'calculator', 'params': {'expression': '2'}},
+			],
+			'edges': [{'from': 'a', 'to': 'b'}, {'from': 'b', 'to': 'c'}],
+		}
+		with patch('core.pipeline_runner.PipelineRunner', _FakeRunner):
+			resp = client.post('/api/workflow/run', json=body)
+		assert resp.status_code == 200, resp.get_data(as_text=True)
+		steps = resp.get_json()['steps']
+		assert list(steps.keys()) == ['step_a', 'step_b', 'step_c']
+
+	def test_cycle_rejected(self, tmp_path, monkeypatch):
+		monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
+		client = _create_test_app().test_client()
+		resp = client.post('/api/workflow/run', json={
+			'steps': [
+				{'id': 'a', 'label': 'A', 'capability': 'calculator', 'params': {}},
+				{'id': 'b', 'label': 'B', 'capability': 'calculator', 'params': {}},
+			],
+			'edges': [{'from': 'a', 'to': 'b'}, {'from': 'b', 'to': 'a'}],
+		})
+		assert resp.status_code == 400
+		assert 'cycle' in resp.get_json()['error'].lower()
+
+	def test_unknown_capability_rejected(self, tmp_path, monkeypatch):
+		monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
+		client = _create_test_app().test_client()
+		resp = client.post('/api/workflow/run', json={
+			'steps': [{'id': 'x', 'label': 'X', 'capability': 'no_such_cap', 'params': {}}],
+			'edges': [],
+		})
+		assert resp.status_code == 400
+
+
+class TestWorkflowSaveLoad:
+	def test_save_load_roundtrip(self, tmp_path, monkeypatch):
+		monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
+		client = _create_test_app().test_client()
+		yaml_path = PIPELINES_DIR / 'visual-test-wf.yaml'
+		layout_path = PIPELINES_DIR / 'visual-test-wf.builder.json'
+		try:
+			resp = client.post('/api/workflow/save', json={
+				'name': 'Visual Test WF',
+				'steps': [{'id': 'n1', 'label': 'Calc Step', 'capability': 'calculator', 'params': {'expression': '1+1'}}],
+				'edges': [],
+				'layout': {'nodes': [{'id': 'n1', 'label': 'Calc Step', 'x': 120, 'y': 80}], 'edges': []},
+			})
+			assert resp.status_code == 201, resp.get_data(as_text=True)
+			assert yaml_path.exists() and layout_path.exists()
+			loaded = client.get('/api/workflow/visual-test-wf').get_json()
+			assert loaded['steps'][0]['capability'] == 'calculator'
+			assert loaded['steps'][0]['name'] == 'calc_step'
+			assert loaded['layout']['nodes'][0]['x'] == 120
+			assert 'visual-test-wf' in client.get('/api/workflows').get_json()['workflows']
+		finally:
+			yaml_path.unlink(missing_ok=True)
+			layout_path.unlink(missing_ok=True)
+
+
+class TestWorkflowPageAndPins:
+	def test_workflow_page_has_canvas_palette_inspector(self, tmp_path, monkeypatch):
+		monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
+		html = _create_test_app().test_client().get('/workflow').get_data(as_text=True)
+		for marker in ('id="canvasWrap"', 'id="paletteList"', 'id="inspector"', 'id="edgeLayer"', 'id="wfRun"', 'lead_discovery'):
+			assert marker in html, marker
+
+	def test_capabilities_cards_pinned_and_use_when(self, tmp_path, monkeypatch):
+		monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
+		client = _create_test_app().test_client()
+		page = client.get('/capabilities').get_data(as_text=True)
+		assert 'Use when:' in page
+		assert 'data-pin="lead_discovery"' in page
+		assert 'id="pinnedSec"' in page
+		home = client.get('/').get_data(as_text=True)
+		assert 'id="sbPinnedSec"' in home
+		assert 'ThuonPins' in home
+		cap = client.get('/capability/lead_discovery').get_data(as_text=True)
+		assert 'id="pinCapBtn"' in cap

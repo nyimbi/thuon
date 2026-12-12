@@ -56,7 +56,7 @@
     <h1>Tasks</h1>
     <p>{{ stats.pending + stats.in_progress }} active · {{ stats.overdue }} overdue</p>
   </div>
-  <button class="t-btn t-btn-primary" onclick="document.getElementById('add-task').scrollIntoView({behavior:'smooth'})">+ Add Task</button>
+  <button class="t-btn t-btn-primary" onclick="focusTaskTitle()">+ Add Task</button>
 </div>
 
 <!-- Stats -->
@@ -130,7 +130,7 @@
         </div>
       </div>
       {% else %}
-      <div class="empty-col">—</div>
+      <div class="empty-col">No tasks here yet</div>
       {% endfor %}
     </div>
   </div>
@@ -140,6 +140,13 @@
 
 {% block scripts %}
 <script>
+function focusTaskTitle() {
+  const form = document.getElementById('add-task');
+  const title = document.getElementById('task-title');
+  if (form) form.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  setTimeout(() => { if (title) title.focus(); }, 250);
+}
+
 async function addTask() {
   const title = document.getElementById('task-title').value.trim();
   if (!title) { showToast('Enter a task title', '⚠️'); return; }
