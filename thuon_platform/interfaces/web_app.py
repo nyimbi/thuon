@@ -751,11 +751,15 @@ CAPABILITY_REGISTRY = {
 		'method': 'spawn_session',
 		'params': [
 			{'name': 'label', 'type': 'str', 'required': False, 'default': '', 'description': 'Session label'},
-			{'name': 'kind', 'type': 'str', 'required': False, 'default': 'shell', 'description': 'shell | claude | codex | opencode | aider | goose | custom command'},
+			{'name': 'kind', 'type': 'str', 'required': False, 'default': 'shell', 'description': 'shell | claude | codex | opencode | kimi | pi | qwen | gemini | copilot | crush | aider | goose | custom command'},
 			{'name': 'command', 'type': 'str', 'required': False, 'default': '', 'description': 'Custom command override (shlex-parsed)'},
 			{'name': 'cwd', 'type': 'str', 'required': False, 'default': '', 'description': 'Working directory (defaults to home)'},
 			{'name': 'worktree', 'type': 'bool', 'required': False, 'default': False, 'description': 'Create a dedicated git worktree + branch for this session'},
 			{'name': 'project_id', 'type': 'str', 'required': False, 'default': '', 'description': 'Optional Thuon project to tag the session with'},
+			{'name': 'auto_continue', 'type': 'bool', 'required': False, 'default': False, 'description': 'Autopilot: send the continue text when a coder session sits idle'},
+			{'name': 'auto_continue_text', 'type': 'str', 'required': False, 'default': 'continue', 'description': 'Text sent by auto-continue'},
+			{'name': 'auto_resume_goal', 'type': 'bool', 'required': False, 'default': True, 'description': 'Autopilot: enter /goal resume when a goal shows paused'},
+			{'name': 'idle_seconds', 'type': 'number', 'required': False, 'default': 20, 'description': 'Seconds of no output before auto-continue fires'},
 		],
 		'deps': ['ai_engine', 'search_engine'],
 		'module': 'capabilities.agent_terminal',
@@ -2707,6 +2711,10 @@ def create_app() -> Flask:
 					env=body.get('env') if isinstance(body.get('env'), dict) else None,
 					project_id=str(body.get('project_id') or ''),
 					harness_session_id=str(body.get('harness_session_id') or ''),
+					auto_continue=body.get('auto_continue') is True or str(body.get('auto_continue') or '').lower() in ('true', '1', 'yes'),
+					auto_continue_text=str(body.get('auto_continue_text') or 'continue'),
+					auto_resume_goal=(body.get('auto_resume_goal') is not False and str(body.get('auto_resume_goal') or '').lower() not in ('false', '0', 'no')),
+					idle_seconds=int(body.get('idle_seconds') if body.get('idle_seconds') is not None else 20),
 				)
 			except ValueError as exc:
 				return _term_error(exc)
@@ -2786,6 +2794,30 @@ def create_app() -> Flask:
 			return jsonify({'ok': True, 'state': rec.get('state')})
 		except Exception as exc:
 			return _term_error(exc)
+
+	@app.route('/api/agent-terminals/<session_id>/settings', methods=['POST'])
+	def agent_terminal_settings(session_id):
+		body = request.get_json(force=True, silent=True) or {}
+		try:
+			rec = _term_manager().update_settings(
+				session_id,
+				auto_continue=body.get('auto_continue'),
+				auto_continue_text=body.get('auto_continue_text'),
+				auto_resume_goal=body.get('auto_resume_goal'),
+				idle_seconds=body.get('idle_seconds'),
+			)
+			return jsonify(rec)
+		except Exception as exc:
+			return _term_error(exc)
+
+	@app.route('/api/agent-terminals/<session_id>/log', methods=['GET'])
+	def agent_terminal_log(session_id):
+		try:
+			text = _term_manager().log_text(session_id)
+		except Exception as exc:
+			return _term_error(exc)
+		return Response(text, mimetype='text/plain; charset=utf-8',
+		                headers={'Content-Disposition': f'attachment; filename="{session_id}.log"'})
 
 	# ── Capability run history (restore + export all) ─────────────────────
 

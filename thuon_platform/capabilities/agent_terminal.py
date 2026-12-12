@@ -31,13 +31,43 @@ class AgentTerminal:
 		self.manager = get_agent_terminal_manager()
 
 	def spawn_session(self, label: str = '', kind: str = 'shell', command: str = '', cwd: str = '',
-	                  worktree: bool | str = False, branch: str = '', project_id: str = '') -> dict:
+	                  worktree: bool | str = False, branch: str = '', project_id: str = '',
+	                  auto_continue: bool | str = False, auto_continue_text: str = 'continue',
+	                  auto_resume_goal: bool | str = True, idle_seconds: int | str = 20) -> dict:
 		rec = self.manager.create_session(
 			label=label or '', kind=kind or 'shell', command=command or None,
 			cwd=cwd or '', worktree=_as_bool(worktree), branch=branch or '',
 			project_id=project_id or '',
+			auto_continue=_as_bool(auto_continue),
+			auto_continue_text=auto_continue_text or 'continue',
+			auto_resume_goal=True if auto_resume_goal in (None, '') else _as_bool(auto_resume_goal),
+			idle_seconds=int(20 if idle_seconds in (None, '') else idle_seconds),
 		)
 		return {'status': 'success', 'session': _summary(rec)}
+
+	def update_autopilot(self, session_id: str, auto_continue: bool | str | None = None,
+	                     auto_continue_text: str | None = None,
+	                     auto_resume_goal: bool | str | None = None,
+	                     idle_seconds: int | str | None = None) -> dict:
+		require_text(session_id=session_id)
+		rec = self.manager.update_settings(
+			session_id,
+			auto_continue=None if auto_continue is None else _as_bool(auto_continue),
+			auto_continue_text=auto_continue_text,
+			auto_resume_goal=None if auto_resume_goal is None else _as_bool(auto_resume_goal),
+			idle_seconds=None if idle_seconds is None else int(idle_seconds),
+		)
+		return {'status': 'success', 'session': _summary(rec)}
+
+	def session_log(self, session_id: str) -> dict:
+		require_text(session_id=session_id)
+		return {'status': 'success', 'session_id': session_id,
+		        'log_tail': (self.manager.log_text(session_id) or '')[-20000:]}
+
+	def resume_session(self, session_id: str) -> dict:
+		require_text(session_id=session_id)
+		rec = self.manager.resume(session_id)
+		return {'status': 'success', 'session_id': session_id, 'state': rec.get('state')}
 
 	def list_sessions(self, project_id: str = '') -> dict:
 		sessions = self.manager.list_sessions(project_id or None)

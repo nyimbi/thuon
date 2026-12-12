@@ -3418,7 +3418,9 @@ curl -X POST http://localhost:5000/api/service_status_checker \
 
 ### `agent_terminal`
 
-Manage coding-agent terminal sessions on a tmux substrate (isolated `thoun-agents` socket): spawn shell/Claude/Codex/OpenCode/Aider/Goose sessions — optionally in a fresh git worktree + branch — prompt them, tail bounded persistent scrollback (5,000 lines / 8 MiB), interrupt (Ctrl-C), resize, kill, and resume with the harness's own resume command where one exists. Structured harness events (e.g. Claude Code hooks POSTed to `/api/agent-terminals/<id>/events`) drive session state (Stop → idle, PermissionRequest → waiting). Worktrees isolate edits; they are not a sandbox.
+Manage coding-agent terminal sessions on a tmux substrate (isolated `thoun-agents` socket): spawn shell/Claude/Codex/OpenCode/Kimi/Pi/Qwen/Gemini/Copilot/Crush/Aider/Goose sessions — optionally in a fresh git worktree + branch — prompt them, tail bounded persistent scrollback (5,000 lines / 8 MiB), interrupt (Ctrl-C), resize, kill, and resume with the harness's own resume command where one exists. Structured harness events (e.g. Claude Code hooks POSTed to `/api/agent-terminals/<id>/events`) drive session state (Stop → idle, PermissionRequest → waiting). Worktrees isolate edits; they are not a sandbox.
+
+**Autopilot watcher:** every session's output is piped (`pipe-pane`) to a per-session log file (downloadable at `GET /api/agent-terminals/<id>/log`). A background watcher classifies the last screen lines every 2 s: a pending-decision prompt (or hook) marks the session `waiting` — red border/banner in the UI plus a notification; a `goal paused` / `/goal resume` signal auto-enters `/goal resume` when enabled (once per distinct paused text, 20 s cooldown); an idle coder session receives the configured continue text after `idle_seconds` when auto-continue is on (shells excluded). Per-session settings live at `POST /api/agent-terminals/<id>/settings` and in the page's Autopilot bar.
 
 **Dependencies:** `ai_engine`, `search_engine` (wrapper; tmux binary required at runtime)
 
@@ -3427,11 +3429,15 @@ Manage coding-agent terminal sessions on a tmux substrate (isolated `thoun-agent
 | Name | Type | Required | Default | Notes |
 |---|---|---|---|---|
 | `label` | str | no | `''` | Session label |
-| `kind` | str | no | `'shell'` | shell / claude / codex / opencode / aider / goose preset |
+| `kind` | str | no | `'shell'` | shell / claude / codex / opencode / kimi / pi / qwen / gemini / copilot / crush / aider / goose preset |
 | `command` | str | no | `''` | Custom command override (shlex-parsed) |
 | `cwd` | str | no | home | Working directory |
 | `worktree` | bool | no | `false` | Create a dedicated git worktree + branch |
 | `project_id` | str | no | `''` | Optional Thuon project tag |
+| `auto_continue` | bool | no | `false` | Send `auto_continue_text` when a coder session sits idle |
+| `auto_continue_text` | str | no | `'continue'` | Text sent by auto-continue |
+| `auto_resume_goal` | bool | no | `true` | Enter `/goal resume` when a goal shows paused |
+| `idle_seconds` | number | no | `20` | Seconds of no output before auto-continue fires |
 
 **Output schema:** `spawn_session` → `{status, session}`; `list_sessions` → `{status, count, sessions, tmux_available}`; `send_prompt`/`tail_session` → scrollback tail + session summary; `kill_session` → `{status, session_id, state}`.
 

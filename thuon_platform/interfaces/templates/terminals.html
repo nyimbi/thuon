@@ -24,8 +24,9 @@
 .term-dot { width: 9px; height: 9px; border-radius: 50%; margin-top: 5px; flex-shrink: 0; background: var(--text-muted); }
 .term-dot.running { background: var(--green); box-shadow: 0 0 6px var(--green); }
 .term-dot.idle { background: var(--amber); }
-.term-dot.waiting { background: var(--accent); box-shadow: 0 0 6px var(--accent); }
-.term-dot.dead, .term-dot.killed { background: var(--red); }
+.term-dot.waiting { background: var(--red); box-shadow: 0 0 6px var(--red); }
+.term-dot.dead, .term-dot.killed { background: var(--red); opacity: .55; }
+.term-item.attention { border-color: var(--red); }
 .term-item-name { font-size: 13px; font-weight: 650; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .term-item-meta { font-size: 11px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -41,7 +42,7 @@
   border: 1px solid var(--border-mid); color: var(--text-secondary);
 }
 .term-state.running { color: var(--green); border-color: var(--green); }
-.term-state.waiting { color: var(--accent); border-color: var(--accent); }
+.term-state.waiting { color: var(--red); border-color: var(--red); font-weight: 700; }
 .term-state.idle { color: var(--amber); border-color: var(--amber); }
 .term-state.dead, .term-state.killed { color: var(--red); border-color: var(--red); }
 .term-screen {
@@ -53,6 +54,27 @@
   white-space: pre-wrap; word-break: break-word;
 }
 .term-screen:empty::after { content: 'Select or create a session — output will stream here.'; color: #8a8175; }
+.term-screen.waiting {
+  border: 2px solid var(--red);
+  box-shadow: 0 0 0 1px var(--red), 0 0 22px rgba(229, 72, 77, 0.45);
+}
+.term-alert {
+  flex-shrink: 0; display: none; align-items: center; gap: 8px;
+  margin: 10px 16px 0; padding: 8px 12px; border-radius: var(--r-md);
+  background: var(--red); color: #fff; font-size: 12.5px; font-weight: 650;
+}
+.term-alert.show { display: flex; }
+.term-auto {
+  flex-shrink: 0; display: none; align-items: center; gap: 14px; flex-wrap: wrap;
+  padding: 8px 16px; border-top: 1px solid var(--border); background: var(--bg-elevated);
+  font-size: 12px; color: var(--text-secondary);
+}
+.term-auto.show { display: flex; }
+.term-auto label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.term-auto input[type="number"] { width: 64px; }
+.term-auto input[type="text"] { width: 130px; }
+.term-auto input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--accent); }
+.term-auto .t-input { padding: 4px 8px; font-size: 12px; }
 .term-input-row { flex-shrink: 0; display: flex; gap: 8px; align-items: flex-end; padding: 12px 14px; border-top: 1px solid var(--border); background: var(--bg-surface); }
 #termPrompt {
   flex: 1; resize: none; max-height: 120px; overflow-y: auto; padding: 9px 11px;
@@ -103,6 +125,7 @@
           <option value="claude">Claude Code</option>
           <option value="codex">Codex</option>
           <option value="opencode">OpenCode</option>
+          <option value="kimi">Kimi Code</option>
           <option value="pi">Pi</option>
           <option value="qwen">Qwen Code</option>
           <option value="gemini">Gemini CLI</option>
@@ -125,6 +148,12 @@
       <label style="display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--text-secondary);cursor:pointer">
         <input type="checkbox" id="nfWorktree" style="width:16px;height:16px;accent-color:var(--accent)"> Fresh git worktree + branch for this session (edits isolated; not a sandbox)
       </label>
+      <label style="display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--text-secondary);cursor:pointer" title="When the coder sits idle, Thuon sends this text after the idle delay">
+        <input type="checkbox" id="nfAutoContinue" style="width:16px;height:16px;accent-color:var(--accent)"> Auto-continue on idle
+      </label>
+      <label style="display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--text-secondary);cursor:pointer" title="Enter /goal resume automatically when a goal shows paused">
+        <input type="checkbox" id="nfAutoGoal" checked style="width:16px;height:16px;accent-color:var(--accent)"> Auto /goal resume
+      </label>
       <button type="button" class="t-btn t-btn-primary" id="nfCreate">Create session</button>
       <span id="nfStatus" style="font-size:12.5px;color:var(--text-muted)"></span>
     </div>
@@ -144,7 +173,20 @@
         <button type="button" class="t-btn t-btn-danger" id="termKill">Kill</button>
         <button type="button" class="t-btn t-btn-danger" id="termDelete" title="Kill and delete the record">Delete</button>
       </div>
+      <div class="term-alert" id="termAlert" role="alert">⚠ This agent needs a decision — answer it in the prompt box below (or wait for auto-continue / auto /goal resume).</div>
       <pre class="term-screen" id="termScreen" aria-label="Terminal output"></pre>
+      <div class="term-auto" id="termAuto">
+        <strong style="color:var(--text-primary)">Autopilot</strong>
+        <label><input type="checkbox" id="apContinue"> Auto-continue on idle</label>
+        <label>text <input class="t-input" id="apText" type="text" value="continue"></label>
+        <label>after <input class="t-input" id="apIdle" type="number" min="0" step="5" value="20"> s idle</label>
+        <label><input type="checkbox" id="apGoal" checked> Auto /goal resume when paused</label>
+        <button type="button" class="t-btn t-btn-secondary" id="apSave">Save</button>
+        <span id="apStatus" style="color:var(--text-muted)"></span>
+        <span style="flex:1"></span>
+        <span id="apLogPath" style="font-family:monospace;font-size:11px;color:var(--text-muted)" title="Full output is piped to this log file"></span>
+        <a class="t-btn t-btn-secondary" id="termLog" href="#" download>⬇ Output log</a>
+      </div>
       <div class="term-input-row" id="termInputRow" style="display:none">
         <textarea id="termPrompt" rows="2" placeholder="Type a prompt / command and press Enter (Shift+Enter = newline)"></textarea>
         <button type="button" class="t-btn t-btn-primary" id="termSend">Send</button>
@@ -173,6 +215,8 @@ let _sessions = [];
 let _selected = null;
 let _pollTimer = null;
 let _lastScreen = '';
+let _apLoadedFor = null;
+const _urlSession = new URLSearchParams(location.search).get('session');
 
 const listEl = document.getElementById('termList');
 const screenEl = document.getElementById('termScreen');
@@ -194,6 +238,7 @@ async function loadSessions() {
     if (d.harnesses) renderHarnessOptions(d.harnesses);
     renderList();
     if (_selected && !_sessions.find(s => s.id === _selected)) selectSession(null);
+    else if (!_selected && _urlSession && _sessions.find(s => s.id === _urlSession)) selectSession(_urlSession);
     else if (!_selected && _sessions.length) selectSession(_sessions[0].id);
   } catch (e) {
     listEl.innerHTML = '<div style="padding:14px;color:var(--text-muted);font-size:12.5px">Could not load sessions: ' + _esc(e.message) + '</div>';
@@ -204,7 +249,7 @@ function renderHarnessOptions(harnesses) {
   if (!sel) return;
   const cur = sel.value;
   const names = {
-    shell: 'Shell', claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode',
+    shell: 'Shell', claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode', kimi: 'Kimi Code',
     pi: 'Pi', qwen: 'Qwen Code', gemini: 'Gemini CLI', copilot: 'Copilot CLI',
     crush: 'Crush', aider: 'Aider', goose: 'Goose',
   };
@@ -222,7 +267,7 @@ function renderList() {
   _sessions.forEach(s => {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'term-item' + (s.id === _selected ? ' active' : '');
+    btn.className = 'term-item' + (s.id === _selected ? ' active' : '') + (s.state === 'waiting' ? ' attention' : '');
     btn.innerHTML = '<span class="term-dot ' + _esc(s.state || '') + '"></span>' +
       '<span style="flex:1;min-width:0"><span class="term-item-name">' + _esc(s.label || s.kind) + '</span><br>' +
       '<span class="term-item-meta">' + _esc(s.kind) + ' · ' + _esc(s.cwd || '') + (s.branch ? ' · ' + _esc(s.branch) : '') + '</span></span>';
@@ -233,12 +278,21 @@ function renderList() {
 function selectSession(id) {
   _selected = id;
   _lastScreen = '';
+  _apLoadedFor = null;
   renderList();
   const head = document.getElementById('termHead');
   const row = document.getElementById('termInputRow');
-  if (!id) { head.style.display = 'none'; row.style.display = 'none'; screenEl.textContent = ''; stopPoll(); return; }
+  const auto = document.getElementById('termAuto');
+  if (!id) {
+    head.style.display = 'none'; row.style.display = 'none';
+    auto.classList.remove('show');
+    screenEl.classList.remove('waiting');
+    document.getElementById('termAlert').classList.remove('show');
+    screenEl.textContent = ''; stopPoll(); return;
+  }
   head.style.display = 'flex';
   row.style.display = 'flex';
+  auto.classList.add('show');
   refreshScreen();
   startPoll();
 }
@@ -325,6 +379,21 @@ async function refreshScreen() {
     title.textContent = s.label || s.kind;
     state.textContent = s.state || '—';
     state.className = 'term-state ' + (s.state || '');
+    const waiting = s.state === 'waiting' || s.needs_attention === true;
+    screenEl.classList.toggle('waiting', waiting);
+    document.getElementById('termAlert').classList.toggle('show', waiting);
+    document.title = waiting ? '⚠ Terminal needs a decision — Thuon' : 'Agent Terminals — Thuon';
+    if (_apLoadedFor !== s.id) {
+      _apLoadedFor = s.id;
+      document.getElementById('apContinue').checked = !!s.auto_continue;
+      document.getElementById('apText').value = s.auto_continue_text || 'continue';
+      document.getElementById('apIdle').value = s.idle_seconds != null ? s.idle_seconds : 20;
+      document.getElementById('apGoal').checked = s.auto_resume_goal !== 0 && s.auto_resume_goal !== false;
+      document.getElementById('apLogPath').textContent = s.log_path || '';
+      const logLink = document.getElementById('termLog');
+      logLink.href = '/api/agent-terminals/' + s.id + '/log';
+      logLink.download = s.id + '.log';
+    }
     meta.textContent = s.id + ' · ' + s.kind + ' · ' + s.cwd + (s.branch ? ' · ' + s.branch : '') + (s.harness_session_id ? ' · session ' + s.harness_session_id : '');
     const text = s.scrollback || '';
     if (text !== _lastScreen) {
@@ -382,6 +451,21 @@ document.getElementById('termDelete').addEventListener('click', async () => {
   catch (e) { showToast(e.message, '✗'); }
 });
 document.getElementById('termRefresh').addEventListener('click', loadSessions);
+document.getElementById('apSave').addEventListener('click', async () => {
+  const status = document.getElementById('apStatus');
+  if (!_selected) return;
+  status.textContent = 'Saving…';
+  try {
+    await _j('/api/agent-terminals/' + _selected + '/settings', _post({
+      auto_continue: document.getElementById('apContinue').checked,
+      auto_continue_text: document.getElementById('apText').value.trim() || 'continue',
+      auto_resume_goal: document.getElementById('apGoal').checked,
+      idle_seconds: parseInt(document.getElementById('apIdle').value || '20', 10),
+    }));
+    status.textContent = 'Saved ✓';
+    showToast('Autopilot settings saved', '✓');
+  } catch (e) { status.textContent = 'Failed: ' + e.message; }
+});
 
 /* New session */
 document.getElementById('termNewToggle').addEventListener('click', () => {
@@ -413,6 +497,8 @@ document.getElementById('nfCreate').addEventListener('click', async () => {
       worktree: document.getElementById('nfWorktree').checked,
       branch: document.getElementById('nfBranch').value.trim(),
       project_id: document.getElementById('nfProject').value,
+      auto_continue: document.getElementById('nfAutoContinue').checked,
+      auto_resume_goal: document.getElementById('nfAutoGoal').checked,
       cols: 120, rows: 36,
     }));
     status.textContent = '';

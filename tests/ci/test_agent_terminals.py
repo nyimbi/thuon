@@ -16,6 +16,7 @@ class _FakeRunner:
 	def __init__(self):
 		self.calls = []
 		self.sessions: dict[str, list[str]] = {}
+		self.pane_text = 'hello from fake pane\nsecond line\n'
 
 	def run(self, args, timeout=30):
 		self.calls.append(list(args))
@@ -36,7 +37,7 @@ class _FakeRunner:
 		if cmd == 'capture-pane':
 			name = rest[rest.index('-t') + 1]
 			if name in self.sessions:
-				return 0, 'hello from fake pane\nsecond line\n', ''
+				return 0, self.pane_text, ''
 			return 1, '', 'no session'
 		if cmd == 'kill-session':
 			name = rest[rest.index('-t') + 1]
@@ -84,6 +85,102 @@ class TestManagerWithFakeTmux:
 		rec = mgr.create_session(kind='shell', cwd=str(tmp_path))
 		assert mgr.record_event(rec['id'], 'permission_request')['state'] == 'waiting'
 		assert mgr.record_event(rec['id'], 'stop')['state'] == 'idle'
+
+	def test_kimi_preset_and_harness_listing(self, tmp_path):
+		runner = _FakeRunner()
+		mgr = AgentTerminalManager(tmp_path / 'db.sqlite', runner=runner)
+		kinds = {h['kind']: h for h in mgr.available_harnesses()}
+		assert kinds['kimi']['command'] == 'kimi'
+		rec = mgr.create_session(kind='kimi', cwd=str(tmp_path))
+		spawn = next(c for c in runner.calls if 'new-session' in c)
+		assert any('kimi' in arg for arg in spawn)
+		assert rec['command'] == ['kimi']
+
+	def test_pipe_logging_started_and_readable(self, tmp_path):
+		runner = _FakeRunner()
+		mgr = AgentTerminalManager(tmp_path / 'db.sqlite', runner=runner)
+		rec = mgr.create_session(kind='shell', cwd=str(tmp_path))
+		assert rec['log_path'].endswith('.log')
+		assert any('pipe-pane' in c for c in runner.calls)
+		from pathlib import Path
+		Path(rec['log_path']).write_text('logged output line\n')
+		assert mgr.log_text(rec['id']) == 'logged output line\n'
+
+	def test_settings_persist(self, tmp_path):
+		mgr = AgentTerminalManager(tmp_path / 'db.sqlite', runner=_FakeRunner())
+		rec = mgr.create_session(kind='claude', cwd=str(tmp_path))
+		updated = mgr.update_settings(rec['id'], auto_continue=True, auto_continue_text='keep going',
+		                              auto_resume_goal=False, idle_seconds=45)
+		assert updated['auto_continue'] == 1
+		assert updated['auto_continue_text'] == 'keep going'
+		assert updated['auto_resume_goal'] == 0
+		assert updated['idle_seconds'] == 45
+
+
+class TestWatcher:
+	def test_goal_paused_auto_resumes_once(self, tmp_path):
+		runner = _FakeRunner()
+		runner.pane_text = 'work done\n⏸ Goal paused. Run /goal resume to continue when ready.\n❯ \n'
+		mgr = AgentTerminalManager(tmp_path / 'db.sqlite', runner=runner)
+		rec = mgr.create_session(kind='claude', cwd=str(tmp_path))
+		actions = mgr.poll_once()
+		assert {'session_id': rec['id'], 'action': 'goal_resume'} in actions
+		sent = ' '.join(' '.join(c) for c in runner.calls if 'send-keys' in c)
+		assert '/goal resume' in sent
+		# Same still-visible paused text must not spam another resume.
+		actions2 = mgr.poll_once()
+		assert 'goal_resume' not in [a['action'] for a in actions2]
+
+	def test_waiting_detected_then_cleared_on_new_output(self, tmp_path):
+		runner = _FakeRunner()
+		runner.pane_text = 'About to edit files.\nDo you want to proceed? [y/n]\n'
+		mgr = AgentTerminalManager(tmp_path / 'db.sqlite', runner=runner)
+		rec = mgr.create_session(kind='claude', cwd=str(tmp_path))
+		actions = mgr.poll_once()
+		assert 'waiting_detected' in [a['action'] for a in actions]
+		assert mgr.get_session(rec['id'])['state'] == 'waiting'
+		assert mgr.capture(rec['id'])['needs_attention'] is True
+		# No re-notify while the same prompt is still up.
+		assert 'waiting_detected' not in [a['action'] for a in mgr.poll_once()]
+		# User answered; fresh output with the prompt gone clears waiting.
+		runner.pane_text = 'proceeding...\nrunning tests\nall passing\n❯ \n'
+		mgr.poll_once()
+		assert mgr.get_session(rec['id'])['state'] == 'running'
+
+	def test_goal_detected_above_blank_padding(self, tmp_path):
+		# capture-pane pads a 36-row pane with trailing blanks; the paused
+		# line sits well above the last 25 raw lines.
+		runner = _FakeRunner()
+		runner.pane_text = 'Goal paused. Run /goal resume to continue.\n' + ('\n' * 40)
+		mgr = AgentTerminalManager(tmp_path / 'db.sqlite', runner=runner)
+		rec = mgr.create_session(kind='opencode', cwd=str(tmp_path))
+		assert 'goal_resume' in [a['action'] for a in mgr.poll_once()]
+
+	def test_goal_paused_without_auto_resume_alerts_instead(self, tmp_path):
+		runner = _FakeRunner()
+		runner.pane_text = 'Goal paused — run /goal resume when ready.\n'
+		mgr = AgentTerminalManager(tmp_path / 'db.sqlite', runner=runner)
+		rec = mgr.create_session(kind='opencode', cwd=str(tmp_path), auto_resume_goal=False)
+		actions = mgr.poll_once()
+		assert 'goal_paused' in [a['action'] for a in actions]
+		assert mgr.get_session(rec['id'])['state'] == 'waiting'
+		sent = ' '.join(' '.join(c) for c in runner.calls if 'send-keys' in c)
+		assert '/goal resume' not in sent
+
+	def test_auto_continue_fires_for_idle_coder_not_shell(self, tmp_path):
+		runner = _FakeRunner()
+		mgr = AgentTerminalManager(tmp_path / 'db.sqlite', runner=runner)
+		rec = mgr.create_session(kind='claude', cwd=str(tmp_path), auto_continue=True,
+		                         auto_continue_text='keep going', idle_seconds=0)
+		actions = mgr.poll_once()
+		assert 'auto_continue' in [a['action'] for a in actions]
+		sent = ' '.join(' '.join(c) for c in runner.calls if 'send-keys' in c)
+		assert 'keep going' in sent
+
+		runner2 = _FakeRunner()
+		mgr2 = AgentTerminalManager(tmp_path / 'db2.sqlite', runner=runner2)
+		mgr2.create_session(kind='shell', cwd=str(tmp_path), auto_continue=True, idle_seconds=0)
+		assert 'auto_continue' not in [a['action'] for a in mgr2.poll_once()]
 
 
 class TestCapabilityWrapper:
@@ -168,6 +265,37 @@ class TestLiveTmux:
 			client.post(f'/api/agent-terminals/{sid}/kill', json={})
 			client.post(f'/api/agent-terminals/{sid}/delete', json={})
 
+	def test_autopilot_settings_and_log_endpoints(self, tmp_path, monkeypatch):
+		monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
+		client = _create_test_app().test_client()
+		created = client.post('/api/agent-terminals', json={
+			'label': 'AP', 'kind': 'shell', 'cwd': str(tmp_path), 'auto_continue': True, 'idle_seconds': 7})
+		assert created.status_code == 201, created.get_data(as_text=True)
+		body = created.get_json()
+		sid = body['id']
+		assert body['auto_continue'] == 1 and body['idle_seconds'] == 7
+		assert body['log_path']
+		try:
+			updated = client.post(f'/api/agent-terminals/{sid}/settings', json={
+				'auto_continue': False, 'auto_resume_goal': False, 'idle_seconds': 33,
+				'auto_continue_text': 'go on'})
+			assert updated.status_code == 200, updated.get_data(as_text=True)
+			upd = updated.get_json()
+			assert upd['auto_continue'] == 0 and upd['auto_resume_goal'] == 0
+			assert upd['idle_seconds'] == 33 and upd['auto_continue_text'] == 'go on'
+			client.post(f'/api/agent-terminals/{sid}/prompt', json={'text': 'echo autopilot-log-marker'})
+			deadline = time.time() + 8
+			log_text = ''
+			while time.time() < deadline:
+				log_text = client.get(f'/api/agent-terminals/{sid}/log').get_data(as_text=True)
+				if 'autopilot-log-marker' in log_text:
+					break
+				time.sleep(0.4)
+			assert 'autopilot-log-marker' in log_text
+		finally:
+			client.post(f'/api/agent-terminals/{sid}/kill', json={})
+			client.post(f'/api/agent-terminals/{sid}/delete', json={})
+
 
 class TestTerminalsPage:
 	def test_page_and_sidebar(self, tmp_path, monkeypatch):
@@ -186,6 +314,23 @@ class TestTerminalsPage:
 		assert 'id="nfCwdMenu"' in html
 		assert '/api/fs/list-dir' in html
 		assert 'data-capability' in html  # sidebar drag sources still present
+		# Autopilot UI: kimi preset, red waiting border, settings + log controls.
+		assert 'value="kimi"' in html
+		assert 'Kimi' in html
+		assert '.term-screen.waiting' in html
+		assert 'id="termAlert"' in html
+		assert 'id="apSave"' in html
+		assert 'id="apContinue"' in html
+		assert 'id="apGoal"' in html
+		assert 'id="termLog"' in html
+		assert '/settings' in html
+		assert '/log' in html
+
+	def test_autopilot_endpoints_reject_unknown_session(self, tmp_path, monkeypatch):
+		monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
+		client = _create_test_app().test_client()
+		assert client.post('/api/agent-terminals/at-nope/settings', json={'auto_continue': True}).status_code == 400
+		assert client.get('/api/agent-terminals/at-nope/log').status_code == 400
 
 
 class TestFolderListing:
