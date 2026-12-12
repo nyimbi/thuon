@@ -113,9 +113,16 @@ class TestWorkflowSaveLoad:
 class TestWorkflowPageAndPins:
 	def test_workflow_page_has_canvas_palette_inspector(self, tmp_path, monkeypatch):
 		monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
-		html = _create_test_app().test_client().get('/workflow').get_data(as_text=True)
-		for marker in ('id="canvasWrap"', 'id="paletteList"', 'id="inspector"', 'id="edgeLayer"', 'id="wfRun"', 'lead_discovery'):
+		client = _create_test_app().test_client()
+		html = client.get('/workflow').get_data(as_text=True)
+		for marker in ('id="canvasWrap"', 'id="inspector"', 'id="edgeLayer"', 'id="wfRun"', 'lead_discovery'):
 			assert marker in html, marker
+		# No duplicated palette: capabilities come from the sidebar (draggable).
+		assert 'id="paletteList"' not in html
+		assert 'nodeParamsForm' in html  # inspector renders the real capability form
+		home = client.get('/').get_data(as_text=True)
+		assert 'data-capability="lead_discovery"' in home
+		assert 'draggable="true"' in home
 
 	def test_capabilities_cards_pinned_and_use_when(self, tmp_path, monkeypatch):
 		monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))

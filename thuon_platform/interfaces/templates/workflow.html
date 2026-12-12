@@ -116,7 +116,7 @@
 .wf-inspector h3 { font-family: var(--heading-font); font-size: 13.5px; margin-bottom: 4px; }
 .wf-inspector .insp-sub { font-size: 11.5px; color: var(--text-muted); margin-bottom: 12px; word-break: break-word; }
 .wf-inspector label { display: block; font-size: 11px; font-weight: 650; color: var(--text-secondary); margin: 12px 0 4px; }
-.wf-inspector input[type="text"], .wf-inspector textarea {
+.wf-inspector input, .wf-inspector textarea {
   width: 100%; padding: 8px 10px; border: 1px solid var(--border-mid); border-radius: var(--r-sm);
   background: var(--bg-elevated); color: var(--text-primary); font-size: 12.5px; font-family: inherit; resize: vertical;
 }
@@ -161,12 +161,6 @@
   </div>
 
   <div class="wf-body">
-    <aside class="wf-palette" aria-label="Capability palette">
-      <div class="wf-palette-head">Capabilities — click to add</div>
-      <div class="wf-palette-search"><input type="search" id="palSearch" placeholder="Search…" aria-label="Search capabilities"></div>
-      <div class="wf-palette-list" id="paletteList"></div>
-    </aside>
-
     <div class="wf-canvas-wrap" id="canvasWrap">
       <div class="wf-world" id="canvasWorld">
         <svg id="edgeLayer" aria-hidden="true"><path id="tempEdge" class="wf-edge temp" style="display:none" d=""/></svg>
@@ -174,9 +168,9 @@
       </div>
       <div class="wf-empty-hint" id="emptyHint">
         <div class="big">⇶</div>
-        <div>Add a capability from the palette,<br>then drag from its green port to another node's port.</div>
+        <div>Drag a capability from the sidebar onto the canvas,<br>then drag from its green port to another node's port.</div>
       </div>
-      <div class="wf-canvas-hint">Drag nodes · drag ports to connect · drag background to pan · Ctrl+scroll zooms · Del removes selection</div>
+      <div class="wf-canvas-hint">Drag capabilities from the sidebar · drag nodes · drag ports to connect · drag background to pan · Ctrl+scroll zooms · Del removes selection</div>
     </div>
 
     <aside class="wf-inspector" id="inspector" aria-label="Inspector"></aside>
@@ -213,25 +207,7 @@ function slugify(s) { return String(s || '').toLowerCase().replace(/[^a-z0-9]+/g
 function humanize(s) { return String(s).replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()); }
 function nodeById(id) { return nodes.find(n => n.id === id); }
 
-/* ── Palette ─────────────────────────────────────────────────────────── */
-function renderPalette(filter) {
-  const host = document.getElementById('paletteList');
-  const q = (filter || '').toLowerCase();
-  host.innerHTML = '';
-  Object.keys(_CAPS).sort().forEach(name => {
-    const cfg = _CAPS[name];
-    if (q && !(name.includes(q) || (cfg.description || '').toLowerCase().includes(q))) return;
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'pal-item';
-    btn.innerHTML = '<span class="pal-dot" style="background:' + (_CAT_CLR[_CATS[name] || 'other'] || '#888') + '"></span>' +
-      '<span class="pal-name" title="' + _esc(cfg.description || '') + '">' + _esc(humanize(name)) + '</span><span class="pal-add">+</span>';
-    btn.addEventListener('click', () => addNode(name));
-    host.appendChild(btn);
-  });
-}
-document.getElementById('palSearch').addEventListener('input', e => renderPalette(e.target.value));
-
+/* ── Node creation (dragged from sidebar, added programmatically) ─────── */
 function defaultParams(cap) {
   const out = {};
   (_CAPS[cap].params || []).forEach(p => {
@@ -249,7 +225,7 @@ function addNode(capability, opts) {
     capability,
     x: opts.x != null ? opts.x : 90 + (n % 4) * 60,
     y: opts.y != null ? opts.y : 80 + (n % 6) * 44,
-    paramsText: opts.paramsText || JSON.stringify(defaultParams(capability), null, 2),
+    params: opts.params ? { ...opts.params } : defaultParams(capability),
     output: '', outputOk: false,
   };
   nodes.push(node);
@@ -257,6 +233,22 @@ function addNode(capability, opts) {
   selectNode(node.id);
   return node;
 }
+
+/* Drop target: capabilities dragged from the sidebar */
+wrap.addEventListener('dragover', e => {
+  if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('text/plain')) {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+  }
+});
+wrap.addEventListener('drop', e => {
+  e.preventDefault();
+  let payload = null;
+  try { payload = JSON.parse(e.dataTransfer.getData('text/plain') || 'null'); } catch (_) {}
+  if (!payload || !payload.capability || !_CAPS[payload.capability]) return;
+  const w = screenToWorld(e.clientX, e.clientY);
+  addNode(payload.capability, { x: Math.max(0, Math.round(w.x - 100)), y: Math.max(0, Math.round(w.y - 20)) });
+});
 
 /* ── Rendering ───────────────────────────────────────────────────────── */
 function applyView() {
@@ -312,10 +304,9 @@ function renderNodes() {
   syncDeleteBtn();
 }
 function paramsSummary(node) {
-  try {
-    const keys = Object.keys(JSON.parse(node.paramsText || '{}'));
-    return keys.length ? keys.length + ' params: ' + keys.slice(0, 3).join(', ') : 'no params';
-  } catch (_) { return '⚠ invalid JSON params'; }
+  const keys = Object.keys(node.params || {});
+  if (!keys.length) return 'no params';
+  return keys.length + ' params: ' + keys.slice(0, 3).join(', ');
 }
 function syncDeleteBtn() {
   document.getElementById('wfDeleteSel').disabled = !(selectedNode || selectedEdge >= 0);
@@ -348,14 +339,33 @@ function renderInspector() {
   }
   const ins = edges.filter(e => e.to === node.id).map(e => (nodeById(e.from) || {}).label || e.from);
   const outs = edges.filter(e => e.from === node.id).map(e => (nodeById(e.to) || {}).label || e.to);
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const fieldsHtml = (_CAPS[node.capability].params || []).map(p => {
+    const has = node.params && p.name in node.params;
+    const val = has ? node.params[p.name] : p.default;
+    let input = '';
+    if (p.type === 'list') {
+      const text = Array.isArray(val) ? val.join('\n') : (val == null ? '' : String(val));
+      input = '<textarea class="mono" rows="3" data-param="' + _esc(p.name) + '" data-ptype="list">' + _esc(text) + '</textarea>';
+    } else if (p.type === 'date') {
+      input = '<input type="date" data-param="' + _esc(p.name) + '" data-ptype="date" value="' + _esc(val || todayStr) + '">';
+    } else if (p.type === 'int') {
+      input = '<input type="number" data-param="' + _esc(p.name) + '" data-ptype="int" value="' + _esc(val == null ? '' : val) + '">';
+    } else {
+      input = '<input type="text" data-param="' + _esc(p.name) + '" data-ptype="str" value="' + _esc(val == null ? '' : val) + '" placeholder="' + _esc(p.description || '') + '">';
+    }
+    return '<label>' + _esc(p.name) + (p.required ? ' <span style="color:var(--red)">●</span>' : '') +
+      ' <span style="color:var(--text-muted);font-weight:400">· ' + _esc(p.type || 'str') + (p.required ? '' : ' · optional') + '</span></label>' +
+      input +
+      (p.description ? '<div style="font-size:11px;color:var(--text-muted);margin-top:3px">' + _esc(p.description) + '</div>' : '');
+  }).join('');
   host.innerHTML = '<h3>Node</h3><div class="insp-sub">' + _esc(node.capability) + '</div>' +
     '<label for="nodeLabel">Label</label><input type="text" id="nodeLabel" value="' + _esc(node.label) + '">' +
-    '<label for="nodeParams">Parameters (JSON)</label>' +
-    '<textarea id="nodeParams" class="mono" rows="9">' + _esc(node.paramsText) + '</textarea>' +
+    '<div id="nodeParamsForm">' + (fieldsHtml || '<div class="insp-sub">This capability takes no parameters.</div>') + '</div>' +
     '<div class="insp-err" id="nodeParamsErr"></div>' +
     '<div class="insp-conns">' + (ins.length ? 'Inputs from: ' + _esc(ins.join(', ')) : 'No inputs') + '<br>' +
     (outs.length ? 'Feeds: ' + _esc(outs.join(', ')) : 'No outgoing connections') + '</div>' +
-    '<div class="insp-help">Reference earlier outputs with <code>{steps.&lt;label&gt;.&lt;key&gt;}</code>.</div>' +
+    '<div class="insp-help">Reference earlier outputs in text/list fields with <code>{steps.&lt;label&gt;.&lt;key&gt;}</code>.</div>' +
     '<button type="button" class="wf-danger" id="inspDelNode">Delete node</button>';
   document.getElementById('nodeLabel').addEventListener('input', e => {
     node.label = e.target.value;
@@ -363,15 +373,41 @@ function renderInspector() {
     if (el) el.textContent = node.label;
     renderEdges();
   });
-  const ta = document.getElementById('nodeParams');
-  ta.addEventListener('input', () => {
-    node.paramsText = ta.value;
-    try { JSON.parse(ta.value || '{}'); ta.classList.remove('invalid'); document.getElementById('nodeParamsErr').style.display = 'none'; }
-    catch (err) { ta.classList.add('invalid'); const e2 = document.getElementById('nodeParamsErr'); e2.textContent = err.message; e2.style.display = 'block'; }
-    const body = nodeLayer.querySelector('[data-id="' + node.id + '"] .wf-node-body span');
-    if (body) body.textContent = paramsSummary(node);
+  host.querySelectorAll('[data-param]').forEach(field => {
+    field.addEventListener('input', () => {
+      node.params = collectFormParams(node);
+      const body = nodeLayer.querySelector('[data-id="' + node.id + '"] .wf-node-body span');
+      if (body) body.textContent = paramsSummary(node);
+      validateNodeParams(node);
+    });
   });
   document.getElementById('inspDelNode').addEventListener('click', () => deleteNode(node.id));
+}
+
+function collectFormParams(node) {
+  const out = { ...node.params };
+  document.querySelectorAll('#nodeParamsForm [data-param]').forEach(field => {
+    const key = field.dataset.param;
+    if (field.dataset.ptype === 'list') {
+      out[key] = field.value.split('\n').map(s => s.trim()).filter(Boolean);
+    } else if (field.dataset.ptype === 'int') {
+      if (field.value === '') delete out[key]; else out[key] = Number(field.value);
+    } else {
+      out[key] = field.value;
+    }
+  });
+  return out;
+}
+function validateNodeParams(node) {
+  const missing = (_CAPS[node.capability].params || [])
+    .filter(p => p.required && (node.params[p.name] === undefined || node.params[p.name] === '' || (Array.isArray(node.params[p.name]) && !node.params[p.name].length)))
+    .map(p => p.name);
+  const err = document.getElementById('nodeParamsErr');
+  if (err) {
+    err.textContent = missing.length ? 'Required: ' + missing.join(', ') : '';
+    err.style.display = missing.length ? 'block' : 'none';
+  }
+  return missing;
 }
 
 function selectNode(id) {
@@ -512,12 +548,16 @@ document.addEventListener('keydown', e => {
 });
 
 /* ── Collect / run / save / load ───────────────────────────────────────── */
-function parseParams(node) {
-  try { return JSON.parse(node.paramsText || '{}'); }
-  catch (err) { throw new Error('Invalid params JSON for "' + node.label + '": ' + err.message); }
-}
 function collect() {
-  return nodes.map(n => ({ id: n.id, label: n.label, capability: n.capability, params: parseParams(n) }));
+  const missingAll = [];
+  nodes.forEach(n => {
+    const missing = (_CAPS[n.capability].params || [])
+      .filter(p => p.required && (n.params[p.name] === undefined || n.params[p.name] === '' || (Array.isArray(n.params[p.name]) && !n.params[p.name].length)))
+      .map(p => n.label + ': ' + p.name);
+    missingAll.push(...missing);
+  });
+  if (missingAll.length) throw new Error('Missing required params — ' + missingAll.join('; '));
+  return nodes.map(n => ({ id: n.id, label: n.label, capability: n.capability, params: { ...n.params } }));
 }
 function summarize(result) {
   if (!result || typeof result !== 'object') return String(result == null ? 'done' : result).slice(0, 110);
@@ -618,7 +658,7 @@ document.getElementById('wfLoad').addEventListener('change', async e => {
         label: humanize(s.name),
         x: lay.x != null ? lay.x : 90 + i * 300,
         y: lay.y != null ? lay.y : 100 + (i % 2) * 140,
-        paramsText: JSON.stringify(s.params || {}, null, 2),
+        params: s.params || {},
       });
     });
     ((d.layout || {}).edges || []).forEach(ed => {
@@ -647,6 +687,6 @@ addNode('lead_discovery', { label: 'Find leads', x: 90, y: 110 });
 const _second = addNode('draft_outreach', { label: 'Draft outreach', x: 480, y: 110 });
 if (nodes.length === 2) edges.push({ from: nodes[0].id, to: _second.id });
 selectedNode = null;
-renderNodes(); renderInspector(); renderPalette(''); loadWorkflowList(); applyView(); fitView();
+renderNodes(); renderInspector(); loadWorkflowList(); applyView(); fitView();
 </script>
 {% endblock %}

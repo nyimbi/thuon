@@ -866,14 +866,11 @@
               <polyline points="9 18 15 12 9 6"/>
             </svg>
           </summary>
-          {% for cap in caps[:9] %}
-          <a href="/capability/{{ cap }}" class="sb-subitem{% if current_path == '/capability/' ~ cap %} active{% endif %}">
+          {% for cap in caps %}
+          <a href="/capability/{{ cap }}" class="sb-subitem{% if current_path == '/capability/' ~ cap %} active{% endif %}" draggable="true" data-capability="{{ cap }}" title="Drag onto the workflow canvas, or click to open">
             {{ cap | replace('_', ' ') | title }}
           </a>
           {% endfor %}
-          {% if caps | length > 9 %}
-          <a href="/capabilities?cat={{ cat }}" class="sb-subitem sb-more">{{ caps | length - 9 }} more&nbsp;&rsaquo;</a>
-          {% endif %}
         </details>
         {% endfor %}
       </details>
@@ -1479,11 +1476,18 @@ window.ThuonPins = (function () {
     const pins = get();
     sec.style.display = pins.length ? '' : 'none';
     host.innerHTML = pins.map(name =>
-      '<a href="/capability/' + _esc(name) + '" class="sb-subitem" title="' + _esc(name) + '">' +
+      '<a href="/capability/' + _esc(name) + '" class="sb-subitem" draggable="true" data-capability="' + _esc(name) + '" title="Drag onto the workflow canvas, or click to open">' +
       '★ ' + _esc(name.replace(/_/g, ' ')) + '</a>').join('');
   }
   window.addEventListener('storage', e => { if (e.key === KEY) renderSidebar(); });
   window.addEventListener('thuon:pins-changed', renderSidebar);
+  /* Dragging a sidebar capability onto the workflow canvas */
+  document.addEventListener('dragstart', e => {
+    const a = e.target.closest ? e.target.closest('[data-capability]') : null;
+    if (!a || !e.dataTransfer) return;
+    e.dataTransfer.setData('text/plain', JSON.stringify({ capability: a.dataset.capability }));
+    e.dataTransfer.effectAllowed = 'copy';
+  });
   renderSidebar();
   return { get, isPinned, toggle, renderSidebar };
 })();
