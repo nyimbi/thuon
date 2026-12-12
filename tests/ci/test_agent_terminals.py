@@ -486,7 +486,8 @@ class TestTerminalsPage:
 		for marker in ('id="apPauseAll"', 'id="termSearch"', 'id="termKeybar"', 'id="compareTray"',
 		               'id="panelRules"', 'id="panelMaint"', 'id="doctorBtn"', 'id="tplSave"',
 		               'id="termInspector"', 'id="directToggle"', 'nf-matrix', 'data-quick',
-		               'id="termShowTrash"', 'id="termMobileSelect"', 'id="pathMenu"'):
+		               'id="termShowTrash"', 'id="termMobileSelect"', 'id="pathMenu"',
+		               'id="snippetToggle"', 'id="snippetMenu"', 'data-snippet'):
 			assert marker in html, marker
 
 	def test_templates_rules_doctor_export_endpoints(self, tmp_path, monkeypatch):

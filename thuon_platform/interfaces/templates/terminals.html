@@ -103,6 +103,21 @@
 }
 .term-search-hit:hover { background: var(--bg-hover); color: var(--text-primary); }
 .term-direct { flex: 1; min-width: 180px; }
+.snippet-wrap { position: relative; }
+.snippet-caret { display: inline-block; transition: transform .15s ease; font-size: 10px; }
+#snippetToggle[aria-expanded="true"] .snippet-caret { transform: rotate(180deg); }
+.snippet-menu {
+  position: absolute; bottom: calc(100% + 6px); left: 0; z-index: 80; min-width: 270px;
+  display: flex; flex-direction: column; padding: 4px;
+  background: var(--bg-surface); border: 1px solid var(--border-mid); border-radius: var(--r-md);
+  box-shadow: 0 12px 32px rgba(0,0,0,.18);
+}
+.snippet-menu[hidden] { display: none; }
+.snippet-item {
+  text-align: left; padding: 7px 10px; border: none; background: none; cursor: pointer;
+  border-radius: var(--r-sm); color: var(--text-primary); font-size: 12.5px; font-family: inherit;
+}
+.snippet-item:hover, .snippet-item:focus-visible { background: var(--bg-hover); }
 .term-compare {
   flex-shrink: 0; display: none; gap: 10px; padding: 10px 16px; overflow-x: auto;
   background: var(--bg-elevated); border-top: 1px solid var(--border);
@@ -383,15 +398,16 @@
       </div>
       <div class="term-readtools" id="termPromptTools" style="display:none">
         <label style="display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" id="promptBroadcast"> Broadcast to compare tray + selected</label>
-        <select class="t-input" id="snippetSelect" aria-label="Prompt snippets">
-          <option value="">Insert snippet…</option>
-          <option value="Please review your changes so far and continue with the safest next step.">Review &amp; continue</option>
-          <option value="Run the relevant tests, fix failures, and report results.">Run tests &amp; fix</option>
-          <option value="Pause and summarise: what is done, blocked, and uncertain?">Summarise status</option>
-          <option value="Explain the current blocker and propose the smallest safe way forward.">Explain blocker</option>
-          <option value="Continue.">Continue</option>
-        </select>
-        <button type="button" class="t-btn t-btn-secondary" id="snippetInsert">Insert snippet</button>
+        <div class="snippet-wrap">
+          <button type="button" class="t-btn t-btn-secondary" id="snippetToggle" aria-haspopup="true" aria-expanded="false" aria-controls="snippetMenu">Snippets <span class="snippet-caret" aria-hidden="true">▾</span></button>
+          <div class="snippet-menu" id="snippetMenu" role="menu" aria-label="Prompt snippets" hidden>
+            <button type="button" class="snippet-item" role="menuitem" data-snippet="Please review your changes so far and continue with the safest next step.">Review &amp; continue</button>
+            <button type="button" class="snippet-item" role="menuitem" data-snippet="Run the relevant tests, fix failures, and report results.">Run tests &amp; fix</button>
+            <button type="button" class="snippet-item" role="menuitem" data-snippet="Pause and summarise: what is done, blocked, and uncertain?">Summarise status</button>
+            <button type="button" class="snippet-item" role="menuitem" data-snippet="Explain the current blocker and propose the smallest safe way forward.">Explain blocker</button>
+            <button type="button" class="snippet-item" role="menuitem" data-snippet="Continue.">Continue</button>
+          </div>
+        </div>
         <button type="button" class="t-btn t-btn-secondary" id="termAttachBtn" title="Upload a file and insert its server path into the prompt">Attach file</button>
         <input type="file" id="termAttachInput" multiple style="display:none">
         <span id="promptHint" style="color:var(--text-muted)">Drafts and history are kept per session.</span>
@@ -998,12 +1014,34 @@ promptEl.addEventListener('input', () => {
     dl.innerHTML = _slashCommands().filter(c => c.startsWith(promptEl.value.split(' ')[0])).map(c => '<option value="' + _esc(c) + '">').join('');
   }
 });
-document.getElementById('snippetInsert').addEventListener('click', () => {
-  const sel = document.getElementById('snippetSelect');
-  if (!sel.value) return;
-  promptEl.value = (promptEl.value ? promptEl.value.replace(/\s*$/, ' ') : '') + sel.value;
+/* Snippets: custom disclosure (a native <select> popup won't reliably
+   collapse on a second click on macOS — this always toggles). */
+const snippetToggle = document.getElementById('snippetToggle');
+const snippetMenu = document.getElementById('snippetMenu');
+function setSnippetOpen(open) {
+  snippetMenu.hidden = !open;
+  snippetToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+}
+snippetToggle.addEventListener('click', e => {
+  e.stopPropagation();
+  setSnippetOpen(snippetMenu.hidden);
+});
+snippetMenu.addEventListener('click', e => {
+  const item = e.target.closest('[data-snippet]');
+  if (!item) return;
+  promptEl.value = (promptEl.value ? promptEl.value.replace(/\s*$/, ' ') : '') + item.dataset.snippet;
   promptEl.dispatchEvent(new Event('input'));
+  setSnippetOpen(false);
   promptEl.focus();
+});
+document.addEventListener('click', e => {
+  if (!e.target.closest('.snippet-wrap')) setSnippetOpen(false);
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && !snippetMenu.hidden) {
+    setSnippetOpen(false);
+    snippetToggle.focus();
+  }
 });
 async function _uploadAttachments(files) {
   if (!_selected || !files || !files.length) return;
