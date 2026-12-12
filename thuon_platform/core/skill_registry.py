@@ -223,12 +223,17 @@ class SkillRegistry:
 						# entry without overwriting its module/class/method/params.
 						existing = self._manifests[alias]
 						merged_keywords = list(dict.fromkeys(existing.keywords + manifest.keywords))
-						self._manifests[alias] = existing.model_copy(update={
+						updates: dict[str, Any] = {
 							'keywords':         merged_keywords,
 							'body':             manifest.body or existing.body,
 							'description':      manifest.description or existing.description,
 							'capability_alias': alias,
-						})
+						}
+						# A non-default tier in the frontmatter is an explicit routing
+						# hint; 'standard' is the parse default, so it never overrides.
+						if manifest.model_tier and manifest.model_tier != 'standard':
+							updates['model_tier'] = manifest.model_tier
+						self._manifests[alias] = existing.model_copy(update=updates)
 						logger.debug('Merged skill %s into capability %s', manifest.name, alias)
 					else:
 						self._manifests[manifest.name] = manifest

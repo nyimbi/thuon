@@ -5,8 +5,28 @@ Scores against bid criteria from company KB.
 """
 
 import json
+
 from core.ai_engine import AIModel
+from core.capability_support import clamp, require_text, string_list
 from core.output_validator import validated_llm_call
+
+_RECOMMENDATIONS = ('go', 'no_bid', 'conditional_go')
+_SEVERITIES = ('high', 'medium', 'low')
+_BREAKDOWN_KEYS = (
+	'strategic_fit', 'relationship', 'win_probability_raw',
+	'resource_fit', 'margin_potential', 'competition_level',
+)
+
+
+def _normalise_breakdown(raw, warnings: list[str]) -> dict:
+	raw = raw if isinstance(raw, dict) else {}
+	out = {}
+	for key in _BREAKDOWN_KEYS:
+		if key in raw:
+			out[key] = clamp(raw.get(key), 1, 5, default=1)
+		else:
+			warnings.append(f'scoring_breakdown is missing {key!r}')
+	return out
 
 
 class RFPBidEvaluator:
@@ -14,10 +34,11 @@ class RFPBidEvaluator:
 		self.ai_engine = ai_engine
 		self._feedback = feedback_store
 
-	def _get_historical_context(self, naics: str, issuer: str) -> str:
+	def _get_historical_context(self, naics: str, issuer: str, warnings: list[str] | None = None) -> str:
 		"""
 		Return a brief historical-performance block drawn from FeedbackStore.
-		Returns empty string gracefully when no store or no data is available.
+		Returns empty string gracefully when no store or no data is available;
+		failures are recorded in *warnings* when provided.
 		"""
 		if self._feedback is None:
 			return ''
@@ -35,7 +56,9 @@ class RFPBidEvaluator:
 			if themes:
 				lines.append(f'  Top win themes: {", ".join(themes[:5])}.')
 			return '\n'.join(lines)
-		except Exception:
+		except Exception as exc:
+			if warnings is not None:
+				warnings.append(f'historical context unavailable: {exc}')
 			return ''
 
 	def evaluate(
@@ -55,10 +78,12 @@ class RFPBidEvaluator:
 			{bid_score, bid_recommendation, disqualifiers, risks,
 			 rationale, estimated_win_probability, scoring_breakdown}
 		"""
+		require_text(scope_summary=scope_summary)
+		warnings: list[str] = []
 		reqs_text  = json.dumps(requirements) if isinstance(requirements, list) else str(requirements)
 		crit_text  = json.dumps(evaluation_criteria) if isinstance(evaluation_criteria, list) else str(evaluation_criteria)
 
-		historical = self._get_historical_context(naics, issuer)
+		historical = self._get_historical_context(naics, issuer, warnings)
 		historical_block = f'\n{historical}\n' if historical else ''
 
 		prompt = (
@@ -86,11 +111,70 @@ class RFPBidEvaluator:
 			optional_keys=['disqualifiers', 'risks', 'estimated_win_probability', 'scoring_breakdown'],
 		)
 		if result.get('status') == 'parse_failed':
-			result.update({
-				'bid_score': 50, 'bid_recommendation': 'conditional_go',
-				'disqualifiers': [], 'risks': [], 'estimated_win_probability': 50,
+			# Never invent a score: a fabricated 50/conditional_go would
+			# silently drive a bid decision. Degrade honestly instead.
+			return {
+				'bid_score': None,
+				'bid_recommendation': 'review',
+				'disqualifiers': [],
+				'risks': [],
+				'estimated_win_probability': None,
 				'scoring_breakdown': {},
+				'rationale': 'Bid evaluation could not be parsed; review manually.',
+				'raw_response': str(result.get('result', ''))[:4000],
+				'status': 'degraded',
+				'warnings': warnings + ['bid evaluation could not be parsed as JSON'],
+			}
+
+		recommendation = str(result.get('bid_recommendation') or '').strip().lower()
+		try:
+			bid_score = int(round(float(result.get('bid_score'))))
+		except (TypeError, ValueError):
+			bid_score = 0
+			warnings.append('non-numeric bid_score reset to 0')
+		bid_score = int(clamp(bid_score, 0, 100, default=0))
+		if recommendation not in _RECOMMENDATIONS:
+			warnings.append(
+				f'unknown bid_recommendation {recommendation!r} derived from the score'
+			)
+			recommendation = (
+				'go' if bid_score >= 70
+				else ('no_bid' if bid_score < 40 else 'conditional_go')
+			)
+
+		risks: list[dict] = []
+		for item in result.get('risks') if isinstance(result.get('risks'), list) else []:
+			if isinstance(item, str):
+				item = {'risk': item}
+			if not isinstance(item, dict):
+				continue
+			text = str(item.get('risk') or '').strip()
+			if not text:
+				continue
+			severity = str(item.get('severity') or 'medium').lower()
+			if severity not in _SEVERITIES:
+				warnings.append(f'unknown risk severity {severity!r} replaced with medium')
+				severity = 'medium'
+			risks.append({
+				'risk': text, 'severity': severity,
+				'mitigation': str(item.get('mitigation') or ''),
 			})
+
+		result.update({
+			'bid_score': bid_score,
+			'bid_recommendation': recommendation,
+			'disqualifiers': string_list(result.get('disqualifiers')),
+			'risks': risks,
+			'estimated_win_probability': (
+				int(clamp(result.get('estimated_win_probability'), 0, 100, default=0))
+				if result.get('estimated_win_probability') not in (None, '')
+				else None
+			),
+			'scoring_breakdown': _normalise_breakdown(result.get('scoring_breakdown'), warnings),
+			'rationale': str(result.get('rationale') or ''),
+			'status': 'success',
+			'warnings': warnings,
+		})
 		return result
 
 	def record_outcome(

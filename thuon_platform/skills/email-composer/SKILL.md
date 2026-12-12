@@ -30,6 +30,7 @@ metadata:
   tags: [email, compose, send, inbox, draft, communication, smtp, imap]
 
 thuon:
+  model_tier: fast
   capability: email_sender
   method: send
   deps: []

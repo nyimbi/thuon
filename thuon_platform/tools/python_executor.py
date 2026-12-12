@@ -5,11 +5,23 @@ import os
 import time
 from typing import Any
 
+from core.capability_support import clamp, require_text
+
+_MAX_CODE_CHARS = 100_000
+_MAX_OUTPUT_CHARS = 10_000
+
 
 class PythonExecutor:
 
 	def execute(self, code: str, timeout: int = 30) -> dict[str, Any]:
 		try:
+			require_text(code=code)
+			if len(code) > _MAX_CODE_CHARS:
+				return {
+					'status': 'error',
+					'error': f'code exceeds {_MAX_CODE_CHARS} characters',
+				}
+			timeout = int(clamp(timeout, 1, 120, default=30))
 			tmp_path = None
 			start = time.monotonic()
 			try:
@@ -25,15 +37,15 @@ class PythonExecutor:
 				)
 
 				elapsed_ms = int((time.monotonic() - start) * 1000)
-
-				stdout = result.stdout
-				stderr = result.stderr
-				truncated = len(stdout) > 10000 or len(stderr) > 10000
-				stdout = stdout[:10000]
-				stderr = stderr[:10000]
+				stdout = (result.stdout or '')[:_MAX_OUTPUT_CHARS]
+				stderr = (result.stderr or '')[:_MAX_OUTPUT_CHARS]
+				truncated = (
+					len(result.stdout or '') > _MAX_OUTPUT_CHARS
+					or len(result.stderr or '') > _MAX_OUTPUT_CHARS
+				)
 
 				return {
-					'status': 'success',
+					'status': 'success' if result.returncode == 0 else 'error',
 					'stdout': stdout,
 					'stderr': stderr,
 					'returncode': result.returncode,

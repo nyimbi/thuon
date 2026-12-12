@@ -4,8 +4,49 @@ Atomic capability: build a compliance matrix from a list of parsed requirements.
 """
 
 import json
+
 from core.ai_engine import AIModel
-from core.output_validator import validated_llm_call
+from core.capability_support import require_text, string_list, structured_call
+
+_REQUIREMENT_TYPES = ('shall', 'should', 'may', 'informational')
+
+
+def _normalise_matrix(raw, warnings: list[str]) -> list[dict]:
+	matrix: list[dict] = []
+	seen: set[str] = set()
+	for item in raw if isinstance(raw, list) else []:
+		if isinstance(item, str):
+			item = {'text': item}
+		if not isinstance(item, dict):
+			warnings.append('matrix row dropped: not an object')
+			continue
+		text = str(item.get('text') or '').strip()
+		if not text:
+			warnings.append('matrix row dropped: no requirement text')
+			continue
+		req_id = str(item.get('req_id') or f'R-{len(matrix) + 1}').strip()
+		base, suffix = req_id, 2
+		while req_id in seen:
+			req_id = f'{base}-{suffix}'
+			suffix += 1
+		if req_id != base:
+			warnings.append(f'duplicate requirement id {base!r} renamed to {req_id!r}')
+		seen.add(req_id)
+		req_type = str(item.get('type') or 'shall').lower()
+		if req_type not in _REQUIREMENT_TYPES:
+			warnings.append(f'{req_id}: unknown type {req_type!r} replaced with shall')
+			req_type = 'shall'
+		matrix.append({
+			'req_id': req_id,
+			'text': text,
+			'type': req_type,
+			'section': str(item.get('section') or ''),
+			'response_location': str(item.get('response_location') or ''),
+			'keywords': string_list(item.get('keywords')),
+			'status': 'to_address',
+			'notes': str(item.get('notes') or ''),
+		})
+	return matrix
 
 
 class RFPComplianceMatrixBuilder:
@@ -20,17 +61,16 @@ class RFPComplianceMatrixBuilder:
 		"""
 		Build a compliance matrix from parsed requirements.
 
-		Args:
-			requirements: List of requirement objects or raw requirements text.
-			rfp_title:    Title of the RFP (for context).
-
 		Returns:
 			{matrix: [{req_id, text, type, section, response_location,
 			           keywords, status, notes}], total_shall, total_should}
 		"""
 		if isinstance(requirements, str):
+			require_text(requirements=requirements)
 			reqs_text = requirements
 		else:
+			if not isinstance(requirements, list) or not requirements:
+				raise ValueError('requirements must be a non-empty list or text')
 			reqs_text = json.dumps(requirements, indent=2)
 
 		prompt = (
@@ -41,24 +81,27 @@ class RFPComplianceMatrixBuilder:
 			'  - req_id (str): e.g. "L-1", "C-3", "M-2"\n'
 			'  - text (str): requirement text verbatim\n'
 			'  - type (str): "shall" | "should" | "may" | "informational"\n'
-			'  - section (str): proposal section to address it (e.g. "Technical Approach")\n'
+			'  - section (str): proposal section to address it\n'
 			'  - response_location (str): e.g. "Section 3.2, Page 12"\n'
 			'  - keywords (list of str): key evaluation terms\n'
-			'  - status (str): "to_address" for all new items\n'
-			'  - notes (str): any flags or special handling needed\n'
-			'- total_shall (int): count of shall requirements\n'
-			'- total_should (int): count of should requirements\n\n'
+			'  - notes (str): any flags or special handling needed\n\n'
 			f'REQUIREMENTS:\n{reqs_text}'
 		)
 
-		result = validated_llm_call(
-			self.ai_engine, prompt,
-			required_keys=['matrix'],
-			optional_keys=['total_shall', 'total_should'],
-		)
-		if result.get('status') == 'parse_failed' or 'matrix' not in result:
-			result.update({
-				'matrix': [], 'total_shall': 0, 'total_should': 0,
-				'error': 'Could not parse compliance matrix',
-			})
-		return result
+		result = structured_call(self.ai_engine, prompt, required_keys=['matrix'])
+		warnings = list(result.get('warnings') or [])
+		matrix = _normalise_matrix(result.get('matrix'), warnings)
+
+		out: dict = {
+			'matrix': matrix,
+			# Counts are derived from the normalised matrix, never trusted.
+			'total_shall': sum(1 for row in matrix if row['type'] == 'shall'),
+			'total_should': sum(1 for row in matrix if row['type'] == 'should'),
+			'total_requirements': len(matrix),
+			'status': 'success' if result.get('status') == 'success' else 'degraded',
+			'warnings': warnings,
+		}
+		if result.get('status') == 'degraded':
+			out['raw_response'] = result.get('raw_response', '')
+			out['error'] = 'Could not parse compliance matrix'
+		return out

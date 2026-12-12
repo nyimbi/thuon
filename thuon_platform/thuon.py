@@ -84,6 +84,42 @@ _REGISTRY: dict[str, dict] = {
 		'keywords': ['competitive', 'competitor', 'market analysis', 'company analysis', 'compare'],
 		'example': 't.competitive_intelligence_operative(competitors=["Safaricom"], areas_of_focus=["mobile money"])',
 	},
+	'pipeline_planner': {
+		'module': 'capabilities.pipeline_planner',
+		'class': 'PipelinePlanner',
+		'deps': ['ai_engine'],
+		'method': 'plan',
+		'description': 'Compile a natural-language task into an executable pipeline plan',
+		'keywords': ['plan pipeline', 'workflow', 'sequence capabilities', 'compose steps', 'adaptive pipeline'],
+		'example': 't.pipeline_planner(task="Research Agency X and write a summary", max_steps=5)',
+	},
+	'corporate_strategy': {
+		'module': 'capabilities.corporate_strategy',
+		'class': 'CorporateStrategyAnalyst',
+		'deps': ['ai_engine', 'search_engine'],
+		'method': 'analyse',
+		'description': 'Corporate strategy analysis in a named framework (SWOT, Porter, VRIO, BCG, Ansoff, Blue Ocean, ...) from the 110-framework catalog',
+		'keywords': ['corporate strategy', 'swot', 'porter', 'competitive positioning', 'strategic analysis'],
+		'example': 't.corporate_strategy(company_context="...", framework="porter")',
+	},
+	'market_entry': {
+		'module': 'capabilities.market_entry',
+		'class': 'MarketEntryAnalyst',
+		'deps': ['ai_engine', 'search_engine'],
+		'method': 'assess',
+		'description': 'Market-entry assessment in a named framework (Ansoff, CAGE, Blue Ocean, coopetition) with scored entry modes',
+		'keywords': ['market entry', 'enter market', 'expansion strategy', 'new market', 'go to market'],
+		'example': 't.market_entry(target_market="Kenya", company_context="...", framework="cage-distance")',
+	},
+	'strategic_planning': {
+		'module': 'capabilities.strategic_planning',
+		'class': 'StrategicPlanner',
+		'deps': ['ai_engine'],
+		'method': 'plan',
+		'description': 'Strategic planning in a named framework (Hoshin Kanri, Balanced Scorecard, 4DX, EOS) with cascaded objectives and KPIs',
+		'keywords': ['strategic planning', 'hoshin', 'balanced scorecard', 'objectives', 'kpi cascade'],
+		'example': 't.strategic_planning(strategy_context="...", framework="hoshin-kanri", horizon_months=12)',
+	},
 	'document_generator': {
 		'module': 'capabilities.document_generator',
 		'class': 'DocumentGenerator',
@@ -576,6 +612,15 @@ class Thuon:
 		"""
 		from core.pipeline_runner import PipelineRunner
 		return PipelineRunner(self, hooks=hooks).run(pipeline, params)
+
+	def run_dynamic(self, task: str, hooks=None, max_steps: int = 10, **params) -> ThuonResult:
+		"""
+		Compile a natural-language task into a pipeline and run it.
+
+		  t.run_dynamic("research AI regulation in Kenya and produce a brief", topic="AI Act")
+		"""
+		from core.pipeline_runner import PipelineRunner
+		return PipelineRunner(self, hooks=hooks).run_dynamic(task, params, max_steps=max_steps)
 
 	# ── #8 Hot-reload config ─────────────────────────────────────────────────
 

@@ -4,6 +4,7 @@ description: Write a structured, citation-grounded research brief for a business
 keywords: research brief report structure citations
 category: research
 thuon:
+  model_tier: standard
   capability: research_assistant
   category: research
 

@@ -30,6 +30,7 @@ metadata:
   tags: [file, filesystem, read, write, save, list, directory, delete]
 
 thuon:
+  model_tier: fast
   capability: file_writer
   method: write
   deps: []

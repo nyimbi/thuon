@@ -29,6 +29,7 @@ metadata:
   tags: [web, search, internet, news, research]
 
 thuon:
+  model_tier: fast
   capability: web_fetcher
   method: fetch
   deps: []

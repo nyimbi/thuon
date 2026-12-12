@@ -4,6 +4,7 @@ description: "Synthesise multiple sources into a graded, triangulated answer wit
 keywords: [research, synthesis, evidence, triangulation, grade, sources]
 category: research
 thuon:
+  model_tier: frontier
   capability: research_assistant
   category: research
 

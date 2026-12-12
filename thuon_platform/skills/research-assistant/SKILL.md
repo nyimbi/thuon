@@ -34,6 +34,7 @@ metadata:
   tags: [research, investigate, synthesize, sources, analysis, report, summary, intelligence]
 
 thuon:
+  model_tier: frontier
   capability: research_assistant
   method: research
   deps: [ai_engine, search_engine, rag_engine]

@@ -26,6 +26,7 @@ from typing import Any
 import yaml  # PyYAML
 
 from core.ai_engine import AIModel
+from core.capability_support import clamp, require_text, text_engine
 from core.llm_utils import extract_json
 from core.skill_registry import SkillRegistry
 
@@ -104,8 +105,8 @@ class PipelinePlanner:
 		Returns:
 			{pipeline_name, description, steps, estimated_steps, warnings, yaml}
 		"""
-		assert task, 'task must not be empty'
-		max_steps = min(max_steps, _MAX_STEPS)
+		require_text(task=task)
+		max_steps = int(clamp(max_steps, 1, _MAX_STEPS, default=10))
 
 		catalog  = _capability_catalog()
 		ctx_text = (
@@ -156,7 +157,7 @@ JSON:"""
 
 		raw = ''
 		try:
-			raw = self.ai_engine.generate_text(prompt)
+			raw = text_engine(self.ai_engine).generate_text(prompt)
 		except Exception as exc:
 			logger.error('PipelinePlanner AI call failed: %s', exc)
 			return self._fallback(task, pipeline_name, str(exc))
@@ -239,6 +240,7 @@ JSON:"""
 			'steps':         [],
 			'estimated_steps': 0,
 			'warnings':      [f'Planning failed: {reason}'],
+			'status':        'degraded',
 		}
 		plan['yaml'] = self.compile_to_yaml(plan)
 		return plan

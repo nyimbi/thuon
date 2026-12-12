@@ -14,6 +14,7 @@ keywords:
   - government opportunity
   - supply contract
 thuon:
+  model_tier: standard
   capability: tender_scout
   module: capabilities.tender_scout
   class: TenderScout

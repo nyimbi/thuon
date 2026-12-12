@@ -4,7 +4,10 @@ Atomic capability: fetch and analyze current website page content.
 """
 
 from core.ai_engine import AIModel
-from core.llm_utils import extract_json
+from core.capability_support import clamp, require_text, string_list, structured_call
+from tools.web_fetch import _validate_url, _links
+
+_TONES = ('formal', 'conversational', 'technical', 'marketing', 'unknown')
 
 
 class WebsiteContentAuditor:
@@ -20,10 +23,35 @@ class WebsiteContentAuditor:
 		Fetch a website page and analyze its current content quality.
 
 		Returns:
-			{current_content, word_count, tone, top_keywords,
-			 readability_issues, seo_issues, last_updated_est, raw_html_excerpt}
+			{current_content, word_count, tone, top_keywords, readability_issues,
+			 seo_issues, last_updated_est, content_gaps, overall_quality_score,
+			 status, warnings}
 		"""
-		current_content = self._fetch(url)
+		require_text(url=url)
+
+		from core.settings_manager import get_settings
+		settings = get_settings()
+		allow_private = bool(settings.get_setting('tools.web_fetch.allow_private_hosts', False))
+		try:
+			url = _validate_url(str(url).strip(), allow_private)
+		except ValueError as exc:
+			return {
+				'status': 'error', 'error': str(exc), 'word_count': 0,
+				'top_keywords': [], 'readability_issues': [], 'seo_issues': [],
+				'content_gaps': [], 'current_content': '', 'warnings': [],
+			}
+
+		warnings: list[str] = []
+		try:
+			current_content = self._fetch(url)
+		except Exception as exc:
+			return {
+				'status': 'error', 'error': str(exc), 'url': url, 'word_count': 0,
+				'top_keywords': [], 'readability_issues': [], 'seo_issues': [],
+				'content_gaps': [], 'current_content': '', 'warnings': warnings,
+			}
+		if not current_content:
+			warnings.append('fetched page produced no text')
 
 		prompt = (
 			f'You are a content strategist auditing a website page.\n\n'
@@ -31,36 +59,46 @@ class WebsiteContentAuditor:
 			f'Page path: {page_path}\n\n'
 			f'PAGE CONTENT:\n{current_content[:5000]}\n\n'
 			'Return ONLY a valid JSON object with:\n'
-			'- current_content (str): cleaned, readable text of the page\n'
-			'- word_count (int)\n'
 			'- tone (str): formal|conversational|technical|marketing\n'
 			'- top_keywords (list of str): top 5 keywords used\n'
 			'- readability_issues (list of str): jargon, passive voice, long sentences, etc.\n'
 			'- seo_issues (list of str): missing keywords, thin content, etc.\n'
 			'- last_updated_est (str): best guess at when content was last updated\n'
-			'- content_gaps (list of str): topics that are absent but should be there\n'
+			'- content_gaps (list of str): topics absent but needed\n'
 			'- overall_quality_score (int 0-100)'
 		)
+		result = structured_call(
+			self.ai_engine, prompt,
+			required_keys=['overall_quality_score'],
+			optional_keys=['tone', 'top_keywords', 'readability_issues', 'seo_issues',
+			               'content_gaps', 'last_updated_est'],
+		)
+		warnings += list(result.get('warnings') or [])
 
-		response = self.ai_engine.generate_text(prompt)
-		# extract_json returns None rather than raising when the model emits no
-		# JSON, so the except below never fires and this method would return
-		# None from a `-> dict` signature.
-		result = extract_json(response)
-		if result:
-			return result
+		tone = str(result.get('tone') or 'unknown').lower()
+		if tone not in _TONES:
+			warnings.append(f'unknown tone {tone!r} replaced with unknown')
+			tone = 'unknown'
 
-		return {
-			'current_content':    current_content[:2000],
-			'word_count':         len(current_content.split()),
-			'tone':               'unknown',
-			'top_keywords':       [],
-			'readability_issues': [],
-			'seo_issues':         [],
-			'last_updated_est':   'unknown',
-			'content_gaps':       [],
-			'overall_quality_score': 0,
+		out: dict = {
+			'url': url,
+			'page_path': page_path,
+			# Word count is measured, never the model's guess.
+			'current_content': current_content[:2000],
+			'word_count': len(current_content.split()),
+			'tone': tone,
+			'top_keywords': string_list(result.get('top_keywords'))[:5],
+			'readability_issues': string_list(result.get('readability_issues')),
+			'seo_issues': string_list(result.get('seo_issues')),
+			'last_updated_est': str(result.get('last_updated_est') or 'unknown'),
+			'content_gaps': string_list(result.get('content_gaps')),
+			'overall_quality_score': clamp(result.get('overall_quality_score'), 0, 100, default=0),
+			'status': 'success' if result.get('status') == 'success' else 'degraded',
+			'warnings': warnings,
 		}
+		if result.get('status') == 'degraded':
+			out['raw_response'] = result.get('raw_response', '')
+		return out
 
 	def _fetch(self, url: str) -> str:
 		try:
@@ -72,14 +110,11 @@ class WebsiteContentAuditor:
 					return text
 		except ImportError:
 			pass
-		try:
-			import requests
-			from bs4 import BeautifulSoup
-			r = requests.get(url, timeout=15, headers={'User-Agent': 'Thuon/1.0'})
-			r.raise_for_status()
-			soup = BeautifulSoup(r.text, 'html.parser')
-			for tag in soup(['script', 'style', 'nav', 'footer', 'header']):
-				tag.decompose()
-			return soup.get_text('\n', strip=True)[:15000]
-		except Exception:
-			return f'[Could not fetch {url}]'
+		import requests
+		from bs4 import BeautifulSoup
+		r = requests.get(url, timeout=15, headers={'User-Agent': 'Thuon/1.0'})
+		r.raise_for_status()
+		soup = BeautifulSoup(r.text, 'html.parser')
+		for tag in soup(['script', 'style', 'nav', 'footer', 'header']):
+			tag.decompose()
+		return soup.get_text('\n', strip=True)[:15000]

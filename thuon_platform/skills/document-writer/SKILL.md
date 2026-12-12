@@ -34,6 +34,7 @@ metadata:
   tags: [document, write, report, proposal, long-form, white-paper, draft]
 
 thuon:
+  model_tier: standard
   capability: long_form_document_engine
   method: generate
   deps: [ai_engine, search_engine]

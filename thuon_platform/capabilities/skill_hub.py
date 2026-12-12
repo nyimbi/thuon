@@ -21,9 +21,9 @@ class SkillHub:
 	def list_skills(self, category: str = '', query: str = '') -> list[dict]:
 		"""List markdown skills, optionally filtered by category/query."""
 		reg = SkillRegistry.get_instance()
-		manifests = reg.all()
-		if query:
-			manifests = reg.search(query, top_k=50)
+		category = str(category or '').strip()
+		query = str(query or '').strip()
+		manifests = reg.search(query, top_k=50) if query else reg.all()
 		out = []
 		for m in manifests:
 			if category and m.category != category:
@@ -34,13 +34,19 @@ class SkillHub:
 				'description': m.description,
 				'type': 'markdown_skill',
 				'has_body': bool(m.body),
+				'model_tier': m.model_tier,
+				'source': m.source,
 			})
-		return out
+		return sorted(out, key=lambda item: item['name'])[:50]
 
 	def run_skill(self, skill: str, instruction: str = '', query: str = '') -> dict[str, Any]:
 		"""Run a markdown skill by name, with $ARGUMENTS substituted."""
+		from core.capability_support import require_text
 		from core.skill_runner import SkillRunner
-		text = instruction or query or ''
+
+		require_text(skill=skill)
+		text = (instruction or query or '').strip()
+
 		if not text:
 			m = SkillRegistry.get_instance().get(skill)
 			if m is None:
@@ -56,4 +62,12 @@ class SkillHub:
 		if ai is None:
 			from core.ai_engine import get_ai_engine
 			ai = get_ai_engine('standard')
-		return SkillRunner(skill, ai).run(instruction=text)
+		try:
+			result = SkillRunner(skill, ai).run(instruction=text)
+		except Exception as exc:
+			return {'status': 'error', 'error': str(exc), 'skill': skill}
+		if isinstance(result, dict):
+			result.setdefault('skill', skill)
+			result.setdefault('status', 'success')
+			return result
+		return {'skill': skill, 'status': 'success', 'result': result}

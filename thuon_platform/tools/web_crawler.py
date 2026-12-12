@@ -12,7 +12,13 @@ try:
 except ImportError:
 	BeautifulSoup = None
 
+from core.capability_support import clamp
 from core.settings_manager import get_settings
+from tools.web_fetch import _validate_url
+
+_MAX_TEXT = 50000
+_MAX_QUEUE = 1000
+_MAX_SKIPPED = 20
 
 
 class WebCrawler:
@@ -25,12 +31,16 @@ class WebCrawler:
 				return {'status': 'error', 'error': 'Package beautifulsoup4 not installed. Run: uv add beautifulsoup4'}
 
 			settings = get_settings()
-			timeout = settings.get_setting('tools.web_crawler.timeout', 15)
+			allow_private = bool(settings.get_setting('tools.web_fetch.allow_private_hosts', False))
+			timeout = int(clamp(settings.get_setting('tools.web_crawler.timeout', 15), 1, 120, default=15))
+			seed_url = _validate_url(str(seed_url or '').strip(), allow_private)
+			max_pages = int(clamp(max_pages, 1, 50, default=5))
 
 			seed_domain = urlparse(seed_url).netloc
 			queue: deque[str] = deque([seed_url])
 			visited: set[str] = set()
 			pages: list[dict[str, Any]] = []
+			skipped: list[dict[str, str]] = []
 			total_links_found = 0
 
 			while queue and len(pages) < max_pages:
@@ -40,25 +50,29 @@ class WebCrawler:
 				visited.add(url)
 
 				try:
+					url = _validate_url(url, allow_private)
 					resp = requests.get(url, timeout=timeout, headers={'User-Agent': 'ThuonCrawler/1.0'})
 					resp.raise_for_status()
-				except Exception:
-					# skip unreachable pages, continue crawl
+				except Exception as exc:
+					if len(skipped) < _MAX_SKIPPED:
+						skipped.append({'url': url, 'reason': str(exc)})
 					continue
 
 				soup = BeautifulSoup(resp.text, 'html.parser')
-
 				title_tag = soup.find('title')
 				title = title_tag.get_text(strip=True) if title_tag else ''
 
 				for tag in soup(['script', 'style', 'noscript', 'head']):
 					tag.decompose()
-				text = soup.get_text(separator=' ', strip=True)
-				word_count = len(text.split())
+				text = soup.get_text(separator=' ', strip=True)[:_MAX_TEXT]
 
-				pages.append({'url': url, 'title': title, 'text': text, 'word_count': word_count})
+				pages.append({
+					'url': url,
+					'title': title,
+					'text': text,
+					'word_count': len(text.split()),
+				})
 
-				# collect links for BFS
 				for a in soup.find_all('a', href=True):
 					raw_href = a['href']
 					if not isinstance(raw_href, str):
@@ -68,13 +82,12 @@ class WebCrawler:
 						continue
 					abs_url = urljoin(url, href)
 					parsed = urlparse(abs_url)
-					# only http/https
 					if parsed.scheme not in ('http', 'https'):
 						continue
 					if same_domain and parsed.netloc != seed_domain:
 						continue
 					total_links_found += 1
-					if abs_url not in visited:
+					if abs_url not in visited and len(queue) < _MAX_QUEUE:
 						queue.append(abs_url)
 
 			return {
@@ -83,6 +96,8 @@ class WebCrawler:
 				'pages': pages,
 				'total_pages': len(pages),
 				'links_found': total_links_found,
+				'skipped': skipped,
+				'truncated': bool(queue),
 			}
 
 		except Exception as e:

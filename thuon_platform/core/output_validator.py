@@ -25,7 +25,23 @@ def _as_object(value) -> dict | None:
 	return value if isinstance(value, dict) else None
 
 
+def _strip_think(text: str) -> str:
+	"""
+	Remove <think>...</think> reasoning blocks (Qwen3/Granite thinking models).
+
+	Content after the LAST closing tag is the answer. Some Ollama templates
+	strip the opening tag, so a lone `</think>` also marks the boundary.
+	An unclosed `<think>` means everything from it onward is reasoning.
+	"""
+	if '<think>' not in text and '</think>' not in text:
+		return text
+	if '</think>' in text:
+		return text.rsplit('</think>', 1)[-1].strip()
+	return text[:text.index('<think>')].strip()
+
+
 def _extract_json(text: str) -> dict | None:
+	text = _strip_think(text)
 	# Strategy 1: entire response is JSON
 	try:
 		found = _as_object(json.loads(text.strip()))

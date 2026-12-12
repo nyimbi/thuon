@@ -28,6 +28,7 @@ metadata:
     requires: playwright
 
 thuon:
+  model_tier: fast
   capability: browser_agent
   method: navigate
   deps: []

@@ -4,6 +4,32 @@ Atomic capability: create a detailed structured outline for a blog post.
 """
 
 from core.ai_engine import AIModel
+from core.capability_support import clamp, require_text, string_list, structured_call
+
+
+def _normalise_outline(raw, warnings: list[str]) -> list[dict]:
+	outline: list[dict] = []
+	for i, item in enumerate(raw if isinstance(raw, list) else []):
+		if isinstance(item, str):
+			item = {'heading': item}
+		if not isinstance(item, dict):
+			warnings.append(f'outline item {i} dropped: not an object')
+			continue
+		heading = str(item.get('heading') or '').strip()
+		if not heading:
+			warnings.append(f'outline item {i} dropped: no heading')
+			continue
+		try:
+			word_target = max(0, int(item.get('word_target') or 0))
+		except (TypeError, ValueError):
+			word_target = 0
+		outline.append({
+			'heading': heading,
+			'subheadings': string_list(item.get('subheadings')),
+			'notes': str(item.get('notes') or ''),
+			'word_target': word_target,
+		})
+	return outline
 
 
 class BlogOutliner:
@@ -24,8 +50,11 @@ class BlogOutliner:
 
 		Returns:
 			{outline, meta_description, seo_title, estimated_word_count,
-			 internal_links_suggested, cta_suggestion}
+			 internal_links_suggested, cta_suggestion, status, warnings}
 		"""
+		require_text(topic=topic)
+		target_length = int(clamp(target_length, 200, 10000, default=1200))
+
 		prompt = (
 			f'You are a content strategist creating a detailed blog outline.\n\n'
 			f'Topic: {topic}\n'
@@ -42,21 +71,26 @@ class BlogOutliner:
 			'  - word_target (int): target word count for this section\n'
 			'- meta_description (str): 150-160 character meta description\n'
 			'- seo_title (str): 50-60 character SEO-optimized title\n'
-			'- estimated_word_count (int): total estimated words\n'
 			'- internal_links_suggested (list of str): topics to link to internally\n'
 			'- cta_suggestion (str): call-to-action for end of post'
 		)
 
-		from core.output_validator import validated_llm_call
-		result = validated_llm_call(self.ai_engine, prompt, fallback_key='outline',
-		                            required_keys=['outline'], max_retries=2)
-		if result.get('status') == 'parse_failed' or 'outline' not in result:
-			return {
-				'outline':                   [],
-				'meta_description':          '',
-				'seo_title':                 topic,
-				'estimated_word_count':      target_length,
-				'internal_links_suggested':  [],
-				'cta_suggestion':            '',
-			}
-		return result
+		result = structured_call(self.ai_engine, prompt, required_keys=['outline'])
+		warnings = list(result.get('warnings') or [])
+		outline = _normalise_outline(result.get('outline'), warnings)
+
+		# The word count is a sum of the plan, not the model's guess.
+		planned = sum(item['word_target'] for item in outline)
+		out: dict = {
+			'outline': outline,
+			'meta_description': str(result.get('meta_description') or ''),
+			'seo_title': str(result.get('seo_title') or topic),
+			'estimated_word_count': planned or target_length,
+			'internal_links_suggested': string_list(result.get('internal_links_suggested')),
+			'cta_suggestion': str(result.get('cta_suggestion') or ''),
+			'status': 'success' if result.get('status') == 'success' else 'degraded',
+			'warnings': warnings,
+		}
+		if result.get('status') == 'degraded':
+			out['raw_response'] = result.get('raw_response', '')
+		return out

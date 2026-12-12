@@ -12,11 +12,70 @@ from __future__ import annotations
 import logging
 
 from core.ai_engine import AIModel
+from core.capability_support import clamp, require_mapping, string_list, structured_call
 from core.llm_utils import extract_json
 
 logger = logging.getLogger(__name__)
 
 _SCORE_LABELS = {1: 'Unacceptable', 2: 'Marginal', 3: 'Acceptable', 4: 'Good', 5: 'Outstanding'}
+_RECEIPTS = ('submit', 'revise', 'major_revision')
+_DEFAULT_CRITERIA = [
+	{'criterion': 'Technical Approach', 'weight_pct': 40, 'description': 'Technical feasibility and innovation'},
+	{'criterion': 'Management Plan', 'weight_pct': 30, 'description': 'Project management and risk mitigation'},
+	{'criterion': 'Past Performance', 'weight_pct': 20, 'description': 'Relevant past experience'},
+	{'criterion': 'Price/Cost', 'weight_pct': 10, 'description': 'Price reasonableness and realism'},
+]
+
+
+def _normalise_criteria(raw) -> tuple[list[dict], list[str]]:
+	warnings: list[str] = []
+	criteria: list[dict] = []
+	for item in raw if isinstance(raw, list) else []:
+		if isinstance(item, str):
+			item = {'criterion': item}
+		if not isinstance(item, dict):
+			continue
+		name = str(item.get('criterion') or '').strip()
+		if not name:
+			warnings.append('criterion dropped: no name')
+			continue
+		try:
+			weight = float(item.get('weight_pct') or 0)
+		except (TypeError, ValueError):
+			weight = 0.0
+			warnings.append(f'{name}: non-numeric weight_pct reset to 0')
+		criteria.append({
+			'criterion': name,
+			'weight_pct': clamp(weight, 0, 100, default=0),
+			'description': str(item.get('description') or ''),
+		})
+	return criteria, warnings
+
+
+def _normalise_scores(raw, criteria: list[dict], warnings: list[str]) -> list[dict]:
+	remaining = {c['criterion']: c for c in criteria}
+	out: list[dict] = []
+	for item in raw if isinstance(raw, list) else []:
+		if not isinstance(item, dict):
+			continue
+		name = str(item.get('criterion') or '').strip()
+		if not name:
+			continue
+		try:
+			score = int(float(item.get('score') or 0))
+		except (TypeError, ValueError):
+			score = 0
+		out.append({
+			'criterion': name,
+			'score': max(0, min(5, score)),
+			'max': 5,
+			'feedback': str(item.get('feedback') or ''),
+			'improvement_suggestions': string_list(item.get('improvement_suggestions')),
+		})
+		remaining.pop(name, None)
+	for name in remaining:
+		warnings.append(f'criterion {name!r} requested but not scored')
+	return out
 
 
 class ProposalRedTeam:
@@ -61,12 +120,13 @@ class ProposalRedTeam:
 			}
 		"""
 		if not evaluation_criteria:
-			evaluation_criteria = [
-				{'criterion': 'Technical Approach', 'weight_pct': 40, 'description': 'Technical feasibility and innovation'},
-				{'criterion': 'Management Plan',    'weight_pct': 30, 'description': 'Project management and risk mitigation'},
-				{'criterion': 'Past Performance',   'weight_pct': 20, 'description': 'Relevant past experience'},
-				{'criterion': 'Price/Cost',         'weight_pct': 10, 'description': 'Price reasonableness and realism'},
-			]
+			evaluation_criteria = list(_DEFAULT_CRITERIA)
+		evaluation_criteria, criteria_warnings = _normalise_criteria(evaluation_criteria)
+		if not evaluation_criteria:
+			evaluation_criteria = list(_DEFAULT_CRITERIA)
+			criteria_warnings.append('no usable criteria; fell back to the default set')
+		if not isinstance(proposal_sections, dict) or not proposal_sections:
+			raise ValueError('proposal_sections must be a non-empty mapping')
 
 		sections_text    = self._format_sections(proposal_sections)
 		criteria_text    = self._format_criteria(evaluation_criteria)
@@ -133,25 +193,38 @@ Return ONLY valid JSON in this exact structure:
 		parsed = extract_json(raw)
 
 		if not parsed:
-			logger.warning('ProposalRedTeam.evaluate: JSON extraction failed — returning raw fallback')
-			return self._fallback_evaluate(evaluation_criteria)
+			logger.warning('ProposalRedTeam.evaluate: JSON extraction failed - returning raw fallback')
+			out = self._fallback_evaluate(evaluation_criteria)
+			out['warnings'] = criteria_warnings + ['evaluator output could not be parsed']
+			out['raw_response'] = raw[:4000]
+			out['status'] = 'degraded'
+			return out
 
-		criterion_scores = parsed.get('criterion_scores', [])
+		warnings = list(criteria_warnings)
+		criterion_scores = _normalise_scores(parsed.get('criterion_scores'), evaluation_criteria, warnings)
 		overall_score, max_score = self._compute_weighted_score(criterion_scores, evaluation_criteria)
 		score_pct = round((overall_score / max_score * 100) if max_score else 0.0, 1)
+
+		recommendation = str(parsed.get('submit_recommendation') or 'revise').lower()
+		if recommendation not in _RECEIPTS:
+			warnings.append(f'unknown submit_recommendation {recommendation!r} replaced with revise')
+			recommendation = 'revise'
 
 		return {
 			'overall_score':            round(overall_score, 2),
 			'max_score':                round(max_score, 2),
 			'score_pct':                score_pct,
 			'criterion_scores':         criterion_scores,
-			'critical_weaknesses':      parsed.get('critical_weaknesses', []),
-			'red_flags':                parsed.get('red_flags', []),
-			'missing_requirements':     parsed.get('missing_requirements', []),
-			'ghosting_vulnerabilities': parsed.get('ghosting_vulnerabilities', []),
-			'executive_summary_quality': parsed.get('executive_summary_quality', ''),
-			'recommended_actions':      parsed.get('recommended_actions', []),
-			'submit_recommendation':    parsed.get('submit_recommendation', 'revise'),
+			'criteria':                 evaluation_criteria,
+			'critical_weaknesses':      string_list(parsed.get('critical_weaknesses')),
+			'red_flags':                string_list(parsed.get('red_flags')),
+			'missing_requirements':     string_list(parsed.get('missing_requirements')),
+			'ghosting_vulnerabilities': string_list(parsed.get('ghosting_vulnerabilities')),
+			'executive_summary_quality': str(parsed.get('executive_summary_quality') or ''),
+			'recommended_actions':      string_list(parsed.get('recommended_actions')),
+			'submit_recommendation':    recommendation,
+			'status':                   'success',
+			'warnings':                 warnings,
 		}
 
 	def quick_check(
@@ -171,6 +244,9 @@ Return ONLY valid JSON in this exact structure:
 		Returns:
 			{section_name, score: int (1-5), issues, strengths, quick_fixes}
 		"""
+		validate = section_content.strip() if isinstance(section_content, str) else ''
+		if not validate:
+			raise ValueError('section_content must be non-empty text')
 		req_block = (
 			'Requirements this section must address:\n' + '\n'.join(f'- {r}' for r in requirements)
 			if requirements
@@ -203,19 +279,27 @@ Return ONLY valid JSON:
 			return {
 				'section_name': section_name,
 				'score':        1,
-				'issues':       ['Unable to parse evaluator response — review manually.'],
+				'issues':       ['Unable to parse evaluator response - review manually.'],
 				'strengths':    [],
 				'quick_fixes':  ['Re-run quick_check or review section manually.'],
+				'raw_response': raw[:4000],
+				'status':       'degraded',
+				'warnings':     ['evaluator output could not be parsed'],
 			}
 
-		score = max(1, min(5, int(parsed.get('score', 1))))
+		try:
+			score = max(1, min(5, int(float(parsed.get('score', 1)))))
+		except (TypeError, ValueError):
+			score = 1
 
 		return {
 			'section_name': section_name,
 			'score':        score,
-			'issues':       parsed.get('issues', []),
-			'strengths':    parsed.get('strengths', []),
-			'quick_fixes':  parsed.get('quick_fixes', []),
+			'issues':       string_list(parsed.get('issues')),
+			'strengths':    string_list(parsed.get('strengths')),
+			'quick_fixes':  string_list(parsed.get('quick_fixes')),
+			'status':       'success',
+			'warnings':     [],
 		}
 
 	# ------------------------------------------------------------------
@@ -302,11 +386,11 @@ Return ONLY valid JSON:
 			'max_score':                 5.0,
 			'score_pct':                 0.0,
 			'criterion_scores':          criterion_scores,
-			'critical_weaknesses':       ['Automated evaluation failed — raw LLM output available in logs.'],
+			'critical_weaknesses':       ['Automated evaluation failed - raw LLM output available in logs.'],
 			'red_flags':                 [],
 			'missing_requirements':      [],
 			'ghosting_vulnerabilities':  [],
-			'executive_summary_quality': 'Not assessed — evaluation parse error.',
+			'executive_summary_quality': 'Not assessed - evaluation parse error.',
 			'recommended_actions':       ['Re-run evaluation or review proposal manually.'],
 			'submit_recommendation':     'major_revision',
 		}

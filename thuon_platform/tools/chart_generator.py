@@ -1,11 +1,52 @@
+import os
+import tempfile
 import uuid
 import base64
 from typing import Any
+
+_SUPPORTED = ('line', 'bar', 'pie', 'scatter', 'histogram')
+_MAX_DATASETS = 20
+
+
+def _series(data: dict) -> tuple[list[str], list[dict]]:
+	labels = [str(x) for x in (data.get('labels') or [])]
+	datasets = []
+	for ds in (data.get('datasets') or [])[:_MAX_DATASETS]:
+		if not isinstance(ds, dict):
+			continue
+		values = []
+		for v in (ds.get('data') or []):
+			try:
+				values.append(float(v))
+			except (TypeError, ValueError):
+				values.append(0.0)
+		datasets.append({'label': str(ds.get('label') or ''), 'data': values})
+	return labels, datasets
+
+
+def _numbers(values) -> list[float]:
+	out = []
+	for v in values or []:
+		try:
+			out.append(float(v))
+		except (TypeError, ValueError):
+			continue
+	return out
 
 
 class ChartGenerator:
 
 	def generate(self, chart_type: str, data: dict, title: str = '', xlabel: str = '', ylabel: str = '', output_path: str = '') -> dict[str, Any]:
+		chart_type = str(chart_type or '').strip().lower()
+		if chart_type not in _SUPPORTED:
+			return {
+				'status': 'error',
+				'error': f'Unknown chart_type: {chart_type!r}. Supported: {list(_SUPPORTED)}',
+			}
+		if not isinstance(data, dict):
+			return {'status': 'error', 'error': 'data must be an object'}
+
+		fig = None
 		try:
 			try:
 				import matplotlib
@@ -18,59 +59,75 @@ class ChartGenerator:
 			fig, ax = plt.subplots(figsize=(10, 6), dpi=100)
 
 			if chart_type == 'line':
-				labels = data.get('labels', [])
-				for ds in data.get('datasets', []):
-					ax.plot(labels, ds['data'], label=ds.get('label', ''))
-				if any(ds.get('label') for ds in data.get('datasets', [])):
+				labels, datasets = _series(data)
+				for ds in datasets:
+					ax.plot(labels, ds['data'], label=ds['label'])
+				if any(ds['label'] for ds in datasets):
 					ax.legend()
 
 			elif chart_type == 'bar':
-				labels = data.get('labels', [])
-				datasets = data.get('datasets', [])
+				labels, datasets = _series(data)
 				import numpy as np
 				x = np.arange(len(labels))
 				width = 0.8 / max(len(datasets), 1)
 				for i, ds in enumerate(datasets):
 					offset = (i - len(datasets) / 2 + 0.5) * width
-					ax.bar(x + offset, ds['data'], width, label=ds.get('label', ''))
+					ax.bar(x + offset, ds['data'], width, label=ds['label'])
 				ax.set_xticks(x)
 				ax.set_xticklabels(labels)
-				if any(ds.get('label') for ds in datasets):
+				if any(ds['label'] for ds in datasets):
 					ax.legend()
 
 			elif chart_type == 'pie':
-				labels = data.get('labels', [])
-				values = data.get('values', [])
+				labels = [str(x) for x in (data.get('labels') or [])]
+				values = _numbers(data.get('values'))
+				if not values or any(v < 0 for v in values):
+					return {'status': 'error', 'error': 'pie values must be non-negative numbers'}
 				ax.pie(values, labels=labels, autopct='%1.1f%%')
 
 			elif chart_type == 'scatter':
 				if 'points' in data:
-					xs = [p['x'] for p in data['points']]
-					ys = [p['y'] for p in data['points']]
+					xs, ys = [], []
+					for p in (data.get('points') or []):
+						if isinstance(p, dict):
+							try:
+								xs.append(float(p['x']))
+								ys.append(float(p['y']))
+							except (KeyError, TypeError, ValueError):
+								continue
 				else:
-					xs = data.get('x', [])
-					ys = data.get('y', [])
+					xs, ys = _numbers(data.get('x')), _numbers(data.get('y'))
+				if len(xs) != len(ys):
+					return {'status': 'error', 'error': 'scatter x and y must have equal lengths'}
 				ax.scatter(xs, ys)
 
 			elif chart_type == 'histogram':
-				values = data.get('values', [])
-				bins = data.get('bins', 20)
-				ax.hist(values, bins=bins)
-
-			else:
-				plt.close(fig)
-				return {'status': 'error', 'error': f'Unknown chart_type: {chart_type}. Supported: line, bar, pie, scatter, histogram'}
+				values = _numbers(data.get('values'))
+				if not values:
+					return {'status': 'error', 'error': 'histogram requires numeric values'}
+				try:
+					bins = max(1, int(data.get('bins', 20)))
+				except (TypeError, ValueError):
+					bins = 20
+				ax.hist(values, bins=min(bins, 100))
 
 			if title:
-				ax.set_title(title)
+				ax.set_title(str(title))
 			if xlabel:
-				ax.set_xlabel(xlabel)
+				ax.set_xlabel(str(xlabel))
 			if ylabel:
-				ax.set_ylabel(ylabel)
+				ax.set_ylabel(str(ylabel))
 
-			path = output_path if output_path else f'/tmp/thuon_chart_{uuid.uuid4().hex}.png'
+			if output_path:
+				path = str(output_path)
+				parent = os.path.dirname(os.path.abspath(path))
+				os.makedirs(parent, exist_ok=True)
+			else:
+				fd, path = tempfile.mkstemp(suffix='.png', prefix='thuon_chart_')
+				os.close(fd)
 			plt.savefig(path, bbox_inches='tight', facecolor='#1c1917')
 			plt.close(fig)
+			fig = None
 
 			with open(path, 'rb') as f:
 				b64 = base64.b64encode(f.read()).decode()
@@ -85,3 +142,10 @@ class ChartGenerator:
 
 		except Exception as e:
 			return {'status': 'error', 'error': str(e)}
+		finally:
+			if fig is not None:
+				try:
+					import matplotlib
+					matplotlib.pyplot.close(fig)
+				except Exception:
+					pass

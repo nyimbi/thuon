@@ -5,7 +5,52 @@ Returns structured JSON with title, issuer, deadline, requirements, etc.
 """
 
 from core.ai_engine import AIModel
+from core.capability_support import clamp, require_text, string_list, text_engine
 from core.llm_utils import extract_json
+from tools.web_fetch import _validate_url
+
+
+def _normalise_criteria(raw, warnings: list[str]) -> list[dict]:
+	out: list[dict] = []
+	for item in raw if isinstance(raw, list) else []:
+		if isinstance(item, str):
+			item = {'criterion': item}
+		if not isinstance(item, dict):
+			continue
+		name = str(item.get('criterion') or '').strip()
+		if not name:
+			warnings.append('evaluation criterion dropped: no name')
+			continue
+		out.append({
+			'criterion': name,
+			'weight_pct': clamp(item.get('weight_pct'), 0, 100, default=0),
+			'description': str(item.get('description') or ''),
+		})
+	return out
+
+
+def _normalise_requirements(raw, warnings: list[str]) -> list[dict]:
+	out: list[dict] = []
+	for item in raw if isinstance(raw, list) else []:
+		if isinstance(item, str):
+			item = {'text': item}
+		if not isinstance(item, dict):
+			continue
+		text = str(item.get('text') or '').strip()
+		if not text:
+			warnings.append('requirement dropped: no text')
+			continue
+		out.append({
+			'req_id': str(item.get('req_id') or f'R-{len(out) + 1}'),
+			'text': text,
+			'type': str(item.get('type') or 'shall').lower(),
+			'section': str(item.get('section') or ''),
+		})
+	return out
+
+
+def _is_path_like(source: str) -> bool:
+	return source.lower().endswith(('.pdf', '.docx', '.doc', '.txt', '.md'))
 
 
 class RFPIngester:
@@ -26,7 +71,35 @@ class RFPIngester:
 			{title, issuer, deadline, scope_summary, evaluation_criteria,
 			 requirements, page_limits, budget, attachments_required, raw_text}
 		"""
-		raw_text = self._extract_text(rfp_source)
+		require_text(rfp_source=rfp_source)
+		source = str(rfp_source).strip()
+		warnings: list[str] = []
+
+		from core.settings_manager import get_settings
+		allow_private = bool(get_settings().get_setting('tools.web_fetch.allow_private_hosts', False))
+		is_url = source.startswith(('http://', 'https://'))
+		if is_url:
+			try:
+				source = _validate_url(source, allow_private)
+			except ValueError as exc:
+				return {
+					'title': '', 'issuer': '', 'deadline': '', 'scope_summary': '',
+					'evaluation_criteria': [], 'requirements': [], 'page_limits': {},
+					'budget': 'Not disclosed', 'attachments_required': [],
+					'raw_text': '', 'source': source,
+					'status': 'error', 'error': str(exc), 'warnings': warnings,
+				}
+
+		raw_text = self._extract_text(source, warnings)
+		if not raw_text.strip():
+			return {
+				'title': '', 'issuer': '', 'deadline': '', 'scope_summary': '',
+				'evaluation_criteria': [], 'requirements': [], 'page_limits': {},
+				'budget': 'Not disclosed', 'attachments_required': [],
+				'raw_text': '', 'source': source,
+				'status': 'error', 'error': 'no text could be extracted from the source',
+				'warnings': warnings,
+			}
 
 		prompt = (
 			'You are an expert proposal manager. Parse the following RFP document and extract '
@@ -43,11 +116,24 @@ class RFPIngester:
 			f'RFP TEXT:\n{raw_text[:12000]}'
 		)
 
-		response = self.ai_engine.generate_text(prompt)
+		response = text_engine(self.ai_engine).generate_text(prompt)
 		result = extract_json(response)
 		if result is not None:
-			result['raw_text'] = raw_text[:5000]
-			result['source']   = rfp_source
+			result = {
+				'title': str(result.get('title') or ''),
+				'issuer': str(result.get('issuer') or ''),
+				'deadline': str(result.get('deadline') or ''),
+				'scope_summary': str(result.get('scope_summary') or ''),
+				'evaluation_criteria': _normalise_criteria(result.get('evaluation_criteria'), warnings),
+				'requirements': _normalise_requirements(result.get('requirements'), warnings),
+				'page_limits': result.get('page_limits') if isinstance(result.get('page_limits'), dict) else {},
+				'budget': str(result.get('budget') or 'Not disclosed'),
+				'attachments_required': string_list(result.get('attachments_required')),
+				'raw_text': raw_text[:5000],
+				'source': source,
+				'status': 'success',
+				'warnings': warnings,
+			}
 			return result
 
 		return {
@@ -61,17 +147,21 @@ class RFPIngester:
 			'budget':              'Not disclosed',
 			'attachments_required': [],
 			'raw_text':            raw_text[:5000],
-			'source':              rfp_source,
+			'source':              source,
+			'status':              'degraded',
+			'warnings':            warnings + ['model output could not be parsed as JSON'],
 		}
 
 	# ── Text extraction ───────────────────────────────────────────────────────
 
-	def _extract_text(self, source: str) -> str:
+	def _extract_text(self, source: str, warnings: list[str] | None = None) -> str:
 		import os
 		if source.startswith('http://') or source.startswith('https://'):
 			return self._fetch_url(source)
 		if os.path.exists(source):
 			return self._read_file(source)
+		if _is_path_like(source) and warnings is not None:
+			warnings.append(f'path-like source does not exist: {source}')
 		# Treat as raw text
 		return source
 

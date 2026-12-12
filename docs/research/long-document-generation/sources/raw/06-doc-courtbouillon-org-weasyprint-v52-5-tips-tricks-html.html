@@ -1,0 +1,548 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" >
+<head>
+  <meta charset="utf-8" />
+  
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  
+  <title>Tips &amp; Tricks &mdash; WeasyPrint 52.5
+ documentation</title>
+  
+
+  
+  <link rel="stylesheet" href="_static/css/theme.css" type="text/css" />
+  <link rel="stylesheet" href="_static/pygments.css" type="text/css" />
+    <link rel="stylesheet" href="_static/custom.css" type="text/css" />
+
+  
+  
+    <link rel="shortcut icon" href="_static/icon.ico"/>
+  
+
+  
+  
+
+  
+
+  
+  <!--[if lt IE 9]>
+    <script src="_static/js/html5shiv.min.js"></script>
+  <![endif]-->
+  
+    
+      <script type="text/javascript" id="documentation_options" data-url_root="./" src="_static/documentation_options.js"></script>
+        <script src="_static/jquery.js"></script>
+        <script src="_static/underscore.js"></script>
+        <script src="_static/doctools.js"></script>
+        <script src="_static/../../versions_list.js"></script>
+    
+    <script type="text/javascript" src="_static/js/theme.js"></script>
+
+    
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="API" href="api.html" />
+    <link rel="prev" title="Tutorial" href="tutorial.html" /> 
+</head>
+
+<body class="wy-body-for-nav">
+
+   
+  <div class="wy-grid-for-nav">
+    
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+          
+
+          
+            <a href="index.html">
+          
+
+          
+            
+            <img src="_static/logo.svg" class="logo" alt="Logo"/>
+          
+          </a>
+
+          
+            
+            
+              <div class="version">
+                'v52.5'
+              </div>
+            
+          
+
+          
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+
+          
+        </div>
+
+        
+        <div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="main navigation">
+          
+            
+            
+              
+            
+            
+              <ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="install.html">Installing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tutorial.html">Tutorial</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Tips &amp; Tricks</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#include-header-and-footer-of-arbitrary-complexity-in-a-pdf">Include header and footer of arbitrary complexity in a PDF</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#why-this-snippet">Why this snippet?</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#how-to-use-this-snippet">How to use this snippet?</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#how-to-write-the-header-and-footer">How to write the header and footer?</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#show-me-the-code">Show me the code!</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#edit-the-generated-pdf-using-weasyprint-s-pdf-editor">Edit the generated PDF using WeasyPrint’s PDF editor</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#id1">Why this snippet?</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#id2">How to use this snippet?</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#id3">Show me the code!</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#display-forms">Display forms</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#id4">Why this snippet?</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#id6">How to use this snippet?</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#id7">Show me the code!</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="api.html">API</a></li>
+<li class="toctree-l1"><a class="reference internal" href="features.html">Features</a></li>
+<li class="toctree-l1"><a class="reference internal" href="hacking.html">Hacking WeasyPrint</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html">News</a></li>
+</ul>
+
+            
+          
+        </div>
+        
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap">
+
+      
+      <nav class="wy-nav-top" aria-label="top navigation">
+        
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="index.html">WeasyPrint</a>
+        
+      </nav>
+
+
+      <div class="wy-nav-content">
+        
+        <div class="rst-content">
+        
+          
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<div role="navigation" aria-label="breadcrumbs navigation">
+
+  <ul class="wy-breadcrumbs">
+    
+      <li><a href="index.html" class="icon icon-home"></a> &raquo;</li>
+        
+      <li>Tips &amp; Tricks</li>
+    
+    
+      <li class="wy-breadcrumbs-aside">
+        
+          
+            <a href="_sources/tips-tricks.rst.txt" rel="nofollow"> View page source</a>
+          
+        
+      </li>
+    
+  </ul>
+
+  
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+            
+  <div class="section" id="tips-tricks">
+<h1>Tips &amp; Tricks<a class="headerlink" href="#tips-tricks" title="Permalink to this headline">¶</a></h1>
+<p>This page presents some tips and tricks, mostly in the form of code snippets.</p>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>These tips are primarily sourced from the community. You too can share your tricks with the community, just open a PR! (If you do so, don’t forget to make your code readable for the others and add some context :).)</p>
+</div>
+<div class="section" id="include-header-and-footer-of-arbitrary-complexity-in-a-pdf">
+<h2>Include header and footer of arbitrary complexity in a PDF<a class="headerlink" href="#include-header-and-footer-of-arbitrary-complexity-in-a-pdf" title="Permalink to this headline">¶</a></h2>
+<div class="section" id="why-this-snippet">
+<h3>Why this snippet?<a class="headerlink" href="#why-this-snippet" title="Permalink to this headline">¶</a></h3>
+<p>Objective: Render a header and a footer of arbitrary complexity on every page of a PDF file.</p>
+<p>Currently, Weasyprint allow to include simple information in the margin of each page (see the report in the library <a class="reference external" href="https://weasyprint.org/samples/">examples</a>). This is possible thanks to CSS3 at-rules (syntax presentation <a class="reference external" href="https://www.qhmit.com/css/at-rules/">here</a>). At-rules provide the ability to include characters in the margin of paged media. They are used to add things like page numbers or titles on the page.</p>
+<p>Yet elements of arbitrary complexity can’t be introduced in the margin. The <a class="reference internal" href="#code"><span class="std std-ref">class</span></a> in this snippet provides a solution to include any header and/or a complex footer, however complex they are.</p>
+</div>
+<div class="section" id="how-to-use-this-snippet">
+<h3>How to use this snippet?<a class="headerlink" href="#how-to-use-this-snippet" title="Permalink to this headline">¶</a></h3>
+<ol class="arabic simple">
+<li><p>Alongside the main html file that you plan to export as a PDF, create a header html and/or a footer html.</p></li>
+<li><p>Render the html files as strings, as you would normally do for your main html file. Then pass these strings to the class constructor under the names <code class="docutils literal notranslate"><span class="pre">main_html</span></code>, <code class="docutils literal notranslate"><span class="pre">header_html</span></code> and <code class="docutils literal notranslate"><span class="pre">footer_html</span></code>.</p></li>
+<li><p>To get your PDF simply call the method <code class="docutils literal notranslate"><span class="pre">render_pdf</span></code>.</p></li>
+</ol>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>This constructor provide side margins with a sensible default of 2 centimeters. You can of course change the width of this margin if you want to. Just like you can change the default of 30 pixels between the header and footer elements and the core of the document.</p>
+</div>
+</div>
+<div class="section" id="how-to-write-the-header-and-footer">
+<h3>How to write the header and footer?<a class="headerlink" href="#how-to-write-the-header-and-footer" title="Permalink to this headline">¶</a></h3>
+<p>For the HTML, the entire content of the header should be wrapped into a <cite>header</cite> tag and the content of the footer in a <cite>footer</cite> tag.</p>
+<p>For the CSS, use fixed position and position the element yourself, either at the top for the header or the bottom for the footer.</p>
+<p>Example CSS for a header:</p>
+<div class="highlight-css notranslate"><div class="highlight"><pre><span></span><span class="nt">header</span> <span class="p">{</span>
+    <span class="k">position</span><span class="p">:</span> <span class="kc">fixed</span><span class="p">;</span>
+    <span class="k">top</span><span class="p">:</span> <span class="mi">0</span><span class="p">;</span>
+    <span class="k">left</span><span class="p">:</span> <span class="mi">0</span><span class="p">;</span>
+
+    <span class="k">height</span><span class="p">:</span> <span class="mf">2.5</span><span class="kt">cm</span><span class="p">;</span>
+    <span class="k">width</span><span class="p">:</span> <span class="mi">100</span><span class="kt">%</span><span class="p">;</span>
+    <span class="k">background-color</span><span class="p">:</span> <span class="mh">#1a1a1a</span><span class="p">;</span>
+<span class="p">}</span>
+
+<span class="c">/* For the footer, replace `top: 0` by `bottom: 0` */</span>
+</pre></div>
+</div>
+<p>The html and css of the main page don’t change.</p>
+</div>
+<div class="section" id="show-me-the-code">
+<span id="code"></span><h3>Show me the code!<a class="headerlink" href="#show-me-the-code" title="Permalink to this headline">¶</a></h3>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span> <span class="nn">weasyprint</span> <span class="kn">import</span> <span class="n">HTML</span><span class="p">,</span> <span class="n">CSS</span>
+
+
+<span class="k">class</span> <span class="nc">PdfGenerator</span><span class="p">:</span>
+    <span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">    Generate a PDF out of a rendered template, with the possibility to integrate nicely</span>
+<span class="sd">    a header and a footer if provided.</span>
+
+<span class="sd">    Notes:</span>
+<span class="sd">    ------</span>
+<span class="sd">    - When Weasyprint renders an html into a PDF, it goes though several intermediate steps.</span>
+<span class="sd">      Here, in this class, we deal mostly with a box representation: 1 `Document` have 1 `Page`</span>
+<span class="sd">      or more, each `Page` 1 `Box` or more. Each box can contain other box. Hence the recursive</span>
+<span class="sd">      method `get_element` for example.</span>
+<span class="sd">      For more, see:</span>
+<span class="sd">      https://weasyprint.readthedocs.io/en/stable/hacking.html#dive-into-the-source</span>
+<span class="sd">      https://weasyprint.readthedocs.io/en/stable/hacking.html#formatting-structure</span>
+<span class="sd">    - Warning: the logic of this class relies heavily on the internal Weasyprint API. This</span>
+<span class="sd">      snippet was written at the time of the release 47, it might break in the future.</span>
+<span class="sd">    - This generator draws its inspiration and, also a bit of its implementation, from this</span>
+<span class="sd">      discussion in the library github issues: https://github.com/Kozea/WeasyPrint/issues/92</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+    <span class="n">OVERLAY_LAYOUT</span> <span class="o">=</span> <span class="s1">&#39;@page {size: A4 portrait; margin: 0;}&#39;</span>
+
+    <span class="k">def</span> <span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">main_html</span><span class="p">,</span> <span class="n">header_html</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">footer_html</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+                 <span class="n">base_url</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">side_margin</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">extra_vertical_margin</span><span class="o">=</span><span class="mi">30</span><span class="p">):</span>
+        <span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">        Parameters</span>
+<span class="sd">        ----------</span>
+<span class="sd">        main_html: str</span>
+<span class="sd">            An HTML file (most of the time a template rendered into a string) which represents</span>
+<span class="sd">            the core of the PDF to generate.</span>
+<span class="sd">        header_html: str</span>
+<span class="sd">            An optional header html.</span>
+<span class="sd">        footer_html: str</span>
+<span class="sd">            An optional footer html.</span>
+<span class="sd">        base_url: str</span>
+<span class="sd">            An absolute url to the page which serves as a reference to Weasyprint to fetch assets,</span>
+<span class="sd">            required to get our media.</span>
+<span class="sd">        side_margin: int, interpreted in cm, by default 2cm</span>
+<span class="sd">            The margin to apply on the core of the rendered PDF (i.e. main_html).</span>
+<span class="sd">        extra_vertical_margin: int, interpreted in pixel, by default 30 pixels</span>
+<span class="sd">            An extra margin to apply between the main content and header and the footer.</span>
+<span class="sd">            The goal is to avoid having the content of `main_html` touching the header or the</span>
+<span class="sd">            footer.</span>
+<span class="sd">        &quot;&quot;&quot;</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">main_html</span> <span class="o">=</span> <span class="n">main_html</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">header_html</span> <span class="o">=</span> <span class="n">header_html</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">footer_html</span> <span class="o">=</span> <span class="n">footer_html</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">base_url</span> <span class="o">=</span> <span class="n">base_url</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">side_margin</span> <span class="o">=</span> <span class="n">side_margin</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">extra_vertical_margin</span> <span class="o">=</span> <span class="n">extra_vertical_margin</span>
+
+    <span class="k">def</span> <span class="nf">_compute_overlay_element</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">element</span><span class="p">:</span> <span class="nb">str</span><span class="p">):</span>
+        <span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">        Parameters</span>
+<span class="sd">        ----------</span>
+<span class="sd">        element: str</span>
+<span class="sd">            Either &#39;header&#39; or &#39;footer&#39;</span>
+
+<span class="sd">        Returns</span>
+<span class="sd">        -------</span>
+<span class="sd">        element_body: BlockBox</span>
+<span class="sd">            A Weasyprint pre-rendered representation of an html element</span>
+<span class="sd">        element_height: float</span>
+<span class="sd">            The height of this element, which will be then translated in a html height</span>
+<span class="sd">        &quot;&quot;&quot;</span>
+        <span class="n">html</span> <span class="o">=</span> <span class="n">HTML</span><span class="p">(</span>
+            <span class="n">string</span><span class="o">=</span><span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="sa">f</span><span class="s1">&#39;</span><span class="si">{</span><span class="n">element</span><span class="si">}</span><span class="s1">_html&#39;</span><span class="p">),</span>
+            <span class="n">base_url</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">base_url</span><span class="p">,</span>
+        <span class="p">)</span>
+        <span class="n">element_doc</span> <span class="o">=</span> <span class="n">html</span><span class="o">.</span><span class="n">render</span><span class="p">(</span><span class="n">stylesheets</span><span class="o">=</span><span class="p">[</span><span class="n">CSS</span><span class="p">(</span><span class="n">string</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">OVERLAY_LAYOUT</span><span class="p">)])</span>
+        <span class="n">element_page</span> <span class="o">=</span> <span class="n">element_doc</span><span class="o">.</span><span class="n">pages</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+        <span class="n">element_body</span> <span class="o">=</span> <span class="n">PdfGenerator</span><span class="o">.</span><span class="n">get_element</span><span class="p">(</span><span class="n">element_page</span><span class="o">.</span><span class="n">_page_box</span><span class="o">.</span><span class="n">all_children</span><span class="p">(),</span> <span class="s1">&#39;body&#39;</span><span class="p">)</span>
+        <span class="n">element_body</span> <span class="o">=</span> <span class="n">element_body</span><span class="o">.</span><span class="n">copy_with_children</span><span class="p">(</span><span class="n">element_body</span><span class="o">.</span><span class="n">all_children</span><span class="p">())</span>
+        <span class="n">element_html</span> <span class="o">=</span> <span class="n">PdfGenerator</span><span class="o">.</span><span class="n">get_element</span><span class="p">(</span><span class="n">element_page</span><span class="o">.</span><span class="n">_page_box</span><span class="o">.</span><span class="n">all_children</span><span class="p">(),</span> <span class="n">element</span><span class="p">)</span>
+
+        <span class="k">if</span> <span class="n">element</span> <span class="o">==</span> <span class="s1">&#39;header&#39;</span><span class="p">:</span>
+            <span class="n">element_height</span> <span class="o">=</span> <span class="n">element_html</span><span class="o">.</span><span class="n">height</span>
+        <span class="k">if</span> <span class="n">element</span> <span class="o">==</span> <span class="s1">&#39;footer&#39;</span><span class="p">:</span>
+            <span class="n">element_height</span> <span class="o">=</span> <span class="n">element_page</span><span class="o">.</span><span class="n">height</span> <span class="o">-</span> <span class="n">element_html</span><span class="o">.</span><span class="n">position_y</span>
+
+        <span class="k">return</span> <span class="n">element_body</span><span class="p">,</span> <span class="n">element_height</span>
+
+    <span class="k">def</span> <span class="nf">_apply_overlay_on_main</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">main_doc</span><span class="p">,</span> <span class="n">header_body</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">footer_body</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
+        <span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">        Insert the header and the footer in the main document.</span>
+
+<span class="sd">        Parameters</span>
+<span class="sd">        ----------</span>
+<span class="sd">        main_doc: Document</span>
+<span class="sd">            The top level representation for a PDF page in Weasyprint.</span>
+<span class="sd">        header_body: BlockBox</span>
+<span class="sd">            A representation for an html element in Weasyprint.</span>
+<span class="sd">        footer_body: BlockBox</span>
+<span class="sd">            A representation for an html element in Weasyprint.</span>
+<span class="sd">        &quot;&quot;&quot;</span>
+        <span class="k">for</span> <span class="n">page</span> <span class="ow">in</span> <span class="n">main_doc</span><span class="o">.</span><span class="n">pages</span><span class="p">:</span>
+            <span class="n">page_body</span> <span class="o">=</span> <span class="n">PdfGenerator</span><span class="o">.</span><span class="n">get_element</span><span class="p">(</span><span class="n">page</span><span class="o">.</span><span class="n">_page_box</span><span class="o">.</span><span class="n">all_children</span><span class="p">(),</span> <span class="s1">&#39;body&#39;</span><span class="p">)</span>
+
+            <span class="k">if</span> <span class="n">header_body</span><span class="p">:</span>
+                <span class="n">page_body</span><span class="o">.</span><span class="n">children</span> <span class="o">+=</span> <span class="n">header_body</span><span class="o">.</span><span class="n">all_children</span><span class="p">()</span>
+            <span class="k">if</span> <span class="n">footer_body</span><span class="p">:</span>
+                <span class="n">page_body</span><span class="o">.</span><span class="n">children</span> <span class="o">+=</span> <span class="n">footer_body</span><span class="o">.</span><span class="n">all_children</span><span class="p">()</span>
+
+    <span class="k">def</span> <span class="nf">render_pdf</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">        Returns</span>
+<span class="sd">        -------</span>
+<span class="sd">        pdf: a bytes sequence</span>
+<span class="sd">            The rendered PDF.</span>
+<span class="sd">        &quot;&quot;&quot;</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">header_html</span><span class="p">:</span>
+            <span class="n">header_body</span><span class="p">,</span> <span class="n">header_height</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_compute_overlay_element</span><span class="p">(</span><span class="s1">&#39;header&#39;</span><span class="p">)</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">header_body</span><span class="p">,</span> <span class="n">header_height</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="mi">0</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">footer_html</span><span class="p">:</span>
+            <span class="n">footer_body</span><span class="p">,</span> <span class="n">footer_height</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_compute_overlay_element</span><span class="p">(</span><span class="s1">&#39;footer&#39;</span><span class="p">)</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">footer_body</span><span class="p">,</span> <span class="n">footer_height</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="mi">0</span>
+
+        <span class="n">margins</span> <span class="o">=</span> <span class="s1">&#39;</span><span class="si">{header_size}</span><span class="s1">px </span><span class="si">{side_margin}</span><span class="s1"> </span><span class="si">{footer_size}</span><span class="s1">px </span><span class="si">{side_margin}</span><span class="s1">&#39;</span><span class="o">.</span><span class="n">format</span><span class="p">(</span>
+            <span class="n">header_size</span><span class="o">=</span><span class="n">header_height</span> <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">extra_vertical_margin</span><span class="p">,</span>
+            <span class="n">footer_size</span><span class="o">=</span><span class="n">footer_height</span> <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">extra_vertical_margin</span><span class="p">,</span>
+            <span class="n">side_margin</span><span class="o">=</span><span class="sa">f</span><span class="s1">&#39;</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">side_margin</span><span class="si">}</span><span class="s1">cm&#39;</span><span class="p">,</span>
+        <span class="p">)</span>
+        <span class="n">content_print_layout</span> <span class="o">=</span> <span class="s1">&#39;@page {size: A4 portrait; margin: </span><span class="si">%s</span><span class="s1">;}&#39;</span> <span class="o">%</span> <span class="n">margins</span>
+
+        <span class="n">html</span> <span class="o">=</span> <span class="n">HTML</span><span class="p">(</span>
+            <span class="n">string</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">main_html</span><span class="p">,</span>
+            <span class="n">base_url</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">base_url</span><span class="p">,</span>
+        <span class="p">)</span>
+        <span class="n">main_doc</span> <span class="o">=</span> <span class="n">html</span><span class="o">.</span><span class="n">render</span><span class="p">(</span><span class="n">stylesheets</span><span class="o">=</span><span class="p">[</span><span class="n">CSS</span><span class="p">(</span><span class="n">string</span><span class="o">=</span><span class="n">content_print_layout</span><span class="p">)])</span>
+
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">header_html</span> <span class="ow">or</span> <span class="bp">self</span><span class="o">.</span><span class="n">footer_html</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_apply_overlay_on_main</span><span class="p">(</span><span class="n">main_doc</span><span class="p">,</span> <span class="n">header_body</span><span class="p">,</span> <span class="n">footer_body</span><span class="p">)</span>
+        <span class="n">pdf</span> <span class="o">=</span> <span class="n">main_doc</span><span class="o">.</span><span class="n">write_pdf</span><span class="p">()</span>
+
+        <span class="k">return</span> <span class="n">pdf</span>
+
+    <span class="nd">@staticmethod</span>
+    <span class="k">def</span> <span class="nf">get_element</span><span class="p">(</span><span class="n">boxes</span><span class="p">,</span> <span class="n">element</span><span class="p">):</span>
+        <span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">        Given a set of boxes representing the elements of a PDF page in a DOM-like way, find the</span>
+<span class="sd">        box which is named `element`.</span>
+
+<span class="sd">        Look at the notes of the class for more details on Weasyprint insides.</span>
+<span class="sd">        &quot;&quot;&quot;</span>
+        <span class="k">for</span> <span class="n">box</span> <span class="ow">in</span> <span class="n">boxes</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">box</span><span class="o">.</span><span class="n">element_tag</span> <span class="o">==</span> <span class="n">element</span><span class="p">:</span>
+                <span class="k">return</span> <span class="n">box</span>
+            <span class="k">return</span> <span class="n">PdfGenerator</span><span class="o">.</span><span class="n">get_element</span><span class="p">(</span><span class="n">box</span><span class="o">.</span><span class="n">all_children</span><span class="p">(),</span> <span class="n">element</span><span class="p">)</span>
+</pre></div>
+</div>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>In the <a class="reference external" href="https://www.w3.org/TR/css-gcpm-3/">CSS Generated Content for Paged Media Module</a>, the W3C proposed standards to support most expected features for print media. <a class="reference external" href="https://www.w3.org/TR/css-gcpm-3/#running-elements">Running elements</a> are the CSS compliant solution to this problem. See this <a class="reference external" href="https://github.com/Kozea/WeasyPrint/issues/92">issue on the project</a> for more details for a possible implementation.</p>
+</div>
+</div>
+</div>
+<div class="section" id="edit-the-generated-pdf-using-weasyprint-s-pdf-editor">
+<h2>Edit the generated PDF using WeasyPrint’s PDF editor<a class="headerlink" href="#edit-the-generated-pdf-using-weasyprint-s-pdf-editor" title="Permalink to this headline">¶</a></h2>
+<div class="section" id="id1">
+<h3>Why this snippet?<a class="headerlink" href="#id1" title="Permalink to this headline">¶</a></h3>
+<p>You may want to edit the PDF generated by WeasyPrint, for example to add PDF features that are not supported by CSS properties.</p>
+<p>WeasyPrint includes a very simple and limited PDF editor that can be used in this case. This PDF editor only works with documents generated by WeasyPrint.</p>
+<p>In this example, we will set the magnification to “Fit page”, so that the PDF size automatically fits in the PDF reader window when open.</p>
+</div>
+<div class="section" id="id2">
+<h3>How to use this snippet?<a class="headerlink" href="#id2" title="Permalink to this headline">¶</a></h3>
+<p>You can use the code below as a simple Python script. Change the URL you want to render and the path of the generated PDF to fit your needs.</p>
+<p>If you want to add other features, you will have to read the PDF specification!</p>
+</div>
+<div class="section" id="id3">
+<h3>Show me the code!<a class="headerlink" href="#id3" title="Permalink to this headline">¶</a></h3>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span> <span class="nn">io</span> <span class="kn">import</span> <span class="n">BytesIO</span>
+<span class="kn">from</span> <span class="nn">weasyprint</span> <span class="kn">import</span> <span class="n">HTML</span>
+<span class="kn">from</span> <span class="nn">weasyprint.pdf</span> <span class="kn">import</span> <span class="n">PDFFile</span><span class="p">,</span> <span class="n">pdf_format</span>
+
+<span class="n">html</span> <span class="o">=</span> <span class="n">HTML</span><span class="p">(</span><span class="s1">&#39;http://weasyprint.org/&#39;</span><span class="p">)</span>
+<span class="n">content</span> <span class="o">=</span> <span class="n">BytesIO</span><span class="p">(</span><span class="n">html</span><span class="o">.</span><span class="n">write_pdf</span><span class="p">())</span>
+<span class="n">pdf_file</span> <span class="o">=</span> <span class="n">PDFFile</span><span class="p">(</span><span class="n">content</span><span class="p">)</span>
+<span class="n">params</span> <span class="o">=</span> <span class="n">pdf_format</span><span class="p">(</span><span class="s1">&#39;/OpenAction [0 /FitV null]&#39;</span><span class="p">)</span>
+<span class="n">pdf_file</span><span class="o">.</span><span class="n">extend_dict</span><span class="p">(</span><span class="n">pdf_file</span><span class="o">.</span><span class="n">catalog</span><span class="p">,</span> <span class="n">params</span><span class="p">)</span>
+<span class="n">pdf_file</span><span class="o">.</span><span class="n">finish</span><span class="p">()</span>
+<span class="n">pdf</span> <span class="o">=</span> <span class="n">pdf_file</span><span class="o">.</span><span class="n">fileobj</span><span class="o">.</span><span class="n">getvalue</span><span class="p">()</span>
+<span class="nb">open</span><span class="p">(</span><span class="s1">&#39;/tmp/weasyprint.pdf&#39;</span><span class="p">,</span> <span class="s1">&#39;wb&#39;</span><span class="p">)</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="n">pdf</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+</div>
+<div class="section" id="display-forms">
+<h2>Display forms<a class="headerlink" href="#display-forms" title="Permalink to this headline">¶</a></h2>
+<div class="section" id="id4">
+<h3>Why this snippet?<a class="headerlink" href="#id4" title="Permalink to this headline">¶</a></h3>
+<p>Contrary to many browsers, WeasyPrint doesn’t render form inputs using a custom
+toolkit. As there’s no dedicated stylesheet for them, they’re often not
+rendered at all.</p>
+<p>Forms could also be rendered in generated PDF files, but it’s not supported yet
+(see issue <a class="reference external" href="https://github.com/Kozea/WeasyPrint/issues/61">#61</a>).</p>
+<p>The easiest way to render inputs is to use a dedicated stylesheet.</p>
+</div>
+<div class="section" id="id6">
+<h3>How to use this snippet?<a class="headerlink" href="#id6" title="Permalink to this headline">¶</a></h3>
+<p>Adapt and include the sample into your document stylesheets.</p>
+</div>
+<div class="section" id="id7">
+<h3>Show me the code!<a class="headerlink" href="#id7" title="Permalink to this headline">¶</a></h3>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="nb">input</span><span class="p">,</span> <span class="n">textarea</span> <span class="p">{</span>
+  <span class="n">background</span><span class="p">:</span> <span class="c1">#eee;</span>
+  <span class="n">border</span><span class="p">:</span> <span class="mf">0.01</span><span class="n">em</span> <span class="n">solid</span><span class="p">;</span>
+  <span class="n">display</span><span class="p">:</span> <span class="n">block</span><span class="p">;</span>
+  <span class="n">margin</span><span class="p">:</span> <span class="mf">0.2</span><span class="n">em</span> <span class="mi">0</span><span class="p">;</span>
+<span class="p">}</span>
+
+<span class="p">[</span><span class="n">disabled</span><span class="p">]</span> <span class="p">{</span>
+  <span class="n">opacity</span><span class="p">:</span> <span class="mf">0.3</span><span class="p">;</span>
+<span class="p">}</span>
+
+<span class="nb">input</span><span class="p">[</span><span class="nb">type</span><span class="o">=</span><span class="n">text</span><span class="p">]</span> <span class="p">{</span>
+  <span class="n">height</span><span class="p">:</span> <span class="mf">1.2</span><span class="n">em</span><span class="p">;</span>
+  <span class="n">width</span><span class="p">:</span> <span class="mi">20</span><span class="n">em</span><span class="p">;</span>
+<span class="p">}</span>
+
+<span class="nb">input</span><span class="p">[</span><span class="nb">type</span><span class="o">=</span><span class="n">text</span><span class="p">]::</span><span class="n">before</span> <span class="p">{</span>
+  <span class="n">content</span><span class="p">:</span> <span class="n">attr</span><span class="p">(</span><span class="n">value</span><span class="p">);</span>
+  <span class="n">padding</span><span class="p">:</span> <span class="mf">0.2</span><span class="n">em</span><span class="p">;</span>
+<span class="p">}</span>
+
+<span class="nb">input</span><span class="p">[</span><span class="nb">type</span><span class="o">=</span><span class="n">radio</span><span class="p">],</span> <span class="nb">input</span><span class="p">[</span><span class="nb">type</span><span class="o">=</span><span class="n">checkbox</span><span class="p">]</span> <span class="p">{</span>
+  <span class="n">box</span><span class="o">-</span><span class="n">sizing</span><span class="p">:</span> <span class="n">border</span><span class="o">-</span><span class="n">box</span><span class="p">;</span>
+  <span class="n">background</span><span class="o">-</span><span class="n">clip</span><span class="p">:</span> <span class="n">content</span><span class="o">-</span><span class="n">box</span><span class="p">;</span>
+  <span class="n">height</span><span class="p">:</span> <span class="mi">1</span><span class="n">em</span><span class="p">;</span>
+  <span class="n">padding</span><span class="p">:</span> <span class="mf">0.1</span><span class="n">em</span><span class="p">;</span>
+  <span class="n">width</span><span class="p">:</span> <span class="mi">1</span><span class="n">em</span><span class="p">;</span>
+<span class="p">}</span>
+
+<span class="nb">input</span><span class="p">[</span><span class="n">checked</span><span class="p">]</span> <span class="p">{</span>
+  <span class="n">background</span><span class="o">-</span><span class="n">color</span><span class="p">:</span> <span class="n">red</span><span class="p">;</span>
+<span class="p">}</span>
+
+<span class="nb">input</span><span class="p">[</span><span class="nb">type</span><span class="o">=</span><span class="n">radio</span><span class="p">]</span> <span class="p">{</span>
+  <span class="n">border</span><span class="o">-</span><span class="n">radius</span><span class="p">:</span> <span class="mi">100</span><span class="o">%</span><span class="p">;</span>
+<span class="p">}</span>
+
+<span class="n">textarea</span> <span class="p">{</span>
+  <span class="n">font</span><span class="o">-</span><span class="n">family</span><span class="p">:</span> <span class="n">monospace</span><span class="p">;</span>
+  <span class="n">padding</span><span class="p">:</span> <span class="mf">0.5</span><span class="n">em</span><span class="p">;</span>
+  <span class="n">width</span><span class="p">:</span> <span class="mi">20</span><span class="n">em</span><span class="p">;</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+</div>
+</div>
+</div>
+
+
+           </div>
+           
+          </div>
+          <footer>
+    <div class="rst-footer-buttons" role="navigation" aria-label="footer navigation">
+        <a href="api.html" class="btn btn-neutral float-right" title="API" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+        <a href="tutorial.html" class="btn btn-neutral float-left" title="Tutorial" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>
+        &#169; Copyright 2011-2020, Simon Sapin and contributors (see AUTHORS).
+
+    </p>
+  </div>
+    
+    
+    
+    Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    
+    provided by <a href="https://readthedocs.org">Read the Docs</a>. 
+
+</footer>
+        </div>
+      </div>
+
+    </section>
+
+  </div>
+  
+
+  <script type="text/javascript">
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script>
+
+  
+  
+    
+   
+
+</body>
+</html>

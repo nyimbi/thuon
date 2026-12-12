@@ -1,33 +1,89 @@
+import ipaddress
 import re
+import socket
 from typing import Any
+from urllib.parse import urljoin, urlparse
 
 import trafilatura
 import requests
 from bs4 import BeautifulSoup
+
+from core.settings_manager import get_settings
+
+_MAX_BYTES = 2_000_000
+_MAX_TEXT = 200_000
+_MAX_LINKS = 500
+
+
+def _validate_url(url: str, allow_private: bool) -> str:
+	parsed = urlparse(url)
+	if parsed.scheme not in ('http', 'https'):
+		raise ValueError('url must be an absolute http(s) URL')
+	if not parsed.hostname:
+		raise ValueError('url must include a host')
+	if allow_private:
+		return url
+	try:
+		infos = socket.getaddrinfo(parsed.hostname, None)
+	except socket.gaierror as exc:
+		raise ValueError(f'cannot resolve host {parsed.hostname!r}: {exc}') from exc
+	for info in infos:
+		ip = ipaddress.ip_address(info[4][0])
+		if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved:
+			raise ValueError(
+				f'refusing to fetch private address {ip} '
+				f'(set tools.web_fetch.allow_private_hosts to override)'
+			)
+	return url
+
+
+def _links(soup: BeautifulSoup, base_url: str) -> list[str]:
+	out: list[str] = []
+	seen: set[str] = set()
+	for a in soup.find_all('a', href=True):
+		href = a['href']
+		if not isinstance(href, str):
+			continue
+		absolute = urljoin(base_url, href)
+		if not absolute.startswith(('http://', 'https://')):
+			continue
+		if absolute not in seen:
+			seen.add(absolute)
+			out.append(absolute)
+		if len(out) >= _MAX_LINKS:
+			break
+	return out
 
 
 class WebFetcher:
 
 	def fetch(self, url: str, extract_text: bool = True, selector: str = '') -> dict[str, Any]:
 		try:
-			html = trafilatura.fetch_url(url)
+			settings = get_settings()
+			allow_private = bool(settings.get_setting('tools.web_fetch.allow_private_hosts', False))
+			url = _validate_url(str(url or '').strip(), allow_private)
 
-			# fallback to requests if trafilatura.fetch_url returns nothing
-			if not html:
-				resp = requests.get(url, timeout=15, headers={'User-Agent': 'Mozilla/5.0'})
-				resp.raise_for_status()
-				html = resp.text
+			resp = requests.get(
+				url, timeout=15, headers={'User-Agent': 'Mozilla/5.0'},
+				stream=True,
+			)
+			resp.raise_for_status()
+			raw = resp.raw.read(_MAX_BYTES + 1, decode_content=True)
+			truncated = len(raw) > _MAX_BYTES
+			html = raw[:_MAX_BYTES].decode(resp.encoding or 'utf-8', errors='replace')
 
 			if not html:
 				return {'status': 'error', 'error': f'could not fetch content from {url}'}
 
 			soup = BeautifulSoup(html, 'html.parser')
-
 			title_tag = soup.find('title')
 			title = title_tag.get_text(strip=True) if title_tag else ''
+			warnings: list[str] = []
 
 			if selector:
 				nodes = soup.select(selector)
+				if not nodes:
+					warnings.append(f'selector {selector!r} matched no elements')
 				text = '\n'.join(n.get_text(separator=' ', strip=True) for n in nodes)
 			elif extract_text:
 				extracted = trafilatura.extract(html, include_links=True)
@@ -35,14 +91,7 @@ class WebFetcher:
 			else:
 				text = html
 
-			# collect all href links from the page
-			# bs4 types attribute values as str | AttributeValueList; an href
-			# is always the former, but the checker cannot know that.
-			links: list[str] = [
-				href for a in soup.find_all('a', href=True)
-				if isinstance(href := a['href'], str) and href.startswith('http')
-			]
-
+			text = text[:_MAX_TEXT]
 			word_count = len(re.findall(r'\S+', text)) if text else 0
 
 			return {
@@ -51,7 +100,10 @@ class WebFetcher:
 				'title': title,
 				'text': text,
 				'word_count': word_count,
-				'links': links,
+				'links': _links(soup, url),
+				'content_type': resp.headers.get('content-type', ''),
+				'truncated': truncated or len(text) >= _MAX_TEXT,
+				'warnings': warnings,
 			}
 
 		except Exception as e:

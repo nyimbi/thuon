@@ -6,13 +6,16 @@ import json
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
-from flask import Flask, request, jsonify, render_template, flash
+from flask import Flask, request, jsonify, render_template, flash, abort, redirect, session, url_for
 from flask_cors import CORS
 
 import collections
+import hmac
 import logging
+import secrets
 import time
 from typing import Any
+from urllib.parse import urlparse
 
 logger = logging.getLogger('thuon.web')
 
@@ -1189,6 +1192,46 @@ CAPABILITY_REGISTRY = {
 		'module': 'capabilities.pipeline_planner',
 		'class': 'PipelinePlanner',
 	},
+	'corporate_strategy': {
+		'description': 'Corporate strategy analysis grounded in a named framework from the 110-framework strategy catalog (SWOT, Porter, VRIO, BCG, GE-McKinsey, Ansoff, Blue Ocean, ...).',
+		'method': 'analyse',
+		'params': [
+			{'name': 'company_context', 'type': 'str',  'required': True,  'description': 'Company situation, capabilities and position'},
+			{'name': 'framework',       'type': 'str',  'required': False, 'default': 'swot', 'description': 'Catalog framework id or short name'},
+			{'name': 'industry',        'type': 'str',  'required': False, 'default': '', 'description': 'Industry context'},
+			{'name': 'competitors',     'type': 'str',  'required': False, 'default': '', 'description': 'Known competitors'},
+			{'name': 'horizon_years',   'type': 'int',  'required': False, 'default': 3, 'description': 'Planning horizon in years (1-10)'},
+		],
+		'deps': ['ai_engine', 'search_engine'],
+		'module': 'capabilities.corporate_strategy',
+		'class': 'CorporateStrategyAnalyst',
+	},
+	'market_entry': {
+		'description': 'Market-entry assessment grounded in a named framework from the strategy catalog (Ansoff, CAGE distance, Blue Ocean, coopetition, diversification). Entry modes scored and ranked.',
+		'method': 'assess',
+		'params': [
+			{'name': 'target_market',   'type': 'str',  'required': True,  'description': 'Market/geography/segment to enter'},
+			{'name': 'company_context', 'type': 'str',  'required': True,  'description': 'Company capabilities and current position'},
+			{'name': 'framework',       'type': 'str',  'required': False, 'default': 'ansoff', 'description': 'Catalog framework id or short name'},
+			{'name': 'current_markets', 'type': 'str',  'required': False, 'default': '', 'description': 'Markets already served'},
+		],
+		'deps': ['ai_engine', 'search_engine'],
+		'module': 'capabilities.market_entry',
+		'class': 'MarketEntryAnalyst',
+	},
+	'strategic_planning': {
+		'description': 'Strategic planning grounded in a named framework from the strategy catalog (Hoshin Kanri, Balanced Scorecard, 4DX, EOS/Traction). Cascaded objectives with measurable KPIs and a review cadence.',
+		'method': 'plan',
+		'params': [
+			{'name': 'strategy_context', 'type': 'str',  'required': True,  'description': 'Agreed strategy and situation to plan from'},
+			{'name': 'framework',        'type': 'str',  'required': False, 'default': 'hoshin-kanri', 'description': 'Catalog framework id or short name'},
+			{'name': 'horizon_months',   'type': 'int',  'required': False, 'default': 12, 'description': 'Planning horizon in months (1-60)'},
+			{'name': 'objectives',       'type': 'list', 'required': False, 'default': [], 'description': 'Pre-agreed objectives to cascade'},
+		],
+		'deps': ['ai_engine'],
+		'module': 'capabilities.strategic_planning',
+		'class': 'StrategicPlanner',
+	},
 	'proposal_red_team': {
 		'description': 'Adversarial proposal evaluation: play the government evaluator, score the proposal, find weaknesses, identify ghosting vulnerabilities before submission.',
 		'method': 'evaluate',
@@ -1440,6 +1483,9 @@ _CATEGORY_MAP = {
 	'accessibility_compliance_verifier': 'risk',
 	'crisis_simulation_response_architect': 'risk',
 	'negotiation_strategy_builder': 'strategy',
+	'corporate_strategy':       'strategy',
+	'market_entry':             'strategy',
+	'strategic_planning':       'strategy',
 	'brand_sentiment_orchestrator': 'strategy',
 	'intellectual_property_strategist': 'strategy',
 	'supply_chain_resilience_planner': 'strategy',
@@ -1533,13 +1579,81 @@ _CATEGORY_MAP = {
 def create_app() -> Flask:
 	settings = get_settings()
 	app = Flask(__name__, template_folder='templates')
-	app.secret_key = settings.get_setting('flask.secret_key', 'thuon-dev-secret-key')
+	# A fixed default secret means every install shares one signing key, so a
+	# session cookie could be forged. Generate a per-process key instead: only
+	# flash messages ride on the session, so losing it on restart is harmless.
+	_secret = settings.get_setting('flask.secret_key', '')
+	if not _secret:
+		_secret = secrets.token_hex(32)
+		logger.warning('flask.secret_key unset; using an ephemeral per-process key')
+	app.secret_key = _secret
 	# Same-origin only. Thuon's API includes capabilities that SSH into the
 	# fleet as root; a wildcard CORS policy lets any page in the browser drive
 	# them. Opt into extra origins explicitly via flask.cors_origins.
 	_origins = settings.get_setting('flask.cors_origins', []) or []
 	if _origins:
 		CORS(app, origins=list(_origins))
+
+	# The API is unauthenticated and reaches capabilities that execute code
+	# and SSH to the fleet, so browser-driven requests need two extra checks
+	# that CORS alone cannot provide.
+	_LOOPBACK_HOSTS = {'localhost', '127.0.0.1', '::1'}
+
+	@app.before_request
+	def _same_origin_guard():
+		# 1) DNS-rebinding defence: while the server is loopback-bound, only
+		#    loopback Host headers are legitimate. A public bind is an
+		#    explicit opt-in (flask.allow_public_bind), matching run_app().
+		hostname = urlparse(f'//{request.host}').hostname or ''
+		if (hostname not in _LOOPBACK_HOSTS
+				and not settings.get_setting('flask.allow_public_bind', False)):
+			abort(403)
+		# 2) CSRF defence: a cross-site page can send a "simple" POST
+		#    (text/plain, no preflight) and request.get_json(force=True)
+		#    would still parse it. Reject foreign Origins on state changes.
+		if request.method not in ('GET', 'HEAD', 'OPTIONS'):
+			origin = request.headers.get('Origin')
+			if origin and urlparse(origin).netloc != request.host:
+				abort(403)
+
+	# Optional token auth. Off by default for loopback-only single-user use;
+	# set flask.auth_token (or THUON_AUTH_TOKEN) before exposing the API.
+	_auth_token = str(
+		os.environ.get('THUON_AUTH_TOKEN')
+		or settings.get_setting('flask.auth_token', '')
+		or ''
+	)
+
+	@app.before_request
+	def _require_token():
+		if not _auth_token:
+			return None
+		if request.path in ('/login', '/health') or request.path.startswith('/static'):
+			return None
+		auth_header = request.headers.get('Authorization', '')
+		supplied = (
+			request.headers.get('X-API-Token')
+			or (auth_header[7:] if auth_header.startswith('Bearer ') else '')
+			or str(session.get('thuon_token') or '')
+		)
+		if supplied and hmac.compare_digest(supplied, _auth_token):
+			return None
+		if request.method == 'GET' and request.accept_mimetypes.accept_html and not request.path.startswith('/api/'):
+			return redirect(url_for('login', next=request.path))
+		return jsonify({'error': 'unauthorized'}), 401
+
+	@app.route('/login', methods=['GET', 'POST'])
+	def login():
+		error = ''
+		if request.method == 'POST':
+			supplied = request.form.get('token', '')
+			if hmac.compare_digest(supplied, _auth_token):
+				session['thuon_token'] = _auth_token
+				nxt = request.args.get('next') or '/'
+				# Only ever redirect within this app.
+				return redirect(nxt if nxt.startswith('/') and not nxt.startswith('//') else '/')
+			error = 'Invalid token'
+		return render_template('login.html', error=error)
 
 	# Bootstrap unified skill registry from both hardcoded dicts + SKILL.md discovery
 	from core.skill_registry import SkillRegistry
@@ -2060,6 +2174,8 @@ def create_app() -> Flask:
 	@app.route('/pipeline/<pipe_name>')
 	def pipeline_page(pipe_name):
 		import yaml as _yaml
+		# Defence in depth: the default converter already rejects slashes.
+		pipe_name = os.path.basename(pipe_name)
 		pipelines_dir = os.path.join(os.path.dirname(__file__), '..', 'data', 'pipelines')
 		for ext in ('.yaml', '.yml'):
 			path = os.path.join(pipelines_dir, pipe_name + ext)
@@ -2077,6 +2193,7 @@ def create_app() -> Flask:
 	@app.route('/api/pipeline/<pipe_name>', methods=['POST'])
 	def run_pipeline(pipe_name):
 		import yaml as _yaml
+		pipe_name = os.path.basename(pipe_name)
 		body = request.get_json(force=True, silent=True) or {}
 		pipelines_dir = os.path.join(os.path.dirname(__file__), '..', 'data', 'pipelines')
 		spec = None
@@ -2268,6 +2385,9 @@ def create_app() -> Flask:
 		profile = get_company_profile()
 		files   = profile.list_files()
 		selected = request.args.get('file', files[0] if files else '')
+		if selected not in files:
+			# Never pass a caller-supplied path through to the filesystem.
+			selected = files[0] if files else ''
 		content  = profile.get_file(selected) if selected else ''
 		return render_template('company_settings.html',
 		                       files=files, selected=selected, content=content)
@@ -2702,6 +2822,35 @@ def create_app() -> Flask:
 		finally:
 			if tmp_path and os.path.exists(tmp_path):
 				os.unlink(tmp_path)
+
+	@app.route('/api/tts', methods=['POST'])
+	def tts():
+		"""
+		Render text to speech with the local engine.
+		Body: {text, voice?, rate?}. Returns AIFF audio on success.
+		"""
+		body = request.get_json(force=True, silent=True) or {}
+		text = str(body.get('text') or '').strip()
+		if not text:
+			return jsonify({'error': 'text is required'}), 400
+
+		from core.tts import synthesize
+		out = synthesize(text, voice=str(body.get('voice') or ''), rate=int(body.get('rate') or 0))
+		if out.get('status') != 'success':
+			return jsonify({'error': out.get('error', 'TTS failed')}), 503
+
+		from flask import send_file, after_this_request
+		path = out['path']
+
+		@after_this_request
+		def _cleanup(response):
+			try:
+				os.unlink(path)
+			except OSError:
+				pass
+			return response
+
+		return send_file(path, mimetype='audio/aiff', download_name='speech.aiff')
 
 	# ── Federated KB contribution ───────────────────────────────────────────────
 

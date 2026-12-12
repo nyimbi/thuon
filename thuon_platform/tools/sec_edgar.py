@@ -6,10 +6,49 @@ try:
 except ImportError:
 	requests = None
 
+from core.capability_support import clamp, string_list
 from core.settings_manager import get_settings
 
 
 _HEADERS = {'User-Agent': 'Thuon research@thuon.ai'}
+_FORM_TYPES = ('10-K', '10-Q', '8-K', '20-F', '40-F', 'S-1', 'DEF 14A', 'N-CSR')
+
+
+def _filing_record(hit, company: str, fallback_form: str) -> dict | None:
+	src = hit.get('_source', {}) if isinstance(hit, dict) else {}
+	accession_raw = str(hit.get('_id', '') or '')
+	cik = str(src.get('entity_id', '') or src.get('cik', '') or '').lstrip('0')
+	accession_nodash = accession_raw.replace('-', '')
+	if cik and accession_nodash:
+		filing_url = (
+			f'https://www.sec.gov/Archives/edgar/data/{cik}/'
+			f'{accession_nodash}/{accession_raw}-index.htm'
+		)
+	else:
+		form = str(src.get('form_type') or fallback_form)
+		filing_url = (
+			'https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany'
+			f'&company={urllib.parse.quote(company)}&type={form}&dateb=&owner=include&count=40'
+		)
+	display_names = src.get('display_names') or []
+	return {
+		'company': str(display_names[0]) if display_names else company,
+		'cik': cik,
+		'form_type': str(src.get('form_type') or fallback_form),
+		'date': str(src.get('file_date') or src.get('period_of_report') or ''),
+		'url': filing_url,
+		'description': str(src.get('file_num') or accession_raw or ''),
+		'accession': accession_raw,
+	}
+
+
+def _recent_annuals(units: dict) -> list[dict]:
+	annual = [
+		v for v in units.get('USD', [])
+		if isinstance(v, dict) and v.get('form') == '10-K' and isinstance(v.get('val'), (int, float))
+	]
+	annual.sort(key=lambda v: str(v.get('end', '')))
+	return annual[-3:]
 
 
 class SECEdgarTool:
@@ -18,6 +57,15 @@ class SECEdgarTool:
 		try:
 			if requests is None:
 				return {'status': 'error', 'error': 'Package requests not installed. Run: uv add requests'}
+
+			company = str(company or '').strip()
+			if not company:
+				return {'status': 'error', 'error': 'company is required'}
+			form_type = str(form_type or '10-K').strip().upper()
+			warnings: list[str] = []
+			if form_type not in _FORM_TYPES:
+				warnings.append(f'unusual form_type {form_type!r}; SEC search still applies')
+			max_results = int(clamp(max_results, 1, 50, default=5))
 
 			settings = get_settings()
 			user_agent = settings.get_setting('tools.sec_edgar.user_agent', _HEADERS['User-Agent'])
@@ -29,45 +77,22 @@ class SECEdgarTool:
 			resp.raise_for_status()
 			data = resp.json()
 
-			hits = data.get('hits', {}).get('hits', [])[:max_results]
-			filings: list[dict[str, Any]] = []
-
-			for hit in hits:
-				src = hit.get('_source', {})
-				# accession number is the doc ID with dashes removed
-				accession_raw = hit.get('_id', '')
-				accession_no_dashes = accession_raw.replace('-', '')
-
-				# CIK comes from entity_id field or parsed from display_names
-				cik = src.get('entity_id', '') or src.get('cik', '')
-
-				# build filing index URL
-				if cik and accession_no_dashes:
-					filing_url = (
-						f'https://www.sec.gov/Archives/edgar/data/{cik}/'
-						f'{accession_no_dashes}/{accession_raw}-index.htm'
-					)
-				else:
-					filing_url = f'https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&company={urllib.parse.quote(company)}&type={form_type}&dateb=&owner=include&count=40'
-
-				display_names = src.get('display_names', [])
-				company_name = display_names[0] if display_names else company
-
-				filings.append({
-					'company': company_name,
-					'cik': str(cik),
-					'form_type': src.get('form_type', form_type),
-					'date': src.get('file_date', src.get('period_of_report', '')),
-					'url': filing_url,
-					'description': src.get('file_num', accession_raw),
-				})
+			filtered: list[dict[str, Any]] = []
+			seen: set[str] = set()
+			for hit in (data.get('hits', {}).get('hits', []) or [])[:max_results]:
+				record = _filing_record(hit, company, form_type) if isinstance(hit, dict) else None
+				if not record or record['accession'] in seen:
+					continue
+				seen.add(record['accession'])
+				filtered.append(record)
 
 			return {
 				'status': 'success',
 				'company': company,
 				'form_type': form_type,
-				'filings': filings,
-				'count': len(filings),
+				'filings': filtered,
+				'count': len(filtered),
+				'warnings': warnings,
 			}
 
 		except Exception as e:
@@ -78,45 +103,43 @@ class SECEdgarTool:
 			if requests is None:
 				return {'status': 'error', 'error': 'Package requests not installed. Run: uv add requests'}
 
+			cik = str(cik or '').strip().lstrip('0')
+			if not cik.isdigit():
+				return {'status': 'error', 'error': f'invalid CIK {cik!r}; expected digits'}
+
 			settings = get_settings()
 			user_agent = settings.get_setting('tools.sec_edgar.user_agent', _HEADERS['User-Agent'])
 			headers = {'User-Agent': user_agent}
 
-			cik_padded = cik.lstrip('0').zfill(10)
+			cik_padded = cik.zfill(10)
 			url = f'https://data.sec.gov/api/xbrl/companyfacts/CIK{cik_padded}.json'
 			resp = requests.get(url, headers=headers, timeout=20)
 			resp.raise_for_status()
 			data = resp.json()
 
-			top_keys = list(data.keys())
-			entity_name = data.get('entityName', '')
-
-			# extract a small summary of recent financials from us-gaap facts
 			us_gaap = data.get('facts', {}).get('us-gaap', {})
 			summary: dict[str, Any] = {}
-			# pick a handful of high-value concepts if present
-			concepts_of_interest = [
+			warnings: list[str] = []
+			for concept in [
 				'Revenues', 'RevenueFromContractWithCustomerExcludingAssessedTax',
 				'NetIncomeLoss', 'Assets', 'Liabilities', 'StockholdersEquity',
 				'CashAndCashEquivalentsAtCarryingValue', 'EarningsPerShareBasic',
-			]
-			for concept in concepts_of_interest:
+			]:
 				if concept not in us_gaap:
 					continue
-				units = us_gaap[concept].get('units', {})
-				# prefer USD values
-				vals = units.get('USD', units.get('shares', []))
-				# keep only annual (10-K) filings, take last 3
-				annual = [v for v in vals if v.get('form') == '10-K']
+				annual = _recent_annuals(us_gaap[concept].get('units', {}))
 				if annual:
-					summary[concept] = annual[-3:]
+					summary[concept] = annual
+			if not summary:
+				warnings.append('no annual USD facts found for this CIK')
 
 			return {
 				'status': 'success',
 				'cik': cik,
-				'entity_name': entity_name,
-				'top_level_keys': top_keys,
+				'entity_name': data.get('entityName', ''),
+				'top_level_keys': list(data.keys()),
 				'recent_financials': summary,
+				'warnings': warnings,
 			}
 
 		except Exception as e:

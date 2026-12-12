@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="en">
+
+  <head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+
+  
+  
+  
+  
+  
+  
+  
+
+  <title>Typst with Pandoc: A Modern, Fast Alternative to (Xe)LaTeX for PDF Generation</title>
+  <meta name="description" content="For years, I’ve been using XeLaTeX to generate professionally formatted PDFs. Either for scientific papers, or from Markdown sources using Pandoc for things ...">
+
+  <meta property="og:title" content="Typst with Pandoc: A Modern, Fast Alternative to (Xe)LaTeX for PDF Generation">
+  <meta property="og:description" content="For years, I’ve been using XeLaTeX to generate professionally formatted PDFs. Either for scientific papers, or from Markdown sources using Pandoc for things ...">
+  <meta property="og:url" content="https://slhck.info/software/2025/10/25/typst-pdf-generation-xelatex-alternative.html">
+  <meta property="og:site_name" content="Werner Robitza">
+  <meta property="og:type" content="article">
+  <meta property="og:image" content="https://slhck.info/assets/images/social-preview.png">
+  <meta property="og:image:secure_url" content="https://slhck.info/assets/images/social-preview.png">
+  
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  
+  <meta property="og:image:alt" content="Typst with Pandoc: A Modern, Fast Alternative to (Xe)LaTeX for PDF Generation">
+  
+  <meta property="article:published_time" content="2025-10-25T00:00:00+00:00">
+  
+
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Typst with Pandoc: A Modern, Fast Alternative to (Xe)LaTeX for PDF Generation">
+  <meta name="twitter:description" content="For years, I’ve been using XeLaTeX to generate professionally formatted PDFs. Either for scientific papers, or from Markdown sources using Pandoc for things ...">
+  <meta name="twitter:image" content="https://slhck.info/assets/images/social-preview.png">
+  <meta name="twitter:image:alt" content="Typst with Pandoc: A Modern, Fast Alternative to (Xe)LaTeX for PDF Generation">
+  
+  <meta name="twitter:site" content="@slhck">
+  <meta name="twitter:creator" content="@slhck">
+  
+
+  <link rel="preload" href="/assets/fontawesome/fontawesome.min.css" as="style">
+  <link rel="preload" href="/assets/fontawesome/brands.min.css" as="style">
+  <link rel="preload" href="/assets/fontawesome/solid.min.css" as="style">
+  <link rel="preload" href="/assets/main.css" as="style">
+
+  <link rel="preload" href="/assets/webfonts/andada-pro-v20-latin-italic.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/assets/webfonts/andada-pro-v20-latin-regular.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/assets/webfonts/andada-pro-v24-latin-600.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/assets/webfonts/fa-brands-400.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/assets/webfonts/fa-solid-900.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/assets/webfonts/lato-v23-latin-italic.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/assets/webfonts/lato-v23-latin-regular.woff2" as="font" type="font/woff2" crossorigin>
+
+  <link rel="stylesheet" href="/assets/fontawesome/fontawesome.min.css">
+  <link rel="stylesheet" href="/assets/fontawesome/brands.min.css">
+  <link rel="stylesheet" href="/assets/fontawesome/solid.min.css">
+  <link rel="stylesheet" href="/assets/main.css">
+
+  <link rel="canonical" href="https://slhck.info/software/2025/10/25/typst-pdf-generation-xelatex-alternative.html">
+  <link rel="alternate" type="application/rss+xml" title="Werner Robitza" href="/feed.xml">
+
+  <script src="/assets/js/theme-toggle.js" defer></script>
+  
+  <meta name="google-site-verification" content="6RCdswhEnnc89B9cMrcwEUkV-B_VhyJvIdLkD1q1ovc" />
+</head>
+
+
+  <body>
+
+    <header class="site-header" role="banner">
+  <div class="wrapper">
+    <div class="header-content">
+      <a class="site-title" href="/">
+        <span class="site-name">Werner Robitza</span>
+        <span class="site-subtitle">a.k.a. slhck</span>
+      </a>
+
+      <nav class="site-nav">
+        
+          
+            
+          
+        
+          
+            
+            
+              <a class="nav-link" href="/about/">About Me</a>
+            
+            
+          
+        
+          
+            
+            
+              <a class="nav-link" href="/contact/">Contact</a>
+            
+            
+          
+        
+          
+            
+          
+        
+          
+            
+          
+        
+          
+        
+          
+            
+          
+        
+          
+        
+          
+            
+          
+        
+          
+            
+            
+              <a class="nav-link active" href="/posts/">Posts</a>
+            
+            
+          
+        
+          
+            
+            
+              <a class="nav-link" href="/publications/">Publications</a>
+            
+            
+          
+        
+          
+            
+            
+              <a class="nav-link" href="/software/">Software</a>
+            
+            
+          
+        
+          
+        
+          
+        
+          
+        
+          
+        
+          
+        
+          
+        
+          
+        
+          
+        
+          
+        
+          
+        
+          
+        
+          
+        
+        
+          <a class="nav-link" href="/photos/">Photos</a>
+        
+        <button class="theme-toggle" id="theme-toggle" aria-label="Toggle dark mode" title="Toggle dark mode">
+          <span class="theme-icon" id="theme-icon">🌙</span>
+        </button>
+      </nav>
+    </div>
+  </div>
+</header>
+
+
+    <main class="page-content" aria-label="Content">
+      <div class="wrapper">
+        <article class="post" itemscope itemtype="http://schema.org/BlogPosting">
+
+  <header class="post-header">
+    <h1 class="post-title" itemprop="name headline">Typst with Pandoc: A Modern, Fast Alternative to (Xe)LaTeX for PDF Generation</h1>
+    <p class="post-meta">
+      <time datetime="2025-10-25T00:00:00+00:00" itemprop="datePublished">Oct 25, 2025</time>
+      <!-- </p> -->
+  </header>
+
+  <div class="post-content" itemprop="articleBody">
+    <p>For years, I’ve been using XeLaTeX to generate professionally formatted PDFs. Either for scientific papers, or from Markdown sources using <a href="https://pandoc.org/">Pandoc</a> for things like technical documentation or company-internal notes. I like XeLaTeX over “plain” LaTEx in particular for its native support of system fonts. But I’ve always been frustrated with LaTeX’s compilation speed. Even for medium-sized documents, waiting several seconds for each rebuild adds up quickly, especially when iterating on content where visual feedback is important.</p>
+
+<p>Recently, I discovered that Pandoc supports <a href="https://typst.app/">Typst</a>. I’d heard about Typst earlier, but never tried using it (for reasons I’ll get into). Typst is a modern typesetting system written in Rust that promises LaTeX-quality output with <strong>dramatically faster compilation times</strong>. After testing it out, I can confirm: <strong>if you’re using Pandoc to generate PDFs, you should seriously consider switching to Typst</strong>.</p>
+
+<p><strong>TL;DR:</strong> Pandoc supports <a href="https://typst.app/">Typst</a> as a PDF engine. It’s orders of magnitude faster than XeLaTeX while producing equivalent quality output, has better error messages, and uses a cleaner template syntax.</p>
+
+<h2 id="the-problem-with-xelatex">The Problem with XeLaTeX</h2>
+
+<p>My typical workflow looked like this:</p>
+
+<div class="language-bash highlighter-rouge"><div class="highlight"><pre class="highlight"><code>pandoc input.md <span class="se">\</span>
+  <span class="nt">--output</span><span class="o">=</span>output.pdf <span class="se">\</span>
+  <span class="nt">--to</span><span class="o">=</span>latex <span class="se">\</span>
+  <span class="nt">--from</span><span class="o">=</span>markdown <span class="se">\</span>
+  <span class="nt">--template</span><span class="o">=</span>template.tex <span class="se">\</span>
+  <span class="nt">--pdf-engine</span><span class="o">=</span>xelatex
+</code></pre></div></div>
+
+<p>This works great, but like I mentioned earlier, the biggest pain point is compilation speed. The combination of Pandoc and XeLaTeX takes several seconds, even for simple documents. Add in references and citations, and the wait time increases significantly because you need to compile twice to get references right. Also, if you’ve ever come across a LaTeX error, you know how cryptic and difficult they can be to debug. Lastly, a full TeX Live installation is several Gigabytes, which is a heavy dependency… just to generate PDFs?</p>
+
+<h2 id="welcome-typst">Welcome Typst!</h2>
+
+<p><a href="https://typst.app/">Typst</a> is a modern alternative to LaTeX that provides similar typographic quality while being significantly faster and more user-friendly. You can try it out here:</p>
+
+<p><a href="https://typst.app/play/"><strong>Try Typst in an online editor!</strong></a></p>
+
+<p>Best of all – and the reason I finally switched over to it – is that Pandoc has native Typst support. Why not just use Typst directly? Well, it’s yet another default syntax, and since Markdown is second nature to me, I didn’t want to learn another language. So I was initially skeptical to try it out unless I could feed it Markdown sources. But now that is possible with Pandoc!</p>
+
+<p>Installing Typst is straightforward under macOS and Windows:</p>
+
+<div class="language-bash highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="c"># macOS</span>
+brew <span class="nb">install </span>typst
+
+<span class="c"># Windows</span>
+winget <span class="nb">install</span> <span class="nt">--id</span><span class="o">=</span>Typst.Typst
+</code></pre></div></div>
+
+<p>Linux users will have to decide whether they use:</p>
+
+<ul>
+  <li>A <a href="https://repology.org/project/typst/versions">packaged source</a> (notably it does not include Debian/Ubuntu)</li>
+  <li>A <a href="https://snapcraft.io/typst">snap source</a></li>
+  <li><code class="language-plaintext highlighter-rouge">cargo install --locked typst-cli</code> (requires Rust toolchain, e.g. <code class="language-plaintext highlighter-rouge">apt install cargo</code> on Debian/Ubuntu)</li>
+  <li>Or a standalone binary from the <a href="https://github.com/typst/typst/releases">GitHub release page</a></li>
+</ul>
+
+<h2 id="using-typst-with-pandoc">Using Typst with Pandoc</h2>
+
+<p>The beauty of Pandoc’s Typst support is how simple the migration is. Instead of generating LaTeX and compiling with XeLaTeX, Pandoc generates Typst code and compiles with Typst:</p>
+
+<div class="language-bash highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="c"># Generate a default template</span>
+pandoc <span class="nt">--print-default-template</span><span class="o">=</span>typst <span class="o">&gt;</span> template.typ
+
+<span class="c"># Generate PDF using Typst</span>
+pandoc input.md <span class="se">\</span>
+  <span class="nt">--output</span><span class="o">=</span>output.pdf <span class="se">\</span>
+  <span class="nt">--to</span><span class="o">=</span>typst <span class="se">\</span>
+  <span class="nt">--from</span><span class="o">=</span>markdown <span class="se">\</span>
+  <span class="nt">--template</span><span class="o">=</span>template.typ <span class="se">\</span>
+  <span class="nt">--pdf-engine</span><span class="o">=</span>typst
+</code></pre></div></div>
+
+<p>That’s it. Just change <code class="language-plaintext highlighter-rouge">--to=latex</code> to <code class="language-plaintext highlighter-rouge">--to=typst</code> and <code class="language-plaintext highlighter-rouge">--pdf-engine=xelatex</code> to <code class="language-plaintext highlighter-rouge">--pdf-engine=typst</code>, and point to a Typst template (<code class="language-plaintext highlighter-rouge">.typ</code> instead of <code class="language-plaintext highlighter-rouge">.tex</code>).</p>
+
+<p>Of course, you are not going to be able to use Typst’s advanced features (like custom macros) directly from Markdown, but for standard documents, it works out of the box. You could build those complex features into the templates though, so let’s cover that in the next section.</p>
+
+<h2 id="template-customization-and-migration">Template Customization and Migration</h2>
+
+<p>In the above case, we’ve used Pandoc’s built-in default Typst template, but you can customize it as needed. You can find Typst templates in <a href="https://github.com/typst/templates">their offical GitHub repo</a>, read their guide on <a href="https://typst.app/docs/tutorial/making-a-template/">how to write one</a>, or <a href="https://typst.app/universe/">browse their universe</a>. Because Pandoc has special variables, it’s wise to start with the default template and modify it to your needs.</p>
+
+<p>Note that with Typst, you might need to specify a root directory for file access (e.g., for images or includes that are part of your template):</p>
+
+<div class="language-bash highlighter-rouge"><div class="highlight"><pre class="highlight"><code>pandoc input.md <span class="se">\</span>
+  <span class="nt">--output</span><span class="o">=</span>output.pdf <span class="se">\</span>
+  <span class="nt">--to</span><span class="o">=</span>typst <span class="se">\</span>
+  <span class="nt">--from</span><span class="o">=</span>markdown <span class="se">\</span>
+  <span class="nt">--template</span><span class="o">=</span>template.typ <span class="se">\</span>
+  <span class="nt">--pdf-engine</span><span class="o">=</span>typst <span class="se">\</span>
+  <span class="nt">--pdf-engine-opt</span><span class="o">=</span><span class="nt">--root</span><span class="o">=</span>/path/to/project
+</code></pre></div></div>
+
+<p>If you have existing LaTeX templates, you’ll need to manually port them to Typst. I have been using the <a href="https://github.com/Wandmalfarbe/pandoc-latex-template">Eisvogel template</a> for LaTeX, and have not yet found a good alternative, partly because the Eisvogel template has been around for such a long time. But the good news is that Typst’s template syntax is generally cleaner and more intuitive than LaTeX.</p>
+
+<p>Typst templates use a modern scripting language with native functions, conditionals, and variables rather than LaTeX’s macro system. To get started with migrating, you can also refer to their <a href="https://typst.app/docs/guides/for-latex-users/">guide for LaTeX users</a>.</p>
+
+<p>I found Claude Code to be very helpful in assisting with the migration of my templates – once you provide it with the syntax and some example templates. It could basically one-shot a port of the Eisvogel template to Typst with minimal guidance. (I will publish this template once I’ve refined it a bit more.)</p>
+
+<h2 id="performance-comparison">Performance Comparison</h2>
+
+<p>I benchmarked both engines using <a href="https://github.com/sharkdp/hyperfine">hyperfine</a> (yet another awesome tool!). We specify a warmup run to ensure fair timing in case the first run takes longer than usual (e.g., due to caching):</p>
+
+<div class="language-bash highlighter-rouge"><div class="highlight"><pre class="highlight"><code>hyperfine <span class="nt">--warmup</span> 1 <span class="se">\</span>
+  <span class="s1">'pandoc input.md --output output.pdf --pdf-engine typst'</span> <span class="se">\</span>
+  <span class="s1">'pandoc input.md --output output.pdf --pdf-engine xelatex'</span>
+</code></pre></div></div>
+
+<p>The results are mind-blowing:</p>
+
+<div class="language-plaintext highlighter-rouge"><div class="highlight"><pre class="highlight"><code>Benchmark 1: pandoc ... --pdf-engine typst
+  Time (mean ± σ):     356.5 ms ±   3.8 ms    [User: 261.3 ms, System: 90.2 ms]
+  Range (min … max):   348.5 ms … 361.7 ms    10 runs
+
+Benchmark 2: pandoc ... --pdf-engine xelatex
+  Time (mean ± σ):      9.653 s ±  0.121 s    [User: 9.146 s, System: 0.551 s]
+  Range (min … max):    9.519 s …  9.810 s    10 runs
+
+Summary
+  pandoc ... --pdf-engine typst ran
+    27.07 ± 0.44 times faster than pandoc ... --pdf-engine xelatex
+</code></pre></div></div>
+
+<p>27 times faster! And all using a toy document outputting just four PDF pages without citations. That’s the difference between a nearly instantaneous rebuild and a noticeable pause every time you save your Markdown file.</p>
+
+<h2 id="limitations">Limitations</h2>
+
+<p>Typst isn’t perfect. First, LaTeX has decades of specialized packages. Typst’s ecosystem is growing rapidly but still smaller. For very specialized typesetting needs (complex mathematical notation, specialized academic formatting), you might still need LaTeX. And if you’re deeply invested in LaTeX, there’s a mental model shift. But for new users, Typst is actually easier to learn.</p>
+
+<p>For general technical documentation, reports, and most common PDF generation needs, Typst handles everything beautifully.</p>
+
+<h2 id="conclusion">Conclusion</h2>
+
+<p>If you’re using Pandoc to generate PDFs from Markdown, switching to Typst is a no-brainer for most use cases. The speed improvement alone justifies the switch for me.</p>
+
+<p>I am going to evaluate the use of Typst for more complex documents like scientific papers with heavy math  content. Here, Overleaf is still the go-to solution, especially when working with collaborators.</p>
+
+<p><strong>Key takeaways:</strong></p>
+
+<ul>
+  <li>Pandoc has native Typst support since version 3.0</li>
+  <li>Typst compiles much faster than XeLaTeX for typical documents</li>
+  <li>Smaller footprint (single binary vs. multi-GB TeX distribution)</li>
+</ul>
+
+
+    
+  </div>
+</article>
+
+      </div>
+    </main>
+
+    <footer class="site-footer">
+  <div class="footer-col-wrapper">
+    <div class="footer-col footer-col-1">
+      <h4>Recent Posts</h3>
+      <ul>
+        
+        <li><a href="/miscellaneous/2026/12/11/on-work-life-balance.html">On Work-Life Balance</a></li>
+        
+        <li><a href="/software/2026/11/20/wait-what-did-we-just-build.html">Wait, what did we just build?</a></li>
+        
+        <li><a href="/video/2026/09/17/buttercut-davinci-resolve.html">From Transcripts to Timelines: Rough Cuts with LLMs</a></li>
+        
+        <li><a href="/software/2026/07/10/agent-handoffs-and-human-bottleneck.html">Agent Handoffs and the Human Bottleneck</a></li>
+        
+        <li><a href="/miscellaneous/2026/06/29/writing-simple.html">Writing Simply in the Age of AI</a></li>
+        
+      </ul>
+      <p>
+        <small><a href="/posts">See more…</a> &middot; <a href="/feed.xml">Subscribe via RSS</a></small>
+      </p>
+    </div>
+
+    <div class="footer-col footer-col-2">
+      <h4>Legal Links</h4>
+      <a href="/legal-notice">Legal Notice (EN)</a><br />
+      <a href="/impressum">Impressum (DE)</a>
+    </div>
+  </div>
+</footer>
+
+
+  </body>
+
+</html>

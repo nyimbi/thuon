@@ -1,10 +1,11 @@
 # Thuon Platform — Capability Catalog
 
-103 capabilities across 9 categories. This catalog documents the 36 core business
-capabilities in full; the remaining entries (sysadmin cluster, tool wrappers, and
-world-class additions) are discoverable from `CAPABILITY_REGISTRY` in
-`thuon_platform/interfaces/web_app.py`, which is the source of truth for both the
-web UI and the pipeline runner.
+108 capabilities across 9 business categories (plus the skills meta-tools). This
+catalog gives every capability a full entry: the 36 core business capabilities
+are documented inline by category, and the remaining 72 appear under
+[Additional capabilities](#additional-capabilities) at the end.
+`CAPABILITY_REGISTRY` in `thuon_platform/interfaces/web_app.py` is the source of
+truth for both the web UI and the pipeline runner.
 
 Each entry covers: what it does, dependencies, parameters, full output schema, and a usage example.
 
@@ -39,6 +40,7 @@ All capabilities are accessible via:
 | [Risk & Compliance](#risk--compliance) | `risk` | ethical_ai_governance_engine, cybersecurity_guardian, legal_compliance_officer, accessibility_compliance_verifier, crisis_simulation_response_architect, regulatory_change_manager |
 | [Data](#data) | `data` | customer_relationship_manager, data_integrator |
 | [Dev](#dev) | `dev` | code_writer, deep_researcher, niche_finder |
+| [Sysadmin](#sysadmin) | `sysadmin` | backup_operator, deployment_runner, firewall_manager, fleet_health_monitor, incident_analyst, linux_admin_assistant, log_analyzer, openbao_operator, postgres_operator, security_auditor, service_manager, service_status_checker |
 
 ---
 
@@ -1319,3 +1321,2671 @@ curl -X POST http://localhost:5000/api/code_writer \
 | code_writer | ✓ | | | | |
 
 `opt` = optional — capability degrades gracefully when this dep is unavailable (uses LLM knowledge instead of live data).
+
+---
+
+## Additional capabilities
+
+Full entries for every remaining capability, in alphabetical order. Generated from
+`CAPABILITY_REGISTRY` and each capability's implementation; the registry in
+`thuon_platform/interfaces/web_app.py` remains the source of truth.
+
+### `arxiv_searcher`
+
+Queries the arXiv Atom API for academic papers, optionally narrowing by category (`cat:cs.LG OR cat:stat.ML`) combined with an `all:` full-text term. Results are parsed from the Atom feed into structured paper records. `sort_by='citations'` maps to arXiv's `relevance` sort because arXiv exposes no citation count.
+
+**Dependencies:** none
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `query` | str | yes | — | Search terms to look up on arXiv |
+| `max_results` | int | no | `10` | Maximum number of papers to return |
+| `sort_by` | str | no | `'relevance'` | `'relevance'`, `'date'` (submittedDate), or `'citations'` (falls back to relevance) |
+| `categories` | list | no | `[]` | arXiv category filters, e.g. `['cs.LG', 'stat.ML']` |
+
+**Output schema:**
+
+| Key | Type | Description |
+|---|---|---|
+| `status` | str | `success` / `error` |
+| `query` | str | Echo of the query |
+| `papers` | list | Paper dicts: `title`, `authors`, `abstract`, `url`, `pdf_url`, `published`, `categories` |
+| `count` | int | Number of papers returned |
+| `error` | str | Present only on failure (e.g. `requests` not installed) |
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/arxiv_searcher \
+  -H "Content-Type: application/json" \
+  -d '{"query": "retrieval augmented generation", "max_results": 5, "categories": ["cs.CL"]}'
+```
+
+
+---
+
+### `backup_operator`
+
+Runs PostgreSQL backup operations over SSH against a host resolved from the fleet inventory: `pg_dump -Fc`, integrity verification with `pg_restore --list`, dump listing, rsync/disk usage checks, and a combined dump-and-verify. Mutating actions are gated behind `dry_run=False`; when a dump fails the AI engine is asked to diagnose the error.
+
+**Dependencies:** `ai_engine`
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `action` | str | yes | — | `dump_database` \| `verify_dump` \| `rsync_status` \| `list_dumps` \| `check_disk_space` \| `dump_and_verify` |
+| `host` | str | no | `'db-main'` | Hostname, IP, or inventory key |
+| `database` | str | no | `''` | Required for dump/verify actions |
+| `dump_dir` | str | no | `'/var/backups/postgres'` | Dump directory on the remote host |
+| `offsite_target` | str | no | `''` | rsync target (`user@host:path`) for offsite copy |
+| `dry_run` | bool | no | `true` | Show planned commands without executing |
+
+**Output schema:**
+
+| Key | Type | Description |
+|---|---|---|
+| `action` | str | Action performed |
+| `host` | str | Resolved hostname |
+| `ip` | str | Resolved IP |
+| `success` | bool | Whether the operation succeeded |
+| `output` | str | Command output (status/verify actions) |
+| `analysis` | str | AI diagnosis or confirmation |
+| `dump_output` / `dump_success` | str / bool | Dump command output and result |
+| `verify_output` / `verify_success` | str / bool | Verification output and result (`dump_and_verify`) |
+| `planned_commands` | list | Dry-run command list |
+| `dry_run` | bool | Echo of dry-run mode |
+| `note` | str | Dry-run hint |
+| `dump_dir` | str | Present for `list_dumps` |
+| `error` | str | Present on invalid action/host |
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/backup_operator \
+  -H "Content-Type: application/json" \
+  -d '{"action": "dump_and_verify", "host": "db-main", "database": "thuon", "dry_run": true}'
+```
+
+
+---
+
+### `bid_calendar_builder`
+
+Builds a forward-looking federal bid pipeline by paging USASpending.gov award records filtered on NAICS codes and keywords, keeping contracts whose period-of-performance end date falls within the lookahead window, and asking the AI engine to score each for recompete likelihood, value range, rationale, and action items. Results are grouped by month (`YYYY-MM`). When no live opportunities are found it returns a structurally identical sample calendar with an explanatory `api_note`.
+
+**Dependencies:** `ai_engine`
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `naics_codes` | list | yes | — | NAICS codes to search, e.g. `["541511","541512"]` |
+| `keywords` | list | no | `[]` | Additional keywords to filter contracts |
+| `months_ahead` | int | no | `12` | How many months forward to look |
+
+**Output schema:**
+
+| Key | Type | Description |
+|---|---|---|
+| `generated_date` | str | ISO date of generation |
+| `naics_codes` | list | Echo of input NAICS codes |
+| `months_ahead` | int | Echo of lookahead window |
+| `opportunities` | list | Enriched contracts: `award_id`, `recipient_name`, `award_amount`, `description`, `naics_code`, `naics_description`, `awarding_agency`, `place_of_performance`, `estimated_recompete_date`, `recompete_likelihood`, `estimated_value_min/max`, `rationale`, `action_items` |
+| `total_pipeline_value` | float | Mean of min/max estimated value summed across opportunities |
+| `by_month` | dict | `YYYY-MM` → list of opportunities |
+| `api_note` | str | Data-source note (live API or sample-data warning) |
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/bid_calendar_builder \
+  -H "Content-Type: application/json" \
+  -d '{"naics_codes": ["541511", "541512"], "months_ahead": 12}'
+```
+
+
+---
+
+### `blog_outliner`
+
+Produces a structured, SEO-aware outline for a blog post: H2 sections with H3 subheadings, notes, and per-section word targets, plus an SEO title, meta description, estimated word count, suggested internal links, and a CTA. Uses `validated_llm_call` with `outline` as the required key and returns a safe empty skeleton (with the topic as SEO title) when parsing fails.
+
+**Dependencies:** `ai_engine`
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `topic` | str | yes | — | Blog post topic |
+| `audience` | str | no | `''` | Target audience (defaults to business professionals) |
+| `target_length` | int | no | `1200` | Target total word count |
+| `seo_keyword` | str | no | `''` | Primary keyword (defaults to the topic) |
+| `tone` | str | no | `'authoritative-friendly'` | Writing tone |
+
+**Output schema:**
+
+| Key | Type | Description |
+|---|---|---|
+| `outline` | list | Sections: `heading`, `subheadings`, `notes`, `word_target` |
+| `meta_description` | str | 150–160 character meta description |
+| `seo_title` | str | 50–60 character SEO title |
+| `estimated_word_count` | int | Total estimated words |
+| `internal_links_suggested` | list | Topics to link to internally |
+| `cta_suggestion` | str | End-of-post call to action |
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/blog_outliner \
+  -H "Content-Type: application/json" \
+  -d '{"topic": "zero trust for small businesses", "target_length": 1500, "seo_keyword": "zero trust"}'
+```
+
+
+---
+
+### `blog_section_writer`
+
+Writes a single blog section (given a heading, subheadings, notes, and a word target) or an entire post when `is_full_post=true` and an outline is supplied. Output is markdown returned as JSON; when the model emits no parseable JSON the raw text is returned with a computed word count.
+
+**Dependencies:** `ai_engine`
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `heading` | str | yes | — | Section heading to write |
+| `subheadings` | list | no | `[]` | H3 subheadings to cover |
+| `seo_keyword` | str | no | `''` | Primary keyword to weave in naturally |
+| `tone` | str | no | `'authoritative-friendly'` | Writing tone |
+| `word_target` | int | no | `300` | Target word count per section |
+| `is_full_post` | bool | no | `false` | Write the whole post from `outline` |
+| `outline` | list | no | `[]` | Full outline used when `is_full_post=true` |
+
+**Output schema:**
+
+| Key | Type | Description |
+|---|---|---|
+| `content` | str | Section or full post in markdown |
+| `word_count` | int | Word count of the content |
+| `sections_written` | list | Heading names written |
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/blog_section_writer \
+  -H "Content-Type: application/json" \
+  -d '{"heading": "Why zero trust matters", "subheadings": ["Perimeter failure", "Least privilege"], "word_target": 400}'
+```
+
+
+---
+
+### `blog_seo_optimizer`
+
+Rewrites a complete blog post for search and readability: keyword placement, SEO title, meta description, keyword density estimate, list of improvements, slug, word count, and reading time. By default it saves the result with YAML frontmatter under `data/blog/<slug>.md` and best-effort opens it in neditor and copies it to Obsidian; `output_path` is added to the result only when saved.
+
+**Dependencies:** `ai_engine`
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `full_content` | str | yes | — | Complete blog post (truncated to 8000 chars in the prompt) |
+| `target_keyword` | str | no | `''` | Primary keyword |
+| `meta_description` | str | no | `''` | Existing meta description |
+| `save_to_disk` | bool | no | `true` | Write to `data/blog/` |
+
+**Output schema:**
+
+| Key | Type | Description |
+|---|---|---|
+| `optimized_content` | str | Improved post in markdown |
+| `seo_title` | str | 50–60 char SEO title |
+| `meta_description` | str | 150–160 char description |
+| `keyword_density` | float | Estimated density (e.g. `0.012`) |
+| `improvements` | list | Changes made |
+| `slug` | str | URL-friendly slug |
+| `word_count` | int | Final word count |
+| `reading_time_min` | int | Estimated reading time |
+| `output_path` | str | Saved file path (only when saved) |
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/blog_seo_optimizer \
+  -H "Content-Type: application/json" \
+  -d '{"full_content": "# Zero Trust\n\nZero trust assumes no implicit trust...", "target_keyword": "zero trust", "save_to_disk": false}'
+```
+
+
+---
+
+### `blog_topic_researcher`
+
+Generates SEO-informed blog topic ideas for a domain and audience. It first searches for trending context, then asks the LLM for `num_topics` ideas, each carrying an angle, target and secondary keywords, competition level, search intent, timeliness rationale, and an outline hint. Returns `{"topics": []}` when the model emits no parseable JSON.
+
+**Dependencies:** `ai_engine`, `search_engine`
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `domain` | str | yes | — | Topic domain, e.g. `cybersecurity` |
+| `audience` | str | no | `''` | Target audience |
+| `num_topics` | int | no | `5` | Number of topic ideas |
+
+**Output schema:**
+
+| Key | Type | Description |
+|---|---|---|
+| `topics` | list | Each: `title`, `angle`, `target_keyword`, `secondary_keywords`, `competition_level`, `search_intent`, `why_now`, `outline_hint` |
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/blog_topic_researcher \
+  -H "Content-Type: application/json" \
+  -d '{"domain": "federal contracting", "audience": "small business owners", "num_topics": 5}'
+```
+
+
+---
+
+### `browser_agent`
+
+Drives a headless Chromium page via Playwright: navigates to a URL, executes an ordered list of actions (`click`, `fill`, `wait`, `scroll`, `press`), then extracts the final URL, page title, and up to 5000 characters of body text. Optionally captures a PNG screenshot returned as base64. Headless mode is read from `tools.browser.headless`.
+
+**Dependencies:** none
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `url` | str | yes | — | URL to navigate to |
+| `actions` | list | no | `[]` | Ordered action dicts; each has `type` plus type-specific keys (`selector`, `value`, `ms`, `delta`, `key`) |
+| `screenshot` | bool | no | `false` | Capture a PNG and return it as base64 |
+| `timeout` | int | no | `30` | Page load timeout in seconds |
+
+**Output schema:**
+
+| Key | Type | Description |
+|---|---|---|
+| `status` | str | `success` / `error` |
+| `url` | str | Final URL after navigation/actions |
+| `title` | str | Page title |
+| `text` | str | Body inner text (first 5000 chars) |
+| `screenshot_base64` | str | Base64 PNG, or `null` when not requested |
+| `actions_performed` | int | Number of actions executed |
+| `error` | str | Present on failure (e.g. Playwright missing) |
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/browser_agent \
+  -H "Content-Type: application/json" \
+  -d '{"url": "https://example.com", "actions": [{"type": "scroll", "delta": 400}], "screenshot": true}'
+```
+
+
+---
+
+### `calculator`
+
+Safely evaluates a mathematical or financial expression by parsing it to an AST and whitelisting only arithmetic operators, numeric constants, and known names. Builtins include `sqrt`, `log`, `exp`, trig, `pi`, `e`, `factorial`, and the financial helpers `npv`, `irr`, `compound`, and `pmt`. Optional `variables` are injected into the namespace. Attribute access, comprehensions, and unknown names are rejected before evaluation.
+
+**Dependencies:** none
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `expression` | str | yes | — | E.g. `"sqrt(16) + pi"` or `"npv(0.1, [100, 200, 300])"` |
+| `variables` | dict | no | `{}` | Variable name → numeric value, e.g. `{"x": 3, "y": 7}` |
+
+**Output schema:**
+
+| Key | Type | Description |
+|---|---|---|
+| `status` | str | `success` / `error` |
+| `expression` | str | Echo of the expression |
+| `result` | any | Raw numeric (or string) result |
+| `result_formatted` | str | Human-formatted result (6 significant digits for numbers) |
+| `error` | str | Present on failure |
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/calculator \
+  -H "Content-Type: application/json" \
+  -d '{"expression": "npv(0.1, [-1000, 400, 400, 400])"}'
+```
+
+
+---
+
+### `calendar_tool`
+
+Reads and writes iCalendar (`.ics`) files. `get_events` returns events between now and `days_ahead`, sorted by start, with title, start/end, description, location, and UID; `create_event` appends a VEVENT (generating a UID) to an existing or new `.ics` file. When `calendar_path` is empty it falls back to the `tools.calendar.ics_path` setting.
+
+**Dependencies:** none
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `days_ahead` | int | no | `7` | Days ahead from now to include events |
+| `calendar_path` | str | no | `''` | Path to `.ics` file; falls back to config setting |
+
+**Output schema (`get_events`):**
+
+| Key | Type | Description |
+|---|---|---|
+| `status` | str | `success` / `error` |
+| `events` | list | `title`, `start`, `end`, `description`, `location`, `uid` |
+| `count` | int | Number of events |
+| `days_ahead` | int | Echo of the window |
+| `error` | str | Present on failure (missing package/path) |
+
+`create_event(title, start, end, description='', location='', calendar_path='')` returns `status`, `uid`, `title`, `start`, `end`, `calendar_path`.
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/calendar_tool \
+  -H "Content-Type: application/json" \
+  -d '{"days_ahead": 14, "calendar_path": "/tmp/work.ics"}'
+```
+
+
+---
+
+### `capability_judge`
+
+Blind A/B quality judge for capability outputs. It scores two outputs against five default criteria (relevance, completeness, clarity, actionability, accuracy), records both trials in the A/B test store, and checks whether accumulated wins justify promoting a variant. `run_trial` looks up the active experiment for a capability and delegates to `judge`; if there is no active experiment it returns an error dict.
+
+**Dependencies:** `ai_engine`
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `capability_name` | str | yes | — | Capability being A/B tested |
+| `input_text` | str | yes | — | Input given to both variants |
+| `output_a` | str | yes | — | Output from variant A |
+| `output_b` | str | yes | — | Output from variant B |
+
+**Output schema:**
+
+| Key | Type | Description |
+|---|---|---|
+| `winner` | str | `a`, `b`, or `tie` |
+| `score_a` / `score_b` | float | Mean score across criteria |
+| `scores_a` / `scores_b` | dict | Per-criterion scores |
+| `rationale` | str | Judge's explanation |
+| `strengths_a` / `strengths_b` | list | Strengths per output |
+| `promoted` | bool | True if a variant was promoted this call |
+| `error` | str | `no active experiment` when none exists |
+| `capability` | str | Capability name (error case only) |
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/capability_judge \
+  -H "Content-Type: application/json" \
+  -d '{"capability_name": "blog_outliner", "input_text": "zero trust for SMBs", "output_a": "Outline A...", "output_b": "Outline B..."}'
+```
+
+
+---
+
+### `chart_generator`
+
+Renders a matplotlib chart (dark background) from structured data: line, bar, pie, scatter, or histogram. Supports multiple labelled datasets for line/bar, `points` or parallel `x`/`y` arrays for scatter, and configurable bins for histograms. The PNG is written to disk and returned both as a path and base64.
+
+**Dependencies:** none
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `chart_type` | str | yes | — | `line`, `bar`, `pie`, `scatter`, or `histogram` |
+| `data` | dict | yes | — | line/bar: `{labels, datasets:[{label,data}]}`; pie: `{labels, values}`; scatter: `{points:[{x,y}]}` or `{x, y}`; histogram: `{values, bins}` |
+| `title` | str | no | `''` | Chart title |
+| `xlabel` | str | no | `''` | X-axis label |
+| `ylabel` | str | no | `''` | Y-axis label |
+| `output_path` | str | no | `''` | Output path; defaults to `/tmp/thuon_chart_{uuid}.png` |
+
+**Output schema:**
+
+| Key | Type | Description |
+|---|---|---|
+| `status` | str | `success` / `error` |
+| `chart_type` | str | Echo of chart type |
+| `title` | str | Echo of title |
+| `image_path` | str | Path to the written PNG |
+| `image_base64` | str | Base64-encoded PNG |
+| `error` | str | Present on failure (bad type or missing matplotlib) |
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/chart_generator \
+  -H "Content-Type: application/json" \
+  -d '{"chart_type": "line", "data": {"labels": ["Q1","Q2","Q3","Q4"], "datasets": [{"label": "Revenue", "data": [120, 180, 210, 260]}]}, "title": "Revenue by Quarter"}'
+```
+
+
+---
+
+### `company_profile_generator`
+
+Turns structured interview answers into the full company knowledge base: nine markdown files (`profile.md`, `capabilities.md`, `personnel.md`, `past_performance.md`, `pricing.md`, `win_themes.md`, `style_guide.md`, `bid_criteria.md`, `compliance_boilerplate.md`) written to the company profile directory. Each file has its own instruction set; failures are collected per file rather than aborting, and the profile is reloaded afterwards when available.
+
+**Dependencies:** `ai_engine`, `company_profile`
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `interview_answers` | dict | yes | — | Structured answers; keys become context labels, lists/dicts are expanded |
+
+**Output schema:**
+
+| Key | Type | Description |
+|---|---|---|
+| `files_written` | list | Filenames successfully written |
+| `errors` | list | `"<filename>: <error>"` entries |
+| `total` | int | Count of files written |
+| `summary` | str | Human-readable outcome line |
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/company_profile_generator \
+  -H "Content-Type: application/json" \
+  -d '{"interview_answers": {"company_name": "Acme Federal LLC", "services": ["DevSecOps", "data engineering"], "naics_codes": ["541512"]}}'
+```
+
+
+---
+
+### `consulting_research_engine`
+
+Runs an eight-stage McKinsey/BCG-style research pipeline: SCQA framing → MECE issue tree → evidence gathering per branch → competing-hypothesis testing → MECE validation → pyramid synthesis with self-consistency (N=3) → action-title generation → G-Eval quality gate. Output can be an executive summary, a full report, or both, and always includes a machine-readable trace of each stage.
+
+**Dependencies:** `ai_engine`, `search_engine`
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `question` | str | yes | — | Central research or strategic question |
+| `industry` | str | no | `''` | Industry context |
+| `company_context` | str | no | `''` | Company background |
+| `report_type` | str | no | `'strategy'` | One of `strategy`, `market`, `competitive`, `operational`, `technology`, `ma` (unknown values fall back to `strategy`) |
+| `output_format` | str | no | `'both'` | `executive`, `full`, or `both` |
+
+**Output schema:**
+
+| Key | Type | Description |
+|---|---|---|
+| `question` | str | Echo of the question |
+| `report_type` | str | Resolved report type |
+| `quality_score` | float | G-Eval total score |
+| `quality_detail` | dict | Per-dimension quality assessment |
+| `trace` | dict | Stage artifacts: `scqa`, `issue_tree`, `evidence_gathered`, `hypotheses`, `mece`, `pyramid`, `action_titles`, `quality_score` (plus warnings) |
+| `executive_summary` | str | 2-page summary (when requested) |
+| `full_report` | str | Detailed report (when requested) |
+| `report_md` | str | Combined markdown for export |
+| `elapsed_seconds` | float | Pipeline runtime |
+| `status` | str | `ok` |
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/consulting_research_engine \
+  -H "Content-Type: application/json" \
+  -d '{"question": "Should we enter the mid-market SOC-as-a-service segment?", "industry": "managed security", "report_type": "strategy", "output_format": "executive"}'
+```
+
+
+---
+
+### `corporate_strategy`
+
+Corporate strategy analysis grounded in a named framework from the 110-framework strategy catalog extracted from the strategy-execution-platform registry. The framework's own principles and limitations are placed in the prompt so the analysis follows the method. Findings are normalised (importance clamped 1-5, sorted descending); unknown frameworks fall back to SWOT with a warning.
+
+**Dependencies:** `ai_engine`, `search_engine` (optional)
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `company_context` | str | yes | — | Company situation, capabilities and position |
+| `framework` | str | no | `'swot'` | Catalog framework id or short name (e.g. `porter`, `bcg`) |
+| `industry` | str | no | `''` | Industry context |
+| `competitors` | str | no | `''` | Known competitors |
+| `horizon_years` | int | no | `3` | Planning horizon in years (1-10) |
+
+**Output schema:**
+
+| Key | Type | Description |
+|---|---|---|
+| `framework` | str | Resolved catalog framework id |
+| `framework_name` | str | Human-readable framework name |
+| `summary` | str | Executive summary of the analysis |
+| `findings` | list | `{finding, evidence, implication, importance (1-5)}`, sorted by importance |
+| `strategic_options` | list | `{option, rationale, risk}` |
+| `recommendations` | list | Recommended actions |
+| `limitations_to_watch` | list | Framework limitations to guard against |
+| `horizon_years` | int | Clamped horizon actually used |
+| `catalog_size` | int | Number of frameworks in the catalog |
+| `status` | str | `success` or `degraded` (raw_response preserved on degraded) |
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/corporate_strategy \
+  -H "Content-Type: application/json" \
+  -d '{"company_context": "Mid-size IT services firm, federal focus", "framework": "porter"}'
+```
+
+---
+
+### `daily_brief`
+
+Generates a structured daily or weekly digest from live sources: FX rates (KES base), weather, news, economic calendar, calendar events, todos, email summaries, and optional market signals. Section selection is controlled by `include_sections` (defaults to all available, adding `market_signals` only when a provider is configured). Always appends an LLM synthesis and a formatted plain-text rendering.
+
+**Dependencies:** `ai_engine`, `search_engine`, `market_signal_provider`
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `date_str` | str | no | `''` | `YYYY-MM-DD`; defaults to today |
+| `include_sections` | list | no | `[]` | Subset of `fx`, `weather`, `news`, `economic_calendar`, `calendar`, `todos`, `emails`, `market_signals` |
+
+**Output schema:**
+
+| Key | Type | Description |
+|---|---|---|
+| `generated_at` | str | UTC ISO timestamp |
+| `date` | str | Brief date |
+| `display_date` | str | Human-readable date |
+| `sections` | dict | Per-section payloads keyed by section name, plus `synthesis` |
+| `formatted_text` | str | Rendered plain-text brief |
+| `word_count` | int | Word count of the formatted text |
+| `status` | str | `ok` |
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/daily_brief \
+  -H "Content-Type: application/json" \
+  -d '{"include_sections": ["news", "calendar", "todos"]}'
+```
+
+
+---
+
+### `deployment_runner`
+
+Deploys to a remote host over SSH: `git pull --ff-only` in a repo, run a deploy script, and `systemctl reload-or-restart` services, stopping at the first failed step. Each step records its exit code, stdout, stderr, and success; the AI engine summarizes the outcome. Defaults to `dry_run=True`, which returns planned commands without touching the server.
+
+**Dependencies:** `ai_engine`
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `host` | str | yes | — | Hostname, IP, or inventory key |
+| `repo_path` | str | no | `''` | Absolute git repo path on the remote |
+| `deploy_script` | str | no | `''` | Absolute path to `deploy.sh` on the remote |
+| `services_to_reload` | str | no | `''` | systemd units to reload (implementation accepts a list) |
+| `branch` | str | no | `'main'` | Branch to pull |
+| `dry_run` | bool | no | `true` | Return planned commands only |
+
+**Output schema:**
+
+| Key | Type | Description |
+|---|---|---|
+| `host` | str | Resolved hostname |
+| `ip` | str | Resolved IP |
+| `dry_run` | bool | Echo of mode |
+| `planned_steps` | list | `{step, command}` list (dry run only) |
+| `steps` | list | `{step, command, exit_code, stdout, stderr, success}` (real run) |
+| `success` | bool | Overall result (`null` in dry run) |
+| `analysis` | str | One-sentence AI summary (real run) |
+| `error` | str | Present when no host matches or no steps specified |
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/deployment_runner \
+  -H "Content-Type: application/json" \
+  -d '{"host": "web-1", "repo_path": "/srv/thuon", "services_to_reload": ["thuon-web"], "dry_run": true}'
+```
+
+
+---
+
+### `document_generator`
+
+Generates a real document file (DOCX, PDF, PPTX, or XLSX) from a topic and document type. The LLM writes structured content, a title is extracted from the first heading, and the file is produced through the document engine. PPTX slides can be extracted from `##` headings or supplied explicitly; XLSX can bypass the LLM entirely with explicit `rows`.
+
+**Dependencies:** `ai_engine`
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `topic` | str | yes | — | Subject matter or title |
+| `format` | str | no | `'docx'` | `docx`, `pdf`, `pptx`, or `xlsx` |
+| `doc_type` | str | no | `'report'` | `report`, `proposal`, `memo`, `presentation`, `spreadsheet` |
+| `context` | str | no | `''` | Extra context for the LLM prompt |
+| `output_path` | str | no | `''` | Override output path; defaults to `/tmp/thuon_docs/<topic>.<ext>` |
+
+**Output schema:**
+
+| Key | Type | Description |
+|---|---|---|
+| `output_path` | str | Path to the generated file |
+| `format` | str | File format |
+| `doc_type` | str | Document type (omitted in the XLSX rows shortcut) |
+| `title` | str | Extracted title (omitted in the XLSX rows shortcut) |
+| `word_count` | int | Word count of the LLM content (omitted in the XLSX rows shortcut) |
+| `topic` | str | Echo of the topic |
+| `status` | str | `ok` |
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/document_generator \
+  -H "Content-Type: application/json" \
+  -d '{"topic": "Q3 security posture review", "format": "docx", "doc_type": "report"}'
+```
+
+---
+
+### `email_reader`
+
+Reads messages from an IMAP mailbox over SSL and returns the latest N matching messages with decoded headers and a best-effort body: `text/plain` is preferred, and `text/html` is stripped of tags as a fallback. Attachment parts are not returned, only flagged via `has_attachments`. Connection details (`tools.email.imap_host`, `imap_port`, `username`, `password`) come from the settings manager, so nothing is passed in the request beyond the mailbox query.
+
+**Dependencies:** none
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `folder` | str | no | `'INBOX'` | IMAP folder to read from |
+| `max_messages` | int | no | `20` | Maximum number of messages to fetch (latest N matching the filter) |
+| `search_filter` | str | no | `'UNSEEN'` | IMAP search filter (e.g. UNSEEN, ALL, FROM "user@example.com") |
+| `mark_read` | bool | no | `False` | Mark fetched messages as read (`\Seen` flag) |
+
+**Output schema:**
+
+| Key | Type | Description |
+|---|---|---|
+| `status` | str | `success` or `error` |
+| `folder` | str | Folder that was read |
+| `messages` | list | Per message: `uid`, `from`, `to`, `subject`, `date`, `body`, `has_attachments` |
+| `count` | int | Number of messages returned |
+| `error` | str | Present only on failure (unconfigured email, search failure, exception) |
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/email_reader \
+  -H "Content-Type: application/json" \
+  -d '{}'
+```
+
+
+---
+
+### `email_sender`
+
+Sends a plain-text email (optionally with an HTML alternative, CC, and file attachments) over SMTP with STARTTLS. Attachments are read from local paths and base64-encoded as `application/octet-stream` parts. SMTP host, port, credentials, and from-address are pulled from `tools.email.*` settings.
+
+**Dependencies:** none
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `to` | str | yes | — | Recipient email address |
+| `subject` | str | yes | — | Email subject line |
+| `body` | str | yes | — | Plain text email body |
+| `attachments` | list | no | `[]` | List of file paths to attach |
+| `cc` | str | no | `''` | CC recipient email address |
+| `html_body` | str | no | `''` | Optional HTML version of the email body |
+
+**Output schema:**
+
+| Key | Type | Description |
+|---|---|---|
+| `status` | str | `success` or `error` |
+| `to` | str | Recipient address |
+| `subject` | str | Subject line sent |
+| `from` | str | Sender address (from settings or username) |
+| `attachment_count` | int | Number of attachments sent |
+| `sent` | bool | `true` once SMTP accepted the message |
+| `error` | str | Present only on failure |
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/email_sender \
+  -H "Content-Type: application/json" \
+  -d '{"to": "ops@example.com", "subject": "Weekly status", "body": "All systems nominal."}'
+```
+
+
+---
+
+### `excel_reader`
+
+Reads `.xlsx` and `.csv` files into headers plus row dictionaries per sheet. For CSV the file is parsed with `csv.DictReader` (BOM-tolerant); for XLSX it uses `openpyxl` in read-only/data-only mode, treating the first row as headers. `sheet_name` filters to one sheet (XLSX only; empty reads all), and `max_rows` caps rows per sheet with a `truncated` flag.
+
+**Dependencies:** none
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `file_path` | str | yes | — | Absolute or relative path to the .xlsx or .csv file. |
+| `sheet_name` | str | no | `''` | Sheet name to read (xlsx only). Empty string reads all sheets. |
+| `max_rows` | int | no | `500` | Maximum rows to return per sheet. |
+
+**Output schema:**
+
+| Key | Type | Description |
+|---|---|---|
+| `status` | str | `success` or `error` |
+| `file_path` | str | Path that was read |
+| `sheets` | list | Per sheet: `name`, `headers`, `rows`, `row_count`, `col_count` |
+| `sheet_count` | int | Number of sheets returned |
+| `truncated` | bool | Whether any sheet hit `max_rows` |
+| `error` | str | Present only on failure |
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/excel_reader \
+  -H "Content-Type: application/json" \
+  -d '{"file_path": "/data/q3_pipeline.xlsx"}'
+```
+
+
+---
+
+### `file_writer`
+
+Writes text files with stdlib `pathlib`, creating parent directories by default and supporting overwrite (`w`) or append (`a`) modes. The class also implements `read_file`, `list_files`, and `delete_file`, but the registered entry point is `write`.
+
+**Dependencies:** none
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `file_path` | str | yes | — | Destination file path to write. |
+| `content` | str | yes | — | Text content to write to the file. |
+| `mode` | str | no | `'w'` | File open mode: `'w'` (overwrite) or `'a'` (append). |
+| `create_dirs` | bool | no | `True` | Create parent directories if they do not exist. |
+
+**Output schema:**
+
+| Key | Type | Description |
+|---|---|---|
+| `status` | str | `success` or `error` |
+| `path` | str | Resolved absolute path written |
+| `size_bytes` | int | File size after writing |
+| `mode` | str | Mode used |
+| `error` | str | Present only on failure |
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/file_writer \
+  -H "Content-Type: application/json" \
+  -d '{"file_path": "/tmp/thuon/notes.md", "content": "# Notes\nfirst draft"}'
+```
+
+
+---
+
+### `firewall_manager`
+
+Manages UFW rules on fleet hosts over SSH. Read-only actions (`status`, `list_rules`, `audit`) execute immediately; mutating actions (`allow`, `deny`, `delete`, `enable`, `disable`) default to `dry_run=True`, returning only the planned command and target hosts. It refuses to deny SSH ports 22/2222, rejects `reset` as too destructive, and for `audit` feeds firewall/open-port output to the LLM for an exposure analysis.
+
+**Dependencies:** `ai_engine`
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `action` | str | yes | — | status\|list_rules\|audit\|allow\|deny\|delete\|enable\|disable |
+| `host` | str | no | `''` | Target server(s); empty resolves the whole fleet |
+| `port` | str | no | `''` | Port, range (`8000:8010`), or rule spec |
+| `proto` | str | no | `'tcp'` | tcp or udp |
+| `from_ip` | str | no | `'any'` | Source IP/CIDR for allow |
+| `comment` | str | no | `''` | UFW rule comment |
+| `dry_run` | bool | no | `True` | Show command only for mutating actions |
+
+**Output schema:**
+
+| Key | Type | Description |
+|---|---|---|
+| `action` | str | Action performed |
+| `dry_run` | bool | Whether anything was executed |
+| `planned_command` | str | Command that would run (dry-run only) |
+| `target_hosts` | list | Hostnames targeted (dry-run only) |
+| `results` | list | Per-host command results (executed only) |
+| `success_count` | int | Hosts where the command succeeded |
+| `analysis` | str | LLM exposure analysis for `audit` |
+| `error` | str | Present when the action/host is invalid or refused |
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/firewall_manager \
+  -H "Content-Type: application/json" \
+  -d '{"action": "audit", "host": "ml"}'
+```
+
+
+---
+
+### `fleet_health_monitor`
+
+Polls fleet servers in parallel over SSH with a single Python one-liner that reports hostname, uptime, load averages, CPU count, RAM, and root-disk usage. Snapshots are flagged for RAM/disk thresholds and load above 2× CPU count, then an optional LLM summary highlights what needs attention. Unreachable hosts are collected separately with their error.
+
+**Dependencies:** `ai_engine`
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `hosts` | str | no | `'all'` | all \| hostname \| role:X \| tag:X |
+| `ram_warn` | int | no | `70` | RAM % alert threshold |
+| `disk_warn` | int | no | `70` | Disk % alert threshold |
+| `include_ai_summary` | bool | no | `True` | Ask the LLM to summarise anomalies |
+
+**Output schema:**
+
+| Key | Type | Description |
+|---|---|---|
+| `servers` | list | Per-host `HealthSnapshot` (hostname, ip, reachable, uptime_days, load_1m/5m/15m, cpu_count, ram_used/total_gb, ram_pct, disk_used/total_gb, disk_pct, alert_ram/disk/load, error) |
+| `alerts` | list | Hosts over threshold: `hostname`, `ip`, `ram_pct`, `disk_pct`, `load_1m`, `flags` |
+| `unreachable` | list | `hostname`, `ip`, `error` per unreachable host |
+| `reachable_count` | int | Hosts that responded |
+| `unreachable_count` | int | Hosts that did not |
+| `summary` | str | LLM narrative (empty if disabled or failed) |
+| `error` | str | Present when no servers matched |
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/fleet_health_monitor \
+  -H "Content-Type: application/json" \
+  -d '{"hosts": "all"}'
+```
+
+
+---
+
+### `fx_rates_tool`
+
+Fetches live FX rates from the ECB daily XML feed (free, no key) and falls back to exchangerate-api on failure. Because the ECB feed is EUR-denominated, any requested base currency is derived by dividing each rate by the base's EUR rate. Optional currency filtering and an `include_metals` note are supported.
+
+**Dependencies:** none
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `base` | str | no | `'USD'` | Base currency code (e.g. USD, EUR, GBP). Cross-rates are computed from the EUR-denominated ECB feed. |
+| `currencies` | list | no | `[]` | Optional list of currency codes to return. Empty list returns all available currencies. |
+| `include_metals` | bool | no | `False` | If True, adds a note that ECB does not provide metals and points to an alternative source. |
+
+**Output schema:**
+
+| Key | Type | Description |
+|---|---|---|
+| `status` | str | `success` or `error` |
+| `base` | str | Uppercase base currency |
+| `rates` | dict | Currency code → rate against the base |
+| `timestamp` | str | ECB feed date or fallback API date |
+| `source` | str | `ECB` or `exchangerate-api` |
+| `count` | int | Number of rates returned |
+| `metals_note` | str | Present only when `include_metals` is true |
+| `error` | str | Present on failure |
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/fx_rates_tool \
+  -H "Content-Type: application/json" \
+  -d '{"base": "USD", "currencies": ["EUR", "GBP", "JPY"]}'
+```
+
+
+---
+
+### `incident_analyst`
+
+Gathers a broad diagnostic bundle from a host over SSH (load, memory, disk, top CPU/memory processes, failed units, recent journal errors, network summary, dmesg errors, OOM events, disk I/O) plus optional extra journal/log tails, then asks the LLM for a root-cause analysis. The LLM response is validated against required keys; if parsing fails, a conservative fallback marks severity `unknown` and escalates. Uses the frontier model tier.
+
+**Dependencies:** `ai_engine`
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `host` | str | yes | — | Hostname or IP of the affected server |
+| `symptom` | str | no | `''` | Free-text description of the problem |
+| `affected_service` | str | no | `''` | systemd unit to pull extra journal entries for |
+| `gather_extra_logs` | str | no | `''` | Extra log sources; implementation iterates `file:/path` entries |
+
+**Output schema:**
+
+| Key | Type | Description |
+|---|---|---|
+| `host` | str | Resolved hostname |
+| `ip` | str | Host IP |
+| `symptom` | str | Echo of input |
+| `affected_service` | str | Echo of input |
+| `gathered_data` | dict | Collected diagnostic sections keyed by name |
+| `root_cause` | str | Likely root cause, 1–2 sentences |
+| `severity` | str | `critical` / `high` / `medium` / `low` (or `unknown` on parse failure) |
+| `remediation_steps` | list | Ordered action items |
+| `monitoring_recommendations` | list | What to watch after the fix |
+| `escalate` | bool | Whether human escalation is needed |
+| `error` | str | Present when no server matched |
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/incident_analyst \
+  -H "Content-Type: application/json" \
+  -d '{"host": "ml", "symptom": "API latency spiked after deploy", "affected_service": "thuon-api"}'
+```
+
+
+---
+
+### `knowledge_reviewer`
+
+Reviews a proposed contribution against the existing company knowledge-base file, checking for factual contradictions, internal inconsistencies, quality problems, and duplication. The LLM returns JSON with an approval flag, a 0–100 consistency score, typed issues, suggestions, and a summary; the result is normalised (invalid issue types/severities coerced, score clamped) and any high-severity issue forces `approved=false`. The class also queues contributions (`submit_contribution`, `list_pending`) and applies approved ones with a `.bak` backup, but the registered entry point is `review_contribution`.
+
+**Dependencies:** `ai_engine`
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `file_name` | str | yes | — | Target company KB file (e.g. capabilities.md); `.md` is appended if missing |
+| `proposed_content` | str | yes | — | New or updated content to review |
+| `contributor` | str | no | `'unknown'` | Who is submitting this |
+
+**Output schema:**
+
+| Key | Type | Description |
+|---|---|---|
+| `approved` | bool | Whether the contribution passes review |
+| `consistency_score` | int | 0–100 alignment with the existing KB |
+| `issues` | list | `type` (contradiction/inconsistency/quality/duplication), `description`, `severity` |
+| `suggestions` | list | Actionable improvements |
+| `review_summary` | str | Plain-English review decision |
+| `reviewer_notes` | str | Internal notes for the KB curator |
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/knowledge_reviewer \
+  -H "Content-Type: application/json" \
+  -d '{"file_name": "capabilities.md", "proposed_content": "## deployment_runner\nRuns approved deployment plans.", "contributor": "ops-team"}'
+```
+
+
+---
+
+### `linux_admin_assistant`
+
+Natural-language sysadmin assistant. When no host is given it asks the LLM to route the question to hosts and propose safe read-only diagnostic commands, then (only with `execute_safe=True`) runs the fleet summary plus up to three LLM-suggested commands, filtered against a mutating-command blocklist. It returns an analysis with recommended commands, safety notes, and confidence; it never executes suggested mutating commands. Uses the frontier model tier.
+
+**Dependencies:** `ai_engine`
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `question` | str | yes | — | Plain English sysadmin question or instruction |
+| `host` | str | no | `''` | Target host(s); empty auto-detects from the question |
+| `execute_safe` | bool | no | `False` | If True, runs read-only diagnostic commands |
+
+**Output schema:**
+
+| Key | Type | Description |
+|---|---|---|
+| `question` | str | Echo of input |
+| `hosts_queried` | list | Hostnames selected (capped at 10) |
+| `gathered_data` | dict | Collected command output, keyed by source/command |
+| `execute_safe` | bool | Echo of input |
+| `analysis` | str | Answer citing specific data points |
+| `recommended_commands` | list | Exact shell commands for the operator |
+| `safety_notes` | list | Warnings about destructive commands |
+| `confidence` | str | `high` / `medium` / `low` |
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/linux_admin_assistant \
+  -H "Content-Type: application/json" \
+  -d '{"question": "Which hosts have failed systemd units right now?", "execute_safe": true}'
+```
+
+
+---
+
+### `log_analyzer`
+
+Tails a log on a remote host over SSH and asks the LLM a question about it. `source` accepts `journald:<unit>`, `file:/path`, or a bare unit name; lines are capped at 200 and output at 40 KB, with an optional server-side `grep -i` pattern. Error-like lines are extracted locally, and the analysis is skipped for missing files or empty logs.
+
+**Dependencies:** `ai_engine`
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `host` | str | yes | — | Hostname or IP |
+| `source` | str | no | `'journald:caddy'` | journald:<unit> or file:/path |
+| `lines` | int | no | `100` | Number of log lines (max 200) |
+| `pattern` | str | no | `''` | Optional grep filter applied remotely |
+| `question` | str | no | `'Are there any errors or anomalies?'` | What to ask the LLM |
+
+**Output schema:**
+
+| Key | Type | Description |
+|---|---|---|
+| `host` | str | Resolved hostname |
+| `ip` | str | Host IP |
+| `source` | str | Source that was tailed |
+| `raw_log` | str | Captured log text |
+| `error_lines` | list | Up to 20 lines matching error keywords |
+| `analysis` | str | LLM answer (empty if no log or LLM failed) |
+| `reachable` | bool | Whether the host responded |
+| `error` | str | Present when no server matched |
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/log_analyzer \
+  -H "Content-Type: application/json" \
+  -d '{"host": "ml", "source": "journald:thuon-api", "lines": 200, "question": "Why are requests timing out?"}'
+```
+
+
+---
+
+### `long_form_document_engine`
+
+Generates 50,000–200,000-word documents through a multi-stage pipeline: hierarchical outline planning, pre-assigned LaTeX-style section/exhibit numbering, serial section generation with rolling context and entity-state consistency, cross-reference token resolution, table-of-contents assembly, and optional PDF/DOCX rendering. Supports Mermaid diagrams, GFM tables, and self-consistency sampling for key sections. `target_pages` is converted to a word target at ~250 words per page.
+
+**Dependencies:** `ai_engine`
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `topic` | text | yes | — | Document topic |
+| `document_type` | select | no | `'report'` | One of `report`, `whitepaper`, `proposal`, `strategy` |
+| `target_audience` | text | no | `''` | Intended reader |
+| `context` | textarea | no | `''` | Background material |
+| `target_pages` | number | no | `50` | Page target (drives word target) |
+| `sections_hint` | text | no | `''` | Preferred sections to include |
+| `render_pdf` | checkbox | no | `False` | Render a PDF via Pandoc |
+| `render_docx` | checkbox | no | `False` | Render a DOCX |
+
+**Output schema:**
+
+| Key | Type | Description |
+|---|---|---|
+| `title` | str | Planned document title |
+| `markdown` | str | Full assembled Markdown document |
+| `toc` | str | Generated table of contents |
+| `index` | str | Back-matter index |
+| `word_count` | int | Total generated words |
+| `section_count` | int | Sections generated |
+| `exhibit_count` | int | Exhibits generated |
+| `issues` | list | Up to 20 consistency/reference issues |
+| `elapsed_seconds` | float | Wall-clock duration |
+| `output_path` | str | Saved Markdown path (null if not saved) |
+| `pdf_path` | str | Rendered PDF path |
+| `docx_path` | str | Rendered DOCX path |
+| `status` | str | `ok`, or `error` with `error`/`topic` when planning yielded no sections |
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/long_form_document_engine \
+  -H "Content-Type: application/json" \
+  -d '{"topic": "State of edge AI in industrial inspection", "document_type": "whitepaper", "target_pages": 60}'
+```
+
+
+---
+
+### `market_entry`
+
+Market-entry assessment grounded in a named framework from the strategy catalog (Ansoff, CAGE distance, Blue Ocean, coopetition, diversification typology). Entry modes are scored, ranked by attractiveness then risk, and the recommendation is derived from the best-scoring mode — never trusted from the model.
+
+**Dependencies:** `ai_engine`, `search_engine` (optional)
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `target_market` | str | no | — | Market, geography or segment to enter |
+| `company_context` | str | yes | — | Company capabilities and current position |
+| `framework` | str | no | `'ansoff'` | Catalog framework id or short name |
+| `current_markets` | str | no | `''` | Markets already served |
+
+**Output schema:**
+
+| Key | Type | Description |
+|---|---|---|
+| `framework` | str | Resolved catalog framework id |
+| `target_market` | str | Echo of the target market |
+| `summary` | str | Entry assessment summary |
+| `entry_options` | list | `{mode, attractiveness (1-5), risk (1-5), requirements, rationale}`, ranked |
+| `recommended_entry` | str | Top-ranked entry mode |
+| `barriers` | list | Barriers to entry |
+| `phased_plan` | list | `{phase, actions, timeframe}` |
+| `kill_criteria` | list | Conditions to abandon entry |
+| `status` | str | `success` or `degraded` |
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/market_entry \
+  -H "Content-Type: application/json" \
+  -d '{"target_market": "Kenya", "company_context": "SME lending software vendor", "framework": "cage-distance"}'
+```
+
+---
+
+### `meeting_notes_extractor`
+
+Extracts structured notes from a meeting transcript: summary, key points, decisions, action items, open questions, follow-up dates, sentiment, tags, and risks. When enabled, action items are written to the task store and follow-up dates to the calendar store, and the meeting summary is logged as a memory episode. Company context is injected when a company profile is available.
+
+**Dependencies:** `ai_engine`, `company_profile`
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `transcript` | text | yes | — | Raw meeting transcript (first 8000 chars used) |
+| `meeting_title` | string | no | `''` | Used as task project and event note |
+| `attendees` | string | no | `''` | Attendee list |
+| `meeting_date` | string | no | `''` | Meeting date |
+| `auto_create_tasks` | bool | no | `True` | Push action items to the task store |
+
+**Output schema:**
+
+| Key | Type | Description |
+|---|---|---|
+| `summary` | str | 2–3 sentence executive summary |
+| `key_points` | list | Bullet takeaways |
+| `decisions` | list | `decision`, `owner`, `context` |
+| `action_items` | list | `task`, `owner`, `deadline`, `priority`, `notes` |
+| `open_questions` | list | Unresolved questions |
+| `follow_up_dates` | list | `title`, `date`, `type` |
+| `sentiment` | str | positive/neutral/tense/mixed |
+| `tags` | list | Topic tags |
+| `risks_flagged` | list | Risks mentioned |
+| `tasks_created` | int | Number of tasks created |
+| `task_ids` | list | IDs of created tasks |
+| `follow_ups_created` | int | Number of calendar events created |
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/meeting_notes_extractor \
+  -H "Content-Type: application/json" \
+  -d '{"transcript": "Alice: We agreed to ship the beta by Friday. Bob will own the release notes.", "meeting_title": "Beta launch sync"}'
+```
+
+
+---
+
+### `memory_consolidator`
+
+Background memory consolidation: extracts durable user and company/context facts from a conversation (or recent memory episodes) and appends them to the user profile and memory store. It distinguishes personal preferences/working style from company facts, avoids re-adding existing facts, and on a full scan processes the 20 most recent episodes. Requires the memory store to be available.
+
+**Dependencies:** `ai_engine`
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `conversation` | text | no | `''` | Recent conversation text to extract facts from |
+| `force_full_scan` | bool | no | `False` | Re-scan recent episodes even when conversation is given |
+
+**Output schema:**
+
+| Key | Type | Description |
+|---|---|---|
+| `user_facts_added` | int | New user facts stored |
+| `memory_facts_added` | int | New company/context facts stored |
+| `summary` | str | Human-readable consolidation summary |
+| `error` | str | Present when the memory store is unavailable |
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/memory_consolidator \
+  -H "Content-Type: application/json" \
+  -d '{"conversation": "User: I prefer tables over prose for comparisons. We just won the DHS contract."}'
+```
+
+
+---
+
+### `news_searcher`
+
+Searches recent news via DuckDuckGo (`ddgs`) and filters results to a rolling time window. Each article is normalised to title, URL, summary, published date, and source; unparseable dates are kept rather than dropped. Defaults for `max_results` and `days_back` fall back to `news.*` settings when omitted.
+
+**Dependencies:** none
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `query` | str | yes | — | News search query string |
+| `max_results` | int | no | `10` | Maximum raw results to fetch from DuckDuckGo |
+| `days_back` | int | no | `7` | Only return articles published within this many days |
+
+**Output schema:**
+
+| Key | Type | Description |
+|---|---|---|
+| `status` | str | `success` or `error` |
+| `query` | str | Echo of the query |
+| `articles` | list | `title`, `url`, `summary`, `published`, `source` |
+| `count` | int | Articles returned after date filtering |
+| `error` | str | Present on failure (e.g. `ddgs` not installed) |
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/news_searcher \
+  -H "Content-Type: application/json" \
+  -d '{"query": "open source vector database", "max_results": 15, "days_back": 3}'
+```
+
+
+---
+
+### `openbao_operator`
+
+Inspects an OpenBao (Vault fork) deployment over SSH and returns status, seal state, health, mounts, policies, or token metadata. It never accepts, stores, or logs unseal keys: when the vault is sealed it only returns step-by-step manual unseal instructions. Token lookup strips the token id from the output. If SSH is unavailable it still returns guidance with `ssh_reachable=false`.
+
+**Dependencies:** none
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `action` | str | yes | — | status\|seal_status\|check_health\|list_mounts\|unseal_instructions\|token_lookup |
+| `host` | str | no | `'ml'` | Fleet host running OpenBao |
+| `vault_addr` | str | no | `'http://127.0.0.1:8200'` | VAULT_ADDR used on the remote host |
+
+**Output schema:**
+
+| Key | Type | Description |
+|---|---|---|
+| `action` | str | Action performed |
+| `host` | str | Resolved hostname |
+| `ip` | str | Host IP |
+| `vault_addr` | str | Address queried |
+| `sealed` | bool | Whether the vault is sealed (defaults true if unknown) |
+| `initialized` | bool | Whether the vault is initialized |
+| `ha_enabled` | bool | Whether HA is enabled |
+| `data` | dict | Parsed status/token JSON (raw text if unparseable) |
+| `instructions` | str | Unseal guidance when sealed or requested |
+| `ssh_reachable` | bool | Whether the SSH command produced output |
+| `error` | str | Present for unknown action or unmatched host |
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/openbao_operator \
+  -H "Content-Type: application/json" \
+  -d '{"action": "status"}'
+```
+
+
+---
+
+### `pdf_extractor`
+
+Extracts text and metadata from a PDF at a local path or HTTP(S) URL (URLs are downloaded to a temp file and cleaned up). Page selection supports a 1-indexed range (`"1-5"` or `"3"`, which overrides `max_pages`) or a first-N limit. Each page reports its text and word count, and document metadata includes title, author, subject, creator, and page count.
+
+**Dependencies:** none
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `source` | str | yes | — | Local file path or HTTP/HTTPS URL to a PDF file |
+| `max_pages` | int | no | `0` | Maximum pages to extract; 0 means all pages |
+| `page_range` | str | no | `''` | Page range to extract, e.g. "1-5" or "3" (1-indexed); overrides max_pages |
+
+**Output schema:**
+
+| Key | Type | Description |
+|---|---|---|
+| `status` | str | `success` or `error` |
+| `source` | str | Original source path/URL |
+| `text` | str | Concatenated extracted text |
+| `pages` | list | `page_num`, `text`, `word_count` |
+| `metadata` | dict | `title`, `author`, `subject`, `creator`, `num_pages` |
+| `page_count` | int | Pages extracted |
+| `word_count` | int | Total words extracted |
+| `truncated` | bool | Whether fewer than all pages were extracted |
+| `error` | str | Present on failure (e.g. pypdf not installed) |
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/pdf_extractor \
+  -H "Content-Type: application/json" \
+  -d '{"source": "/data/reports/q3-review.pdf", "page_range": "1-10"}'
+```
+
+---
+
+### `pipeline_planner`
+
+Adaptive pipeline compiler: reads the live `SkillRegistry`, feeds a one-line catalog of every registered capability to the LLM, and asks it to select and sequence capabilities into a linear pipeline for a plain-language task. Steps are validated against the registry (unknown capabilities are dropped with a warning), names are de-duplicated, and the result is also serialized to YAML ready for `pipeline_runner`. `max_steps` is clamped to 20; on AI/JSON failure it returns an empty-step fallback plan with a warning rather than raising.
+
+**Dependencies:** `ai_engine`
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `task` | str | yes | — | What needs to be accomplished |
+| `context` | dict | no | `{}` | Known input values exposed to the planner as `{input.key}` |
+| `max_steps` | int | no | 10 | Cap on steps; clamped to 20 |
+| `pipeline_name` | str | no | `''` | Optional slug; derived from `task` when omitted |
+
+**Output schema:**
+
+| Key | Type | Description |
+|---|---|---|
+| `pipeline_name` | str | Slug identifying the pipeline |
+| `description` | str | One-sentence description |
+| `steps` | list | `{name, capability, params}` per step |
+| `estimated_steps` | int | `len(steps)` after validation |
+| `warnings` | list | Dropped steps, unknown capabilities, fallback reason |
+| `yaml` | str | Plan serialized for `pipeline_runner` |
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/pipeline_planner \
+  -H "Content-Type: application/json" \
+  -d '{"task": "Research Agency X and write an executive summary"}'
+```
+
+
+---
+
+### `postgres_operator`
+
+Runs read-mostly PostgreSQL operations on a fleet host over SSH via `psql`/`pg_dump`, resolving the host through the fleet inventory. Supported actions are health, replication lag, database listing, dump, `pg_stat_activity`, replication status, and bloat analysis. Mutating actions (dump) are gated by `dry_run`, which defaults to true and only returns the planned command. For lag/activity/bloat output it optionally asks the LLM for a two-sentence DBA assessment.
+
+**Dependencies:** `ai_engine`
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `action` | str | yes | — | `health` \| `replication_lag` \| `list_databases` \| `dump` \| `pg_stat_activity` \| `bloat_check` |
+| `host` | str | no | `db-main` | Hostname or fleet role/tag |
+| `database` | str | no | `''` | Target database (required for `dump`) |
+| `dump_dir` | str | no | `/var/backups/postgres` | Remote directory for dump output |
+| `dry_run` | bool | no | `true` | When true, mutating actions return the command only |
+
+**Output schema:**
+
+| Key | Type | Description |
+|---|---|---|
+| `action` | str | Echo of the action |
+| `host` | str | Resolved hostname |
+| `ip` | str | Resolved IP |
+| `dry_run` | bool | Whether anything was executed |
+| `success` | bool | Remote command succeeded |
+| `stdout` | str | Raw psql/pg_dump output |
+| `stderr` | str | Remote stderr |
+| `analysis` | str | LLM DBA assessment (may be empty) |
+| `error` | str | Present instead of the above when the action/host is invalid |
+| `planned_command` / `note` | str | Present on a dry-run dump |
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/postgres_operator \
+  -H "Content-Type: application/json" \
+  -d '{"action": "health"}'
+```
+
+
+---
+
+### `pre_meeting_brief`
+
+Builds a pre-meeting brief by gathering company-profile context, open tasks matching the attendees, relevant memory episodes, and recent web search results, then asking the LLM for a structured JSON brief. Attendee names are matched against task titles/notes to surface open action items. Output always carries a `_meta` block echoing the inputs; if JSON parsing fails it returns an empty structured brief with the raw text in `context_summary`.
+
+**Dependencies:** `ai_engine`, `search_engine`, `company_profile`
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `attendees` | str | yes | — | Comma-separated attendee names |
+| `meeting_purpose` | str | no | `''` | Purpose of the meeting |
+| `meeting_date` | str | no | `''` | Date of the meeting |
+| `duration_minutes` | int | no | 60 | Meeting length |
+
+**Output schema:**
+
+| Key | Type | Description |
+|---|---|---|
+| `attendee_profiles` | list | `{name, role, org, background, communication_style, priorities}` |
+| `relationship_history` | str | Summary of past interactions |
+| `context_summary` | str | Situation going into the meeting |
+| `talking_points` | list | `{point, rationale, desired_outcome}` |
+| `open_action_items` | list | Follow-ups from prior interactions |
+| `suggested_questions` | list | Questions to ask |
+| `things_to_avoid` | list | Sensitive topics |
+| `desired_outcomes` | list | What success looks like |
+| `prep_checklist` | list | Things to prepare |
+| `risks` | list | Potential blockers |
+| `_meta` | dict | `{attendees, purpose, date, duration_minutes}` |
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/pre_meeting_brief \
+  -H "Content-Type: application/json" \
+  -d '{"attendees": "Jane Doe, Acme Corp"}'
+```
+
+
+---
+
+### `proposal_red_team`
+
+Adversarial proposal evaluation that plays a government Source Selection Evaluation Board. It scores each evaluation criterion 1–5, computes a weighted overall score when the criteria weights sum to ~100 (simple average otherwise), and surfaces critical weaknesses, red flags, missing requirements, ghosting vulnerabilities, executive-summary quality, and a submit/revise/major-revision recommendation. Also exposes `quick_check()` for a fast single-section review with a 1–5 score, issues, strengths, and quick fixes.
+
+**Dependencies:** `ai_engine`
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `proposal_sections` | dict | yes | — | `{section_name: content}` |
+| `evaluation_criteria` | list | yes | — | `{criterion, weight_pct, description}` items; defaults to a standard 4-criterion set if empty |
+| `rfp_requirements` | list | no | `[]` | Raw requirement strings to verify |
+| `company_context` | str | no | `''` | Offeror context for bias-check |
+
+**Output schema:**
+
+| Key | Type | Description |
+|---|---|---|
+| `overall_score` | float | Weighted score on a 0–5 scale |
+| `max_score` | float | 5.0 |
+| `score_pct` | float | `overall_score / max_score × 100` |
+| `criterion_scores` | list | `{criterion, score, max, feedback, improvement_suggestions}` |
+| `critical_weaknesses` | list | Disqualifying/downgrading issues |
+| `red_flags` | list | Statements that trigger evaluator skepticism |
+| `missing_requirements` | list | RFP requirements not addressed |
+| `ghosting_vulnerabilities` | list | Places a competitor could one-up us |
+| `executive_summary_quality` | str | Assessment of the exec summary |
+| `recommended_actions` | list | Prioritized fixes |
+| `submit_recommendation` | str | `submit` \| `revise` \| `major_revision` |
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/proposal_red_team \
+  -H "Content-Type: application/json" \
+  -d '{"proposal_sections": {"technical_approach": "We will migrate..."}, "evaluation_criteria": [{"criterion": "Technical Approach", "weight_pct": 40}]}'
+```
+
+
+---
+
+### `proposal_win_probability`
+
+Predicts win probability by combining historical bid outcomes from `FeedbackStore` (win rate by NAICS/issuer, similar past bids within a ±40% budget band, best-performing win themes) with an LLM assessment. The model returns a 0–100 win percentage, confidence, go/no-go recommendation, rationale, risk factors, and suggested win themes. When no history exists confidence is capped at `low`; on unparseable output a heuristic fallback derives the percentage from the historical win rate or bid score.
+
+**Dependencies:** `ai_engine`
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `scope_summary` | str | yes | — | RFP scope summary |
+| `issuer` | str | yes | — | Issuing agency or company |
+| `naics` | str | no | `''` | NAICS code, used for history lookup |
+| `bid_score` | float | no | 0 | Bid score from the evaluator (0–100) |
+| `win_themes` | list | no | `[]` | Proposed win themes |
+| `budget_est` | float | no | 0 | Estimated contract value (USD) |
+
+**Output schema:**
+
+| Key | Type | Description |
+|---|---|---|
+| `predicted_win_pct` | int | 0–100 win probability |
+| `confidence` | str | `high` \| `medium` \| `low` |
+| `recommendation` | str | `go` \| `no-go` \| `conditional-go` |
+| `rationale` | str | Explanation of the estimate |
+| `historical_context` | dict | `{win_rate, sample_size, similar_outcomes, best_win_themes}` merged with AI commentary |
+| `risk_factors` | list | Top risks |
+| `suggested_win_themes` | list | Actionable differentiators |
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/proposal_win_probability \
+  -H "Content-Type: application/json" \
+  -d '{"scope_summary": "IT modernization of legacy HR systems", "issuer": "Department of Veterans Affairs", "naics": "541511", "bid_score": 72.5}'
+```
+
+
+---
+
+### `python_executor`
+
+Executes arbitrary Python source in a subprocess (`sys.executable`) written to a temp file, capturing stdout/stderr with a timeout. Output is truncated to 10,000 characters per stream and the temp file is always deleted. Returns timing in milliseconds and a `truncated` flag; a timeout or exception yields `status: error` with a message instead of raising.
+
+**Dependencies:** none
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `code` | str | yes | — | Python source code to execute |
+| `timeout` | int | no | 30 | Max execution time in seconds before the subprocess is killed |
+
+**Output schema:**
+
+| Key | Type | Description |
+|---|---|---|
+| `status` | str | `success` or `error` |
+| `stdout` | str | Captured standard output (≤10k chars) |
+| `stderr` | str | Captured standard error (≤10k chars) |
+| `returncode` | int | Process exit code (`-1` on timeout) |
+| `execution_time_ms` | int | Wall-clock duration |
+| `truncated` | bool | Whether either stream was cut at 10k chars |
+| `error` | str | Error message when `status` is `error` |
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/python_executor \
+  -H "Content-Type: application/json" \
+  -d '{"code": "print(sum(range(10)))"}'
+```
+
+
+---
+
+### `rfp_assembler`
+
+Pure-Python assembler that stitches proposal sections into one ordered Markdown document (executive summary → technical approach → management plan → past performance → personnel → pricing narrative → corporate capabilities), appends the compliance matrix as Appendix A, and writes the file under `data/rfp_responses/<rfp_id>/`. `rfp_id` and the filename are sanitized to prevent path traversal. It best-effort mirrors the document to Obsidian, opens it in the neditor bridge, and records lineage in the lineage store; each of those side effects is optional and never blocks assembly.
+
+**Dependencies:** none
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `sections` | dict | yes | — | `{section_name: {content, word_count, ...}}` or string |
+| `compliance_matrix` | list | no | `[]` | Matrix items appended as an appendix table |
+| `rfp_title` | str | no | `RFP Response` | Document header title |
+| `rfp_id` | str | no | `''` | Output directory name; timestamped when empty |
+
+**Output schema:**
+
+| Key | Type | Description |
+|---|---|---|
+| `document_md` | str | Full assembled Markdown |
+| `filename` | str | Written file name |
+| `word_count` | int | Sum of section word counts |
+| `section_index` | list | `{section, word_count}` per included section |
+| `output_path` | str | Absolute path of the written file |
+| `neditor_opened` | bool | Whether the editor bridge opened it |
+| `lineage_doc_id` | str | Lineage document id (empty if unavailable) |
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/rfp_assembler \
+  -H "Content-Type: application/json" \
+  -d '{"sections": {"executive_summary": {"content": "Acme will deliver..."}}}'
+```
+
+
+---
+
+### `rfp_bid_evaluator`
+
+Scores an RFP for a bid/no-bid decision, optionally enriching the prompt with historical win rate and top win themes from `FeedbackStore` when a store is injected. Returns an attractiveness score, recommendation, disqualifiers, risk items, win probability, and a six-axis scoring breakdown. Uses `validated_llm_call` with retries, and falls back to a neutral `conditional_go` result if JSON validation fails. A separate `record_outcome()` writes bid results back to the feedback store.
+
+**Dependencies:** `ai_engine`
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `scope_summary` | str | yes | — | Summary of the work being procured |
+| `requirements` | str | no | `''` | Key RFP requirements (text or JSON list) |
+| `evaluation_criteria` | str | no | `''` | Evaluation criteria (text or JSON list) |
+| `budget` | str | no | `Not disclosed` | Stated budget |
+
+**Output schema:**
+
+| Key | Type | Description |
+|---|---|---|
+| `bid_score` | int | Overall attractiveness 0–100 |
+| `bid_recommendation` | str | `go` \| `no_bid` \| `conditional_go` |
+| `disqualifiers` | list | Hard reasons to no-bid |
+| `risks` | list | `{risk, severity, mitigation}` |
+| `rationale` | str | Explanation of the recommendation |
+| `estimated_win_probability` | int | Estimated win % |
+| `scoring_breakdown` | dict | `{strategic_fit, relationship, win_probability_raw, resource_fit, margin_potential, competition_level}` each 1–5 |
+| `_validated` | bool | Added by the output validator |
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/rfp_bid_evaluator \
+  -H "Content-Type: application/json" \
+  -d '{"scope_summary": "Managed cloud migration for a federal agency"}'
+```
+
+
+---
+
+### `rfp_competitor_analyst`
+
+Runs two web searches (incumbent/award context and scope-based contract awards), then asks the LLM to map the competitive landscape for an RFP: known incumbents, likely bidders, per-competitor strengths and weaknesses, differentiation angles, and ghosting opportunities. Identified incumbents and bidders are also upserted into the living `CompetitorGraph` (when available) with the RFP appearance recorded. Falls back to an all-empty structured result if the LLM output is not parseable.
+
+**Dependencies:** `ai_engine`, `search_engine`
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `rfp_title` | str | yes | — | RFP title |
+| `scope_summary` | str | no | `''` | Scope summary |
+| `issuer` | str | no | `''` | Issuing organization |
+
+**Output schema:**
+
+| Key | Type | Description |
+|---|---|---|
+| `known_incumbents` | list | Companies holding related contracts |
+| `likely_bidders` | list | Companies likely to bid |
+| `competitor_strengths` | dict | Competitor → list of strengths |
+| `competitor_weaknesses` | dict | Competitor → list of weaknesses |
+| `differentiation_angles` | list | How our offering stands apart |
+| `ghosting_opportunities` | list | Competitor weaknesses to address implicitly |
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/rfp_competitor_analyst \
+  -H "Content-Type: application/json" \
+  -d '{"rfp_title": "Enterprise Cloud Migration Services", "issuer": "GSA"}'
+```
+
+
+---
+
+### `rfp_compliance_matrix_builder`
+
+Turns parsed RFP requirements into a compliance matrix mapping every requirement to the proposal section and response location that will address it, tagging each item with its requirement type, keywords, status, and notes. It also reports counts of "shall" and "should" requirements. Uses `validated_llm_call` (required key `matrix`) and, on parse failure, returns an empty matrix with an `error` field.
+
+**Dependencies:** `ai_engine`
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `requirements` | str | yes | — | Requirement objects (JSON) or raw requirements text |
+| `rfp_title` | str | no | `''` | RFP title for context |
+
+**Output schema:**
+
+| Key | Type | Description |
+|---|---|---|
+| `matrix` | list | `{req_id, text, type, section, response_location, keywords, status, notes}` |
+| `total_shall` | int | Count of "shall" requirements |
+| `total_should` | int | Count of "should" requirements |
+| `error` | str | Present only when parsing failed |
+| `_validated` | bool | Added by the output validator |
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/rfp_compliance_matrix_builder \
+  -H "Content-Type: application/json" \
+  -d '{"requirements": "[{\"req_id\": \"L-1\", \"text\": \"Offeror shall provide 24/7 support\", \"type\": \"shall\"}]"}'
+```
+
+
+---
+
+### `rfp_consistency_checker`
+
+Red-team pass over a finished proposal: cross-references every written section against the compliance matrix to flag coverage gaps, inconsistencies, weak arguments, and missing proof. Returns the issue list with severity and recommendations, an estimated coverage percentage of "shall" requirements, uncovered requirement ids, an overall red-team quality score, strengths, and the top improvement priorities. Falls back to a zeroed result (with the raw response as the first priority) if the LLM emits no JSON.
+
+**Dependencies:** `ai_engine`
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `sections` | str | no | `''` | Written sections (dict-as-text or prose) |
+| `compliance_matrix` | str | no | `''` | Compliance matrix (JSON list or text) |
+| `rfp_title` | str | no | `''` | RFP title |
+
+**Output schema:**
+
+| Key | Type | Description |
+|---|---|---|
+| `issues` | list | `{section, type, description, severity, recommendation}` |
+| `coverage_pct` | int | % of "shall" requirements addressed |
+| `uncovered_requirements` | list | Requirement ids not addressed |
+| `red_team_score` | int | Overall proposal quality 0–100 |
+| `strengths` | list | Strong points |
+| `improvement_priorities` | list | Top fixes before submission |
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/rfp_consistency_checker \
+  -H "Content-Type: application/json" \
+  -d '{}'
+```
+
+
+---
+
+### `rfp_customer_researcher`
+
+Researches the RFP issuer to inform win strategy: runs web searches on the organization's strategic priorities and recent procurement news, injects live market signals when a `market_signal_provider` is available, and surfaces known CRM contacts at the issuer ahead of scraped web context. The LLM returns strategic priorities, pain points, recent news, leadership focus, budget environment, implied intent, and ghost-worthy intel. When market signals or CRM contacts exist they are added to the result as `market_signals` / `known_contacts`.
+
+**Dependencies:** `ai_engine`, `search_engine`, `market_signal_provider`
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `issuer` | str | yes | — | Issuing organization |
+| `scope_summary` | str | no | `''` | RFP scope |
+| `naics` | str | no | `''` | NAICS code |
+
+**Output schema:**
+
+| Key | Type | Description |
+|---|---|---|
+| `strategic_priorities` | list | Documented organizational priorities |
+| `pain_points` | list | Inferred problems |
+| `recent_news` | list | Relevant recent announcements |
+| `leadership_focus` | str | Current leadership themes |
+| `budget_environment` | str | Growing / flat / constrained |
+| `implied_intent` | str | What they really want beyond the RFP |
+| `ghost_worthy_intel` | str | Intel for ghosting incumbents/competitors |
+| `market_signals` | dict | Present when live signals were injected |
+| `known_contacts` | list | `{name, role, email}` from the CRM, when found |
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/rfp_customer_researcher \
+  -H "Content-Type: application/json" \
+  -d '{"issuer": "Department of Veterans Affairs"}'
+```
+
+
+---
+
+### `rfp_ingester`
+
+Parses an RFP from a URL, a local file path (`.pdf`/`.docx`/`.txt`), or pasted text into structured JSON. URLs are fetched with trafilatura (falling back to requests + BeautifulSoup), PDFs are read with pypdf and low-text pages fall back to vision OCR via pdf2image, and docx files are read with python-docx. The LLM then extracts title, issuer, deadline, scope, evaluation criteria, requirements, page limits, budget, and required attachments; the raw text is truncated to 5,000 characters and echoed back alongside the source. It also exposes `analyze_visual_elements()` for chart/table extraction from a PDF.
+
+**Dependencies:** `ai_engine`
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `rfp_source` | str | yes | — | URL, absolute file path, or raw RFP text |
+
+**Output schema:**
+
+| Key | Type | Description |
+|---|---|---|
+| `title` | str | RFP title |
+| `issuer` | str | Issuing organization |
+| `deadline` | str | Submission deadline |
+| `scope_summary` | str | 3–5 sentence scope summary |
+| `evaluation_criteria` | list | `{criterion, weight_pct, description}` |
+| `requirements` | list | `{req_id, text, type, section}` |
+| `page_limits` | dict | `{total, technical, management, past_performance, pricing, notes}` |
+| `budget` | str | Stated budget or `Not disclosed` |
+| `attachments_required` | list | Required forms and attachments |
+| `raw_text` | str | First 5,000 chars of extracted text |
+| `source` | str | Echo of `rfp_source` |
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/rfp_ingester \
+  -H "Content-Type: application/json" \
+  -d '{"rfp_source": "https://example.gov/solicitations/RFP-2026-001.pdf"}'
+```
+
+
+---
+
+### `rfp_section_writer`
+
+Writes one proposal section at a time (executive summary, technical approach, management plan, past performance, personnel, pricing narrative, corporate capabilities), applying section-specific writing instructions and weaving in win themes and company context. It retrieves relevant past sections and past winning sections from the memory store to improve consistency, and logs each written section back to memory. The LLM returns markdown content with a word count, addressed requirements, `[PLACEHOLDER]` markers, and reviewer notes; unparseable output is returned as raw text.
+
+**Dependencies:** `ai_engine`
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `section_name` | str | yes | — | Section to write (e.g. `executive_summary`, `technical_approach`) |
+| `requirements` | str | no | `''` | Relevant requirements |
+| `win_themes` | str | no | `''` | Win themes to weave in |
+| `company_context` | str | no | `''` | Company KB context (past performance, capabilities, personnel) |
+| `sow_excerpt` | str | no | `''` | Relevant SOW text |
+
+**Output schema:**
+
+| Key | Type | Description |
+|---|---|---|
+| `section_name` | str | Echo of the section |
+| `content` | str | Full section in Markdown |
+| `word_count` | int | Approximate word count |
+| `requirements_addressed` | list | Req ids or brief descriptions addressed |
+| `placeholders` | list | Items marked `[PLACEHOLDER]` needing human input |
+| `notes` | str | Reviewer notes or flagged gaps |
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/rfp_section_writer \
+  -H "Content-Type: application/json" \
+  -d '{"section_name": "executive_summary"}'
+```
+
+
+---
+
+### `rfp_win_strategy_builder`
+
+Synthesizes evaluation criteria, customer research, and competitor analysis into a win strategy: 3–5 win themes (each with headline, proof points, ghosting angle, and criteria addressed), a solution outline, an executive-summary blueprint, discriminators, and a pricing-strategy hint. Historically winning themes from `FeedbackStore` for the NAICS are injected into the prompt and used to stably re-rank the generated themes upward. Uses `validated_llm_call` (required key `win_themes`) with a structured fallback; always returns `historical_win_themes_considered`.
+
+**Dependencies:** `ai_engine`
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `evaluation_criteria` | str | no | `''` | Evaluation criteria (text or JSON list) |
+| `customer_research` | str | no | `''` | Output of `rfp_customer_researcher` |
+| `competitor_analysis` | str | no | `''` | Output of `rfp_competitor_analyst` |
+| `rfp_title` | str | no | `''` | RFP title |
+
+**Output schema:**
+
+| Key | Type | Description |
+|---|---|---|
+| `win_themes` | list | `{theme, headline, proof_points, ghosting_angle, evaluation_criteria_addressed}` |
+| `solution_outline` | dict | `{approach_summary, key_phases, staffing_strategy, risk_mitigation_highlights}` |
+| `executive_summary_blueprint` | str | 3–4 sentence outline |
+| `discriminators` | list | Top 3 unique qualifications |
+| `pricing_strategy_hint` | str | Price positioning guidance |
+| `historical_win_themes_considered` | list | Winning themes pulled from history |
+| `_validated` | bool | Added by the output validator |
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/rfp_win_strategy_builder \
+  -H "Content-Type: application/json" \
+  -d '{}'
+```
+
+
+---
+
+### `sec_edgar_tool`
+
+Searches SEC EDGAR's full-text search index for a company's filings by form type and returns structured filing records (company name, CIK, form type, date, filing index URL, description). Uses a configurable User-Agent from settings and never raises: HTTP or missing-dependency errors come back as `{status: error, error: ...}`.
+
+**Dependencies:** none
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `company` | str | yes | — | Company name to search for |
+| `form_type` | str | no | `10-K` | SEC form type (e.g. `10-K`, `10-Q`, `8-K`) |
+| `max_results` | int | no | 5 | Maximum filings to return |
+
+**Output schema:**
+
+| Key | Type | Description |
+|---|---|---|
+| `status` | str | `success` or `error` |
+| `company` | str | Echo of the queried company |
+| `form_type` | str | Form type queried |
+| `filings` | list | `{company, cik, form_type, date, url, description}` |
+| `count` | int | Number of filings returned |
+| `error` | str | Present when `status` is `error` |
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/sec_edgar_tool \
+  -H "Content-Type: application/json" \
+  -d '{"company": "Apple Inc"}'
+```
+
+
+---
+
+### `security_auditor`
+
+Read-only fleet security audit over SSH. On each host it runs a script that detects known cryptominer process names, counts failed SSH attempts in the last 2,000 auth-log lines, counts `authorized_keys` entries, lists listening ports, shows recent logins, and dumps cron entries. Cryptominers and >100 failed SSH attempts become critical findings; when `include_ai_analysis` is set, the LLM summarizes posture into critical issues, warnings, and immediate actions.
+
+**Dependencies:** `ai_engine`
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `hosts` | str | no | `all` | `all`, a hostname, `role:X`, or `tag:X` |
+| `include_ai_analysis` | bool | no | `true` | Whether to generate the LLM posture summary |
+
+**Output schema:**
+
+| Key | Type | Description |
+|---|---|---|
+| `servers` | list | Per host: `{hostname, ip, reachable, miners_found, failed_ssh_24h, auth_key_count, listening_ports, last_logins, cron_entries}` (or `error`) |
+| `critical_findings` | list | `{hostname, ip, issue, detail}` for `CRYPTOMINER` / `HIGH_FAILED_SSH` |
+| `analysis` | str | LLM security-posture summary (may be empty) |
+| `hosts_audited` | int | Number of hosts reported |
+| `error` | str | Present with an empty `servers` list when no host matches |
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/security_auditor \
+  -H "Content-Type: application/json" \
+  -d '{}'
+```
+
+---
+
+### `service_manager`
+
+Runs a `systemctl` action against one or more fleet hosts over SSH. Every mutating action defaults to `dry_run=True`, which returns the planned command and target hostnames without executing anything; read-only actions (`status`, `is-active`, `is-enabled`, `journal`) always execute. Host selectors may be a hostname, IP, `role:X`, `tag:X`, or a list, and are resolved through the fleet inventory.
+
+**Dependencies:** none
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `action` | str | yes | — | `start\|stop\|restart\|reload\|enable\|disable\|status\|journal` (also accepts `is-active`, `is-enabled`) |
+| `service` | str | yes | — | systemd unit name |
+| `host` | str | no | `''` | Hostname, IP, `role:X`, `tag:X`, or list; empty → all hosts |
+| `dry_run` | bool | no | `True` | When true, return the command instead of running it (mutating actions only) |
+| `journal_lines` | int | no | `50` | Journal lines fetched for the `journal` action |
+
+**Output schema:**
+
+| Key | Type | Description |
+|---|---|---|
+| `action` | str | Normalised action that ran |
+| `service` | str | Unit name |
+| `dry_run` | bool | Whether anything was actually executed |
+| `planned_command` | str | Command that would run (dry-run only) |
+| `target_hosts` | list | Resolved hostnames (dry-run only) |
+| `results` | list | Per-host command results (empty on dry-run) |
+| `success_count` | int | Hosts where the command succeeded (executed only) |
+| `fail_count` | int | Hosts where it failed (executed only) |
+| `error` | str | Present instead of the above when the action or host match is invalid |
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/service_manager \
+  -H "Content-Type: application/json" \
+  -d '{"action": "restart", "service": "caddy", "dry_run": false}'
+```
+
+
+---
+
+### `service_status_checker`
+
+Queries `systemctl show` for one unit across the fleet and aggregates the results into running/failed/not-found/inactive counts with per-host detail. Unreachable hosts are reported as `reachable=false` rather than aborting the sweep.
+
+**Dependencies:** none
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `service` | str | yes | — | systemd unit name (e.g. `caddy`, `postgresql`) |
+| `hosts` | str | no | `'all'` | Host selector or list; `all` sweeps the whole fleet |
+
+**Output schema:**
+
+| Key | Type | Description |
+|---|---|---|
+| `service` | str | Unit checked |
+| `statuses` | list | Per-host objects (`hostname`, `ip`, `active_state`, `sub_state`, `load_state`, `reachable`, `error`, `raw_output`) |
+| `running_count` | int | Hosts with `ActiveState=active` |
+| `failed_count` | int | Hosts with `ActiveState=failed` |
+| `not_found_count` | int | Hosts where the unit is not installed |
+| `inactive_count` | int | Hosts with `ActiveState=inactive` |
+| `error` | str | Present when no hosts matched |
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/service_status_checker \
+  -H "Content-Type: application/json" \
+  -d '{"service": "postgresql", "hosts": "all"}'
+```
+
+
+---
+
+### `skills_list`
+
+Lists installed markdown skills from the `SkillRegistry`, optionally narrowing by category and/or a semantic query search. Returns a plain list of summaries rather than a wrapper object; each item flags whether the skill has a body (`has_body`).
+
+**Dependencies:** none
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `category` | str | no | `''` | Exact category filter |
+| `query` | str | no | `''` | When set, ranks skills via `SkillRegistry.search` (top 50) |
+
+**Output schema:**
+
+The result is a `list` of objects, each with:
+
+| Key | Type | Description |
+|---|---|---|
+| `name` | str | Skill name |
+| `category` | str | Skill category |
+| `description` | str | One-line description |
+| `type` | str | Always `markdown_skill` |
+| `has_body` | bool | Whether the skill carries runnable instructions |
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/skills_list \
+  -H "Content-Type: application/json" \
+  -d '{"category": "research"}'
+```
+
+
+---
+
+### `skills_run`
+
+Runs a markdown skill by name. With no instruction/query text it returns the skill's body and metadata (`status: ready`); with text it delegates to `SkillRunner`, which substitutes the text as `$ARGUMENTS` and drives the AI engine. Unknown skills return an error object.
+
+**Dependencies:** `ai_engine`
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `skill` | str | yes | — | Skill name to run |
+| `instruction` | str | no | `''` | Instruction text; takes precedence over `query` |
+| `query` | str | no | `''` | Fallback instruction text |
+
+**Output schema:**
+
+| Key | Type | Description |
+|---|---|---|
+| `status` | str | `ready` (no instruction), `error` (unknown skill), or the runner's status |
+| `name` / `skill` | str | Skill name |
+| `body` | str | Skill instructions (inspect mode) |
+| `category` | str | Category (inspect mode) |
+| `description` | str | Description (inspect mode) |
+| `error` | str | Present on unknown skill |
+
+When an instruction is supplied, the remaining payload is the `SkillRunner` result (free-form LLM output keyed by the runner).
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/skills_run \
+  -H "Content-Type: application/json" \
+  -d '{"skill": "humanizer", "instruction": "Tighten this paragraph: ..."}'
+```
+
+
+---
+
+### `slack_tool`
+
+Posts a message to a Slack channel through an incoming webhook. The webhook comes from the `webhook_url` parameter or `tools.slack.webhook_url` in config; when neither is set it returns an error instead of raising. Success requires HTTP 200 with body `ok`.
+
+**Dependencies:** none
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `channel` | str | yes | — | Target channel (e.g. `#general`) |
+| `message` | str | yes | — | Message text |
+| `webhook_url` | str | no | `''` | Overrides the configured webhook |
+| `username` | str | no | `'Thuon'` | Bot display name |
+| `icon_emoji` | str | no | `':robot_face:'` | Bot icon emoji |
+
+**Output schema:**
+
+| Key | Type | Description |
+|---|---|---|
+| `status` | str | `success` or `error` |
+| `channel` | str | Channel posted to (success) |
+| `message` | str | First 200 chars of the sent text (success) |
+| `webhook_used` | bool | Whether a webhook was supplied (success) |
+| `error` | str | Failure reason (error) |
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/slack_tool \
+  -H "Content-Type: application/json" \
+  -d '{"channel": "#general", "message": "Nightly deploy finished"}'
+```
+
+
+---
+
+### `social_post_writer`
+
+Generates a platform-specific social post from an idea, applying per-platform rules (LinkedIn long-form, Twitter/X 280-char threads, Instagram captions) and returning structured JSON. Falls back to a plain-text post if the model doesn't emit parseable JSON.
+
+**Dependencies:** `ai_engine`
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `idea` | str | yes | — | Topic of the post |
+| `platform` | str | no | `'linkedin'` | `linkedin`, `twitter`, or `instagram` |
+| `context` | str | no | `''` | Trending context (first 800 chars used) |
+| `tone` | str | no | `''` | Overrides the platform default tone |
+
+**Output schema:**
+
+| Key | Type | Description |
+|---|---|---|
+| `post_text` | str | Complete post ready to publish |
+| `hashtags` | list | Hashtags included |
+| `character_count` | int | Length of `post_text` |
+| `suggested_media_prompt` | str | Image/graphic idea to pair with the post |
+| `platform` | str | Platform targeted |
+| `thread_tweets` | list | Individual tweets (Twitter threads only) |
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/social_post_writer \
+  -H "Content-Type: application/json" \
+  -d '{"idea": "Why small teams ship faster with boring tech", "platform": "linkedin"}'
+```
+
+
+---
+
+### `social_trend_researcher`
+
+Searches recent news around an idea, then asks the model for platform-aware trending angles, hashtag suggestions, audience insights, and content angles. Always returns a dict even when the model emits no JSON (fields degrade to empty defaults).
+
+**Dependencies:** `ai_engine`, `search_engine`
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `idea` | str | yes | — | Post idea to research |
+| `platforms` | list | no | `['linkedin', 'twitter']` | Target platforms |
+
+**Output schema:**
+
+| Key | Type | Description |
+|---|---|---|
+| `context_summary` | str | 2-3 sentence landscape summary |
+| `trends` | list | Per-platform objects with `platform`, `trending_angle`, `hashtags`, `best_post_time`, `engagement_type` |
+| `hashtag_suggestions` | dict | `{linkedin: [...], twitter: [...]}` |
+| `audience_insights` | str | Who cares about the topic and why |
+| `content_angles` | list | 3-5 distinct angles |
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/social_trend_researcher \
+  -H "Content-Type: application/json" \
+  -d '{"idea": "AI agents in customer support"}'
+```
+
+
+---
+
+### `sql_executor`
+
+Executes SQL against the configured PostgreSQL database via `psycopg2`, with parameterised queries, optional readonly enforcement (only `SELECT`, `WITH`, `EXPLAIN`), and row limiting. Readonly mode is on by default; a row cap sets `truncated=True` when more rows exist.
+
+**Dependencies:** `db_handler`
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `sql` | str | yes | — | SQL query to execute |
+| `params` | dict | no | `{}` | Query parameters for parameterised execution |
+| `readonly` | bool | no | `True` | Reject queries not starting with `SELECT`, `WITH`, or `EXPLAIN` |
+| `max_rows` | int | no | `1000` | Maximum rows returned; excess sets `truncated=True` |
+
+**Output schema:**
+
+| Key | Type | Description |
+|---|---|---|
+| `status` | str | `success` or `error` |
+| `sql` | str | First 200 chars of the query (success) |
+| `columns` | list | Result column names |
+| `rows` | list | Row dicts |
+| `count` | int | Number of rows returned |
+| `truncated` | bool | Whether the row cap was hit |
+| `execution_time_ms` | int | Wall-clock execution time |
+| `error` | str | Failure reason (error) |
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/sql_executor \
+  -H "Content-Type: application/json" \
+  -d '{"sql": "SELECT id, title FROM rfps ORDER BY created_at DESC LIMIT 5"}'
+```
+
+
+---
+
+### `strategic_planning`
+
+Turns an agreed strategy into a cascaded plan using a named framework from the strategy catalog (Hoshin Kanri, Balanced Scorecard, 4DX, EOS/Traction). Objectives are normalised with measurable KPIs (targets clamped), the review cadence is whitelisted, and duplicates are dropped with warnings.
+
+**Dependencies:** `ai_engine`
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `strategy_context` | str | yes | — | Agreed strategy and situation to plan from |
+| `framework` | str | no | `'hoshin-kanri'` | Catalog framework id or short name |
+| `horizon_months` | int | no | `12` | Planning horizon in months (1-60) |
+| `objectives` | list | no | `[]` | Pre-agreed objectives to cascade |
+
+**Output schema:**
+
+| Key | Type | Description |
+|---|---|---|
+| `framework` | str | Resolved catalog framework id |
+| `vision` | str | Vision statement |
+| `horizon_months` | int | Clamped horizon actually used |
+| `objectives` | list | `{objective, level, parent_objective, owner, kpis [{name, target, unit, baseline}], initiatives}` |
+| `objective_count` | int | Number of objectives |
+| `review_cadence` | str | `weekly|monthly|quarterly|annual` |
+| `catchball_notes` | list | Alignment-loop notes |
+| `risks` | list | Planning risks |
+| `status` | str | `success` or `degraded` |
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/strategic_planning \
+  -H "Content-Type: application/json" \
+  -d '{"strategy_context": "Expand into East Africa over 2 years", "framework": "balanced-scorecard"}'
+```
+
+---
+
+### `vector_search`
+
+Semantic vector search over a collection, backed by an injected RAG engine or a local `chromadb` store. Returns ranked documents with text, score, metadata, and id; scores are normalised so higher is better (chroma L2 distances are inverted).
+
+**Dependencies:** `rag_engine`
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `query` | str | yes | — | Search query text |
+| `collection` | str | no | `'default'` | Collection to search |
+| `max_results` | int | no | `10` | Maximum results |
+
+**Output schema:**
+
+| Key | Type | Description |
+|---|---|---|
+| `status` | str | `success` or `error` |
+| `query` | str | Echo of the query |
+| `collection` | str | Collection searched |
+| `results` | list | Objects with `text`, `score`, `metadata`, `id` |
+| `count` | int | Number of results |
+| `error` | str | Failure reason (error) |
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/vector_search \
+  -H "Content-Type: application/json" \
+  -d '{"query": "retention clauses in SaaS contracts", "max_results": 5}'
+```
+
+
+---
+
+### `web_crawler`
+
+Breadth-first crawler starting from a seed URL: fetches pages up to a limit, extracts title and visible text, and enqueues same-domain links (unless `same_domain=False`). Unreachable pages are skipped without aborting the crawl.
+
+**Dependencies:** none
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `seed_url` | str | yes | — | Starting URL |
+| `max_pages` | int | no | `5` | Maximum pages fetched |
+| `same_domain` | bool | no | `True` | Restrict to the seed domain |
+
+**Output schema:**
+
+| Key | Type | Description |
+|---|---|---|
+| `status` | str | `success` or `error` |
+| `seed_url` | str | Starting URL |
+| `pages` | list | Objects with `url`, `title`, `text`, `word_count` |
+| `total_pages` | int | Pages fetched |
+| `links_found` | int | Links discovered |
+| `error` | str | Failure reason (error) |
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/web_crawler \
+  -H "Content-Type: application/json" \
+  -d '{"seed_url": "https://example.com", "max_pages": 3}'
+```
+
+
+---
+
+### `web_fetcher`
+
+Fetches a URL and returns clean extracted text (via trafilatura), the page title, word count, and outbound links. A CSS `selector` narrows extraction to matching elements; raw HTML is returned when `extract_text` is false.
+
+**Dependencies:** none
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `url` | str | yes | — | URL to fetch |
+| `extract_text` | bool | no | `True` | Clean article text (ignored when `selector` is set) |
+| `selector` | str | no | `''` | CSS selector for focused extraction |
+
+**Output schema:**
+
+| Key | Type | Description |
+|---|---|---|
+| `status` | str | `success` or `error` |
+| `url` | str | URL fetched |
+| `title` | str | Page title |
+| `text` | str | Extracted content |
+| `word_count` | int | Words in `text` |
+| `links` | list | Absolute outbound URLs |
+| `error` | str | Failure reason (error) |
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/web_fetcher \
+  -H "Content-Type: application/json" \
+  -d '{"url": "https://example.com/blog/post"}'
+```
+
+
+---
+
+### `website_change_assembler`
+
+Writes finalized page content (markdown with optional title/meta frontmatter) into the static site repo, or into `thuon_platform/data/website_output` when no repo is configured. It never commits or pushes — it returns the suggested commit message for a human to review and run.
+
+**Dependencies:** `ai_engine`
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `page_path` | str | no | `'/'` | URL path (`/`, `/about`, ...) |
+| `optimized_content` | str | no | `''` | Markdown content for the page |
+| `title_tag` | str | no | `''` | SEO title (frontmatter) |
+| `meta_description` | str | no | `''` | SEO description (frontmatter) |
+
+**Output schema:**
+
+| Key | Type | Description |
+|---|---|---|
+| `files_written` | list | Absolute paths written |
+| `change_summary` | str | Pages updated plus any per-page errors |
+| `git_commit_message` | str | Suggested commit message |
+| `repo_path` | str | Target repo path (or configured path) |
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/website_change_assembler \
+  -H "Content-Type: application/json" \
+  -d '{"page_path": "/about", "optimized_content": "# About us\nWe build ...", "title_tag": "About | Acme", "meta_description": "Who we are."}'
+```
+
+
+---
+
+### `website_content_auditor`
+
+Fetches a page (trafilatura, falling back to requests + BeautifulSoup) and asks the model to critique content quality and SEO. Returns a structured audit with tone, keywords, readability/SEO issues, estimated freshness, and a 0-100 quality score; falls back to a minimal dict when the model emits no JSON.
+
+**Dependencies:** `ai_engine`
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `url` | str | yes | — | Page URL to audit |
+| `page_path` | str | no | `'/'` | Path label passed to the model |
+
+**Output schema:**
+
+| Key | Type | Description |
+|---|---|---|
+| `current_content` | str | Cleaned readable page text |
+| `word_count` | int | Word count |
+| `tone` | str | `formal\|conversational\|technical\|marketing` |
+| `top_keywords` | list | Top 5 keywords |
+| `readability_issues` | list | Jargon, passive voice, long sentences, ... |
+| `seo_issues` | list | Missing keywords, thin content, ... |
+| `last_updated_est` | str | Best guess at last update |
+| `content_gaps` | list | Topics that should be present |
+| `overall_quality_score` | int | 0-100 |
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/website_content_auditor \
+  -H "Content-Type: application/json" \
+  -d '{"url": "https://example.com/services"}'
+```
+
+
+---
+
+### `website_gap_analyzer`
+
+Compares a page's current content against search-derived industry context and the company's capabilities, producing a prioritized list of missing topics, stale claims, SEO gaps, and competitor advantages. Uses `validated_llm_call`; on parse failure it returns empty lists with the raw text in `improvement_priority`.
+
+**Dependencies:** `ai_engine`, `search_engine`
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `current_content` | str | yes | — | Existing page text |
+| `target_audience` | str | no | `''` | Audience (defaults to business decision makers) |
+| `page_path` | str | no | `'/'` | Page path, used in the competitor search query |
+
+**Output schema:**
+
+| Key | Type | Description |
+|---|---|---|
+| `missing_topics` | list | Important topics absent from the page |
+| `outdated_claims` | list | Statements that may be stale |
+| `seo_gaps` | list | Keywords/topics to target |
+| `competitor_advantages` | list | Things competitors cover that you don't |
+| `improvement_priority` | list | Top 5 changes ordered by impact |
+| `recommended_structure` | list | Suggested section order |
+| `value_propositions_to_add` | list | Strengths not yet highlighted |
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/website_gap_analyzer \
+  -H "Content-Type: application/json" \
+  -d '{"current_content": "# Consulting\nWe help teams ...", "target_audience": "CTOs"}'
+```
+
+
+---
+
+### `website_section_writer`
+
+Rewrites or creates conversion-focused copy for a page or section, incorporating improvement notes, company context, audience, and tone. Returns structured JSON with the new markdown, a change summary, keywords, and headline suggestions; falls back to raw model text if JSON parsing fails.
+
+**Dependencies:** `ai_engine`
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `section_name` | str | yes | — | Page or section to write |
+| `current_content` | str | no | `''` | Existing copy to improve |
+| `improvements` | list | no | `[]` | Improvement notes to apply |
+| `target_audience` | str | no | `''` | Audience (defaults to business decision makers) |
+
+**Output schema:**
+
+| Key | Type | Description |
+|---|---|---|
+| `new_content` | str | Rewritten markdown |
+| `change_summary` | str | What changed and why |
+| `seo_keywords` | list | Keywords naturally incorporated |
+| `word_count` | int | Length of the new copy |
+| `headline` | str | Proposed H1 |
+| `subheadline` | str | Supporting H2/tagline |
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/website_section_writer \
+  -H "Content-Type: application/json" \
+  -d '{"section_name": "pricing hero", "current_content": "Our plans ...", "target_audience": "startup founders"}'
+```
+
+
+---
+
+### `website_seo_optimizer`
+
+Rewrites page content with SEO improvements and generates metadata: title tag, meta description, heading structure, schema suggestion, canonical URL, and Open Graph fields. Falls back to the original content with empty metadata if the model doesn't return JSON.
+
+**Dependencies:** `ai_engine`
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `content` | str | yes | — | Page content to optimize |
+| `page_path` | str | no | `'/'` | Page path |
+| `target_keywords` | list | no | `[]` | Keywords to target |
+
+**Output schema:**
+
+| Key | Type | Description |
+|---|---|---|
+| `optimized_content` | str | SEO-improved markdown |
+| `title_tag` | str | 50-60 char title with primary keyword |
+| `meta_description` | str | 150-160 char description |
+| `heading_structure` | list | `[{level, text}]` |
+| `schema_markup_suggestion` | str | Recommended schema type |
+| `canonical_url` | str | Canonical URL path |
+| `og_title` | str | Open Graph title |
+| `og_description` | str | Open Graph description |
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/website_seo_optimizer \
+  -H "Content-Type: application/json" \
+  -d '{"content": "# Cloud security\nWe protect ...", "page_path": "/cloud-security", "target_keywords": ["cloud security", "SOC 2"]}'
+```
+
+
+---
+
+### `weekly_review_generator`
+
+Builds an executive weekly review by pulling context from the RFP tracker, task store, calendar, memory store, and company profile, then having the model synthesize a structured JSON report. No input is required; `week_ending` defaults to the most recent Friday. Every data source is best-effort, so missing stores simply drop out of the context.
+
+**Dependencies:** `ai_engine`, `company_profile`
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `week_ending` | string | no | `''` | ISO date; empty → last Friday |
+
+**Output schema:**
+
+| Key | Type | Description |
+|---|---|---|
+| `week_ending` | str | Week-ending date |
+| `headline` | str | One-sentence characterization of the week |
+| `wins` | list | Notable achievements |
+| `pipeline` | dict | `summary`, `active_rfps`, `upcoming_deadlines`, `opportunities_added`, `opportunities_advanced` |
+| `tasks` | dict | `completed_this_week`, `overdue`, `due_next_week`, `top_priorities` |
+| `upcoming_key_dates` | list | `{date, event, action_required}` |
+| `risks_and_blockers` | list | `{risk, severity, mitigation}` |
+| `focus_next_week` | list | Top 3 priorities |
+| `metrics_snapshot` | dict | `rfps_active`, `tasks_pending`, `tasks_overdue`, `days_until_next_deadline` |
+| `notes` | str | Additional observations |
+
+If JSON parsing fails, only `headline` and `notes` are returned.
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/weekly_review_generator \
+  -H "Content-Type: application/json" \
+  -d '{}'
+```
+
+
+---
+
+### `whisper_transcriber`
+
+Transcribes an audio or video file with OpenAI Whisper, returning the full transcript, detected language, timestamped segments, and duration. Language can be forced; model size trades speed for accuracy. Missing dependency or file path returns an error object rather than raising.
+
+**Dependencies:** none
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `file_path` | str | yes | — | Path to the audio/video file |
+| `language` | str | no | `''` | BCP-47 code to force; empty → auto-detect |
+| `model_size` | str | no | `'base'` | `tiny`, `base`, `small`, `medium`, `large` |
+
+**Output schema:**
+
+| Key | Type | Description |
+|---|---|---|
+| `status` | str | `success` or `error` |
+| `file_path` | str | File transcribed |
+| `text` | str | Full transcript |
+| `language` | str | Detected/forced language |
+| `segments` | list | `{start, end, text}` per segment |
+| `duration_seconds` | float | Derived from the last segment's end |
+| `model_size` | str | Model used |
+| `error` | str | Failure reason (error) |
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/whisper_transcriber \
+  -H "Content-Type: application/json" \
+  -d '{"file_path": "/data/calls/discovery-call.mp3", "model_size": "small"}'
+```

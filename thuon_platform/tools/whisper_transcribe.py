@@ -1,38 +1,69 @@
 import os
+import re
 from typing import Any
+
+_MODEL_SIZES = ('tiny', 'base', 'small', 'medium', 'large', 'large-v2', 'large-v3', 'turbo')
+_LANGUAGE = re.compile(r'^[a-z]{2,3}(-[A-Za-z]{2,4})?$')
+
+
+def _normalise_segments(raw) -> list[dict]:
+	segments: list[dict] = []
+	for seg in raw if isinstance(raw, list) else []:
+		if not isinstance(seg, dict):
+			continue
+		try:
+			start = max(0.0, float(seg.get('start', 0)))
+			end = max(start, float(seg.get('end', start)))
+		except (TypeError, ValueError):
+			continue
+		text = str(seg.get('text') or '').strip()
+		if not text:
+			continue
+		segments.append({'start': start, 'end': end, 'text': text})
+	return sorted(segments, key=lambda s: s['start'])
 
 
 class WhisperTranscriber:
 
 	def transcribe(self, file_path: str, language: str = '', model_size: str = 'base') -> dict[str, Any]:
+		file_path = str(file_path or '').strip()
+		if not file_path:
+			return {'status': 'error', 'error': 'file_path is required'}
+		if not os.path.isfile(file_path):
+			return {'status': 'error', 'error': f'File not found: {file_path}'}
+
+		language = str(language or '').strip()
+		if language and not _LANGUAGE.match(language):
+			return {
+				'status': 'error',
+				'error': f'invalid language code {language!r} (expected e.g. "en" or "en-US")',
+			}
+		model_size = str(model_size or 'base').strip().lower()
+		if model_size not in _MODEL_SIZES:
+			return {
+				'status': 'error',
+				'error': f'unknown model_size {model_size!r}; expected one of {list(_MODEL_SIZES)}',
+			}
+
 		try:
 			try:
 				import whisper
 			except ImportError:
 				return {'status': 'error', 'error': 'openai-whisper not installed. Run: uv add openai-whisper'}
 
-			if not os.path.exists(file_path):
-				return {'status': 'error', 'error': f'File not found: {file_path}'}
-
 			model = whisper.load_model(model_size)
-			options: dict[str, Any] = {} if not language else {'language': language}
+			options: dict[str, Any] = {'language': language} if language else {}
 			result: dict[str, Any] = model.transcribe(file_path, **options)
 
-			segments = [
-				{'start': float(seg['start']), 'end': float(seg['end']), 'text': str(seg['text'])}
-				for seg in result.get('segments', [])
-			]
-
-			# derive duration from last segment's end time
-			duration = float(segments[-1]['end']) if segments else 0.0
+			segments = _normalise_segments(result.get('segments'))
 
 			return {
 				'status': 'success',
 				'file_path': file_path,
-				'text': result['text'],
-				'language': result['language'],
+				'text': str(result.get('text') or '').strip(),
+				'language': str(result.get('language') or language or '').lower(),
 				'segments': segments,
-				'duration_seconds': duration,
+				'duration_seconds': max((s['end'] for s in segments), default=0.0),
 				'model_size': model_size,
 			}
 		except Exception as e:

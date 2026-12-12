@@ -193,8 +193,10 @@ class RFPTracker:
 				'thresholds': {'auto_go': float, 'auto_no_bid': float},
 			}
 
-		Thresholds start at 87/40 and are nudged by historical win-rate data
-		from FeedbackStore so they tighten as more bids are recorded.
+		Thresholds start at 87/40. Once enough bids are decided they are
+		derived from the score distribution of won versus lost bids
+		(FeedbackStore.score_thresholds); below that sample size a win-rate
+		nudge applies instead.
 		"""
 		record = self._records.get(rfp_id)
 		if record is None:
@@ -208,24 +210,31 @@ class RFPTracker:
 		threshold_go  = 87.0
 		threshold_out = 40.0
 
-		# Adjust from historical win rate
+		# Adjust from learned bid outcomes
 		try:
 			from core.feedback_store import get_feedback_store
 			store = get_feedback_store()
-			wr = store.win_rate(
-				naics=getattr(record, 'naics', ''),
-				issuer=record.issuer,
-			)
-			if wr and isinstance(wr, dict):
-				win_pct = float(wr.get('win_pct', 0))
-				n       = int(wr.get('sample_size', 0))
-				if n >= 5:
-					# Low historical win rate → raise the bar for auto-go
-					if win_pct < 30:
-						threshold_go = min(95.0, threshold_go + 5.0)
-					# High historical win rate → be more aggressive
-					elif win_pct > 60:
-						threshold_go = max(75.0, threshold_go - 5.0)
+			learned = store.score_thresholds(naics=getattr(record, 'naics', ''))
+			if learned:
+				# Enough decided bids: use the score distribution of wins/losses.
+				threshold_go  = float(learned['auto_go'])
+				threshold_out = float(learned['auto_no_bid'])
+			else:
+				# Not enough data yet: fall back to a win-rate nudge.
+				wr = store.win_rate(
+					naics=getattr(record, 'naics', ''),
+					issuer=record.issuer,
+				)
+				if wr and isinstance(wr, dict):
+					win_pct = float(wr.get('win_pct', 0))
+					n       = int(wr.get('sample_size', 0))
+					if n >= 5:
+						# Low historical win rate → raise the bar for auto-go
+						if win_pct < 30:
+							threshold_go = min(95.0, threshold_go + 5.0)
+						# High historical win rate → be more aggressive
+						elif win_pct > 60:
+							threshold_go = max(75.0, threshold_go - 5.0)
 		except Exception:
 			pass
 

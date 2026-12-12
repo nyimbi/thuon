@@ -1,0 +1,4888 @@
+[
+ {
+  "id": "4dx",
+  "slug": "4dx",
+  "name": "4 Disciplines of Execution",
+  "short_name": "4DX",
+  "description": "Execute your most important goals with discipline and accountability amid daily urgencies.",
+  "category": "execution-management",
+  "subcategory": "goal-execution",
+  "purpose": "strategic-execution",
+  "tags": [
+   "execution",
+   "goals",
+   "accountability",
+   "performance",
+   "team-management"
+  ],
+  "originator": "Chris McChesney, Sean Covey, Jim Huling (FranklinCovey)",
+  "year": 2012,
+  "key_principles": [
+   "Discipline 1: Focus on the Wildly Important",
+   "Discipline 2: Act on Lead Measures",
+   "Discipline 3: Keep a Compelling Scoreboard",
+   "Discipline 4: Create a Cadence of Accountability",
+   "The whirlwind will always compete with WIGs"
+  ],
+  "limitations": [
+   "Limited number of goals (1-3 WIGs)",
+   "Requires consistent meeting discipline",
+   "May feel too structured for some cultures",
+   "Focus on specific goals vs. general improvement"
+  ],
+  "best_used_for": [
+   "Executing strategic priorities",
+   "Team goal achievement",
+   "Change management initiatives",
+   "Performance improvement"
+  ],
+  "not_suitable_for": [
+   "Exploratory or innovation work",
+   "Complex systemic change",
+   "Environments requiring rapid pivoting",
+   "Individual goal tracking"
+  ]
+ },
+ {
+  "id": "a3",
+  "slug": "a3",
+  "name": "A3 Problem Solving",
+  "short_name": "A3",
+  "description": "Structured one-page format for problem-solving, continuous improvement, and strategic planning.",
+  "category": "process-improvement",
+  "subcategory": "problem-solving",
+  "purpose": "operational-excellence",
+  "tags": [
+   "problem-solving",
+   "structured-thinking",
+   "communication",
+   "continuous-improvement",
+   "root-cause-analysis"
+  ],
+  "originator": "Toyota Motor Corporation, systematized by John Shook and the Lean Enterprise Institute",
+  "year": 1965,
+  "key_principles": [
+   "Logical thinking flow: Background → Current State → Goal → Root Cause → Countermeasures → Implementation → Follow-up",
+   "PDCA embedded: Plan (left side), Do/Check (middle), Act (right side)",
+   "Visual communication on one page",
+   "Dialogue and consensus building",
+   "Go and see (Genchi Genbutsu)",
+   "Grasp the situation thoroughly before proposing solutions"
+  ],
+  "limitations": [
+   "Requires training and coaching to do well",
+   "May be too rigid for some problems",
+   "One page can feel constraining initially",
+   "Relies on culture of coaching and feedback"
+  ],
+  "best_used_for": [
+   "Operational problem-solving",
+   "Continuous improvement projects",
+   "Proposal development and approval",
+   "Status reporting with problem-solving"
+  ],
+  "not_suitable_for": [
+   "Strategic planning at highest level (though A3s can support)",
+   "Emergency situations requiring immediate action",
+   "Simple problems solvable with quick fixes",
+   "Highly complex analytical work requiring detailed documentation"
+  ]
+ },
+ {
+  "id": "absorptive-capacity",
+  "slug": "absorptive-capacity",
+  "name": "Absorptive Capacity",
+  "short_name": "Absorptive Capacity",
+  "description": "Recognize, assimilate, and apply external knowledge for competitive advantage.",
+  "category": "resource-capability",
+  "subcategory": "learning-innovation",
+  "purpose": "strategic-planning",
+  "tags": [
+   "learning",
+   "knowledge",
+   "innovation",
+   "r&d",
+   "capabilities"
+  ],
+  "originator": "Wesley M. Cohen, Daniel A. Levinthal",
+  "year": 1990,
+  "key_principles": [
+   "Prior knowledge enables new knowledge absorption",
+   "R&D builds capacity beyond direct innovation",
+   "Potential capacity: acquisition and assimilation",
+   "Realized capacity: transformation and exploitation",
+   "Learning is cumulative and path-dependent"
+  ],
+  "limitations": [
+   "Difficult to measure directly",
+   "Requires continuous investment",
+   "May create rigidities in learning",
+   "Context and knowledge domain specific"
+  ],
+  "best_used_for": [
+   "R&D strategy formulation",
+   "Innovation capability building",
+   "Technology acquisition decisions",
+   "Alliance and partnership strategy"
+  ],
+  "not_suitable_for": [
+   "Industries with little external knowledge",
+   "Cost-focused strategies alone",
+   "Short-term operational issues",
+   "Non-innovative business models"
+  ]
+ },
+ {
+  "id": "activity-system-mapping",
+  "slug": "activity-system-mapping",
+  "name": "Activity System Mapping",
+  "short_name": "Activity System",
+  "description": "Map interdependent activities that reinforce strategic positioning through fit.",
+  "category": "positioning-competitive",
+  "subcategory": "competitive-positioning",
+  "purpose": "strategic-planning",
+  "tags": [
+   "activities",
+   "fit",
+   "system",
+   "positioning",
+   "integration"
+  ],
+  "originator": "Michael E. Porter",
+  "year": 1996,
+  "key_principles": [
+   "Strategy is creating fit among activities",
+   "Activities must reinforce each other",
+   "Trade-offs make positions defensible",
+   "Systems are harder to imitate than parts",
+   "Fit increases with competitive advantage"
+  ],
+  "limitations": [
+   "Can become rigid in dynamic markets",
+   "High switching costs if repositioning needed",
+   "Difficult to identify optimal activity set",
+   "May miss disruptive innovations"
+  ],
+  "best_used_for": [
+   "Strategic positioning definition",
+   "Competitive advantage analysis",
+   "Business model design",
+   "Understanding strategic coherence"
+  ],
+  "not_suitable_for": [
+   "Rapidly changing industries alone",
+   "Short-term tactical decisions",
+   "Purely operational improvements",
+   "Financial analysis"
+  ]
+ },
+ {
+  "id": "adkar-model",
+  "slug": "adkar-model",
+  "name": "ADKAR Change Model",
+  "short_name": "ADKAR",
+  "description": "Manage individual change through Awareness, Desire, Knowledge, Ability, and Reinforcement.",
+  "category": "change-management",
+  "subcategory": "individual-change",
+  "purpose": "strategic-execution",
+  "tags": [
+   "change-management",
+   "individual-change",
+   "prosci",
+   "adoption",
+   "behavior-change"
+  ],
+  "originator": "Jeff Hiatt (Prosci)",
+  "year": 1996,
+  "key_principles": [
+   "A - Awareness: Understand why change is needed",
+   "D - Desire: Choose to support and participate",
+   "K - Knowledge: Know how to change",
+   "A - Ability: Implement required skills and behaviors",
+   "R - Reinforcement: Sustain the change over time",
+   "Sequential progression: Must achieve each before next"
+  ],
+  "limitations": [
+   "Individual focus may miss organizational dynamics",
+   "Assumes rational decision-making",
+   "May oversimplify complex change resistance",
+   "Does not address organizational structure"
+  ],
+  "best_used_for": [
+   "Individual change resistance diagnosis",
+   "Training and capability building",
+   "Change readiness assessment",
+   "Manager change coaching"
+  ],
+  "not_suitable_for": [
+   "Organizational structure design",
+   "Strategic planning",
+   "Systemic organizational transformation (use with Kotter)",
+   "Crisis management"
+  ]
+ },
+ {
+  "id": "after-action-review",
+  "slug": "after-action-review",
+  "name": "After Action Review",
+  "short_name": "AAR",
+  "description": "Structured reflection process for learning from experience through four simple questions.",
+  "category": "behavioral-cultural",
+  "subcategory": "learning-reflection",
+  "purpose": "operational-excellence",
+  "tags": [
+   "learning",
+   "reflection",
+   "lessons-learned",
+   "improvement",
+   "team-learning",
+   "knowledge-capture"
+  ],
+  "originator": "U.S. Army Center for Army Lessons Learned (CALL)",
+  "year": 1981,
+  "key_principles": [
+   "Conduct immediately or shortly after action (fresh memory)",
+   "Four questions: What was expected? What happened? Why? What next?",
+   "Participatory - all participants contribute",
+   "Blame-free environment (focus on learning, not fault)",
+   "Focus on identifying both strengths and weaknesses",
+   "Actionable insights and commitments"
+  ],
+  "limitations": [
+   "Requires psychological safety and trust",
+   "Can be superficial if not skillfully facilitated",
+   "May not capture systemic issues beyond team control",
+   "Relies on honest, open participation"
+  ],
+  "best_used_for": [
+   "Project retrospectives and post-mortems",
+   "Training exercises and simulations",
+   "Operational reviews (weekly, monthly cycles)",
+   "Crisis or incident debriefs"
+  ],
+  "not_suitable_for": [
+   "Legal investigations (use formal investigation)",
+   "Performance evaluations (use structured review)",
+   "Situations lacking psychological safety",
+   "When time pressure prevents reflection"
+  ]
+ },
+ {
+  "id": "agile-strategy",
+  "slug": "agile-strategy",
+  "name": "Agile Strategy Execution",
+  "short_name": "Agile Strategy",
+  "description": "Adaptive strategy execution using iterative planning, rapid experimentation, and continuous learning.",
+  "category": "execution-discipline",
+  "subcategory": "adaptive-execution",
+  "purpose": "strategic-execution",
+  "tags": [
+   "agile",
+   "adaptive",
+   "experimentation",
+   "iterative",
+   "learning",
+   "flexibility"
+  ],
+  "originator": "Multiple contributors: Darrell Rigby (Bain), Rita McGrath, Steve Blank, Eric Ries",
+  "year": 2016,
+  "key_principles": [
+   "Strategic intent with tactical flexibility",
+   "Iterative planning in short cycles (quarters, not years)",
+   "Rapid experimentation and validated learning",
+   "Customer collaboration and feedback loops",
+   "Cross-functional empowered teams",
+   "Transparent metrics and progress tracking"
+  ],
+  "limitations": [
+   "May feel chaotic in traditional organizations",
+   "Requires cultural change and trust",
+   "Not all strategic decisions are reversible",
+   "Can lack long-term vision if poorly implemented"
+  ],
+  "best_used_for": [
+   "Innovation and new product development",
+   "Digital transformation initiatives",
+   "Fast-changing competitive environments",
+   "Customer-centric strategy development"
+  ],
+  "not_suitable_for": [
+   "Highly regulated industries with fixed plans",
+   "Capital-intensive industries with long lead times",
+   "Commodity businesses with known playbooks",
+   "Situations requiring long-term commitments upfront"
+  ]
+ },
+ {
+  "id": "ansoff",
+  "slug": "ansoff",
+  "name": "Ansoff Matrix",
+  "short_name": "Ansoff",
+  "description": "Map growth strategies across products and markets to identify expansion opportunities.",
+  "category": "growth-portfolio",
+  "subcategory": "growth-strategy",
+  "purpose": "strategic-planning",
+  "tags": [
+   "growth-strategy",
+   "expansion",
+   "product-strategy",
+   "market-strategy",
+   "diversification"
+  ],
+  "originator": "Igor Ansoff",
+  "year": 1957,
+  "key_principles": [
+   "Growth can come from products, markets, or both",
+   "Risk increases as you move away from existing products/markets",
+   "Market Penetration is lowest risk; Diversification is highest risk",
+   "Each quadrant requires different capabilities and resources",
+   "Strategy should match organizational risk appetite and capabilities"
+  ],
+  "limitations": [
+   "Oversimplifies the new vs. existing dichotomy",
+   "Does not account for competitive dynamics",
+   "Risk assessment is qualitative, not quantitative",
+   "Does not address execution complexity"
+  ],
+  "best_used_for": [
+   "Strategic growth planning and option generation",
+   "Evaluating growth alternatives and their risk profiles",
+   "Portfolio strategy discussions",
+   "M&A strategy development"
+  ],
+  "not_suitable_for": [
+   "Decline or turnaround strategies",
+   "Detailed market entry planning",
+   "Competitive response strategies",
+   "Short-term tactical decisions"
+  ]
+ },
+ {
+  "id": "antifragility",
+  "slug": "antifragility",
+  "name": "Antifragility Framework",
+  "short_name": "Antifragility",
+  "description": "Design strategies that gain strength from volatility and stressors rather than breaking.",
+  "category": "emergent-adaptive",
+  "subcategory": "resilience-antifragility",
+  "purpose": "strategic-planning",
+  "tags": [
+   "risk",
+   "resilience",
+   "adaptation",
+   "optionality",
+   "strategy"
+  ],
+  "originator": "Nassim Nicholas Taleb",
+  "year": 2012,
+  "key_principles": [
+   "Gain from disorder and volatility",
+   "Embrace small failures for learning",
+   "Build optionality and flexibility",
+   "Seek asymmetric payoffs",
+   "Avoid fragility from overoptimization"
+  ],
+  "limitations": [
+   "Difficult to operationalize",
+   "May conflict with efficiency",
+   "Requires tolerance for volatility",
+   "Can be misused to justify recklessness"
+  ],
+  "best_used_for": [
+   "Strategic planning under uncertainty",
+   "Risk management strategy",
+   "Portfolio construction",
+   "Organizational design"
+  ],
+  "not_suitable_for": [
+   "Stable predictable environments",
+   "Safety-critical systems",
+   "Highly regulated contexts",
+   "Short-term optimization"
+  ]
+ },
+ {
+  "id": "balanced-scorecard",
+  "slug": "balanced-scorecard",
+  "name": "Balanced Scorecard",
+  "short_name": "BSC",
+  "description": "Measure strategic performance across four perspectives: Financial, Customer, Internal Process, and Learning & Growth.",
+  "category": "execution-management",
+  "subcategory": "performance-management",
+  "purpose": "strategic-execution",
+  "tags": [
+   "performance",
+   "measurement",
+   "strategy-map",
+   "kpis",
+   "balanced"
+  ],
+  "originator": "Robert Kaplan and David Norton",
+  "year": 1992,
+  "key_principles": [
+   "Balance multiple perspectives",
+   "Link measures to strategy",
+   "Strategy Maps show cause-effect",
+   "Objectives cascade through organization",
+   "Continuous feedback and learning"
+  ],
+  "limitations": [
+   "Can become bureaucratic",
+   "Strategy Map causality assumptions",
+   "Lagging indicators predominate",
+   "Implementation complexity"
+  ],
+  "best_used_for": [
+   "Strategic performance management",
+   "Strategy communication",
+   "Organizational alignment",
+   "Performance dashboarding"
+  ],
+  "not_suitable_for": [
+   "Tactical operations",
+   "Startup environments",
+   "Rapid change contexts",
+   "Individual performance management"
+  ]
+ },
+ {
+  "id": "bcg",
+  "slug": "bcg",
+  "name": "BCG Growth-Share Matrix",
+  "short_name": "BCG Matrix",
+  "description": "Analyze portfolio using market growth and relative market share to allocate resources.",
+  "category": "growth-portfolio",
+  "subcategory": "portfolio-management",
+  "purpose": "strategic-planning",
+  "tags": [
+   "portfolio",
+   "resource-allocation",
+   "growth",
+   "market-share",
+   "investment"
+  ],
+  "originator": "Bruce Henderson / Boston Consulting Group",
+  "year": 1970,
+  "key_principles": [
+   "High market share generates cash through scale and experience curve effects",
+   "High growth markets require cash investment to maintain position",
+   "Portfolio should balance cash generators (Cows) with cash users (Stars, Question Marks)",
+   "Stars become Cash Cows as markets mature",
+   "Dogs should be divested or harvested"
+  ],
+  "limitations": [
+   "Oversimplifies to two dimensions (growth and share)",
+   "Market definition affects relative share calculations",
+   "Experience curve effects vary by industry",
+   "Does not account for synergies between business units"
+  ],
+  "best_used_for": [
+   "Portfolio resource allocation decisions",
+   "Strategic investment prioritization",
+   "Divestiture candidate identification",
+   "Acquisition target evaluation"
+  ],
+  "not_suitable_for": [
+   "Single-business companies",
+   "Rapidly changing industries",
+   "Service businesses with different economics",
+   "Detailed competitive strategy"
+  ]
+ },
+ {
+  "id": "behavioral-strategy",
+  "slug": "behavioral-strategy",
+  "name": "Behavioral Strategy",
+  "short_name": "Behavioral Strategy",
+  "description": "Apply cognitive and social psychology to understand and improve strategic decision-making.",
+  "category": "execution-behavioral",
+  "subcategory": "decision-making",
+  "purpose": "strategic-planning",
+  "tags": [
+   "decision-making",
+   "biases",
+   "psychology",
+   "cognition",
+   "organizational-behavior"
+  ],
+  "originator": "Richard Rumelt, Dan Lovallo, Giovanni Gavetti, Daniel Kahneman",
+  "year": 2012,
+  "key_principles": [
+   "Cognitive biases systematically affect decisions",
+   "Social dynamics shape strategy formation",
+   "Process design can mitigate biases",
+   "Outside view improves forecasting",
+   "De-biasing techniques enhance outcomes"
+  ],
+  "limitations": [
+   "Cannot eliminate all biases",
+   "Requires organizational culture change",
+   "May slow decision-making initially",
+   "Resistance from executives"
+  ],
+  "best_used_for": [
+   "Strategic decision process design",
+   "M&A decision improvement",
+   "Capital allocation optimization",
+   "Innovation project selection"
+  ],
+  "not_suitable_for": [
+   "Routine operational decisions",
+   "Crisis management under time pressure",
+   "Situations requiring quick action",
+   "Small-scale tactical choices"
+  ]
+ },
+ {
+  "id": "benefits-realization",
+  "slug": "benefits-realization",
+  "name": "Benefits Realization Management",
+  "short_name": "Benefits Management",
+  "description": "Plan, track, and realize measurable benefits from strategic initiatives and investments.",
+  "category": "project-portfolio",
+  "subcategory": "value-realization",
+  "purpose": "strategic-execution",
+  "tags": [
+   "benefits",
+   "value-realization",
+   "roi",
+   "outcome-tracking",
+   "strategic-value"
+  ],
+  "originator": "John Thorp, Gerald Bradley (UK OGC)",
+  "year": 1998,
+  "key_principles": [
+   "Benefits ownership: Assign clear accountability for realizing each benefit",
+   "End-to-end lifecycle: Plan benefits from initiation through realization",
+   "Measurable targets: Define specific, measurable benefit metrics",
+   "Benefit dependencies: Understand prerequisites and enabling changes",
+   "Business ownership: Transition from project team to business owners",
+   "Continuous tracking: Monitor benefit realization over time"
+  ],
+  "limitations": [
+   "Benefits may take years to fully realize",
+   "Attribution challenges (what caused the benefit?)",
+   "Intangible benefits difficult to quantify",
+   "Requires post-implementation discipline"
+  ],
+  "best_used_for": [
+   "Justifying strategic investments",
+   "Program and portfolio management",
+   "Digital transformation initiatives",
+   "IT and technology investments"
+  ],
+  "not_suitable_for": [
+   "Compliance or mandatory projects",
+   "Infrastructure maintenance",
+   "Initiatives with purely intangible value",
+   "Very short-term tactical projects"
+  ]
+ },
+ {
+  "id": "blue-ocean",
+  "slug": "blue-ocean",
+  "name": "Blue Ocean Strategy",
+  "short_name": "Blue Ocean",
+  "description": "Create uncontested market space through value innovation using ERRC Grid.",
+  "category": "innovation-technology",
+  "subcategory": "value-innovation",
+  "purpose": "strategic-planning",
+  "tags": [
+   "innovation",
+   "value-innovation",
+   "market-creation",
+   "differentiation",
+   "competitive-strategy"
+  ],
+  "originator": "W. Chan Kim and Renee Mauborgne",
+  "year": 2005,
+  "key_principles": [
+   "Create uncontested market space (blue oceans) rather than compete in existing markets (red oceans)",
+   "Make competition irrelevant through value innovation",
+   "Break the value-cost trade-off by eliminating, reducing, raising, and creating factors",
+   "Focus on non-customers to unlock new demand",
+   "Use systematic tools (Strategy Canvas, ERRC Grid) to develop blue ocean strategies"
+  ],
+  "limitations": [
+   "Blue oceans eventually become red oceans as competitors enter",
+   "Not all industries offer blue ocean opportunities",
+   "Requires significant organizational change and risk-taking",
+   "Success stories may suffer from survivorship bias"
+  ],
+  "best_used_for": [
+   "Industries with intense competition and commoditization",
+   "Seeking growth beyond existing market boundaries",
+   "Product/service redesign for differentiation",
+   "Startups seeking market entry strategies"
+  ],
+  "not_suitable_for": [
+   "Industries with regulatory constraints on innovation",
+   "Short-term competitive response strategies",
+   "Incremental improvement initiatives",
+   "Organizations without innovation capability"
+  ]
+ },
+ {
+  "id": "business-model-canvas",
+  "slug": "business-model-canvas",
+  "name": "Business Model Canvas",
+  "short_name": "BMC",
+  "description": "Design and analyze business models using nine interconnected building blocks.",
+  "category": "value-architecture",
+  "subcategory": "business-model-design",
+  "purpose": "strategic-planning",
+  "tags": [
+   "business-model",
+   "value-proposition",
+   "innovation",
+   "startup",
+   "entrepreneurship"
+  ],
+  "originator": "Alexander Osterwalder and Yves Pigneur",
+  "year": 2010,
+  "key_principles": [
+   "Business models have nine interdependent building blocks",
+   "Value proposition is central - connecting product to customer",
+   "Right side focuses on value (customers, revenue)",
+   "Left side focuses on efficiency (resources, costs)",
+   "Business model innovation is as important as product innovation"
+  ],
+  "limitations": [
+   "Does not capture competitive dynamics",
+   "Static snapshot that may not show evolution",
+   "Does not address execution and implementation",
+   "May oversimplify complex business models"
+  ],
+  "best_used_for": [
+   "Startup business model design",
+   "Business model innovation workshops",
+   "Documenting and communicating business models",
+   "Identifying business model improvement opportunities"
+  ],
+  "not_suitable_for": [
+   "Detailed financial modeling",
+   "Competitive strategy development",
+   "Implementation planning",
+   "External environmental analysis"
+  ]
+ },
+ {
+  "id": "cage-distance",
+  "slug": "cage-distance",
+  "name": "CAGE Distance Framework",
+  "short_name": "CAGE",
+  "description": "Assess international opportunities by analyzing Cultural, Administrative, Geographic, and Economic distances.",
+  "category": "global-network",
+  "subcategory": "international-strategy",
+  "purpose": "strategic-planning",
+  "tags": [
+   "globalization",
+   "international",
+   "market-entry",
+   "distance",
+   "cross-border"
+  ],
+  "originator": "Pankaj Ghemawat",
+  "year": 2001,
+  "key_principles": [
+   "Distance (broadly defined) significantly reduces cross-border activity",
+   "Different industries are sensitive to different dimensions of distance",
+   "Distance effects are asymmetric (impact varies by industry, product, and direction)",
+   "Strategies must be adapted to manage or mitigate distance",
+   "Semi-globalization (not complete globalization) is the reality"
+  ],
+  "limitations": [
+   "Requires significant data collection across dimensions",
+   "Distance effects vary by industry (not one-size-fits-all)",
+   "Does not provide specific entry mode recommendations",
+   "Static analysis may miss dynamic distance changes"
+  ],
+  "best_used_for": [
+   "International market selection and prioritization",
+   "Market entry strategy and mode selection",
+   "Global expansion risk assessment",
+   "Location decisions for operations"
+  ],
+  "not_suitable_for": [
+   "Purely domestic strategies",
+   "Digital-only businesses with low distance sensitivity",
+   "Single-market detailed planning",
+   "Short-term tactical decisions"
+  ]
+ },
+ {
+  "id": "capacity-planning",
+  "slug": "capacity-planning",
+  "name": "Capacity Planning Framework",
+  "short_name": "Capacity Planning",
+  "description": "Forecast capacity needs and optimize resource supply to meet strategic demand.",
+  "category": "project-portfolio",
+  "subcategory": "capacity-management",
+  "purpose": "strategic-execution",
+  "tags": [
+   "capacity",
+   "resource-planning",
+   "demand-forecasting",
+   "workforce-planning",
+   "optimization"
+  ],
+  "originator": "Operations Management, IT Capacity Management (ITIL)",
+  "year": 1960,
+  "key_principles": [
+   "Demand forecasting: Predict future capacity requirements",
+   "Capacity measurement: Quantify available capacity realistically",
+   "Gap analysis: Identify capacity surplus or deficit",
+   "Lead time management: Plan ahead for capacity changes",
+   "Flexibility: Build capacity options and elasticity",
+   "Continuous monitoring: Track utilization and adjust"
+  ],
+  "limitations": [
+   "Demand forecasting is inherently uncertain",
+   "Capacity is not infinitely flexible or fungible",
+   "Lead times for capacity changes may be long",
+   "Quality and productivity assumptions may be wrong"
+  ],
+  "best_used_for": [
+   "Workforce capacity planning",
+   "IT infrastructure capacity",
+   "Manufacturing and operations capacity",
+   "Portfolio resource planning"
+  ],
+  "not_suitable_for": [
+   "Day-to-day workload balancing",
+   "Individual task scheduling",
+   "Emergency surge response",
+   "Highly unpredictable environments"
+  ]
+ },
+ {
+  "id": "catchball-process",
+  "slug": "catchball-process",
+  "name": "Catchball Process",
+  "short_name": "Catchball",
+  "description": "Interactive dialogue process for cascading goals and building alignment through iterative negotiation.",
+  "category": "alignment-cascading",
+  "subcategory": "goal-deployment",
+  "purpose": "strategic-execution",
+  "tags": [
+   "alignment",
+   "goal-cascading",
+   "dialogue",
+   "consensus",
+   "hoshin-kanri",
+   "commitment"
+  ],
+  "originator": "Japanese management practice, formalized in Hoshin Kanri system",
+  "year": 1965,
+  "key_principles": [
+   "Two-way communication, not one-way directives",
+   "Iterative refinement through multiple cycles",
+   "Respectful questioning and honest dialogue",
+   "Build consensus and genuine commitment",
+   "Surface constraints and obstacles early",
+   "Adjust goals to be challenging but achievable"
+  ],
+  "limitations": [
+   "Time-consuming process (weeks to months)",
+   "Requires cultural readiness for honest dialogue",
+   "May be uncomfortable in hierarchical cultures",
+   "Can bog down with excessive negotiation"
+  ],
+  "best_used_for": [
+   "Annual strategic planning and goal deployment",
+   "Cascading organizational objectives (Hoshin Kanri)",
+   "Cross-functional initiative planning",
+   "Building alignment on major changes"
+  ],
+  "not_suitable_for": [
+   "Emergency decisions requiring speed",
+   "Routine operational decisions",
+   "Individual task assignment",
+   "Situations where goals are non-negotiable"
+  ]
+ },
+ {
+  "id": "commitment-strategy",
+  "slug": "commitment-strategy",
+  "name": "Commitment Strategy",
+  "short_name": "Commitment",
+  "description": "Make credible strategic commitments to shape competitive dynamics and deter rivals.",
+  "category": "game-theoretic",
+  "subcategory": "competitive-positioning",
+  "purpose": "strategic-planning",
+  "tags": [
+   "commitment",
+   "game-theory",
+   "deterrence",
+   "flexibility",
+   "irreversibility"
+  ],
+  "originator": "Pankaj Ghemawat",
+  "year": 1991,
+  "key_principles": [
+   "Commitments must be visible, understandable, and irreversible to be credible",
+   "Sunk costs and specialized assets can deter competition",
+   "First-mover advantages often stem from commitment, not speed",
+   "Flexibility has value, but so does commitment - trade-offs exist",
+   "Commitment timing is critical: too early wastes options, too late loses position"
+  ],
+  "limitations": [
+   "Overcommitment reduces strategic flexibility",
+   "Commitments are costly to reverse if wrong",
+   "Requires accurate prediction of competitor responses",
+   "May trigger competitive escalation"
+  ],
+  "best_used_for": [
+   "Capital-intensive industries with scale economies",
+   "Market entry deterrence strategies",
+   "Technology standards and platform battles",
+   "Supply chain vertical integration decisions"
+  ],
+  "not_suitable_for": [
+   "Rapidly changing markets requiring agility",
+   "Low capital intensity businesses",
+   "Markets with low entry barriers",
+   "Early-stage ventures with high uncertainty"
+  ]
+ },
+ {
+  "id": "competitive-advantage-matrix",
+  "slug": "competitive-advantage-matrix",
+  "name": "Competitive Advantage Matrix",
+  "short_name": "CA Matrix",
+  "description": "Analyze industry characteristics by size of advantage and number of approaches to achieve it.",
+  "category": "positioning-competitive",
+  "subcategory": "competitive-dynamics",
+  "purpose": "strategic-analysis",
+  "tags": [
+   "competitive-advantage",
+   "industry-analysis",
+   "positioning",
+   "strategy-choice"
+  ],
+  "originator": "Boston Consulting Group (BCG)",
+  "year": 1981,
+  "key_principles": [
+   "Industry structure shapes advantage potential",
+   "Size of advantage varies by industry",
+   "Number of approaches to advantage varies",
+   "Strategy must match industry characteristics",
+   "Different quadrants require different approaches"
+  ],
+  "limitations": [
+   "Simplifies complex industry dynamics",
+   "Industries may not fit cleanly into quadrants",
+   "Does not prescribe specific strategies",
+   "Static framework in dynamic markets"
+  ],
+  "best_used_for": [
+   "Industry attractiveness assessment",
+   "Strategy type selection",
+   "Portfolio strategy decisions",
+   "Entry strategy formulation"
+  ],
+  "not_suitable_for": [
+   "Detailed operational strategy",
+   "Resource allocation decisions",
+   "Execution planning",
+   "Short-term tactical moves"
+  ]
+ },
+ {
+  "id": "coopetition",
+  "slug": "coopetition",
+  "name": "Coopetition Framework",
+  "short_name": "Coopetition",
+  "description": "Navigate competitive-collaborative dynamics using game theory to expand and capture value.",
+  "category": "game-theoretic",
+  "subcategory": "competitive-dynamics",
+  "purpose": "strategic-planning",
+  "tags": [
+   "game-theory",
+   "competition",
+   "cooperation",
+   "complementors",
+   "value-creation"
+  ],
+  "originator": "Adam Brandenburger and Barry Nalebuff",
+  "year": 1996,
+  "key_principles": [
+   "Business relationships combine elements of cooperation and competition",
+   "Focus on expanding the pie (cooperation) before dividing it (competition)",
+   "Complementors are as important as competitors",
+   "You can change the game by changing players, added values, rules, tactics, or scope",
+   "Positive-sum games are possible through strategic creativity"
+  ],
+  "limitations": [
+   "Requires trust and ability to cooperate with competitors",
+   "Complex to manage simultaneous cooperation and competition",
+   "Antitrust and regulatory constraints on cooperation",
+   "Information sharing risks strengthening competitors"
+  ],
+  "best_used_for": [
+   "Platform and ecosystem strategy",
+   "Standard-setting and industry consortia",
+   "Supply chain collaboration",
+   "Technology development partnerships"
+  ],
+  "not_suitable_for": [
+   "Zero-sum competitive situations",
+   "Industries with strong regulatory barriers to cooperation",
+   "Situations requiring complete competitive secrecy",
+   "Short-term tactical maneuvers"
+  ]
+ },
+ {
+  "id": "core-competency",
+  "slug": "core-competency",
+  "name": "Core Competency Analysis",
+  "short_name": "Core Competency",
+  "description": "Identify capabilities that provide sustainable competitive advantage across markets.",
+  "category": "resource-capability",
+  "subcategory": "capability-analysis",
+  "purpose": "strategic-analysis",
+  "tags": [
+   "capabilities",
+   "competitive-advantage",
+   "diversification",
+   "resources",
+   "sustainability"
+  ],
+  "originator": "C.K. Prahalad and Gary Hamel",
+  "year": 1990,
+  "key_principles": [
+   "Core competencies are bundles of skills and technologies",
+   "They must provide customer value",
+   "They must be difficult for competitors to imitate",
+   "They must be leverageable across multiple products/markets",
+   "Companies should not outsource core competencies"
+  ],
+  "limitations": [
+   "Difficult to precisely identify core competencies",
+   "Core competencies can become core rigidities",
+   "May encourage unrelated diversification",
+   "Does not address market dynamics"
+  ],
+  "best_used_for": [
+   "Strategic diversification decisions",
+   "Make-vs-buy and outsourcing decisions",
+   "M&A target evaluation",
+   "Resource allocation to capability building"
+  ],
+  "not_suitable_for": [
+   "Short-term competitive tactics",
+   "External market analysis",
+   "Financial planning",
+   "Project-level decisions"
+  ]
+ },
+ {
+  "id": "corporate-parenting",
+  "slug": "corporate-parenting",
+  "name": "Corporate Parenting Matrix",
+  "short_name": "Parenting Matrix",
+  "description": "Assess strategic fit between corporate parent and business units to maximize value creation.",
+  "category": "growth-portfolio",
+  "subcategory": "corporate-strategy",
+  "purpose": "strategic-planning",
+  "tags": [
+   "corporate-strategy",
+   "portfolio",
+   "value-creation",
+   "parenting",
+   "divestiture"
+  ],
+  "originator": "Michael Goold, Andrew Campbell, Marcus Alexander",
+  "year": 1994,
+  "key_principles": [
+   "Corporate parents must add value beyond what business units can achieve independently",
+   "Value creation requires fit between parent skills and unit needs",
+   "Parent must understand critical success factors of each business",
+   "Heartland businesses should receive most corporate attention",
+   "Divest businesses where parent destroys value (value traps, alien territory)"
+  ],
+  "limitations": [
+   "Subjective assessment of fit and feel",
+   "Does not quantify value creation potential",
+   "Assumes parent characteristics are fixed",
+   "May encourage excessive portfolio pruning"
+  ],
+  "best_used_for": [
+   "Corporate portfolio strategy and rationalization",
+   "M&A target evaluation and strategic fit",
+   "Divestiture prioritization decisions",
+   "Corporate center role definition"
+  ],
+  "not_suitable_for": [
+   "Single business companies",
+   "Business unit competitive strategy",
+   "Market entry decisions",
+   "Operational improvement initiatives"
+  ]
+ },
+ {
+  "id": "cpm-matrix",
+  "slug": "cpm-matrix",
+  "name": "Competitive Profile Matrix",
+  "short_name": "CPM",
+  "description": "Benchmark your firm against competitors across weighted Critical Success Factors.",
+  "category": "positioning-competitive",
+  "subcategory": "input-stage",
+  "purpose": "strategic-analysis",
+  "tags": [
+   "competitive-benchmarking",
+   "matrix",
+   "input-stage",
+   "critical-success-factors",
+   "rivals"
+  ],
+  "originator": "Fred R. David",
+  "year": 1986,
+  "key_principles": [
+   "Pick CSFs that matter for industry success, not personal preference",
+   "Weight CSFs by industry-wide importance",
+   "Rate every firm on the same 1-4 scale",
+   "Compare both totals and per-factor patterns",
+   "Refresh as competitors and CSFs evolve"
+  ],
+  "limitations": [
+   "Public competitor data is often incomplete",
+   "Ratings rely on judgement and observable behavior",
+   "Single-number totals can mask material disadvantages",
+   "Static; competitive dynamics change"
+  ],
+  "best_used_for": [
+   "Direct head-to-head competitor benchmarking",
+   "Identifying competitive parity, advantage, and disadvantage",
+   "Communicating competitive position to leadership",
+   "Tracking competitive moves over time"
+  ],
+  "not_suitable_for": [
+   "Markets without clear direct competitors",
+   "Pre-product-market-fit startups",
+   "Replacing strategic group analysis",
+   "Quantifying disruptive substitution risk"
+  ]
+ },
+ {
+  "id": "cynefin",
+  "slug": "cynefin",
+  "name": "Cynefin Framework",
+  "short_name": "Cynefin",
+  "description": "Match decision-making approaches to problem complexity: clear, complicated, complex, or chaotic.",
+  "category": "emergent-adaptive",
+  "subcategory": "sense-making",
+  "purpose": "strategic-analysis",
+  "tags": [
+   "decision-making",
+   "complexity",
+   "sense-making",
+   "leadership",
+   "adaptation"
+  ],
+  "originator": "Dave Snowden",
+  "year": 1999,
+  "key_principles": [
+   "Context determines appropriate action",
+   "Five domains require different approaches",
+   "Sense before categorizing",
+   "Complex problems need safe-to-fail experiments",
+   "Leaders must recognize domain transitions"
+  ],
+  "limitations": [
+   "Can be misused to justify inaction",
+   "Domain boundaries are fuzzy",
+   "Requires judgment to categorize",
+   "May oversimplify nuanced situations"
+  ],
+  "best_used_for": [
+   "Strategic decision-making",
+   "Crisis response planning",
+   "Organizational change",
+   "Innovation strategy"
+  ],
+  "not_suitable_for": [
+   "Technical problem-solving",
+   "Routine operational decisions",
+   "Simple binary choices",
+   "Well-defined optimization"
+  ]
+ },
+ {
+  "id": "decision-rights-raci",
+  "slug": "decision-rights-raci",
+  "name": "Decision Rights Framework",
+  "short_name": "RACI / RAPID",
+  "description": "Clarify decision-making roles and accountability with RACI or RAPID frameworks.",
+  "category": "governance",
+  "subcategory": "decision-governance",
+  "purpose": "strategic-execution",
+  "tags": [
+   "governance",
+   "decision-making",
+   "accountability",
+   "raci",
+   "rapid",
+   "clarity"
+  ],
+  "originator": "RACI (1950s), RAPID (Bain & Company, 2006)",
+  "year": 1950,
+  "key_principles": [
+   "RACI: R=Responsible (does the work), A=Accountable (owns outcome), C=Consulted (input), I=Informed",
+   "RAPID: R=Recommend, A=Agree, P=Perform, I=Input, D=Decide",
+   "One \"A\" or \"D\": Single point of accountability",
+   "Explicit roles: No ambiguity about decision authority",
+   "Process clarity: Map decisions to frameworks",
+   "Reduced bottlenecks: Clear escalation paths"
+  ],
+  "limitations": [
+   "Can be bureaucratic if overused",
+   "Static assignment may not suit agile contexts",
+   "RACI focuses on activities, not decisions",
+   "Requires cultural acceptance of accountability"
+  ],
+  "best_used_for": [
+   "Clarifying governance and decision-making",
+   "Cross-functional process design",
+   "Reducing organizational ambiguity",
+   "Strategic initiative governance"
+  ],
+  "not_suitable_for": [
+   "Highly collaborative, fluid teams",
+   "Decisions requiring collective consensus",
+   "Individual contributor task management",
+   "Emergency crisis response"
+  ]
+ },
+ {
+  "id": "disruptive-innovation",
+  "slug": "disruptive-innovation",
+  "name": "Disruptive Innovation",
+  "short_name": "Disruption",
+  "description": "Identify and respond to innovations that transform markets from the bottom up.",
+  "category": "innovation-technology",
+  "subcategory": "innovation-strategy",
+  "purpose": "strategic-analysis",
+  "tags": [
+   "innovation",
+   "disruption",
+   "competition",
+   "market-entry",
+   "transformation"
+  ],
+  "originator": "Clayton Christensen",
+  "year": 1997,
+  "key_principles": [
+   "Disruption starts in low-end or new markets",
+   "Incumbents are rational to ignore initial disruption",
+   "Sustaining innovations favor incumbents",
+   "Disruptive innovations favor entrants",
+   "Performance overshoots create opportunities"
+  ],
+  "limitations": [
+   "Not all innovations are disruptive",
+   "Theory often misapplied",
+   "Does not predict timing",
+   "May overstate incumbent vulnerability"
+  ],
+  "best_used_for": [
+   "Identifying disruptive threats",
+   "Market entry strategy",
+   "Innovation portfolio planning",
+   "Competitive response development"
+  ],
+  "not_suitable_for": [
+   "Sustaining innovation decisions",
+   "Operational improvements",
+   "Short-term competitive tactics",
+   "All market entry situations"
+  ]
+ },
+ {
+  "id": "diversification-typology",
+  "slug": "diversification-typology",
+  "name": "Diversification Typology",
+  "short_name": "Rumelt Typology",
+  "description": "Classify corporate diversification strategies by relatedness and specialization patterns.",
+  "category": "growth-portfolio",
+  "subcategory": "diversification-strategy",
+  "purpose": "strategic-planning",
+  "tags": [
+   "diversification",
+   "corporate-strategy",
+   "portfolio",
+   "relatedness",
+   "synergy"
+  ],
+  "originator": "Richard P. Rumelt",
+  "year": 1974,
+  "key_principles": [
+   "Relatedness matters: related diversification outperforms unrelated",
+   "Specialization ratio measures focus vs. diversification",
+   "Constrained relatedness (single core skill) differs from linked relatedness (chain of skills)",
+   "Unrelated diversification requires strong management systems",
+   "Dominant business strategy balances focus with growth options"
+  ],
+  "limitations": [
+   "Static classification may miss dynamic capability development",
+   "Relatedness definition can be subjective",
+   "Does not account for managerial quality or implementation",
+   "Market conditions and industry context not explicitly modeled"
+  ],
+  "best_used_for": [
+   "Corporate strategy formulation and portfolio design",
+   "M&A target evaluation and strategic fit assessment",
+   "Organizational structure decisions",
+   "Performance benchmarking and peer comparison"
+  ],
+  "not_suitable_for": [
+   "Single business unit strategic decisions",
+   "Short-term tactical planning",
+   "Market entry mode selection",
+   "Operational efficiency improvement"
+  ]
+ },
+ {
+  "id": "dynamic-capabilities",
+  "slug": "dynamic-capabilities",
+  "name": "Dynamic Capabilities",
+  "short_name": "Dynamic Capabilities",
+  "description": "Build organizational ability to sense, seize, and transform in response to change.",
+  "category": "resource-capability",
+  "subcategory": "capability-development",
+  "purpose": "strategic-planning",
+  "tags": [
+   "capabilities",
+   "change",
+   "adaptation",
+   "innovation",
+   "competitive-advantage"
+  ],
+  "originator": "David Teece, Gary Pisano, Amy Shuen",
+  "year": 1997,
+  "key_principles": [
+   "Sensing: Scan and identify opportunities/threats",
+   "Seizing: Mobilize resources to address opportunities",
+   "Transforming: Continuous renewal and reconfiguration",
+   "Higher-order capabilities enable change",
+   "Path dependencies shape capability development"
+  ],
+  "limitations": [
+   "Abstract and difficult to operationalize",
+   "Hard to measure directly",
+   "Tautology concerns in academic literature",
+   "May require significant organizational change"
+  ],
+  "best_used_for": [
+   "Strategic renewal initiatives",
+   "Digital transformation",
+   "Responding to industry disruption",
+   "Building adaptive organizations"
+  ],
+  "not_suitable_for": [
+   "Stable, mature industries",
+   "Short-term operational improvements",
+   "Cost-cutting initiatives",
+   "Routine process optimization"
+  ]
+ },
+ {
+  "id": "ecosystem-strategy",
+  "slug": "ecosystem-strategy",
+  "name": "Ecosystem Strategy",
+  "short_name": "Ecosystem",
+  "description": "Create value through orchestrating networks of partners in business ecosystems.",
+  "category": "global-network",
+  "subcategory": "ecosystem-networks",
+  "purpose": "strategic-planning",
+  "tags": [
+   "ecosystems",
+   "networks",
+   "partnerships",
+   "platforms",
+   "orchestration"
+  ],
+  "originator": "Ron Adner, Marco Iansiti, Roy Levien",
+  "year": 2006,
+  "key_principles": [
+   "Value created through network effects",
+   "Orchestration not control",
+   "Align diverse stakeholder incentives",
+   "Manage co-innovation risk",
+   "Balance value creation and capture"
+  ],
+  "limitations": [
+   "Complex to orchestrate",
+   "Challenging governance",
+   "Partner dependence risk",
+   "Value appropriation difficult"
+  ],
+  "best_used_for": [
+   "Platform business models",
+   "Complex value propositions",
+   "Innovation ecosystems",
+   "Multi-sided markets"
+  ],
+  "not_suitable_for": [
+   "Simple linear value chains",
+   "Vertically integrated strategies",
+   "Direct competitor relationships",
+   "Short-term projects"
+  ]
+ },
+ {
+  "id": "efe-matrix",
+  "slug": "efe-matrix",
+  "name": "External Factor Evaluation Matrix",
+  "short_name": "EFE",
+  "description": "Score how well your strategy responds to weighted external opportunities and threats.",
+  "category": "positioning-competitive",
+  "subcategory": "input-stage",
+  "purpose": "strategic-analysis",
+  "tags": [
+   "external-factors",
+   "matrix",
+   "input-stage",
+   "opportunities",
+   "threats",
+   "weighted-score"
+  ],
+  "originator": "Fred R. David",
+  "year": 1986,
+  "key_principles": [
+   "Identify 10-20 critical external factors",
+   "Weights reflect industry-wide importance, not firm response",
+   "Ratings reflect firm-specific response effectiveness",
+   "Weights must sum to 1.0",
+   "Total score interpretable: 1.0 (worst) to 4.0 (best), 2.5 average"
+  ],
+  "limitations": [
+   "Weight and rating choices are subjective",
+   "Single number can hide concentration risk",
+   "Static snapshot of moving environment",
+   "Easy to game by selecting flattering factors"
+  ],
+  "best_used_for": [
+   "Annual external scan summary",
+   "Input to QSPM and matching-stage tools",
+   "Tracking response improvement over time",
+   "Communicating environmental fit to stakeholders"
+  ],
+  "not_suitable_for": [
+   "Identifying new external factors (use PESTLE)",
+   "Diagnosing root cause of poor response",
+   "Tactical decision-making",
+   "Replacing scenario planning"
+  ]
+ },
+ {
+  "id": "enterprise-risk-management",
+  "slug": "enterprise-risk-management",
+  "name": "Enterprise Risk Management",
+  "short_name": "ERM (COSO)",
+  "description": "Identify, assess, and manage risks across the enterprise to support strategy and objectives.",
+  "category": "risk-management",
+  "subcategory": "strategic-risk",
+  "purpose": "strategic-execution",
+  "tags": [
+   "risk-management",
+   "erm",
+   "coso",
+   "strategic-risk",
+   "risk-governance",
+   "compliance"
+  ],
+  "originator": "COSO (Committee of Sponsoring Organizations of the Treadway Commission)",
+  "year": 2004,
+  "key_principles": [
+   "Governance and Culture: Tone at the top, risk culture",
+   "Strategy and Objective-Setting: Risk in strategy, risk appetite",
+   "Performance: Identify, assess, prioritize, respond to risks",
+   "Review and Revision: Monitor and adapt",
+   "Information and Communication: Risk reporting and transparency"
+  ],
+  "limitations": [
+   "Can be perceived as compliance-driven",
+   "Requires mature risk culture",
+   "Risk quantification may be imprecise",
+   "Resource-intensive for small organizations"
+  ],
+  "best_used_for": [
+   "Strategic risk management",
+   "Enterprise-wide risk oversight",
+   "Regulatory and compliance risk",
+   "Risk-aware decision-making"
+  ],
+  "not_suitable_for": [
+   "Project-level risk management (use PMBOK)",
+   "Purely operational risk (use ISO 31000)",
+   "Startup exploratory innovation",
+   "Day-to-day tactical risks"
+  ]
+ },
+ {
+  "id": "eos-traction",
+  "slug": "eos-traction",
+  "name": "Entrepreneurial Operating System (EOS)",
+  "short_name": "EOS/Traction",
+  "description": "Run your business with clarity, discipline, and traction using six key components.",
+  "category": "execution-discipline",
+  "subcategory": "operating-system",
+  "purpose": "strategy-execution",
+  "tags": [
+   "operating-system",
+   "entrepreneurial",
+   "discipline",
+   "execution",
+   "leadership-team"
+  ],
+  "originator": "Gino Wickman",
+  "year": 2007,
+  "key_principles": [
+   "Vision: Everyone on the same page with where you are going",
+   "People: Right people in right seats",
+   "Data: Cutting through emotion with objective information",
+   "Issues: Identifying and solving issues quickly",
+   "Process: Documenting and systematizing core processes",
+   "Traction: Executing flawlessly with discipline and accountability"
+  ],
+  "limitations": [
+   "Requires commitment from entire leadership team",
+   "Implementation takes 2-3 years to full adoption",
+   "Prescriptive tools may not fit all cultures",
+   "Focused on SMBs, may not scale to large enterprises"
+  ],
+  "best_used_for": [
+   "Entrepreneurial companies (10-250 employees)",
+   "Leadership team alignment",
+   "Scaling small businesses",
+   "Creating operating discipline"
+  ],
+  "not_suitable_for": [
+   "Large enterprises (>500 employees)",
+   "Highly regulated industries",
+   "Public companies",
+   "Organizations not ready for transparency"
+  ]
+ },
+ {
+  "id": "esg-integration",
+  "slug": "esg-integration",
+  "name": "ESG Integration Matrix",
+  "short_name": "ESG Matrix",
+  "description": "Systematically integrate Environmental, Social, and Governance factors into strategy, operations, and reporting.",
+  "category": "stakeholder-institutional",
+  "subcategory": "esg-sustainability",
+  "purpose": "strategic-planning",
+  "tags": [
+   "esg",
+   "sustainability",
+   "governance",
+   "risk-management",
+   "stakeholder-value",
+   "reporting"
+  ],
+  "originator": "SASB, GRI, TCFD Standards Bodies",
+  "year": 2015,
+  "key_principles": [
+   "ESG factors are material to long-term value creation and risk management",
+   "Integration should span strategy, operations, risk, and reporting",
+   "Maturity evolves from reactive to compliance to integrated to leading",
+   "Materiality assessment identifies industry-specific ESG priorities",
+   "Measurement and disclosure drive accountability and improvement",
+   "Stakeholder engagement informs ESG priorities and validates progress"
+  ],
+  "limitations": [
+   "Complex and rapidly evolving reporting landscape",
+   "Can be resource-intensive to implement comprehensively",
+   "Difficulty measuring and attributing ESG impact",
+   "Risk of focusing on disclosure over substantive action"
+  ],
+  "best_used_for": [
+   "Systematically integrating ESG into business strategy",
+   "Prioritizing ESG initiatives based on materiality",
+   "Improving ESG reporting and disclosure",
+   "Meeting investor and stakeholder ESG expectations"
+  ],
+  "not_suitable_for": [
+   "Organizations with no stakeholder pressure for ESG",
+   "Very early-stage startups without operations to optimize",
+   "Pure short-term financial optimization",
+   "Technical product development decisions"
+  ]
+ },
+ {
+  "id": "galbraith-star",
+  "slug": "galbraith-star",
+  "name": "Galbraith Star Model",
+  "short_name": "Star Model",
+  "description": "Align Strategy, Structure, Processes, Rewards, and People to make the organization fit the strategy.",
+  "category": "resource-capability",
+  "subcategory": "organization-design",
+  "purpose": "strategic-planning",
+  "tags": [
+   "organization-design",
+   "structure",
+   "processes",
+   "rewards",
+   "people",
+   "alignment"
+  ],
+  "originator": "Jay R. Galbraith",
+  "year": 1977,
+  "key_principles": [
+   "Strategy drives the choices; the other four points implement them",
+   "All five points must be jointly designed",
+   "Misalignment is the dominant cause of execution failure",
+   "Structure alone cannot solve strategy problems",
+   "Reward systems must reinforce structural intent"
+  ],
+  "limitations": [
+   "Treats five points as equally weighted; in practice they are not",
+   "Less prescriptive than 7S on culture",
+   "Re-design is costly and disruptive",
+   "Does not directly handle external environment"
+  ],
+  "best_used_for": [
+   "Major organization re-design",
+   "Post-merger integration design",
+   "Diagnosing strategy execution failure",
+   "Aligning operating model to new strategy"
+  ],
+  "not_suitable_for": [
+   "Tactical process redesign",
+   "Pure cultural transformation",
+   "Replacing strategic positioning analysis",
+   "Stable organizations with no strategy change"
+  ]
+ },
+ {
+  "id": "ge-mckinsey",
+  "slug": "ge-mckinsey",
+  "name": "GE-McKinsey Nine-Box Matrix",
+  "short_name": "GE Matrix",
+  "description": "Analyze portfolio using multiple factors for industry attractiveness and competitive strength.",
+  "category": "growth-portfolio",
+  "subcategory": "portfolio-management",
+  "purpose": "strategic-planning",
+  "tags": [
+   "portfolio",
+   "multi-factor",
+   "investment",
+   "resource-allocation",
+   "business-units"
+  ],
+  "originator": "McKinsey & Company for General Electric",
+  "year": 1970,
+  "key_principles": [
+   "Industry attractiveness is multi-dimensional (size, growth, profitability, etc.)",
+   "Competitive strength is multi-dimensional (share, brand, capabilities, etc.)",
+   "Factors should be weighted by importance",
+   "Nine cells suggest different strategic actions",
+   "More nuanced than simple 2x2 matrices"
+  ],
+  "limitations": [
+   "More complex and time-consuming than BCG",
+   "Subjective factor selection and weighting",
+   "Does not account for synergies between units",
+   "Boundaries between cells are arbitrary"
+  ],
+  "best_used_for": [
+   "Corporate portfolio strategy with complex businesses",
+   "Investment prioritization across diverse units",
+   "Resource allocation with multiple criteria",
+   "Strategic planning for conglomerates"
+  ],
+  "not_suitable_for": [
+   "Quick portfolio snapshots",
+   "Single-business companies",
+   "Highly dynamic industries",
+   "Tactical resource allocation"
+  ]
+ },
+ {
+  "id": "goal-alignment-cascade",
+  "slug": "goal-alignment-cascade",
+  "name": "Goal Alignment Cascade",
+  "short_name": "Goal Cascade",
+  "description": "Systematically cascade and align goals from strategic to operational levels across the organization.",
+  "category": "alignment-cascading",
+  "subcategory": "goal-deployment",
+  "purpose": "strategy-execution",
+  "tags": [
+   "alignment",
+   "cascading",
+   "deployment",
+   "coordination",
+   "strategic-linkage"
+  ],
+  "originator": "Multiple contributors (Strategy Deployment, Hoshin Kanri, Balanced Scorecard traditions)",
+  "year": 1990,
+  "key_principles": [
+   "Strategic objectives decompose systematically",
+   "Each level translates higher-level goals to actionable objectives",
+   "Vertical and horizontal alignment maintained",
+   "Clear line of sight from individual to strategy",
+   "Two-way communication and feedback",
+   "Cross-functional dependencies made explicit"
+  ],
+  "limitations": [
+   "Can be time-intensive to implement",
+   "Requires clear organizational structure",
+   "May create rigidity in fast-changing environments",
+   "Depends on quality of top-level strategy"
+  ],
+  "best_used_for": [
+   "Strategic plan deployment",
+   "Large organizational alignment",
+   "Annual planning processes",
+   "Cross-functional coordination"
+  ],
+  "not_suitable_for": [
+   "Very flat organizations",
+   "Highly dynamic environments",
+   "Early-stage startups",
+   "Project-based organizations"
+  ]
+ },
+ {
+  "id": "governance-framework",
+  "slug": "governance-framework",
+  "name": "Strategic Governance Framework",
+  "short_name": "Governance",
+  "description": "Establish governance structures, oversight, and accountability for strategic execution.",
+  "category": "governance",
+  "subcategory": "strategic-governance",
+  "purpose": "strategic-execution",
+  "tags": [
+   "governance",
+   "oversight",
+   "accountability",
+   "decision-making",
+   "risk-management",
+   "compliance"
+  ],
+  "originator": "Corporate Governance, IT Governance (COBIT), PMI",
+  "year": 1970,
+  "key_principles": [
+   "Oversight without micromanagement",
+   "Clear decision rights and authority levels",
+   "Accountability for strategic outcomes",
+   "Risk awareness and management",
+   "Transparent reporting and communication",
+   "Stakeholder representation and engagement"
+  ],
+  "limitations": [
+   "Can become bureaucratic and slow",
+   "Requires cultural acceptance of accountability",
+   "Governance structures may not suit agile contexts",
+   "Risk of \"governance theater\" without substance"
+  ],
+  "best_used_for": [
+   "Strategic portfolio governance",
+   "Enterprise-wide strategic oversight",
+   "Risk management and compliance",
+   "Multi-stakeholder alignment"
+  ],
+  "not_suitable_for": [
+   "Small agile teams",
+   "Individual project management",
+   "Day-to-day operational decisions",
+   "Startups with minimal hierarchy"
+  ]
+ },
+ {
+  "id": "grand-strategy-matrix",
+  "slug": "grand-strategy-matrix",
+  "name": "Grand Strategy Matrix",
+  "short_name": "Grand Strategy",
+  "description": "Pick a strategy family by plotting competitive position against market growth.",
+  "category": "positioning-competitive",
+  "subcategory": "matching-stage",
+  "purpose": "strategic-analysis",
+  "tags": [
+   "matching-stage",
+   "grand-strategy",
+   "matrix",
+   "market-growth",
+   "competitive-position"
+  ],
+  "originator": "Roland Christensen et al. (popularized by Fred David)",
+  "year": 1982,
+  "key_principles": [
+   "Market growth and competitive position together dictate strategy family",
+   "Each quadrant has an ordered list of preferred grand strategies",
+   "Firms can occupy multiple quadrants if they run multiple business units",
+   "Movement between quadrants is possible and often the goal",
+   "Quadrant guidance is a starting point, not a prescription"
+  ],
+  "limitations": [
+   "Two dimensions oversimplify reality",
+   "Defining \"market\" and measuring growth rate can be contentious",
+   "Competitive position is multi-faceted and judgement-laden",
+   "Does not account for industry profitability or financial strength"
+  ],
+  "best_used_for": [
+   "Choosing between growth, stability, and retrenchment",
+   "Comparing strategic options at the business unit level",
+   "Refining recommendations from SPACE or BCG",
+   "Communicating strategy posture to stakeholders"
+  ],
+  "not_suitable_for": [
+   "Granular tactical planning",
+   "Brand-new market categories without clear growth data",
+   "Pure innovation strategy where market does not yet exist",
+   "Operational performance management"
+  ]
+ },
+ {
+  "id": "greiner-growth",
+  "slug": "greiner-growth",
+  "name": "Greiner Growth Model",
+  "short_name": "Greiner",
+  "description": "Five evolutionary stages of growth, each ended by a predictable crisis demanding a management shift.",
+  "category": "resource-capability",
+  "subcategory": "organizational-life-cycle",
+  "purpose": "strategic-analysis",
+  "tags": [
+   "growth-stages",
+   "organizational-development",
+   "crisis",
+   "evolution",
+   "management-style"
+  ],
+  "originator": "Larry E. Greiner",
+  "year": 1972,
+  "key_principles": [
+   "Growth is sequential and stage-based",
+   "Each stage is enabled by a dominant management style",
+   "Each stage ends in a characteristic crisis",
+   "The fix for one crisis becomes the cause of the next",
+   "Skipping stages is rare and risky"
+  ],
+  "limitations": [
+   "Linear sequence may not match all organizations",
+   "Stage boundaries are fuzzy",
+   "Modern firms may face crises out of order",
+   "Does not account for industry or regulatory shocks"
+  ],
+  "best_used_for": [
+   "Diagnosing organizational growing pains",
+   "Anticipating the next management crisis",
+   "Designing leadership development plans",
+   "Boards assessing CEO fit for growth stage"
+  ],
+  "not_suitable_for": [
+   "Highly emergent or platform-native firms",
+   "Tactical operational decisions",
+   "Replacing strategic positioning analysis",
+   "Steady-state mature firms not pursuing growth"
+  ]
+ },
+ {
+  "id": "hoshin-kanri",
+  "slug": "hoshin-kanri",
+  "name": "X-Matrix (Hoshin Kanri)",
+  "short_name": "X-Matrix",
+  "description": "Align breakthrough objectives from vision to action using Japanese policy deployment methodology.",
+  "category": "execution-management",
+  "subcategory": "policy-deployment",
+  "purpose": "strategic-execution",
+  "tags": [
+   "alignment",
+   "execution",
+   "japanese-management",
+   "policy-deployment",
+   "lean"
+  ],
+  "originator": "Developed at Bridgestone (1960s), popularized by Toyota",
+  "year": 1965,
+  "key_principles": [
+   "Focus on vital few breakthrough objectives",
+   "Catchball creates alignment through dialogue",
+   "Visual single-page connects all elements",
+   "Annual and long-term objectives linked",
+   "Integration with daily management"
+  ],
+  "limitations": [
+   "Requires organizational discipline",
+   "Annual cycle may be slow for fast markets",
+   "Catchball process is time-intensive",
+   "Can become bureaucratic without leadership"
+  ],
+  "best_used_for": [
+   "Strategy deployment and execution",
+   "Breakthrough objective management",
+   "Cross-functional alignment",
+   "Lean transformation"
+  ],
+  "not_suitable_for": [
+   "Startup environments",
+   "Rapid pivoting situations",
+   "Small team operations",
+   "Non-strategic initiatives"
+  ]
+ },
+ {
+  "id": "ife-matrix",
+  "slug": "ife-matrix",
+  "name": "Internal Factor Evaluation Matrix",
+  "short_name": "IFE",
+  "description": "Score how well your firm exploits internal strengths and addresses weaknesses, weighted by importance.",
+  "category": "resource-capability",
+  "subcategory": "input-stage",
+  "purpose": "strategic-analysis",
+  "tags": [
+   "internal-factors",
+   "matrix",
+   "input-stage",
+   "strengths",
+   "weaknesses",
+   "weighted-score"
+  ],
+  "originator": "Fred R. David",
+  "year": 1986,
+  "key_principles": [
+   "Cover all major functional areas",
+   "Distinguish weights (industry importance) from ratings (firm condition)",
+   "Use 1-4 rating: major weakness to major strength",
+   "Weights must sum to 1.0",
+   "Total score 1.0-4.0; 2.5 is the midpoint"
+  ],
+  "limitations": [
+   "Subjective weights and ratings",
+   "Single number obscures functional concentration",
+   "Easily gamed by selecting flattering factors",
+   "Static; needs annual refresh"
+  ],
+  "best_used_for": [
+   "Annual internal audit summary",
+   "Input to QSPM and matching-stage tools",
+   "Tracking internal capability change",
+   "Comparing business units fairly"
+  ],
+  "not_suitable_for": [
+   "Identifying root causes of weakness",
+   "Granular operational diagnostics",
+   "Replacing VRIO or capability mapping",
+   "Selecting strategies (use QSPM)"
+  ]
+ },
+ {
+  "id": "innovation-ambidexterity",
+  "slug": "innovation-ambidexterity",
+  "name": "Innovation Ambidexterity",
+  "short_name": "Ambidexterity",
+  "description": "Balance exploiting current capabilities with exploring new opportunities for sustained advantage.",
+  "category": "innovation-technology",
+  "subcategory": "organizational-innovation",
+  "purpose": "strategic-planning",
+  "tags": [
+   "innovation",
+   "organizational-design",
+   "dual-strategy",
+   "capabilities",
+   "adaptation"
+  ],
+  "originator": "Charles O\\",
+  "year": 1996,
+  "key_principles": [
+   "Balance exploration and exploitation",
+   "Create organizational separation when needed",
+   "Maintain common strategic intent",
+   "Build ambidextrous leadership",
+   "Manage dynamic tension actively"
+  ],
+  "limitations": [
+   "Difficult to execute in practice",
+   "Requires exceptional leadership",
+   "Can be resource intensive",
+   "Cultural challenges are significant"
+  ],
+  "best_used_for": [
+   "Organizational design decisions",
+   "Innovation portfolio balancing",
+   "Disruptive threat responses",
+   "Corporate venturing structure"
+  ],
+  "not_suitable_for": [
+   "Small organizations with limited resources",
+   "Single-product startups",
+   "Crisis turnaround situations",
+   "Short-term tactical decisions"
+  ]
+ },
+ {
+  "id": "innovation-stack",
+  "slug": "innovation-stack",
+  "name": "Innovation Stack Analysis",
+  "short_name": "Innovation Stack",
+  "description": "Build defensible competitive advantage through interdependent layers of innovation.",
+  "category": "innovation-technology",
+  "subcategory": "competitive-innovation",
+  "purpose": "strategic-analysis",
+  "tags": [
+   "innovation",
+   "competitive-advantage",
+   "systems-thinking",
+   "defensibility",
+   "strategy"
+  ],
+  "originator": "Jim McKelvey",
+  "year": 2020,
+  "key_principles": [
+   "Layer multiple innovations",
+   "Create interdependence between layers",
+   "Solve problems in new ways",
+   "Build system-level complexity",
+   "Make imitation impractical"
+  ],
+  "limitations": [
+   "Difficult to build intentionally",
+   "Requires significant creativity",
+   "May take years to develop",
+   "Can create organizational rigidity"
+  ],
+  "best_used_for": [
+   "Building long-term competitive advantage",
+   "Startup differentiation strategy",
+   "Analyzing competitor defensibility",
+   "Innovation portfolio assessment"
+  ],
+  "not_suitable_for": [
+   "Quick tactical wins",
+   "Incremental improvements",
+   "Commoditized markets",
+   "Short-term projects"
+  ]
+ },
+ {
+  "id": "institutional-logics",
+  "slug": "institutional-logics",
+  "name": "Institutional Logics Framework",
+  "short_name": "Institutional Logics",
+  "description": "Analyze how institutional contexts and competing logics shape organizational behavior and strategy.",
+  "category": "stakeholder-institutional",
+  "subcategory": "institutional-theory",
+  "purpose": "strategic-analysis",
+  "tags": [
+   "institutional-theory",
+   "organizational-behavior",
+   "legitimacy",
+   "complexity",
+   "hybrid-organizations"
+  ],
+  "originator": "Patricia H. Thornton, William Ocasio, Michael Lounsbury",
+  "year": 2005,
+  "key_principles": [
+   "Organizations are embedded in multiple institutional orders simultaneously",
+   "Each institutional logic provides distinct organizing principles and cultural symbols",
+   "Institutional complexity creates both constraints and opportunities for strategic action",
+   "Organizations can strategically combine elements from different logics (hybridization)",
+   "Logics shape what counts as rational, legitimate, and valuable",
+   "Macro-level institutional change affects micro-level organizational behavior"
+  ],
+  "limitations": [
+   "Can be difficult to empirically measure and operationalize logics",
+   "Complexity increases rapidly with multiple logics",
+   "May overemphasize cognitive/cultural aspects vs material interests",
+   "Boundaries between logics can be ambiguous"
+  ],
+  "best_used_for": [
+   "Understanding organizational responses to institutional complexity",
+   "Analyzing legitimacy challenges in hybrid organizations",
+   "Strategic positioning across multiple stakeholder expectations",
+   "Navigating regulatory and professional field tensions"
+  ],
+  "not_suitable_for": [
+   "Pure efficiency optimization problems",
+   "Short-term operational decisions",
+   "Technical product development",
+   "Organizations in stable, single-logic environments"
+  ]
+ },
+ {
+  "id": "jobs-to-be-done",
+  "slug": "jobs-to-be-done",
+  "name": "Jobs-to-be-Done",
+  "short_name": "JTBD",
+  "description": "Understand customer needs through the jobs they are trying to accomplish.",
+  "category": "value-architecture",
+  "subcategory": "customer-innovation",
+  "purpose": "strategic-analysis",
+  "tags": [
+   "innovation",
+   "customer-needs",
+   "product-development",
+   "value-proposition",
+   "customer-centric"
+  ],
+  "originator": "Clayton Christensen and Tony Ulwick",
+  "year": 2003,
+  "key_principles": [
+   "Customers hire products to do jobs",
+   "Jobs are stable over time; solutions change",
+   "Jobs have functional, emotional, and social dimensions",
+   "Context matters - same customer may have different jobs",
+   "Competition is defined by job, not product category"
+  ],
+  "limitations": [
+   "Jobs can be difficult to articulate clearly",
+   "May not capture all customer decision factors",
+   "Requires deep customer research",
+   "Can be subjective in job definition"
+  ],
+  "best_used_for": [
+   "Innovation and new product development",
+   "Understanding customer motivations",
+   "Identifying underserved needs",
+   "Competitive differentiation strategy"
+  ],
+  "not_suitable_for": [
+   "Cost optimization",
+   "Operational improvement",
+   "Financial analysis",
+   "Commodity markets"
+  ]
+ },
+ {
+  "id": "kaizen",
+  "slug": "kaizen",
+  "name": "Kaizen Continuous Improvement",
+  "short_name": "Kaizen",
+  "description": "Philosophy of continuous improvement involving all employees from CEO to frontline workers.",
+  "category": "process-improvement",
+  "subcategory": "continuous-improvement",
+  "purpose": "operational-excellence",
+  "tags": [
+   "continuous-improvement",
+   "culture",
+   "employee-engagement",
+   "incremental-change",
+   "quality"
+  ],
+  "originator": "Masaaki Imai, building on Toyota Production System (Taiichi Ohno)",
+  "year": 1986,
+  "key_principles": [
+   "Good processes bring good results",
+   "Go see for yourself to understand the situation (Genchi Genbutsu)",
+   "Speak with data, manage by facts",
+   "Take action to contain and correct root causes of problems",
+   "Work as a team",
+   "Kaizen is everybody\\"
+  ],
+  "limitations": [
+   "May not achieve breakthrough improvements quickly",
+   "Requires cultural change and long-term commitment",
+   "Can be dismissed as \"too slow\" in fast-paced environments",
+   "May face resistance in hierarchical cultures"
+  ],
+  "best_used_for": [
+   "Manufacturing and operational improvements",
+   "Quality management programs",
+   "Employee engagement initiatives",
+   "Building continuous improvement culture"
+  ],
+  "not_suitable_for": [
+   "Situations requiring disruptive innovation",
+   "Crisis management requiring immediate radical change",
+   "Strategic repositioning decisions",
+   "Organizations unwilling to change culture"
+  ]
+ },
+ {
+  "id": "kano-model",
+  "slug": "kano-model",
+  "name": "Kano Model",
+  "short_name": "Kano",
+  "description": "Categorize product features by their impact on customer satisfaction.",
+  "category": "value-architecture",
+  "subcategory": "product-development",
+  "purpose": "strategic-analysis",
+  "tags": [
+   "product",
+   "features",
+   "customer-satisfaction",
+   "prioritization",
+   "quality"
+  ],
+  "originator": "Noriaki Kano",
+  "year": 1984,
+  "key_principles": [
+   "Feature-satisfaction relationship is non-linear",
+   "Must-Be features are expected; absence causes dissatisfaction",
+   "Performance features show linear satisfaction relationship",
+   "Attractive features delight but absence doesn\\",
+   ",\n      "
+  ],
+  "limitations": [
+   "Categories can shift as markets mature",
+   "Requires customer research methodology",
+   "Individual customers may vary in categorization",
+   "Does not capture feature costs or feasibility"
+  ],
+  "best_used_for": [
+   "Product feature prioritization",
+   "Quality function deployment",
+   "Customer satisfaction improvement",
+   "Product roadmap planning"
+  ],
+  "not_suitable_for": [
+   "Cost-benefit analysis",
+   "Technical architecture decisions",
+   "Market sizing",
+   "Operational planning"
+  ]
+ },
+ {
+  "id": "knowledge-based-view",
+  "slug": "knowledge-based-view",
+  "name": "Knowledge-Based View",
+  "short_name": "KBV",
+  "description": "Treat knowledge as the primary source of competitive advantage and value creation.",
+  "category": "resource-capability",
+  "subcategory": "knowledge-management",
+  "purpose": "strategic-planning",
+  "tags": [
+   "knowledge",
+   "learning",
+   "innovation",
+   "capabilities",
+   "intangibles"
+  ],
+  "originator": "Robert M. Grant, J.-C. Spender, Bruce Kogut, Udo Zander",
+  "year": 1996,
+  "key_principles": [
+   "Knowledge is the most strategic resource",
+   "Tacit knowledge is harder to imitate",
+   "Integration mechanisms create value",
+   "Organizational learning drives advantage",
+   "Knowledge transfer requires social context"
+  ],
+  "limitations": [
+   "Difficult to measure knowledge assets",
+   "Knowledge codification can reduce advantage",
+   "Ignores other important resources",
+   "Complex to implement systematically"
+  ],
+  "best_used_for": [
+   "Innovation strategy development",
+   "Knowledge management initiatives",
+   "Learning organization design",
+   "R&D strategy formulation"
+  ],
+  "not_suitable_for": [
+   "Commodity businesses",
+   "Asset-intensive industries alone",
+   "Short-term operational issues",
+   "Financial restructuring"
+  ]
+ },
+ {
+  "id": "kotter-change",
+  "slug": "kotter-change",
+  "name": "Kotter's 8-Step Change Model",
+  "short_name": "Kotter 8-Step",
+  "description": "Lead organizational change through eight sequential steps for successful transformation.",
+  "category": "change-management",
+  "subcategory": "organizational-transformation",
+  "purpose": "strategic-execution",
+  "tags": [
+   "change-management",
+   "transformation",
+   "leadership",
+   "organizational-change",
+   "culture"
+  ],
+  "originator": "John P. Kotter",
+  "year": 1995,
+  "key_principles": [
+   "Step 1: Create a sense of urgency",
+   "Step 2: Build a guiding coalition",
+   "Step 3: Form a strategic vision and initiatives",
+   "Step 4: Enlist a volunteer army",
+   "Step 5: Enable action by removing barriers",
+   "Step 6: Generate short-term wins"
+  ],
+  "limitations": [
+   "Linear sequence may not suit all contexts",
+   "Can be slow for urgent transformations",
+   "Requires strong leadership commitment",
+   "May underemphasize resistance management"
+  ],
+  "best_used_for": [
+   "Large-scale organizational transformation",
+   "Cultural change initiatives",
+   "Strategic reorientation",
+   "Digital transformation"
+  ],
+  "not_suitable_for": [
+   "Minor process improvements",
+   "Tactical operational changes",
+   "Individual behavior change",
+   "Emergency crisis response"
+  ]
+ },
+ {
+  "id": "lean-canvas",
+  "slug": "lean-canvas",
+  "name": "Lean Canvas",
+  "short_name": "Lean Canvas",
+  "description": "Design and validate startup business models with focus on problem-solution fit.",
+  "category": "value-architecture",
+  "subcategory": "startup-validation",
+  "purpose": "strategic-planning",
+  "tags": [
+   "startup",
+   "lean",
+   "validation",
+   "business-model",
+   "hypothesis-testing"
+  ],
+  "originator": "Ash Maurya",
+  "year": 2010,
+  "key_principles": [
+   "Start with Problem - understand what\\",
+   ",\n      ",
+   ",\n      ",
+   ",\n      ",
+   ",\n      "
+  ],
+  "limitations": [
+   "Less comprehensive than full BMC",
+   "Best suited for early-stage startups",
+   "May not capture complex business models",
+   "Requires Lean Startup methodology understanding"
+  ],
+  "best_used_for": [
+   "Startup idea validation",
+   "Early-stage business model design",
+   "Rapid hypothesis generation",
+   "Investor pitch preparation"
+  ],
+  "not_suitable_for": [
+   "Mature business strategy",
+   "Complex enterprise business models",
+   "Detailed financial planning",
+   "Operational process design"
+  ]
+ },
+ {
+  "id": "lean-management",
+  "slug": "lean-management",
+  "name": "Lean Management System",
+  "short_name": "Lean",
+  "description": "Systematic approach to eliminating waste and maximizing customer value through continuous flow.",
+  "category": "process-improvement",
+  "subcategory": "operational-excellence",
+  "purpose": "operational-excellence",
+  "tags": [
+   "waste-elimination",
+   "continuous-flow",
+   "value-stream",
+   "operational-excellence",
+   "customer-value"
+  ],
+  "originator": "Taiichi Ohno and Shigeo Shingo (Toyota), systematized by James P. Womack and Daniel T. Jones",
+  "year": 1990,
+  "key_principles": [
+   "Principle 1: Define value from the customer perspective",
+   "Principle 2: Map the value stream and identify waste",
+   "Principle 3: Create continuous flow by eliminating interruptions",
+   "Principle 4: Implement pull systems driven by customer demand",
+   "Principle 5: Pursue perfection through continuous improvement",
+   "Respect for people (employees and customers)"
+  ],
+  "limitations": [
+   "Requires cultural change and sustained commitment",
+   "May not suit highly variable, custom processes",
+   "Can be misapplied as cost-cutting rather than value-creation",
+   "Requires stable demand for pull systems"
+  ],
+  "best_used_for": [
+   "Manufacturing and production operations",
+   "Service process improvement",
+   "Supply chain optimization",
+   "Healthcare operations"
+  ],
+  "not_suitable_for": [
+   "Pure innovation and R&D processes",
+   "Highly creative work",
+   "Crisis management situations",
+   "Projects with completely unknown scope"
+  ]
+ },
+ {
+  "id": "learning-organization",
+  "slug": "learning-organization",
+  "name": "Learning Organization",
+  "short_name": "Learning Org",
+  "description": "Five disciplines for building organizations capable of continuous learning and adaptation.",
+  "category": "behavioral-cultural",
+  "subcategory": "organizational-development",
+  "purpose": "operational-excellence",
+  "tags": [
+   "learning",
+   "systems-thinking",
+   "culture",
+   "adaptation",
+   "knowledge-management",
+   "capability-building"
+  ],
+  "originator": "Peter M. Senge",
+  "year": 1990,
+  "key_principles": [
+   "Discipline 1: Personal Mastery - continually clarifying and deepening personal vision",
+   "Discipline 2: Mental Models - surfacing and challenging assumptions and beliefs",
+   "Discipline 3: Shared Vision - building genuine commitment to common purpose",
+   "Discipline 4: Team Learning - dialogue and collective thinking",
+   "Discipline 5: Systems Thinking - seeing interrelationships and patterns of change",
+   "Systems thinking is the \"fifth discipline\" that integrates the others"
+  ],
+  "limitations": [
+   "Requires long-term cultural transformation",
+   "Abstract concepts difficult to operationalize",
+   "May face resistance in traditional hierarchies",
+   "Requires sustained leadership commitment"
+  ],
+  "best_used_for": [
+   "Organizational culture transformation",
+   "Knowledge-intensive industries",
+   "Innovation and R&D organizations",
+   "Navigating complex, uncertain environments"
+  ],
+  "not_suitable_for": [
+   "Organizations seeking quick fixes",
+   "Purely transactional businesses",
+   "Crisis situations requiring immediate results",
+   "Environments with no leadership support"
+  ]
+ },
+ {
+  "id": "liability-of-foreignness",
+  "slug": "liability-of-foreignness",
+  "name": "Liability of Foreignness Framework",
+  "short_name": "LOF",
+  "description": "Analyze and mitigate costs and disadvantages of operating as a foreign firm in host markets.",
+  "category": "global-network",
+  "subcategory": "international-strategy",
+  "purpose": "strategic-analysis",
+  "tags": [
+   "international-strategy",
+   "globalization",
+   "market-entry",
+   "competitive-disadvantage",
+   "institutional-distance"
+  ],
+  "originator": "Srilata Zaheer",
+  "year": 1995,
+  "key_principles": [
+   "Foreign firms face systematic cost disadvantages relative to local competitors",
+   "LOF consists of unfamiliarity costs, discrimination costs, and regulatory costs",
+   "LOF varies by industry, host country, and firm characteristics",
+   "LOF can be overcome through time, experience, and strategic actions",
+   "Spatial, institutional, and cultural distance increase LOF",
+   "LOF affects market entry mode, location choice, and competitive strategy"
+  ],
+  "limitations": [
+   "Difficult to quantify LOF precisely",
+   "LOF can also create advantages (liability of localness for incumbents)",
+   "Assumes static environment; doesn\\",
+   ",\n      "
+  ],
+  "best_used_for": [
+   "International market entry decisions and mode selection",
+   "Assessing viability of foreign market opportunities",
+   "Developing strategies to overcome foreign disadvantages",
+   "Choosing between standardization and adaptation"
+  ],
+  "not_suitable_for": [
+   "Purely domestic strategy",
+   "Digital businesses with minimal local presence requirements",
+   "Decisions within already-established foreign markets",
+   "Short-term tactical operational decisions"
+  ]
+ },
+ {
+  "id": "mbo",
+  "slug": "mbo",
+  "name": "Management by Objectives",
+  "short_name": "MBO",
+  "description": "Align organizational objectives through participative goal-setting and performance evaluation.",
+  "category": "goal-performance",
+  "subcategory": "goal-management",
+  "purpose": "strategy-execution",
+  "tags": [
+   "goals",
+   "performance",
+   "alignment",
+   "participation",
+   "accountability"
+  ],
+  "originator": "Peter Drucker",
+  "year": 1954,
+  "key_principles": [
+   "Participative goal-setting with employee input",
+   "Specific, measurable objectives at all levels",
+   "Cascading from organizational to individual goals",
+   "Regular progress reviews and feedback",
+   "Performance evaluation based on objective achievement"
+  ],
+  "limitations": [
+   "Can become overly bureaucratic and time-consuming",
+   "May emphasize quantifiable over qualitative goals",
+   "Risk of rigid goal fixation in dynamic environments",
+   "Effectiveness depends on management quality"
+  ],
+  "best_used_for": [
+   "Traditional hierarchical organizations",
+   "Performance management systems",
+   "Strategic plan deployment",
+   "Annual planning cycles"
+  ],
+  "not_suitable_for": [
+   "Highly dynamic or innovative environments",
+   "Flat organizational structures",
+   "Creative or exploratory work",
+   "Fast-paced startups"
+  ]
+ },
+ {
+  "id": "mckinsey-7s",
+  "slug": "mckinsey-7s",
+  "name": "McKinsey 7S Framework",
+  "short_name": "7S",
+  "description": "Analyze organizational effectiveness through seven interconnected elements.",
+  "category": "execution-behavioral",
+  "subcategory": "organizational-alignment",
+  "purpose": "strategic-analysis",
+  "tags": [
+   "organizational-design",
+   "alignment",
+   "change-management",
+   "effectiveness",
+   "culture"
+  ],
+  "originator": "Tom Peters, Robert Waterman, Julien Phillips at McKinsey",
+  "year": 1980,
+  "key_principles": [
+   "Seven elements must be aligned for organizational effectiveness",
+   "Shared Values are at the center, connecting all other elements",
+   "Change in one element requires adjustments in others",
+   "Soft elements are as important as hard elements",
+   "Both hard and soft elements must support the strategy"
+  ],
+  "limitations": [
+   "Does not prescribe what good looks like for each element",
+   "Complex interdependencies are difficult to analyze",
+   "May not capture external factors and competitive dynamics",
+   "Can be subjective in assessment"
+  ],
+  "best_used_for": [
+   "Organizational change and transformation",
+   "Post-merger integration planning",
+   "Strategy implementation assessment",
+   "Organizational diagnostics"
+  ],
+  "not_suitable_for": [
+   "External competitive analysis",
+   "Market strategy development",
+   "Financial planning",
+   "Short-term tactical decisions"
+  ]
+ },
+ {
+  "id": "network-strategy",
+  "slug": "network-strategy",
+  "name": "Network Strategy Framework",
+  "short_name": "Network Strategy",
+  "description": "Design and manage strategic networks, alliances, and ecosystems for competitive advantage.",
+  "category": "global-network",
+  "subcategory": "network-relationships",
+  "purpose": "strategic-planning",
+  "tags": [
+   "networks",
+   "alliances",
+   "ecosystems",
+   "partnerships",
+   "collaboration"
+  ],
+  "originator": "Multiple contributors: Gulati, Dyer, Gomes-Casseres, Iansiti & Levien",
+  "year": 1995,
+  "key_principles": [
+   "Network position and relationships can be sources of competitive advantage",
+   "Weak ties provide information; strong ties enable resource transfer",
+   "Bridging structural holes creates brokerage opportunities",
+   "Network centrality provides power but also dependency",
+   "Ecosystem health requires balancing value creation and capture"
+  ],
+  "limitations": [
+   "Network benefits may be difficult to appropriate",
+   "Dependence on partners creates vulnerability",
+   "Network coordination costs can be high",
+   "Partner opportunism and free-riding risks"
+  ],
+  "best_used_for": [
+   "Alliance portfolio strategy and partner selection",
+   "Ecosystem design and orchestration",
+   "Supply chain network optimization",
+   "Innovation partnership strategies"
+  ],
+  "not_suitable_for": [
+   "Highly vertically integrated strategies",
+   "Commoditized industries with limited differentiation",
+   "Situations requiring complete control",
+   "Short-term tactical partnerships"
+  ]
+ },
+ {
+  "id": "ogsm",
+  "slug": "ogsm",
+  "name": "OGSM (Objectives, Goals, Strategies, Measures)",
+  "short_name": "OGSM",
+  "description": "One-page plan linking qualitative objectives to quantitative goals, strategies, and measures.",
+  "category": "alignment-cascading",
+  "subcategory": "one-page-plan",
+  "purpose": "strategic-planning",
+  "tags": [
+   "strategic-planning",
+   "one-page",
+   "cascade",
+   "alignment",
+   "execution"
+  ],
+  "originator": "Procter & Gamble (popularized in the 1950s, widely diffused thereafter)",
+  "year": 1950,
+  "key_principles": [
+   "Objective is qualitative and inspirational",
+   "Goals are quantitative and time-bound",
+   "Strategies are explicit choices, not aspirations",
+   "Measures track strategies, not just goals",
+   "The plan fits on one page"
+  ],
+  "limitations": [
+   "One-page constraint can over-simplify complex strategy",
+   "Less rigorous than OKRs or Balanced Scorecard",
+   "Requires discipline to keep tight",
+   "Easily becomes a checklist if cascade is loose"
+  ],
+  "best_used_for": [
+   "Communicating strategy to broad audiences",
+   "Cascade alignment across business units",
+   "Annual planning rhythm",
+   "Connecting executive vision to operational measures"
+  ],
+  "not_suitable_for": [
+   "Detailed financial planning",
+   "Risk management documentation",
+   "Replacing rigorous performance management",
+   "Highly complex, multi-tiered strategies"
+  ]
+ },
+ {
+  "id": "okr",
+  "slug": "okr",
+  "name": "Objectives and Key Results",
+  "short_name": "OKRs",
+  "description": "Align teams around ambitious objectives and measurable key results.",
+  "category": "execution-management",
+  "subcategory": "goal-management",
+  "purpose": "strategic-execution",
+  "tags": [
+   "goals",
+   "alignment",
+   "performance",
+   "measurement",
+   "agile"
+  ],
+  "originator": "Andy Grove (Intel), popularized by John Doerr (Google)",
+  "year": 1970,
+  "key_principles": [
+   "Objectives are inspirational and ambitious",
+   "Key Results are specific and measurable",
+   "Transparency creates alignment",
+   "Quarterly cycles enable agility",
+   "70% achievement is success (stretch goals)"
+  ],
+  "limitations": [
+   "Can become checkbox exercise",
+   "Over-focus on measurable vs. important",
+   "Cascading can be time-consuming",
+   "Not suited for all work types"
+  ],
+  "best_used_for": [
+   "Strategic goal alignment",
+   "Team performance management",
+   "Product development cycles",
+   "Startup scaling"
+  ],
+  "not_suitable_for": [
+   "Crisis management",
+   "Routine operational work",
+   "Heavily regulated environments",
+   "Compensation-tied goals"
+  ]
+ },
+ {
+  "id": "ooda-loop",
+  "slug": "ooda-loop",
+  "name": "OODA Loop",
+  "short_name": "OODA",
+  "description": "Make faster, better decisions through continuous Observe-Orient-Decide-Act cycles.",
+  "category": "emergent-adaptive",
+  "subcategory": "adaptive-decision-making",
+  "purpose": "strategic-execution",
+  "tags": [
+   "decision-making",
+   "agility",
+   "adaptation",
+   "competition",
+   "strategy"
+  ],
+  "originator": "John Boyd",
+  "year": 1987,
+  "key_principles": [
+   "Faster cycles create competitive advantage",
+   "Orient is the critical phase",
+   "Mental models shape perception",
+   "Continuous adaptation is essential",
+   "Speed of decision beats perfect decision"
+  ],
+  "limitations": [
+   "Developed for military context",
+   "May oversimplify complex decisions",
+   "Speed is not always beneficial",
+   "Requires good observation systems"
+  ],
+  "best_used_for": [
+   "Competitive response situations",
+   "Crisis management",
+   "Startup pivoting",
+   "Market entry timing"
+  ],
+  "not_suitable_for": [
+   "Long-term strategic planning",
+   "Stable environments",
+   "Irreversible decisions",
+   "Highly regulated contexts"
+  ]
+ },
+ {
+  "id": "open-innovation",
+  "slug": "open-innovation",
+  "name": "Open Innovation",
+  "short_name": "Open Innovation",
+  "description": "Combine internal and external ideas to create value through collaborative innovation.",
+  "category": "innovation-technology",
+  "subcategory": "innovation-process",
+  "purpose": "strategic-planning",
+  "tags": [
+   "innovation",
+   "collaboration",
+   "partnerships",
+   "ip-management",
+   "ecosystems"
+  ],
+  "originator": "Henry Chesbrough",
+  "year": 2003,
+  "key_principles": [
+   "Not all smart people work for us",
+   "External R&D can create significant value",
+   "Internal R&D has value outside our business",
+   "Build better business model wins",
+   "Profit from others\\"
+  ],
+  "limitations": [
+   "Requires IP management capability",
+   "Cultural barriers to adoption",
+   "Risk of losing core capabilities",
+   "Challenges with appropriability"
+  ],
+  "best_used_for": [
+   "R&D strategy development",
+   "Innovation ecosystem building",
+   "IP strategy formulation",
+   "Partnership and alliance strategy"
+  ],
+  "not_suitable_for": [
+   "Protecting core trade secrets",
+   "Short-term product development",
+   "Highly regulated IP contexts",
+   "Organizations without IP capability"
+  ]
+ },
+ {
+  "id": "pdca",
+  "slug": "pdca",
+  "name": "PDCA Cycle",
+  "short_name": "PDCA",
+  "description": "Iterative four-step management method for continuous improvement and problem-solving.",
+  "category": "process-improvement",
+  "subcategory": "continuous-improvement",
+  "purpose": "operational-excellence",
+  "tags": [
+   "quality-management",
+   "continuous-improvement",
+   "problem-solving",
+   "process-optimization",
+   "scientific-method"
+  ],
+  "originator": "Walter A. Shewhart, popularized by W. Edwards Deming",
+  "year": 1950,
+  "key_principles": [
+   "Plan: Establish objectives and processes necessary to deliver results",
+   "Do: Implement the plan, execute the process, make the product",
+   "Check: Study the actual results and compare against expected results",
+   "Act: Analyze differences, determine causes, standardize or begin cycle again",
+   "Continuous iteration leads to incremental improvement",
+   "Small-scale testing before full implementation"
+  ],
+  "limitations": [
+   "Can be slow for rapidly changing environments",
+   "May lead to incremental improvements only, not breakthrough innovation",
+   "Requires disciplined adherence to the cycle",
+   "May not suit crisis situations requiring immediate action"
+  ],
+  "best_used_for": [
+   "Process improvement initiatives",
+   "Quality management programs",
+   "Problem-solving activities",
+   "Change management projects"
+  ],
+  "not_suitable_for": [
+   "Emergency response situations",
+   "Disruptive innovation initiatives",
+   "Projects requiring immediate results",
+   "Strategic planning at highest level"
+  ]
+ },
+ {
+  "id": "performance-management",
+  "slug": "performance-management",
+  "name": "Performance Management System",
+  "short_name": "Performance Management",
+  "description": "Measure, manage, and improve organizational and individual performance systematically.",
+  "category": "goal-performance",
+  "subcategory": "performance-measurement",
+  "purpose": "strategy-execution",
+  "tags": [
+   "performance",
+   "measurement",
+   "feedback",
+   "development",
+   "accountability"
+  ],
+  "originator": "Multiple contributors (evolved from MBO and performance appraisal traditions)",
+  "year": 1990,
+  "key_principles": [
+   "Clear performance expectations aligned to strategy",
+   "Continuous feedback and coaching",
+   "Regular check-ins (weekly/monthly)",
+   "Development-focused conversations",
+   "Objective performance data and metrics",
+   "Recognition and accountability"
+  ],
+  "limitations": [
+   "Can become bureaucratic if over-engineered",
+   "Quality depends on manager capability",
+   "May create rating anxiety despite best efforts",
+   "Time-intensive for managers"
+  ],
+  "best_used_for": [
+   "Organizational performance tracking",
+   "Employee development and growth",
+   "Goal alignment and accountability",
+   "Talent management"
+  ],
+  "not_suitable_for": [
+   "Very small teams (<10 people)",
+   "Highly fluid project-based work",
+   "Creative roles with qualitative outputs",
+   "Pure sales environments (separate systems)"
+  ]
+ },
+ {
+  "id": "pestle",
+  "slug": "pestle",
+  "name": "PESTLE Analysis",
+  "short_name": "PESTLE",
+  "description": "Scan the macro-environment across six key dimensions affecting your organization.",
+  "category": "positioning-competitive",
+  "subcategory": "environmental-scanning",
+  "purpose": "strategic-analysis",
+  "tags": [
+   "macro-environment",
+   "external-analysis",
+   "environmental-scanning",
+   "trend-analysis",
+   "risk-management"
+  ],
+  "originator": "Francis Aguilar (as ETPS), later expanded",
+  "year": 1967,
+  "key_principles": [
+   "Organizations operate within a broader macro-environment",
+   "External factors can create opportunities or threats",
+   "Early identification of trends enables proactive response",
+   "Factors are interconnected and should be analyzed holistically",
+   "Regular scanning is needed as the environment evolves"
+  ],
+  "limitations": [
+   "Can generate extensive lists without clear prioritization",
+   "Factors are highly interconnected making isolation difficult",
+   "Rapid change can make analysis outdated quickly",
+   "Does not provide guidance on response strategies"
+  ],
+  "best_used_for": [
+   "Understanding the external business environment",
+   "Identifying opportunities and threats for SWOT",
+   "Strategic planning in new markets or regions",
+   "Anticipating regulatory or market changes"
+  ],
+  "not_suitable_for": [
+   "Internal capability analysis",
+   "Competitive positioning decisions",
+   "Short-term tactical planning",
+   "Industry structure analysis"
+  ]
+ },
+ {
+  "id": "platform-strategy",
+  "slug": "platform-strategy",
+  "name": "Platform Strategy",
+  "short_name": "Platform",
+  "description": "Design platform business models that create value through network effects.",
+  "category": "innovation-technology",
+  "subcategory": "platform-economics",
+  "purpose": "strategic-planning",
+  "tags": [
+   "platform",
+   "network-effects",
+   "ecosystem",
+   "digital",
+   "marketplace"
+  ],
+  "originator": "Various (Rochet & Tirole, Parker & Van Alstyne, Eisenmann)",
+  "year": 2003,
+  "key_principles": [
+   "Platforms facilitate value exchange between two or more groups",
+   "Network effects can create winner-take-all dynamics",
+   "Platform must balance interests of multiple sides",
+   "Solving chicken-and-egg problem is critical",
+   "Governance and trust are competitive advantages"
+  ],
+  "limitations": [
+   "Not all businesses benefit from platform models",
+   "Network effects can be difficult to ignite",
+   "Multi-homing reduces switching costs",
+   "Regulatory scrutiny of dominant platforms"
+  ],
+  "best_used_for": [
+   "Evaluating platform business opportunities",
+   "Designing marketplace and platform businesses",
+   "Analyzing platform competitive dynamics",
+   "Platform ecosystem development"
+  ],
+  "not_suitable_for": [
+   "Traditional product businesses",
+   "Single-sided business models",
+   "Short-term tactical decisions",
+   "Markets without network potential"
+  ]
+ },
+ {
+  "id": "porter",
+  "slug": "porter-five-forces",
+  "name": "Porter's Five Forces",
+  "short_name": "Five Forces",
+  "description": "Analyze industry structure and competitive dynamics through five key forces.",
+  "category": "positioning-competitive",
+  "subcategory": "industry-analysis",
+  "purpose": "strategic-analysis",
+  "tags": [
+   "competitive-analysis",
+   "industry-structure",
+   "profitability",
+   "market-dynamics",
+   "strategic-positioning"
+  ],
+  "originator": "Michael E. Porter",
+  "year": 1979,
+  "key_principles": [
+   "Industry profitability is determined by industry structure, not individual companies",
+   "The five forces are: rivalry, new entrants, substitutes, buyer power, supplier power",
+   "Understanding forces enables positioning to defend against or influence them",
+   "Profitability is determined by the strongest force(s)",
+   "Forces vary by industry and change over time"
+  ],
+  "limitations": [
+   "Assumes relatively static industry structures",
+   "Less applicable to highly dynamic or platform-based industries",
+   "Treats all competitors as adversaries (misses co-opetition)",
+   "Does not fully capture network effects and ecosystems"
+  ],
+  "best_used_for": [
+   "Evaluating industry attractiveness before entry",
+   "Understanding competitive dynamics and profit drivers",
+   "Identifying structural changes that create opportunities",
+   "Developing strategies to improve competitive position"
+  ],
+  "not_suitable_for": [
+   "Fast-changing digital ecosystems with network effects",
+   "Cooperative strategy development",
+   "Company-specific capability analysis",
+   "Short-term tactical decisions"
+  ]
+ },
+ {
+  "id": "porter-generic-strategies",
+  "slug": "porter-generic-strategies",
+  "name": "Porter's Generic Strategies",
+  "short_name": "Generic Strategies",
+  "description": "Choose between cost leadership, differentiation, or focus as your competitive strategy.",
+  "category": "positioning-competitive",
+  "subcategory": "competitive-positioning",
+  "purpose": "strategic-planning",
+  "tags": [
+   "competitive-strategy",
+   "positioning",
+   "cost",
+   "differentiation",
+   "focus"
+  ],
+  "originator": "Michael Porter",
+  "year": 1980,
+  "key_principles": [
+   "Choose one strategy and commit fully",
+   "Cost Leadership requires scale and efficiency",
+   "Differentiation requires innovation and brand investment",
+   "Focus narrows scope to a segment",
+   "Being stuck in the middle is strategically vulnerable"
+  ],
+  "limitations": [
+   "May oversimplify strategic choices",
+   "Some firms successfully combine strategies",
+   "Industry dynamics may require flexibility",
+   "Does not address strategy implementation"
+  ],
+  "best_used_for": [
+   "Competitive positioning decisions",
+   "Resource allocation alignment",
+   "Strategy communication",
+   "Competitive analysis"
+  ],
+  "not_suitable_for": [
+   "Dynamic market conditions",
+   "Platform businesses",
+   "Emerging industries",
+   "Detailed operational planning"
+  ]
+ },
+ {
+  "id": "portfolio-management",
+  "slug": "portfolio-management",
+  "name": "Portfolio Management Framework",
+  "short_name": "Portfolio Management",
+  "description": "Optimize strategic portfolio of projects, programs, and operations for maximum value.",
+  "category": "project-portfolio",
+  "subcategory": "strategic-portfolio",
+  "purpose": "strategic-execution",
+  "tags": [
+   "portfolio",
+   "resource-allocation",
+   "prioritization",
+   "value-optimization",
+   "strategic-alignment"
+  ],
+  "originator": "PMI (Project Management Institute), Markowitz Portfolio Theory",
+  "year": 1952,
+  "key_principles": [
+   "Strategic alignment: Portfolio must support organizational strategy",
+   "Value maximization: Optimize portfolio return on investment",
+   "Risk management: Balance portfolio risk exposure",
+   "Resource optimization: Match capacity to demand",
+   "Portfolio balancing: Mix of risk/return, short/long term, innovation/operations",
+   "Continuous prioritization: Regular review and rebalancing"
+  ],
+  "limitations": [
+   "Requires executive discipline to say \"no\" to good projects",
+   "Difficult to quantify intangible benefits",
+   "Resource capacity often overestimated",
+   "Political pressure can override portfolio decisions"
+  ],
+  "best_used_for": [
+   "Strategic initiative prioritization",
+   "Resource capacity management",
+   "Portfolio optimization and rebalancing",
+   "Investment decision-making"
+  ],
+  "not_suitable_for": [
+   "Individual project management",
+   "Operational process improvement",
+   "Small organizations with few initiatives",
+   "Highly agile environments requiring constant pivots"
+  ]
+ },
+ {
+  "id": "program-management",
+  "slug": "program-management",
+  "name": "Program Management Framework",
+  "short_name": "Program Management",
+  "description": "Coordinate related projects and activities to achieve strategic benefits and objectives.",
+  "category": "project-portfolio",
+  "subcategory": "program-coordination",
+  "purpose": "strategic-execution",
+  "tags": [
+   "program-management",
+   "coordination",
+   "benefits-realization",
+   "strategic-delivery",
+   "project-integration"
+  ],
+  "originator": "PMI (Project Management Institute)",
+  "year": 1987,
+  "key_principles": [
+   "Benefits-focused: Deliver strategic outcomes, not just outputs",
+   "Integrated governance: Unified decision-making across projects",
+   "Interdependency management: Coordinate dependencies and interfaces",
+   "Stakeholder engagement: Aligned communication and change",
+   "Resource optimization: Shared resources across projects",
+   "Incremental delivery: Realize benefits progressively"
+  ],
+  "limitations": [
+   "Higher overhead than individual project management",
+   "Requires strong program leadership and authority",
+   "Benefits may be difficult to measure",
+   "Risk of bureaucracy and slow decision-making"
+  ],
+  "best_used_for": [
+   "Strategic transformation initiatives",
+   "Large-scale organizational change",
+   "Initiatives with multiple interdependent projects",
+   "Benefits-driven delivery"
+  ],
+  "not_suitable_for": [
+   "Single independent projects",
+   "Operational activities",
+   "Small-scale initiatives",
+   "When projects have no interdependencies"
+  ]
+ },
+ {
+  "id": "qspm",
+  "slug": "qspm",
+  "name": "Quantitative Strategic Planning Matrix",
+  "short_name": "QSPM",
+  "description": "Quantitatively rank alternative strategies by their attractiveness against weighted external and internal factors.",
+  "category": "positioning-competitive",
+  "subcategory": "decision-stage",
+  "purpose": "strategic-planning",
+  "tags": [
+   "decision-stage",
+   "matrix",
+   "prioritization",
+   "strategy-selection",
+   "attractiveness-score"
+  ],
+  "originator": "Fred R. David",
+  "year": 1986,
+  "key_principles": [
+   "Inputs come from input-stage analyses (EFE, IFE, CPM)",
+   "Candidates come from matching-stage tools",
+   "Each factor scored independently per strategy",
+   "Attractiveness Score 1-4: not attractive to highly attractive",
+   "Sum of Total Attractiveness Scores produces ranking"
+  ],
+  "limitations": [
+   "Highly sensitive to AS judgement",
+   "Assumes factors are independent",
+   "Does not capture interaction effects between strategies",
+   "Time-consuming for many strategies and many factors"
+  ],
+  "best_used_for": [
+   "Final selection among shortlisted strategies",
+   "Defending strategy choice to skeptical stakeholders",
+   "Aligning leadership through structured scoring",
+   "Auditable strategy formulation"
+  ],
+  "not_suitable_for": [
+   "Generating new strategy options",
+   "Highly emergent or pivot-style decisions",
+   "Single-strategy validation",
+   "Situations with insufficient input-stage data"
+  ]
+ },
+ {
+  "id": "real-options",
+  "slug": "real-options",
+  "name": "Real Options Analysis",
+  "short_name": "Real Options",
+  "description": "Value strategic flexibility using options thinking for investment decisions under uncertainty.",
+  "category": "strategic-decision",
+  "subcategory": "investment-analysis",
+  "purpose": "strategic-planning",
+  "tags": [
+   "investment",
+   "uncertainty",
+   "flexibility",
+   "valuation",
+   "decision-making"
+  ],
+  "originator": "Stewart Myers, extended by Avinash Dixit & Robert Pindyck",
+  "year": 1977,
+  "key_principles": [
+   "Flexibility has measurable value",
+   "Uncertainty increases option value",
+   "Staging investments creates options",
+   "Irreversibility increases option premium",
+   "Wait-and-see can be optimal"
+  ],
+  "limitations": [
+   "Complex valuation mathematics",
+   "Requires volatility estimates",
+   "Option boundaries may be unclear",
+   "Not all flexibility is exercisable"
+  ],
+  "best_used_for": [
+   "R&D and innovation investments",
+   "Natural resource development",
+   "Real estate and infrastructure",
+   "Market entry timing decisions"
+  ],
+  "not_suitable_for": [
+   "Routine operational decisions",
+   "Low-uncertainty environments",
+   "Decisions with no flexibility",
+   "Small-scale investments"
+  ]
+ },
+ {
+  "id": "resource-allocation",
+  "slug": "resource-allocation",
+  "name": "Resource Allocation Framework",
+  "short_name": "Resource Allocation",
+  "description": "Optimize allocation of people, budget, and assets to strategic priorities for maximum value.",
+  "category": "project-portfolio",
+  "subcategory": "resource-optimization",
+  "purpose": "strategic-execution",
+  "tags": [
+   "resource-management",
+   "capacity-planning",
+   "budgeting",
+   "prioritization",
+   "optimization"
+  ],
+  "originator": "Multiple contributors (Operations Research, Portfolio Theory)",
+  "year": 1950,
+  "key_principles": [
+   "Strategic alignment: Resources follow strategic priorities",
+   "Capacity management: Match supply to realistic demand",
+   "Portfolio optimization: Maximize value across the portfolio",
+   "Transparency: Clear allocation rationale and visibility",
+   "Flexibility: Enable reallocation as priorities shift",
+   "Constraint management: Identify and manage bottlenecks"
+  ],
+  "limitations": [
+   "Requires accurate demand forecasting",
+   "Political challenges in allocation decisions",
+   "Resource fungibility often overestimated",
+   "Ignores learning and capability development"
+  ],
+  "best_used_for": [
+   "Strategic portfolio resource planning",
+   "Annual budget and capacity planning",
+   "Resource constraint resolution",
+   "Investment prioritization"
+  ],
+  "not_suitable_for": [
+   "Day-to-day task assignments",
+   "Individual contributor time management",
+   "Purely financial budgeting",
+   "Short-term operational scheduling"
+  ]
+ },
+ {
+  "id": "resource-orchestration",
+  "slug": "resource-orchestration",
+  "name": "Resource Orchestration",
+  "short_name": "Resource Orchestration",
+  "description": "Structure, bundle, and leverage resources to create value and competitive advantage.",
+  "category": "resource-capability",
+  "subcategory": "resource-management",
+  "purpose": "strategic-planning",
+  "tags": [
+   "resources",
+   "orchestration",
+   "bundling",
+   "leveraging",
+   "competitive-advantage"
+  ],
+  "originator": "David G. Sirmon, Michael A. Hitt, R. Duane Ireland",
+  "year": 2007,
+  "key_principles": [
+   "Structuring: Acquire, accumulate, and divest resources",
+   "Bundling: Stabilize, enrich, and pioneer resource combinations",
+   "Leveraging: Mobilize, coordinate, and deploy capabilities",
+   "Synchronization across processes creates value",
+   "Managerial discretion shapes resource portfolios"
+  ],
+  "limitations": [
+   "Complex to implement across all resource types",
+   "Requires significant managerial attention",
+   "May be resource-intensive itself",
+   "Success depends on managerial capability"
+  ],
+  "best_used_for": [
+   "Strategic resource portfolio management",
+   "M&A integration",
+   "Corporate restructuring",
+   "Building competitive advantage"
+  ],
+  "not_suitable_for": [
+   "Short-term tactical decisions",
+   "Single resource assessments",
+   "Operational optimization alone",
+   "Static industry contexts"
+  ]
+ },
+ {
+  "id": "rockefeller-habits",
+  "slug": "rockefeller-habits",
+  "name": "Rockefeller Habits",
+  "short_name": "Rockefeller Habits",
+  "description": "Master execution through priorities, data, and rhythm based on Rockefeller\\",
+  "category": "execution-discipline",
+  "subcategory": "growth-execution",
+  "purpose": "strategy-execution",
+  "tags": [
+   "scaling",
+   "priorities",
+   "data",
+   "rhythm",
+   "growth"
+  ],
+  "originator": "Verne Harnish",
+  "year": 2002,
+  "key_principles": [
+   "The executive team is healthy and aligned",
+   "Everyone is aligned with the #1 thing to accomplish",
+   "Communication rhythm is established",
+   "Customer and employee feedback systems work",
+   "Strategic planning is data-driven and rhythmic",
+   "Everyone knows the priorities and status"
+  ],
+  "limitations": [
+   "Requires significant meeting time commitment",
+   "Can feel bureaucratic if poorly implemented",
+   "Focus on scaling companies (not startups or mature enterprises)",
+   "Assumes executive team alignment possible"
+  ],
+  "best_used_for": [
+   "Growth-stage companies (scaling phase)",
+   "Companies with 10-500 employees",
+   "Building execution discipline",
+   "Strategic planning and alignment"
+  ],
+  "not_suitable_for": [
+   "Very early-stage startups",
+   "Large mature enterprises",
+   "Fast-pivot environments",
+   "Organizations with weak leadership teams"
+  ]
+ },
+ {
+  "id": "scaling-up",
+  "slug": "scaling-up",
+  "name": "Scaling Up",
+  "short_name": "Scaling Up",
+  "description": "Scale your business through mastering People, Strategy, Execution, and Cash.",
+  "category": "execution-discipline",
+  "subcategory": "scaling-framework",
+  "purpose": "strategy-execution",
+  "tags": [
+   "scaling",
+   "growth",
+   "execution",
+   "strategy",
+   "comprehensive"
+  ],
+  "originator": "Verne Harnish (Gazelles Inc)",
+  "year": 2014,
+  "key_principles": [
+   "People: Right people in right seats with proper development",
+   "Strategy: Clear differentiation and brand promise",
+   "Execution: Priorities, data, and meeting rhythm",
+   "Cash: Accelerating cash flow and power of one",
+   "Rhythm: Daily, weekly, monthly, quarterly, annual cadence",
+   "One-Page tools for simplicity"
+  ],
+  "limitations": [
+   "Comprehensive but can be overwhelming",
+   "Requires significant time investment",
+   "Assumes growth is primary goal",
+   "May be too complex for very small teams"
+  ],
+  "best_used_for": [
+   "Growth-stage companies (scaling)",
+   "Companies with 25-500+ employees",
+   "Building scalable infrastructure",
+   "Strategic planning and execution"
+  ],
+  "not_suitable_for": [
+   "Very early startups (<10 people)",
+   "Lifestyle businesses not focused on growth",
+   "Mature stable enterprises",
+   "Crisis turnaround situations"
+  ]
+ },
+ {
+  "id": "scenario-planning",
+  "slug": "scenario-planning",
+  "name": "Scenario Planning",
+  "short_name": "Scenarios",
+  "description": "Explore multiple plausible futures to develop robust strategies under uncertainty.",
+  "category": "strategic-foresight",
+  "subcategory": "futures-analysis",
+  "purpose": "strategic-planning",
+  "tags": [
+   "foresight",
+   "uncertainty",
+   "futures",
+   "strategic-planning",
+   "risk"
+  ],
+  "originator": "Pierre Wack (Shell), developed by Peter Schwartz",
+  "year": 1971,
+  "key_principles": [
+   "Multiple futures are possible",
+   "Scenarios are not predictions",
+   "Focus on key uncertainties and drivers",
+   "Internally consistent narratives",
+   "Test strategy robustness across scenarios"
+  ],
+  "limitations": [
+   "Resource-intensive process",
+   "Quality depends on participant expertise",
+   "Can become fictional without discipline",
+   "May not anticipate true surprises"
+  ],
+  "best_used_for": [
+   "Long-range strategic planning",
+   "Major investment decisions",
+   "Industry transformation response",
+   "Risk identification and mitigation"
+  ],
+  "not_suitable_for": [
+   "Short-term tactical decisions",
+   "Stable, predictable environments",
+   "Operational planning",
+   "Resource-constrained organizations"
+  ]
+ },
+ {
+  "id": "scrum-for-strategy",
+  "slug": "scrum-for-strategy",
+  "name": "Scrum for Strategy",
+  "short_name": "Strategy Scrum",
+  "description": "Apply Scrum framework to strategic planning and execution with iterative sprints and continuous delivery.",
+  "category": "execution-discipline",
+  "subcategory": "agile-execution",
+  "purpose": "strategic-execution",
+  "tags": [
+   "scrum",
+   "agile",
+   "sprints",
+   "iterative",
+   "ceremonies",
+   "backlog"
+  ],
+  "originator": "Jeff Sutherland and Ken Schwaber (Scrum), adapted for strategy by various practitioners",
+  "year": 2018,
+  "key_principles": [
+   "Transparency: Strategic progress visible to all stakeholders",
+   "Inspection: Regular review of progress and impediments",
+   "Adaptation: Adjust strategy based on learning",
+   "Time-boxing: Fixed-length sprints (2-4 weeks)",
+   "Prioritized backlog of strategic initiatives",
+   "Cross-functional strategy teams"
+  ],
+  "limitations": [
+   "May feel too structured for some strategic work",
+   "Requires cultural readiness for Agile ways",
+   "Not all strategic work fits sprint cadence",
+   "Risk of losing sight of long-term vision"
+  ],
+  "best_used_for": [
+   "Strategic initiative execution",
+   "Digital transformation programs",
+   "Innovation portfolio management",
+   "Cross-functional strategy projects"
+  ],
+  "not_suitable_for": [
+   "Individual strategic thinking work",
+   "Long-term visioning (use for execution, not formulation)",
+   "Highly regulated industries with fixed timelines",
+   "Situations requiring immediate decisions"
+  ]
+ },
+ {
+  "id": "shared-value",
+  "slug": "shared-value",
+  "name": "Creating Shared Value",
+  "short_name": "CSV",
+  "description": "Create economic value in ways that also create value for society by addressing social needs.",
+  "category": "stakeholder-institutional",
+  "subcategory": "shared-value",
+  "purpose": "strategic-planning",
+  "tags": [
+   "shared-value",
+   "social-innovation",
+   "competitive-advantage",
+   "sustainability",
+   "business-model-innovation"
+  ],
+  "originator": "Michael E. Porter & Mark R. Kramer",
+  "year": 2011,
+  "key_principles": [
+   "Economic value and social value are interdependent, not in conflict",
+   "Societal needs create market opportunities for innovation",
+   "Three pathways: reconceive products/markets, redefine value chain, build clusters",
+   "CSV is central to profit maximization, not peripheral like CSR",
+   "CSV focuses on economic and social benefits relative to cost, not just benefits",
+   "CSV requires measurement of both economic and social outcomes"
+  ],
+  "limitations": [
+   "Not all social issues align with business opportunities (CSV is not CSR replacement)",
+   "Can be challenging to measure and attribute social value",
+   "Requires patient capital and long-term perspective",
+   "May be perceived as \"capitalism with better PR\" without substantive change"
+  ],
+  "best_used_for": [
+   "Business model innovation that addresses social needs",
+   "Identifying new market opportunities at the base of the pyramid",
+   "Value chain efficiency improvements with social benefits",
+   "Product and service innovation for underserved markets"
+  ],
+  "not_suitable_for": [
+   "Pure philanthropic activities without business model",
+   "Social issues unrelated to core business capabilities",
+   "Short-term financial optimization",
+   "Businesses with limited societal impact or interaction"
+  ]
+ },
+ {
+  "id": "signaling-equilibrium",
+  "slug": "signaling-equilibrium",
+  "name": "Signaling Strategy",
+  "short_name": "Signaling",
+  "description": "Use credible signals to communicate quality, intent, and capabilities in information-asymmetric markets.",
+  "category": "game-theoretic",
+  "subcategory": "information-strategy",
+  "purpose": "strategic-planning",
+  "tags": [
+   "signaling",
+   "information-asymmetry",
+   "game-theory",
+   "reputation",
+   "quality"
+  ],
+  "originator": "Michael Spence",
+  "year": 1973,
+  "key_principles": [
+   "Signals must be costly to fake (otherwise they convey no information)",
+   "Signaling costs should be lower for high-quality than low-quality providers",
+   "Separating equilibrium requires sufficient cost differential",
+   "Over-signaling wastes resources; under-signaling loses credibility",
+   "Signals are observed actions; cheap talk is not credible without cost"
+  ],
+  "limitations": [
+   "Signaling can be wasteful (resources spent on signal, not value creation)",
+   "Requires cost differential between high and low quality",
+   "Pooling equilibria possible if signals are too cheap",
+   "Cultural context affects signal interpretation"
+  ],
+  "best_used_for": [
+   "Quality differentiation in experience or credence goods",
+   "Brand and reputation strategy",
+   "Competitive commitment and deterrence signaling",
+   "Startup credibility building"
+  ],
+  "not_suitable_for": [
+   "Commoditized markets with perfect information",
+   "Markets where quality is directly observable",
+   "Situations where signaling costs are prohibitive",
+   "Short-term tactical decisions"
+  ]
+ },
+ {
+  "id": "six-sigma",
+  "slug": "six-sigma",
+  "name": "Six Sigma DMAIC",
+  "short_name": "DMAIC",
+  "description": "Data-driven methodology for improving existing processes by reducing defects and variation.",
+  "category": "quality-management",
+  "subcategory": "process-improvement",
+  "purpose": "operational-excellence",
+  "tags": [
+   "quality",
+   "data-driven",
+   "statistical-analysis",
+   "defect-reduction",
+   "variation-reduction"
+  ],
+  "originator": "Bill Smith at Motorola, refined by Mikel Harry and Richard Schroeder",
+  "year": 1986,
+  "key_principles": [
+   "Define: Identify the problem, customer requirements, and project scope",
+   "Measure: Quantify current process performance and establish baseline",
+   "Analyze: Identify root causes of defects using statistical tools",
+   "Improve: Design, test, and implement solutions to address root causes",
+   "Control: Sustain improvements through process controls and monitoring",
+   "Focus on customer-defined quality"
+  ],
+  "limitations": [
+   "Heavy statistical requirements may be overwhelming",
+   "Can be slow and resource-intensive",
+   "May over-emphasize measurement at expense of action",
+   "Requires certified specialists (Black Belts, Green Belts)"
+  ],
+  "best_used_for": [
+   "Manufacturing quality improvement",
+   "Transactional process improvement",
+   "Defect and error reduction",
+   "Process variation reduction"
+  ],
+  "not_suitable_for": [
+   "Creative and innovation processes",
+   "Low-volume custom processes",
+   "Strategic planning",
+   "Projects requiring rapid results"
+  ]
+ },
+ {
+  "id": "smart-goals",
+  "slug": "smart-goals",
+  "name": "SMART Goals",
+  "short_name": "SMART",
+  "description": "Set clear, actionable goals using Specific, Measurable, Achievable, Relevant, Time-bound criteria.",
+  "category": "goal-performance",
+  "subcategory": "goal-quality",
+  "purpose": "strategy-execution",
+  "tags": [
+   "goals",
+   "clarity",
+   "measurement",
+   "achievement",
+   "universal"
+  ],
+  "originator": "George T. Doran (variations by many practitioners)",
+  "year": 1981,
+  "key_principles": [
+   "Specific: Clear and unambiguous objective",
+   "Measurable: Quantifiable success criteria",
+   "Achievable: Realistic given constraints",
+   "Relevant: Aligned with strategic priorities",
+   "Time-bound: Defined deadline or timeframe"
+  ],
+  "limitations": [
+   "Overemphasis on measurability may exclude important qualitative goals",
+   "Can lead to conservative goal-setting (vs. stretch goals)",
+   "May not suit fast-changing environments requiring flexibility",
+   "Does not address goal prioritization or focus"
+  ],
+  "best_used_for": [
+   "Individual performance objectives",
+   "Project milestones",
+   "Team goal-setting",
+   "Performance appraisals"
+  ],
+  "not_suitable_for": [
+   "Exploratory or innovation work",
+   "Vision statements",
+   "Complex systemic change",
+   "Ambiguous strategic directions"
+  ]
+ },
+ {
+  "id": "space-matrix",
+  "slug": "space-matrix",
+  "name": "SPACE Matrix",
+  "short_name": "SPACE",
+  "description": "Strategic Position and Action Evaluation: choose between aggressive, conservative, defensive, or competitive postures.",
+  "category": "positioning-competitive",
+  "subcategory": "matching-stage",
+  "purpose": "strategic-analysis",
+  "tags": [
+   "posture",
+   "matching-stage",
+   "matrix",
+   "positioning",
+   "industry-analysis"
+  ],
+  "originator": "H. Rowe, R. Mason, K. Dickel",
+  "year": 1982,
+  "key_principles": [
+   "Posture must fit both internal capability and external context",
+   "Four dimensions must be evaluated holistically, not in isolation",
+   "Resulting vector indicates strategic family, not specific actions",
+   "Best used alongside other matching-stage tools",
+   "Quadrant guidance scales with vector magnitude"
+  ],
+  "limitations": [
+   "Scoring is judgement-heavy and can be gamed",
+   "Treats four dimensions as orthogonal when they often correlate",
+   "Single vector cannot capture multi-business-unit complexity",
+   "Sensitive to chosen sub-factors and their weights"
+  ],
+  "best_used_for": [
+   "Setting overall strategic posture",
+   "Comparing multiple strategy candidates",
+   "Aligning leadership on competitive stance",
+   "Mid-cycle strategy review"
+  ],
+  "not_suitable_for": [
+   "Tactical or short-term decisions",
+   "Rapidly evolving startups with no track record",
+   "Single-product micro-businesses",
+   "Crisis turnarounds requiring immediate action"
+  ]
+ },
+ {
+  "id": "stacey-matrix",
+  "slug": "stacey-matrix",
+  "name": "Stacey Matrix",
+  "short_name": "Stacey",
+  "description": "Match decision-making approach to the level of agreement and certainty in a problem.",
+  "category": "emergent-adaptive",
+  "subcategory": "decision-complexity",
+  "purpose": "strategic-analysis",
+  "tags": [
+   "complexity",
+   "decision-making",
+   "agreement",
+   "certainty",
+   "leadership",
+   "sense-making"
+  ],
+  "originator": "Ralph D. Stacey",
+  "year": 1996,
+  "key_principles": [
+   "Agreement and certainty are independent dimensions",
+   "Simple decisions belong to rational planning",
+   "Complicated decisions belong to expertise and political negotiation",
+   "Complex decisions belong to emergence and experimentation",
+   "Chaotic decisions demand stabilization before strategy"
+  ],
+  "limitations": [
+   "Zones lack crisp boundaries",
+   "Subjective categorization risk",
+   "Critics argue it can excuse poor planning as \"complexity\"",
+   "Less prescriptive than alternatives"
+  ],
+  "best_used_for": [
+   "Choosing decision-making style",
+   "Diagnosing why standard planning is failing",
+   "Coaching leaders on appropriate response",
+   "Innovation and transformation decisions"
+  ],
+  "not_suitable_for": [
+   "Routine operational decisions",
+   "Hard scientific or engineering problems with knowable cause-effect",
+   "Replacing structured tools entirely",
+   "Tactical execution detail"
+  ]
+ },
+ {
+  "id": "stage-gate",
+  "slug": "stage-gate",
+  "name": "Stage-Gate Process",
+  "short_name": "Stage-Gate",
+  "description": "Structure innovation with decision gates that advance, kill, or hold projects at each stage.",
+  "category": "project-portfolio",
+  "subcategory": "innovation-process",
+  "purpose": "strategic-execution",
+  "tags": [
+   "innovation",
+   "product-development",
+   "decision-gates",
+   "stage-based",
+   "go-kill-decisions"
+  ],
+  "originator": "Robert G. Cooper",
+  "year": 1986,
+  "key_principles": [
+   "Stages: Discrete phases of work with defined activities",
+   "Gates: Decision points with go/kill/hold/recycle criteria",
+   "Cross-functional teams: Integrated product development",
+   "Conditional gates: Flexibility based on project risk and type",
+   "Spiral development: Iterative building of business case",
+   "Portfolio management: Gate decisions optimize portfolio"
+  ],
+  "limitations": [
+   "Can slow innovation if too rigid or bureaucratic",
+   "May not suit highly uncertain or radical innovation",
+   "Requires discipline to kill projects at gates",
+   "Resource-intensive for incremental innovations"
+  ],
+  "best_used_for": [
+   "New product development",
+   "Technology development projects",
+   "Innovation pipeline management",
+   "Portfolio optimization decisions"
+  ],
+  "not_suitable_for": [
+   "Maintenance and continuous improvement",
+   "Highly agile software products (use Agile-Stage-Gate)",
+   "Research exploration",
+   "Purely incremental changes"
+  ]
+ },
+ {
+  "id": "stakeholder-analysis",
+  "slug": "stakeholder-analysis",
+  "name": "Stakeholder Analysis",
+  "short_name": "Stakeholder",
+  "description": "Map and analyze stakeholders by power, interest, and influence for strategic engagement.",
+  "category": "stakeholder-institutional",
+  "subcategory": "stakeholder-management",
+  "purpose": "strategic-analysis",
+  "tags": [
+   "stakeholders",
+   "engagement",
+   "communication",
+   "influence",
+   "change-management"
+  ],
+  "originator": "R. Edward Freeman (stakeholder theory)",
+  "year": 1984,
+  "key_principles": [
+   "Stakeholders are anyone affected by or affecting the organization",
+   "Stakeholders vary in power, interest, influence, and attitude",
+   "Different stakeholders require different engagement strategies",
+   "Stakeholder dynamics change over time and should be monitored",
+   "Early engagement prevents later resistance"
+  ],
+  "limitations": [
+   "Stakeholder positions are subjective assessments",
+   "Does not capture stakeholder interactions and coalitions",
+   "Static snapshot that requires regular updating",
+   "May oversimplify complex stakeholder relationships"
+  ],
+  "best_used_for": [
+   "Change management and transformation initiatives",
+   "Project stakeholder management",
+   "Strategic initiative planning",
+   "Communication strategy development"
+  ],
+  "not_suitable_for": [
+   "Detailed competitive analysis",
+   "Financial planning",
+   "Operational process design",
+   "Technical architecture decisions"
+  ]
+ },
+ {
+  "id": "stakeholder-theory",
+  "slug": "stakeholder-theory",
+  "name": "Stakeholder Theory",
+  "short_name": "Stakeholder Theory",
+  "description": "Map and manage relationships with all parties who affect or are affected by your organization.",
+  "category": "stakeholder-institutional",
+  "subcategory": "stakeholder-management",
+  "purpose": "strategic-analysis",
+  "tags": [
+   "stakeholder-management",
+   "ethics",
+   "relationships",
+   "value-creation",
+   "strategic-management"
+  ],
+  "originator": "R. Edward Freeman",
+  "year": 1984,
+  "key_principles": [
+   "Organizations should create value for all stakeholders, not just shareholders",
+   "Stakeholders are individuals or groups who affect or are affected by the organization",
+   "Managing stakeholder relationships is both ethically right and strategically beneficial",
+   "Stakeholder interests are often aligned; apparent trade-offs can become synergies",
+   "Long-term value creation requires attention to stakeholder needs and concerns",
+   "Stakeholder engagement and dialogue are essential for understanding interests"
+  ],
+  "limitations": [
+   "Difficult to balance competing stakeholder demands",
+   "Can lack clarity on how to prioritize when interests conflict",
+   "May be used as rhetoric without substantive stakeholder engagement",
+   "Measurement of stakeholder value creation is challenging"
+  ],
+  "best_used_for": [
+   "Strategic planning and decision-making with multiple constituencies",
+   "Corporate social responsibility and sustainability strategy",
+   "Risk identification and stakeholder conflict prevention",
+   "Building trust and legitimacy with key stakeholder groups"
+  ],
+  "not_suitable_for": [
+   "Pure short-term profit maximization",
+   "Decisions with clear single-objective optimization",
+   "Highly technical product development with minimal stakeholder impact",
+   "Situations requiring rapid decision-making without consultation"
+  ]
+ },
+ {
+  "id": "strategic-agility",
+  "slug": "strategic-agility",
+  "name": "Strategic Agility",
+  "short_name": "Agility",
+  "description": "Build the capability to sense and seize opportunities faster than competitors.",
+  "category": "emergent-adaptive",
+  "subcategory": "organizational-capabilities",
+  "purpose": "strategic-execution",
+  "tags": [
+   "agility",
+   "adaptation",
+   "capabilities",
+   "responsiveness",
+   "strategy"
+  ],
+  "originator": "Yves Doz & Mikko Kosonen",
+  "year": 2008,
+  "key_principles": [
+   "Strategic sensitivity to environment",
+   "Leadership unity for bold decisions",
+   "Resource fluidity for reconfiguration",
+   "Maintain strategic intent while adapting",
+   "Speed as competitive advantage"
+  ],
+  "limitations": [
+   "Difficult to build in large organizations",
+   "Can create strategic instability",
+   "Requires strong leadership",
+   "Cultural barriers are significant"
+  ],
+  "best_used_for": [
+   "Turbulent market environments",
+   "Fast-changing industries",
+   "Organizational transformation",
+   "Capability building"
+  ],
+  "not_suitable_for": [
+   "Stable regulated industries",
+   "Simple efficiency optimization",
+   "Short-term tactical issues",
+   "Operational execution"
+  ]
+ },
+ {
+  "id": "strategic-alignment-model",
+  "slug": "strategic-alignment-model",
+  "name": "Strategic Alignment Model",
+  "short_name": "SAM",
+  "description": "Align business and IT strategies for maximum value from technology investments.",
+  "category": "execution-behavioral",
+  "subcategory": "strategic-alignment",
+  "purpose": "strategic-planning",
+  "tags": [
+   "alignment",
+   "technology",
+   "it-strategy",
+   "digital-transformation",
+   "business-it"
+  ],
+  "originator": "John C. Henderson, N. Venkatraman",
+  "year": 1993,
+  "key_principles": [
+   "Strategic fit between external and internal domains",
+   "Functional integration between business and IT",
+   "Four alignment perspectives guide transformation",
+   "Dynamic alignment is continuous process",
+   "Leadership role varies by alignment perspective"
+  ],
+  "limitations": [
+   "Complex model with multiple dimensions",
+   "Assumes business and IT can be separated",
+   "May not fit modern DevOps/Agile contexts",
+   "Requires strong IT leadership"
+  ],
+  "best_used_for": [
+   "IT strategy formulation",
+   "Digital transformation planning",
+   "Business-IT alignment assessment",
+   "Technology investment decisions"
+  ],
+  "not_suitable_for": [
+   "Purely operational IT issues",
+   "Small organizations without IT function",
+   "Short-term tactical decisions",
+   "Non-technology strategies"
+  ]
+ },
+ {
+  "id": "strategic-csr",
+  "slug": "strategic-csr",
+  "name": "Strategic CSR Framework",
+  "short_name": "Strategic CSR",
+  "description": "Integrate social responsibility with competitive strategy to create shared value and competitive advantage.",
+  "category": "stakeholder-institutional",
+  "subcategory": "csr-sustainability",
+  "purpose": "strategic-planning",
+  "tags": [
+   "csr",
+   "sustainability",
+   "shared-value",
+   "competitive-advantage",
+   "stakeholder-value"
+  ],
+  "originator": "Michael E. Porter & Mark R. Kramer",
+  "year": 2006,
+  "key_principles": [
+   "CSR should be integrated with competitive strategy, not treated as peripheral",
+   "Social and economic goals can be mutually reinforcing when strategically aligned",
+   "Focus on social issues that intersect with the firm\\",
+   ",\n      ",
+   ",\n      ",
+   ",\n      "
+  ],
+  "limitations": [
+   "Can be difficult to measure social impact and link to financial performance",
+   "Requires long-term commitment and patience for results",
+   "Risk of \"greenwashing\" or inauthentic CSR claims",
+   "Not all social issues align with competitive advantage"
+  ],
+  "best_used_for": [
+   "Identifying CSR initiatives that create competitive advantage",
+   "Prioritizing social and environmental investments",
+   "Integrating sustainability into core business strategy",
+   "Building reputation and stakeholder trust"
+  ],
+  "not_suitable_for": [
+   "Pure compliance or risk mitigation CSR",
+   "Short-term profit maximization",
+   "Industries with minimal social/environmental impact",
+   "Organizations unwilling to change core operations"
+  ]
+ },
+ {
+  "id": "strategic-group-map",
+  "slug": "strategic-group-map",
+  "name": "Strategic Group Mapping",
+  "short_name": "Strategic Groups",
+  "description": "Map competitors by strategic dimensions to identify competitive positions and opportunities.",
+  "category": "positioning-competitive",
+  "subcategory": "competitive-positioning",
+  "purpose": "strategic-analysis",
+  "tags": [
+   "competitive-analysis",
+   "positioning",
+   "industry-analysis",
+   "mapping",
+   "strategy"
+  ],
+  "originator": "Michael Hunt, later developed by Michael Porter",
+  "year": 1972,
+  "key_principles": [
+   "Firms within an industry can be grouped by strategic similarity",
+   "Mobility barriers protect group positions",
+   "Groups face different competitive conditions",
+   "Strategic moves often occur within groups",
+   "White space may represent opportunities"
+  ],
+  "limitations": [
+   "Dimension selection is subjective",
+   "Two dimensions may oversimplify",
+   "Groups are not always stable",
+   "Does not capture firm-specific resources"
+  ],
+  "best_used_for": [
+   "Understanding competitive landscape",
+   "Identifying strategic repositioning options",
+   "Analyzing competitive dynamics within industry",
+   "Finding market opportunities and white spaces"
+  ],
+  "not_suitable_for": [
+   "Detailed competitor analysis",
+   "Internal capability assessment",
+   "Short-term competitive tactics",
+   "Financial benchmarking"
+  ]
+ },
+ {
+  "id": "strategic-sweet-spot",
+  "slug": "strategic-sweet-spot",
+  "name": "Strategic Sweet Spot",
+  "short_name": "Sweet Spot",
+  "description": "Find the intersection of capabilities, customer needs, and profitable opportunities.",
+  "category": "positioning-competitive",
+  "subcategory": "strategy-selection",
+  "purpose": "strategic-planning",
+  "tags": [
+   "positioning",
+   "capabilities",
+   "value-proposition",
+   "profitability",
+   "fit"
+  ],
+  "originator": "Multiple contributors (Hedgehog Concept by Jim Collins, Strategic Fit frameworks)",
+  "year": 2001,
+  "key_principles": [
+   "Strategy requires three-way fit",
+   "Capabilities must match market needs",
+   "Customer value must be profitable",
+   "Sweet spot is defensible position",
+   "Focus beats diversification outside sweet spot"
+  ],
+  "limitations": [
+   "May be too simplistic for complex situations",
+   "Assumes stable sweet spot exists",
+   "Difficult to measure \"best at\" objectively",
+   "May discourage exploration outside comfort zone"
+  ],
+  "best_used_for": [
+   "Strategic focus definition",
+   "Portfolio pruning decisions",
+   "Diversification evaluation",
+   "Strategic positioning clarity"
+  ],
+  "not_suitable_for": [
+   "Early-stage exploration",
+   "Disruptive innovation strategy",
+   "Rapid market changes",
+   "Detailed execution planning"
+  ]
+ },
+ {
+  "id": "strategic-workforce-planning",
+  "slug": "strategic-workforce-planning",
+  "name": "Strategic Workforce Planning",
+  "short_name": "Workforce Planning",
+  "description": "Align workforce capabilities and talent strategy with long-term strategic objectives.",
+  "category": "project-portfolio",
+  "subcategory": "talent-strategy",
+  "purpose": "strategic-execution",
+  "tags": [
+   "workforce",
+   "talent-management",
+   "succession-planning",
+   "skills-planning",
+   "hr-strategy"
+  ],
+  "originator": "Human Capital Management, Strategic HRM",
+  "year": 1980,
+  "key_principles": [
+   "Strategic alignment: Workforce supports business strategy",
+   "Future-focused: 3-5 year planning horizon",
+   "Data-driven: Workforce analytics and metrics",
+   "Gap analysis: Supply vs. demand by role and skill",
+   "Integrated solutions: Build, buy, borrow, bridge, bounce",
+   "Continuous planning: Regular review and adjustment"
+  ],
+  "limitations": [
+   "Long-term business strategy may be uncertain",
+   "Workforce planning data often incomplete or poor quality",
+   "Behavioral and cultural factors difficult to plan",
+   "External labor market unpredictable"
+  ],
+  "best_used_for": [
+   "Long-term talent strategy development",
+   "Succession planning for critical roles",
+   "Strategic capability building",
+   "Workforce transformation"
+  ],
+  "not_suitable_for": [
+   "Short-term hiring needs",
+   "Individual performance management",
+   "Compensation and benefits design",
+   "Day-to-day HR operations"
+  ]
+ },
+ {
+  "id": "strategy-communication",
+  "slug": "strategy-communication",
+  "name": "Strategy Communication Framework",
+  "short_name": "Strategy Communication",
+  "description": "Systematically communicate strategy across the organization to drive understanding and engagement.",
+  "category": "behavioral-cultural",
+  "subcategory": "communication",
+  "purpose": "strategy-execution",
+  "tags": [
+   "communication",
+   "engagement",
+   "understanding",
+   "storytelling",
+   "change-management"
+  ],
+  "originator": "Multiple contributors (Organizational Communication, Change Management fields)",
+  "year": 1995,
+  "key_principles": [
+   "Multi-channel communication (town halls, emails, videos, 1:1s)",
+   "Repetition and consistency of message",
+   "Tailored content for different audiences",
+   "Two-way dialogue, not one-way broadcast",
+   "Storytelling and concrete examples",
+   "Visual communication of strategy"
+  ],
+  "limitations": [
+   "Time-intensive to execute well",
+   "Requires communication skills across leadership",
+   "Message consistency challenging in large orgs",
+   "Cultural and language barriers"
+  ],
+  "best_used_for": [
+   "Strategy rollout and deployment",
+   "Change management initiatives",
+   "Building strategic alignment",
+   "Annual planning communication"
+  ],
+  "not_suitable_for": [
+   "Confidential/sensitive strategies",
+   "Very small teams (informal works)",
+   "Fast-pivot situations (messaging lags)"
+  ]
+ },
+ {
+  "id": "strategy-diamond",
+  "slug": "strategy-diamond",
+  "name": "Strategy Diamond",
+  "short_name": "Strategy Diamond",
+  "description": "Define a complete strategy through Arenas, Vehicles, Differentiators, Staging, and Economic Logic.",
+  "category": "positioning-competitive",
+  "subcategory": "strategic-logic",
+  "purpose": "strategic-planning",
+  "tags": [
+   "strategic-logic",
+   "arenas",
+   "vehicles",
+   "differentiators",
+   "staging",
+   "economic-logic"
+  ],
+  "originator": "Donald C. Hambrick & James W. Fredrickson",
+  "year": 2001,
+  "key_principles": [
+   "Strategy must answer all five questions, not just one or two",
+   "The five elements must reinforce each other",
+   "Arenas define scope; Vehicles define mode of entry",
+   "Differentiators specify why customers prefer us",
+   "Staging acknowledges resource and timing constraints",
+   "Economic Logic must be plausible and proven"
+  ],
+  "limitations": [
+   "High abstraction; demands judgement on operationalization",
+   "Less prescriptive than matrix-based tools",
+   "Can be hard to keep crisp on a single page",
+   "Does not embed implementation detail"
+  ],
+  "best_used_for": [
+   "Articulating complete corporate strategy",
+   "Validating draft strategies for completeness",
+   "Communicating strategy to board and investors",
+   "Diagnosing why a strategy is failing"
+  ],
+  "not_suitable_for": [
+   "Tactical or functional planning",
+   "Pure performance measurement",
+   "Replacing market entry analysis",
+   "Day-to-day operational decisions"
+  ]
+ },
+ {
+  "id": "strategy-maps",
+  "slug": "strategy-maps",
+  "name": "Strategy Maps",
+  "short_name": "Strategy Maps",
+  "description": "Visualize cause-and-effect relationships between strategic objectives for strategy communication.",
+  "category": "execution-behavioral",
+  "subcategory": "strategy-communication",
+  "purpose": "strategic-planning",
+  "tags": [
+   "strategy-communication",
+   "cause-effect",
+   "objectives",
+   "alignment",
+   "visualization"
+  ],
+  "originator": "Robert S. Kaplan, David P. Norton",
+  "year": 2000,
+  "key_principles": [
+   "Strategy as linked hypotheses",
+   "Four perspectives create causal chain",
+   "Learning & Growth enables Internal Process",
+   "Internal Process delivers Customer value",
+   "Customer outcomes drive Financial results"
+  ],
+  "limitations": [
+   "Oversimplifies complex relationships",
+   "May create illusion of certainty",
+   "Time lags between cause and effect",
+   "Difficult to validate causality"
+  ],
+  "best_used_for": [
+   "Strategy communication",
+   "Strategy testing and refinement",
+   "Alignment across organization",
+   "Strategic initiative prioritization"
+  ],
+  "not_suitable_for": [
+   "Operational planning",
+   "Project management",
+   "Short-term tactical decisions",
+   "Detailed execution planning"
+  ]
+ },
+ {
+  "id": "strategy-refresh",
+  "slug": "strategy-refresh",
+  "name": "Strategy Refresh Process",
+  "short_name": "Strategy Refresh",
+  "description": "Systematically review, learn from, and update strategy based on execution results and changing conditions.",
+  "category": "monitoring-adaptation",
+  "subcategory": "strategy-adaptation",
+  "purpose": "strategy-execution",
+  "tags": [
+   "adaptation",
+   "learning",
+   "review",
+   "agility",
+   "continuous-strategy"
+  ],
+  "originator": "Multiple contributors (Strategic Management, Adaptive Strategy fields)",
+  "year": 2000,
+  "key_principles": [
+   "Strategy as hypothesis to be tested",
+   "Periodic review cycles (typically annual)",
+   "Data-driven assessment of strategic choices",
+   "Environmental scanning for changes",
+   "Targeted adjustments vs. complete overhaul",
+   "Stakeholder engagement for perspective"
+  ],
+  "limitations": [
+   "Can create strategy churn if too frequent",
+   "Requires honest assessment of performance",
+   "May be resisted if culture fears change",
+   "Time and resource intensive"
+  ],
+  "best_used_for": [
+   "Annual strategy review",
+   "Mid-year strategy check",
+   "Post-strategic initiative assessment",
+   "Responding to major environmental shifts"
+  ],
+  "not_suitable_for": [
+   "Crisis response (need faster process)",
+   "Very stable environments (unnecessary frequency)",
+   "Organizations without strategic baseline"
+  ]
+ },
+ {
+  "id": "strategy-review-cadence",
+  "slug": "strategy-review-cadence",
+  "name": "Strategy Review Cadence",
+  "short_name": "Review Cadence",
+  "description": "Establish disciplined rhythm of strategic reviews for monitoring, learning, and course correction.",
+  "category": "monitoring-adaptation",
+  "subcategory": "review-rhythm",
+  "purpose": "strategy-execution",
+  "tags": [
+   "reviews",
+   "monitoring",
+   "cadence",
+   "governance",
+   "accountability"
+  ],
+  "originator": "Multiple contributors (4DX, Rockefeller Habits, EOS, Strategy Execution literature)",
+  "year": 2000,
+  "key_principles": [
+   "Multi-horizon review structure (daily, weekly, monthly, quarterly, annual)",
+   "Consistent meeting schedules (non-negotiable)",
+   "Clear agendas and decision rights",
+   "Data-driven discussions (not opinions)",
+   "Action-oriented outcomes",
+   "Appropriate participants for each review level"
+  ],
+  "limitations": [
+   "Can become meeting-heavy",
+   "Requires discipline to maintain",
+   "May feel bureaucratic if over-engineered",
+   "Time commitment from leadership"
+  ],
+  "best_used_for": [
+   "Strategic execution monitoring",
+   "Building accountability culture",
+   "Early issue identification",
+   "Organizational learning"
+  ],
+  "not_suitable_for": [
+   "Very small teams (<10 people)",
+   "Highly dynamic environments requiring daily pivots",
+   "Crisis management (need faster cycles)"
+  ]
+ },
+ {
+  "id": "swot",
+  "slug": "swot",
+  "name": "SWOT Analysis",
+  "short_name": "SWOT",
+  "description": "Analyze internal strengths and weaknesses alongside external opportunities and threats.",
+  "category": "positioning-competitive",
+  "subcategory": "situational-analysis",
+  "purpose": "strategic-analysis",
+  "tags": [
+   "foundational",
+   "strategic-planning",
+   "competitive-analysis",
+   "internal-analysis",
+   "external-analysis"
+  ],
+  "originator": "Albert Humphrey",
+  "year": 1960,
+  "key_principles": [
+   "Internal factors (S/W) are controllable; external factors (O/T) require adaptation",
+   "Strengths should be leveraged to capture opportunities",
+   "Weaknesses should be addressed to avoid threats",
+   "Strategic fit comes from aligning internal capabilities with external conditions",
+   "Both current state and future potential should be considered"
+  ],
+  "limitations": [
+   "Can oversimplify complex strategic situations into four categories",
+   "Subjective - different analysts may classify factors differently",
+   "Static snapshot that may miss dynamic market changes",
+   "Does not prioritize factors by importance or impact"
+  ],
+  "best_used_for": [
+   "Initial strategic assessment and environmental scanning",
+   "Identifying strategic options and alternatives",
+   "Team alignment on organizational position",
+   "Pre-planning for strategic initiatives"
+  ],
+  "not_suitable_for": [
+   "Detailed implementation planning",
+   "Financial analysis and forecasting",
+   "Complex multi-variable optimization",
+   "Real-time market response strategies"
+  ]
+ },
+ {
+  "id": "synergy-mapping",
+  "slug": "synergy-mapping",
+  "name": "Synergy Mapping Framework",
+  "short_name": "Synergy Mapping",
+  "description": "Identify, map, and capture synergies across business units and M&A transactions.",
+  "category": "growth-portfolio",
+  "subcategory": "value-creation",
+  "purpose": "strategic-planning",
+  "tags": [
+   "synergy",
+   "M&A",
+   "integration",
+   "value-creation",
+   "portfolio-optimization"
+  ],
+  "originator": "Igor Ansoff (synergy concept), refined by M&A practitioners",
+  "year": 1965,
+  "key_principles": [
+   "Synergies must be specific, measurable, and owned by named individuals",
+   "Cost synergies are more predictable than revenue synergies",
+   "Integration costs often offset 25-50% of gross synergies",
+   "Quick wins build momentum; realize synergies within 12-24 months",
+   "Synergy realization requires dedicated PMO and governance"
+  ],
+  "limitations": [
+   "Revenue synergies are notoriously difficult to realize",
+   "Integration costs and disruption often underestimated",
+   "Cultural and organizational barriers to synergy capture",
+   "May distract from core business performance"
+  ],
+  "best_used_for": [
+   "M&A due diligence and deal valuation",
+   "Post-merger integration planning and tracking",
+   "Corporate portfolio optimization",
+   "Shared services and centralization decisions"
+  ],
+  "not_suitable_for": [
+   "Single business competitive strategy",
+   "Startups without portfolio complexity",
+   "Pure financial holding companies",
+   "Situations requiring business unit autonomy"
+  ]
+ },
+ {
+  "id": "technology-roadmapping",
+  "slug": "technology-roadmapping",
+  "name": "Technology Roadmapping",
+  "short_name": "Tech Roadmap",
+  "description": "Align technology development with business needs through visual planning over time.",
+  "category": "innovation-technology",
+  "subcategory": "technology-planning",
+  "purpose": "strategic-planning",
+  "tags": [
+   "technology",
+   "planning",
+   "r-and-d",
+   "product-strategy",
+   "alignment"
+  ],
+  "originator": "Motorola (Robert Galvin)",
+  "year": 1987,
+  "key_principles": [
+   "Align technology with business needs",
+   "Visualize evolution over time",
+   "Link multiple planning layers",
+   "Enable cross-functional alignment",
+   "Balance push and pull factors"
+  ],
+  "limitations": [
+   "Can become overly detailed",
+   "Requires regular updating",
+   "May give false precision",
+   "Challenging in fast-moving markets"
+  ],
+  "best_used_for": [
+   "R&D planning and prioritization",
+   "Product-technology alignment",
+   "Investment decision-making",
+   "Cross-functional communication"
+  ],
+  "not_suitable_for": [
+   "Short-term tactical decisions",
+   "Highly uncertain environments",
+   "Pure research activities",
+   "Simple product lines"
+  ]
+ },
+ {
+  "id": "technology-s-curve",
+  "slug": "technology-s-curve",
+  "name": "Technology S-Curve",
+  "short_name": "S-Curve",
+  "description": "Track technology maturity and predict performance limits using S-curve patterns.",
+  "category": "innovation-technology",
+  "subcategory": "technology-evolution",
+  "purpose": "strategic-analysis",
+  "tags": [
+   "innovation",
+   "technology",
+   "lifecycle",
+   "investment",
+   "r-and-d"
+  ],
+  "originator": "Richard Foster",
+  "year": 1986,
+  "key_principles": [
+   "Technologies follow predictable S-shaped evolution",
+   "Early phase has high effort, low progress",
+   "Middle phase shows rapid improvement",
+   "Mature phase approaches physical limits",
+   "Discontinuous innovation creates new S-curves"
+  ],
+  "limitations": [
+   "Difficult to predict exact timing",
+   "Assumes continuous investment",
+   "Does not account for market adoption",
+   "May oversimplify complex technologies"
+  ],
+  "best_used_for": [
+   "R&D investment decisions",
+   "Technology portfolio planning",
+   "Timing technology transitions",
+   "Performance limit prediction"
+  ],
+  "not_suitable_for": [
+   "Short-term tactical decisions",
+   "Non-technical innovations",
+   "Market adoption forecasting",
+   "Business model innovation"
+  ]
+ },
+ {
+  "id": "theory-of-constraints",
+  "slug": "theory-of-constraints",
+  "name": "Theory of Constraints",
+  "short_name": "TOC",
+  "description": "Identify and manage system constraints to maximize organizational throughput.",
+  "category": "execution-discipline",
+  "subcategory": "operations-management",
+  "purpose": "strategy-execution",
+  "tags": [
+   "operations",
+   "bottleneck",
+   "throughput",
+   "process-improvement",
+   "continuous-improvement"
+  ],
+  "originator": "Eliyahu M. Goldratt",
+  "year": 1984,
+  "key_principles": [
+   "Every system has at least one constraint",
+   "A chain is only as strong as its weakest link",
+   "Local optimization often hurts global optimization",
+   "Focus on throughput, not just efficiency",
+   "The Five Focusing Steps provide systematic improvement"
+  ],
+  "limitations": [
+   "Requires accurate identification of the true constraint",
+   "May oversimplify complex systems",
+   "Less applicable when constraints shift frequently",
+   "Requires cultural shift from local to system thinking"
+  ],
+  "best_used_for": [
+   "Manufacturing and operations optimization",
+   "Project management (Critical Chain)",
+   "Process improvement initiatives",
+   "Identifying bottlenecks in value delivery"
+  ],
+  "not_suitable_for": [
+   "Strategic market analysis",
+   "Organizational design",
+   "External competitive analysis",
+   "Highly creative or unpredictable work"
+  ]
+ },
+ {
+  "id": "three-horizons",
+  "slug": "three-horizons",
+  "name": "Three Horizons Framework",
+  "short_name": "3 Horizons",
+  "description": "Balance current performance with future growth across three time horizons.",
+  "category": "growth-portfolio",
+  "subcategory": "innovation-portfolio",
+  "purpose": "strategic-planning",
+  "tags": [
+   "innovation",
+   "growth",
+   "portfolio",
+   "time-horizons",
+   "transformation"
+  ],
+  "originator": "Mehrdad Baghai, Stephen Coley, David White (McKinsey)",
+  "year": 1999,
+  "key_principles": [
+   "H1: Defend and extend core businesses (cash generators)",
+   "H2: Build emerging businesses (growth engines in development)",
+   "H3: Create viable options for future growth (seeds)",
+   "All three horizons need simultaneous attention",
+   "Different management styles for different horizons"
+  ],
+  "limitations": [
+   "Boundaries between horizons can be arbitrary",
+   "Does not prescribe resource allocation",
+   "May oversimplify complex innovation portfolios",
+   "Time horizon definitions vary by industry"
+  ],
+  "best_used_for": [
+   "Innovation portfolio management",
+   "Long-range strategic planning",
+   "Resource allocation across growth stages",
+   "Transformation and growth discussions"
+  ],
+  "not_suitable_for": [
+   "Short-term operational decisions",
+   "Competitive strategy in core business",
+   "Financial forecasting",
+   "Project-level planning"
+  ]
+ },
+ {
+  "id": "treacy-wiersema-value-disciplines",
+  "slug": "treacy-wiersema-value-disciplines",
+  "name": "Treacy & Wiersema Value Disciplines",
+  "short_name": "Value Disciplines",
+  "description": "Lead one of three disciplines - Operational Excellence, Customer Intimacy, or Product Leadership - and meet industry standard on the other two.",
+  "category": "positioning-competitive",
+  "subcategory": "value-positioning",
+  "purpose": "strategic-planning",
+  "tags": [
+   "value-discipline",
+   "positioning",
+   "operational-excellence",
+   "customer-intimacy",
+   "product-leadership"
+  ],
+  "originator": "Michael Treacy & Fred Wiersema",
+  "year": 1993,
+  "key_principles": [
+   "Choose one discipline to dominate",
+   "Meet threshold parity on the other two",
+   "Operating model must align to chosen discipline",
+   "Customer value and operating model are co-determined",
+   "Switching disciplines is rare and disruptive"
+  ],
+  "limitations": [
+   "Three categories may oversimplify modern hybrid models",
+   "Platform and ecosystem firms blur discipline boundaries",
+   "Less applicable in undifferentiated commodity markets",
+   "Threshold parity definition is judgement-driven"
+  ],
+  "best_used_for": [
+   "Choosing an enduring strategic position",
+   "Diagnosing operating-model misalignment",
+   "Communicating positioning to the organization",
+   "Setting investment priorities"
+  ],
+  "not_suitable_for": [
+   "Pure financial-portfolio strategy",
+   "Highly emergent or experimental businesses",
+   "Government or non-profit core mandate decisions",
+   "Tactical promotional positioning"
+  ]
+ },
+ {
+  "id": "uppsala-model",
+  "slug": "uppsala-model",
+  "name": "Uppsala Internationalization Model",
+  "short_name": "Uppsala Model",
+  "description": "Guide gradual international expansion through experiential learning and commitment escalation.",
+  "category": "global-network",
+  "subcategory": "internationalization-process",
+  "purpose": "strategic-planning",
+  "tags": [
+   "internationalization",
+   "gradual-expansion",
+   "learning",
+   "commitment",
+   "psychic-distance"
+  ],
+  "originator": "Jan Johanson and Jan-Erik Vahlne (Uppsala University)",
+  "year": 1977,
+  "key_principles": [
+   "Internationalization is an incremental, evolutionary process",
+   "Experiential learning (not just market information) drives expansion",
+   "Firms enter psychically close markets first, then distant ones",
+   "Commitment increases gradually through establishment chain",
+   "Uncertainty and knowledge gaps constrain internationalization speed"
+  ],
+  "limitations": [
+   "May not apply to \"born global\" firms or digital businesses",
+   "Assumes resource constraints and risk aversion",
+   "Networks and relationships may override psychic distance",
+   "Globalization has reduced psychic distance over time"
+  ],
+  "best_used_for": [
+   "Planning gradual international expansion sequence",
+   "Timing and pacing internationalization decisions",
+   "Entry mode selection (agent, subsidiary, production)",
+   "Risk management in international expansion"
+  ],
+  "not_suitable_for": [
+   "Born-global startups requiring rapid international scale",
+   "Digital businesses with near-zero marginal expansion costs",
+   "Firms with extensive international experience",
+   "Resource-rich multinationals seeking quick global footprint"
+  ]
+ },
+ {
+  "id": "v2mom",
+  "slug": "v2mom",
+  "name": "V2MOM Framework",
+  "short_name": "V2MOM",
+  "description": "Align organization using Vision, Values, Methods, Obstacles, and Measures.",
+  "category": "alignment-cascading",
+  "subcategory": "strategic-alignment",
+  "purpose": "strategic-planning",
+  "tags": [
+   "alignment",
+   "cascading",
+   "goal-setting",
+   "salesforce",
+   "planning"
+  ],
+  "originator": "Marc Benioff (Salesforce)",
+  "year": 1999,
+  "key_principles": [
+   "Start with inspiring Vision that guides all decisions",
+   "Values define what\\",
+   ",\n      ",
+   ",\n      ",
+   ",\n      "
+  ],
+  "limitations": [
+   "Primarily proven at Salesforce; less widely tested",
+   "Requires strong top-down cascade discipline",
+   "Annual cycle may be too slow for fast-moving environments",
+   "Does not address competitive dynamics"
+  ],
+  "best_used_for": [
+   "Company-wide strategic alignment",
+   "Cascading goals from company to individual",
+   "New initiative planning and communication",
+   "Quarterly or annual planning cycles"
+  ],
+  "not_suitable_for": [
+   "Real-time adaptive strategy",
+   "Competitive analysis",
+   "Technical or operational planning",
+   "Organizations without planning discipline"
+  ]
+ },
+ {
+  "id": "value-chain",
+  "slug": "value-chain",
+  "name": "Value Chain Analysis",
+  "short_name": "Value Chain",
+  "description": "Analyze activities that create value to identify sources of competitive advantage.",
+  "category": "resource-capability",
+  "subcategory": "activity-analysis",
+  "purpose": "strategic-analysis",
+  "tags": [
+   "competitive-advantage",
+   "cost-analysis",
+   "differentiation",
+   "operations",
+   "value-creation"
+  ],
+  "originator": "Michael E. Porter",
+  "year": 1985,
+  "key_principles": [
+   "Competitive advantage comes from performing activities better or differently",
+   "Activities are divided into primary (value-creating) and support (enabling)",
+   "Each activity has cost drivers and differentiation potential",
+   "Linkages between activities can be sources of advantage",
+   "Value system extends analysis to suppliers and distribution channels"
+  ],
+  "limitations": [
+   "Primarily designed for manufacturing; less intuitive for services",
+   "Does not fully capture knowledge-based and networked value creation",
+   "Activity boundaries can be ambiguous",
+   "May oversimplify complex organizational processes"
+  ],
+  "best_used_for": [
+   "Identifying sources of competitive advantage",
+   "Cost structure analysis and optimization",
+   "Outsourcing and make-vs-buy decisions",
+   "Process improvement prioritization"
+  ],
+  "not_suitable_for": [
+   "Platform business models",
+   "Highly networked value creation",
+   "Short-term operational decisions",
+   "External competitive analysis"
+  ]
+ },
+ {
+  "id": "value-proposition-canvas",
+  "slug": "value-proposition-canvas",
+  "name": "Value Proposition Canvas",
+  "short_name": "VPC",
+  "description": "Design value propositions that perfectly match customer jobs, pains, and gains.",
+  "category": "value-architecture",
+  "subcategory": "value-proposition",
+  "purpose": "strategic-planning",
+  "tags": [
+   "value-proposition",
+   "customer",
+   "product",
+   "innovation",
+   "fit"
+  ],
+  "originator": "Alexander Osterwalder, Yves Pigneur, and team",
+  "year": 2014,
+  "key_principles": [
+   "Understand customer jobs to be done",
+   "Identify pains and gains systematically",
+   "Design pain relievers and gain creators",
+   "Achieve fit between proposition and customer",
+   "Test and iterate based on feedback"
+  ],
+  "limitations": [
+   "Requires good customer understanding",
+   "Can be subjective without validation",
+   "Static snapshot without process",
+   "Does not address competitive positioning"
+  ],
+  "best_used_for": [
+   "Value proposition design",
+   "Product-market fit discovery",
+   "Customer understanding",
+   "Innovation projects"
+  ],
+  "not_suitable_for": [
+   "Operational planning",
+   "Financial analysis",
+   "Competitive strategy alone",
+   "Execution tracking"
+  ]
+ },
+ {
+  "id": "vrio",
+  "slug": "vrio",
+  "name": "VRIO Framework",
+  "short_name": "VRIO",
+  "description": "Assess resources and capabilities for sustainable competitive advantage.",
+  "category": "resource-capability",
+  "subcategory": "resource-based-view",
+  "purpose": "strategic-analysis",
+  "tags": [
+   "competitive-advantage",
+   "resource-analysis",
+   "capabilities",
+   "sustainability",
+   "internal-analysis"
+  ],
+  "originator": "Jay B. Barney",
+  "year": 1991,
+  "key_principles": [
+   "Resources must be Valuable - enable exploitation of opportunities or neutralize threats",
+   "Resources must be Rare - not possessed by many competitors",
+   "Resources must be costly to Imitate - difficult to develop or acquire",
+   "Organization must be able to exploit resources effectively",
+   "Only resources meeting all four criteria provide sustained advantage"
+  ],
+  "limitations": [
+   "Difficult to identify which resources actually drive competitive advantage",
+   "Resource value can change as industry conditions change",
+   "Organization capability is hard to assess objectively",
+   "Does not account for dynamic capabilities and resource development"
+  ],
+  "best_used_for": [
+   "Identifying sources of competitive advantage",
+   "Prioritizing resource investments and development",
+   "Understanding why competitive advantages erode",
+   "Evaluating M&A targets for strategic fit"
+  ],
+  "not_suitable_for": [
+   "Fast-changing industries where resource value shifts rapidly",
+   "External market analysis",
+   "Short-term operational decisions",
+   "Industries where imitation is easy"
+  ]
+ },
+ {
+  "id": "wardley-mapping",
+  "slug": "wardley-mapping",
+  "name": "Wardley Mapping",
+  "short_name": "Wardley",
+  "description": "Map value chains and component evolution to develop situational awareness for strategic decisions.",
+  "category": "positioning-competitive",
+  "subcategory": "value-chain-evolution",
+  "purpose": "strategic-analysis",
+  "tags": [
+   "value-chain",
+   "evolution",
+   "situational-awareness",
+   "visualization",
+   "strategy"
+  ],
+  "originator": "Simon Wardley",
+  "year": 2005,
+  "key_principles": [
+   "All components evolve through predictable stages",
+   "Position on map indicates strategic characteristics",
+   "Maps reveal dependencies and movement",
+   "Context is essential for strategy",
+   "Anticipate change through evolution"
+  ],
+  "limitations": [
+   "Subjective component positioning",
+   "Requires practice to create effectively",
+   "Not quantitative",
+   "Can become complex with large systems"
+  ],
+  "best_used_for": [
+   "IT and technology strategy",
+   "Build vs. buy decisions",
+   "Competitive positioning analysis",
+   "Digital transformation planning"
+  ],
+  "not_suitable_for": [
+   "Financial analysis",
+   "Detailed project planning",
+   "Operational management",
+   "Short-term tactical decisions"
+  ]
+ }
+]

@@ -18,6 +18,7 @@ import re
 import time
 
 from core.ai_engine import AIModel
+from core.capability_support import require_text
 from core.search_engine import SearchEngine, scrape_webpage
 
 RESEARCH_LEVELS = {
@@ -40,8 +41,16 @@ class DeepResearcher:
 
 	def research(self, query: str, level: str = 'medium') -> dict:
 		"""Run research at the specified depth level."""
+		require_text(query=query)
+		level = str(level or 'medium').strip().lower()
 		if level not in RESEARCH_LEVELS:
-			return {'error': f'Unknown level "{level}". Choose from: {list(RESEARCH_LEVELS)}'}
+			return {
+				'status': 'error',
+				'error': f'Unknown level "{level}". Choose from: {list(RESEARCH_LEVELS)}',
+				'level': level,
+				'query': query,
+				'warnings': [],
+			}
 
 		start = time.time()
 		dispatch = {
@@ -57,6 +66,8 @@ class DeepResearcher:
 		result['query'] = query
 		result['level'] = level
 		result['elapsed_seconds'] = round(time.time() - start, 1)
+		result.setdefault('status', 'success')
+		result.setdefault('warnings', [])
 		return result
 
 	# ── Level implementations ─────────────────────────────────────────────
@@ -234,8 +245,10 @@ class DeepResearcher:
 								'year':   cited.get('year'),
 							})
 							ss_citations_found += 1
-		except Exception:
-			pass
+		except Exception as exc:
+			report.setdefault('warnings', []).append(
+				f'Semantic Scholar enrichment unavailable: {exc}'
+			)
 
 		report['phases']['sources_found']       = len(unique_sources)
 		report['phases']['search_vectors']      = search_vectors
@@ -555,7 +568,11 @@ class DeepResearcher:
 		from core.output_validator import validated_llm_call
 		result = validated_llm_call(self.ai_engine, prompt, fallback_key=fallback_key, required_keys=[], max_retries=2)
 		if result.get('status') == 'parse_failed':
-			return {fallback_key: result.get('result', ''), 'status': 'success'}
+			return {
+				fallback_key: result.get('result', ''),
+				'status': 'degraded',
+				'warnings': ['model output could not be parsed as JSON'],
+			}
 		return result
 
 	@staticmethod

@@ -4,18 +4,23 @@ from typing import Any
 
 
 def _npv(rate: float, cashflows: list) -> float:
-	return sum(cf / (1 + rate) ** t for t, cf in enumerate(cashflows))
+	return sum(float(cf) / (1 + float(rate)) ** t for t, cf in enumerate(cashflows))
 
 
 def _irr(cashflows: list, max_iter: int = 1000, tol: float = 1e-6) -> float:
 	# Newton-Raphson: find rate where NPV == 0
+	flows = [float(cf) for cf in cashflows]
+	if not flows or all(cf == 0 for cf in flows):
+		raise ValueError('IRR requires at least one non-zero cash flow')
 	rate = 0.1
 	for _ in range(max_iter):
-		npv_val = sum(cf / (1 + rate) ** t for t, cf in enumerate(cashflows))
-		dnpv = sum(-t * cf / (1 + rate) ** (t + 1) for t, cf in enumerate(cashflows))
+		npv_val = sum(cf / (1 + rate) ** t for t, cf in enumerate(flows))
+		dnpv = sum(-t * cf / (1 + rate) ** (t + 1) for t, cf in enumerate(flows))
 		if dnpv == 0:
 			break
 		new_rate = rate - npv_val / dnpv
+		if new_rate <= -1:
+			raise ValueError('IRR iteration diverged (rate <= -100%)')
 		if abs(new_rate - rate) < tol:
 			return new_rate
 		rate = new_rate
@@ -92,9 +97,17 @@ class Calculator:
 
 	def calculate(self, expression: str, variables: dict = {}) -> dict[str, Any]:
 		try:
+			expression = str(expression or '').strip()
+			if not expression:
+				return {'status': 'error', 'error': 'expression is required'}
+			if len(expression) > 2000:
+				return {'status': 'error', 'error': 'expression exceeds 2000 characters'}
+
 			# substitute variables via safe_locals so no string injection risk
 			local_ns = dict(_SAFE_LOCALS)
-			for k, v in variables.items():
+			for k, v in (variables or {}).items():
+				if not str(k).isidentifier():
+					return {'status': 'error', 'error': f'invalid variable name {k!r}'}
 				local_ns[k] = v
 
 			tree = ast.parse(expression.strip(), mode='eval')

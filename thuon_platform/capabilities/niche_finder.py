@@ -19,6 +19,7 @@ import json
 import time
 
 from core.ai_engine import AIModel
+from core.capability_support import clamp, require_text, string_list
 from core.search_engine import SearchEngine
 
 _SYSTEM_PROMPT = """\
@@ -61,9 +62,13 @@ class NicheFinder:
 		num_niches  — how many niche propositions to produce (1-5)
 		focus_area  — optional constraint e.g. 'SME lending', 'mental health'
 		"""
+		require_text(industry=industry)
+		warnings: list[str] = []
+		mode = str(mode or 'research').strip().lower()
 		if mode not in ('quick', 'research'):
+			warnings.append(f'unknown mode {mode!r} replaced with research')
 			mode = 'research'
-		num_niches = max(1, min(5, num_niches))
+		num_niches = int(clamp(num_niches, 1, 5, default=3))
 
 		start = time.time()
 		if mode == 'quick':
@@ -75,6 +80,46 @@ class NicheFinder:
 		result['mode'] = mode
 		result['focus_area'] = focus_area
 		result['elapsed_seconds'] = round(time.time() - start, 1)
+		result.setdefault('status', 'success')
+		result.setdefault('warnings', [])
+		result['warnings'] = list(result.get('warnings') or []) + warnings
+
+		niches = result.get('niches') if isinstance(result.get('niches'), list) else []
+		cleaned = []
+		for item in niches:
+			if not isinstance(item, dict):
+				continue
+			hypothesis = str(item.get('hypothesis') or '').strip()
+			if not hypothesis:
+				continue
+			cleaned.append({
+				'hypothesis': hypothesis,
+				'target_segment': str(item.get('target_segment') or ''),
+				'jtbd': str(item.get('jtbd') or ''),
+				'differentiator': str(item.get('differentiator') or ''),
+				'revenue_model': str(item.get('revenue_model') or ''),
+				'pricing_logic': str(item.get('pricing_logic') or ''),
+				'market_size_estimate': str(item.get('market_size_estimate') or ''),
+				'competitive_moat': str(item.get('competitive_moat') or ''),
+				'unit_economics_note': str(item.get('unit_economics_note') or ''),
+				'risks': [
+					{'risk': str(r.get('risk') or ''), 'mitigation': str(r.get('mitigation') or '')}
+					for r in (item.get('risks') or []) if isinstance(r, dict)
+				],
+				'gtm_path': item.get('gtm_path') if isinstance(item.get('gtm_path'), list) else string_list(item.get('gtm_path')),
+			})
+		if len(cleaned) > num_niches:
+			cleaned = cleaned[:num_niches]
+			result['warnings'] = list(result.get('warnings') or []) + [
+				f'model returned more niches than requested; kept {num_niches}'
+			]
+		result['niches'] = cleaned
+		result['niche_count'] = len(cleaned)
+		if result.get('status') == 'parse_failed':
+			result['status'] = 'degraded'
+			result['warnings'] = list(result.get('warnings') or []) + [
+				'niche synthesis could not be parsed as JSON'
+			]
 		return result
 
 	# ── Quick mode ──────────────────────────────────────────────────────────

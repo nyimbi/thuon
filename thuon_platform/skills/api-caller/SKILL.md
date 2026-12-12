@@ -30,6 +30,7 @@ metadata:
   tags: [api, http, rest, request, fetch, endpoint, webhook, json]
 
 thuon:
+  model_tier: fast
   capability: web_fetcher
   method: fetch
   deps: []

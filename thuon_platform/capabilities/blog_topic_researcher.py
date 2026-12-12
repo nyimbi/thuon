@@ -4,13 +4,61 @@ Atomic capability: research and generate blog topic ideas for a domain.
 """
 
 from core.ai_engine import AIModel
+from core.capability_support import clamp, require_text, string_list, structured_call
 from core.search_engine import SearchEngine
-from core.llm_utils import extract_json
+
+_COMPETITION = ('low', 'medium', 'high')
+_INTENTS = ('informational', 'navigational', 'commercial', 'transactional')
+
+
+def _normalise_topics(raw, limit: int, warnings: list[str]) -> list[dict]:
+	out: list[dict] = []
+	seen: set[str] = set()
+	for item in raw if isinstance(raw, list) else []:
+		if isinstance(item, str):
+			item = {'title': item}
+		if not isinstance(item, dict):
+			continue
+		title = str(item.get('title') or '').strip()
+		if not title:
+			warnings.append('topic dropped: no title')
+			continue
+		if title.lower() in seen:
+			warnings.append(f'duplicate topic {title!r} dropped')
+			continue
+		seen.add(title.lower())
+
+		competition = str(item.get('competition_level') or 'medium').lower()
+		if competition not in _COMPETITION:
+			warnings.append(f'{title!r}: unknown competition_level {competition!r} replaced with medium')
+			competition = 'medium'
+		intent = str(item.get('search_intent') or 'informational').lower()
+		if intent not in _INTENTS:
+			warnings.append(f'{title!r}: unknown search_intent {intent!r} replaced with informational')
+			intent = 'informational'
+
+		out.append({
+			'title': title,
+			'angle': str(item.get('angle') or ''),
+			'target_keyword': str(item.get('target_keyword') or title.lower()),
+			'secondary_keywords': string_list(item.get('secondary_keywords')),
+			'competition_level': competition,
+			'search_intent': intent,
+			'why_now': str(item.get('why_now') or ''),
+			'outline_hint': str(item.get('outline_hint') or ''),
+		})
+
+	if len(out) > limit:
+		warnings.append(f'kept the first {limit} of {len(out)} topics')
+		out = out[:limit]
+	if len(out) < limit:
+		warnings.append(f'only {len(out)} of {limit} requested topics were generated')
+	return out
 
 
 class BlogTopicResearcher:
 	def __init__(self, ai_engine: AIModel, search_engine: SearchEngine):
-		self.ai_engine     = ai_engine
+		self.ai_engine = ai_engine
 		self.search_engine = search_engine
 
 	def research(
@@ -24,17 +72,22 @@ class BlogTopicResearcher:
 		Generate SEO-informed blog topic ideas for a domain and audience.
 
 		Returns:
-			{topics: [{title, angle, target_keyword, competition_level,
-			           search_intent, why_now, outline_hint}]}
+			{domain, audience, topics: [{title, angle, target_keyword,
+			 secondary_keywords, competition_level, search_intent, why_now,
+			 outline_hint}], count, status, warnings}
 		"""
-		results = self.search_engine.search(
-			f'{domain} trending topics questions 2024 2025',
-			num_results=5,
-		)
-		context = '\n'.join(
-			f"- {r.get('title','')}: {r.get('body','')[:200]}"
-			for r in results
-		)
+		require_text(domain=domain)
+		num_topics = int(clamp(num_topics, 1, 20, default=5))
+		warnings: list[str] = []
+
+		context = ''
+		try:
+			results = self.search_engine.search(f'{domain} trending topics questions', num_results=5)
+			context = '\n'.join(
+				f"- {r.get('title', '')}: {r.get('body', '')[:200]}" for r in results
+			)
+		except Exception as exc:
+			warnings.append(f'search unavailable: {exc}')
 
 		prompt = (
 			f'You are a content strategist and SEO expert.\n\n'
@@ -46,7 +99,7 @@ class BlogTopicResearcher:
 			f'Return ONLY a valid JSON object with:\n'
 			'- topics (list): each with:\n'
 			'  - title (str): compelling blog post title\n'
-			'  - angle (str): unique angle or hook that differentiates this post\n'
+			'  - angle (str): unique angle or hook\n'
 			'  - target_keyword (str): primary SEO keyword\n'
 			'  - secondary_keywords (list of str): 2-3 related keywords\n'
 			'  - competition_level (str): low | medium | high\n'
@@ -54,13 +107,18 @@ class BlogTopicResearcher:
 			'  - why_now (str): why this topic is timely\n'
 			'  - outline_hint (str): brief 2-sentence outline'
 		)
+		result = structured_call(self.ai_engine, prompt, required_keys=['topics'])
+		warnings += list(result.get('warnings') or [])
+		topics = _normalise_topics(result.get('topics'), num_topics, warnings)
 
-		response = self.ai_engine.generate_text(prompt)
-		# extract_json returns None rather than raising when the model emits no
-		# JSON, so the except below never fires and this method would return
-		# None from a `-> dict` signature.
-		result = extract_json(response)
-		if result:
-			return result
-
-		return {'topics': []}
+		out: dict = {
+			'domain': domain,
+			'audience': audience,
+			'topics': topics,
+			'count': len(topics),
+			'status': 'success' if result.get('status') == 'success' else 'degraded',
+			'warnings': warnings,
+		}
+		if result.get('status') == 'degraded':
+			out['raw_response'] = result.get('raw_response', '')
+		return out

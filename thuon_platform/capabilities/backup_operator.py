@@ -10,6 +10,12 @@ import logging
 from typing import Any
 
 from core.ai_engine import AIModel
+from core.capability_support import (
+	CapabilityInputError,
+	valid_db_name,
+	valid_remote_path,
+	valid_rsync_target,
+)
 from core.fleet_inventory import get_fleet_inventory
 from core.ssh_executor import run_command
 
@@ -57,6 +63,15 @@ class BackupOperator:
 		action = action.lower().strip()
 		if action not in _ALLOWED_ACTIONS:
 			return {'error': f'Unknown action {action!r}. Allowed: {sorted(_ALLOWED_ACTIONS)}'}
+
+		try:
+			dump_dir = valid_remote_path(dump_dir, 'dump_dir')
+			if database:
+				database = valid_db_name(database)
+			if offsite_target:
+				offsite_target = valid_rsync_target(offsite_target)
+		except CapabilityInputError as exc:
+			return {'error': str(exc), 'action': action}
 
 		inventory = get_fleet_inventory()
 		servers = inventory.resolve(host)
@@ -143,8 +158,10 @@ class BackupOperator:
 				)
 				try:
 					result['analysis'] = self.ai_engine.generate_text(prompt)
-				except Exception:
+					result['analysis_source'] = 'ai'
+				except Exception as exc:
 					result['analysis'] = f'Backup failed: {err[:200]}'
+					result['warnings'] = [f'AI diagnosis failed: {exc}']
 			return result
 
 		if action == 'verify_dump':

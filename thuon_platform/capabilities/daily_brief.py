@@ -22,7 +22,7 @@ import json
 import re
 import urllib.parse
 import urllib.request
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -88,7 +88,9 @@ class DailyBrief:
 		date_str: str | None = None,
 		include_sections: list[str] | None = None,
 	) -> dict:
-		today   = date_str or date.today().isoformat()
+		from core.capability_support import require_date
+		today   = str(date_str).strip() if date_str else date.today().isoformat()
+		require_date('date_str', today)
 		display = datetime.strptime(today, '%Y-%m-%d').strftime('%A, %d %B %Y')
 		default_sections = {'fx', 'weather', 'news', 'economic_calendar', 'calendar', 'todos', 'emails'}
 		if self.market_signal_provider is not None:
@@ -96,7 +98,7 @@ class DailyBrief:
 		run = set(include_sections) if include_sections else default_sections
 
 		brief: dict[str, Any] = {
-			'generated_at': datetime.utcnow().isoformat(),
+			'generated_at': datetime.now(timezone.utc).isoformat(),
 			'date': today,
 			'display_date': display,
 			'sections': {},
@@ -670,8 +672,9 @@ class DailyBrief:
 	# ── Internal ──────────────────────────────────────────────────────────────
 
 	def _llm(self, prompt: str) -> str:
+		from core.capability_support import text_engine
 		try:
-			raw = self.ai_engine.generate_text(prompt).strip()
+			raw = text_engine(self.ai_engine).generate_text(prompt).strip()
 			return _strip_think(raw)
 		except Exception:
 			return ''

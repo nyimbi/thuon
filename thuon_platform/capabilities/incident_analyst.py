@@ -10,6 +10,12 @@ import logging
 from typing import Any
 
 from core.ai_engine import AIModel
+from core.capability_support import (
+	CapabilityInputError,
+	string_list,
+	valid_remote_path,
+	valid_unit_name,
+)
 from core.fleet_inventory import get_fleet_inventory
 from core.ssh_executor import run_command
 from core.output_validator import validated_llm_call
@@ -71,10 +77,20 @@ class IncidentAnalyst:
 			{host, gathered_data, root_cause, remediation_steps, severity, analysis}
 		"""
 		inventory = get_fleet_inventory()
+		warnings: list[str] = []
 		servers = inventory.resolve(host)
 		if not servers:
-			return {'error': f'No server matched: {host!r}'}
+			return {'error': f'No server matched: {host!r}', 'status': 'error', 'warnings': []}
 		srv = servers[0]
+
+		# The service and log paths are interpolated into shell commands, so
+		# they are validated to a conservative character set first.
+		if affected_service:
+			try:
+				affected_service = valid_unit_name(affected_service, 'affected_service')
+			except CapabilityInputError as exc:
+				warnings.append(str(exc))
+				affected_service = ''
 
 		# Gather base diagnostics
 		res = run_command(srv, _GATHER_SCRIPT, timeout=60)
@@ -97,10 +113,24 @@ class IncidentAnalyst:
 
 		# Optional extra log sources
 		for log_source in (gather_extra_logs or []):
+			log_source = str(log_source)
 			if log_source.startswith('file:'):
 				path = log_source[5:]
+				try:
+					path = valid_remote_path(path, 'log path')
+				except CapabilityInputError as exc:
+					warnings.append(str(exc))
+					continue
 				lr = run_command(srv, f'tail -n 50 {path} 2>/dev/null', timeout=10)
 				gathered[f'log_{path.replace("/","_")}'] = lr.stdout[:2000]
+			else:
+				try:
+					unit = valid_unit_name(log_source, 'log unit')
+				except CapabilityInputError as exc:
+					warnings.append(str(exc))
+					continue
+				lr = run_command(srv, f'journalctl -u {unit} -n 50 --no-pager 2>/dev/null', timeout=10)
+				gathered[f'journal_{unit}'] = lr.stdout[:2000]
 
 		# Build compact diagnostic summary for the LLM
 		diag_text = '\n\n'.join(
@@ -136,6 +166,12 @@ class IncidentAnalyst:
 				'remediation_steps': ['Review diagnostic data manually'],
 				'escalate': True,
 			}
+			warnings.append('AI analysis could not be parsed; escalated for manual review')
+
+		severity = str(analysis.get('severity') or 'unknown').lower()
+		if severity not in ('critical', 'high', 'medium', 'low', 'unknown'):
+			warnings.append(f'unknown severity {severity!r} replaced with unknown')
+			severity = 'unknown'
 
 		return {
 			'host':            srv.hostname,
@@ -143,5 +179,11 @@ class IncidentAnalyst:
 			'symptom':         symptom,
 			'affected_service': affected_service,
 			'gathered_data':   gathered,
-			**analysis,
+			'root_cause':      str(analysis.get('root_cause') or ''),
+			'severity':        severity,
+			'remediation_steps': string_list(analysis.get('remediation_steps')),
+			'monitoring_recommendations': string_list(analysis.get('monitoring_recommendations')),
+			'escalate':        bool(analysis.get('escalate', severity in ('critical', 'unknown'))),
+			'status':          'success' if analysis.get('status') != 'parse_failed' else 'degraded',
+			'warnings':        warnings,
 		}

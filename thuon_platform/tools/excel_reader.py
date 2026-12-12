@@ -7,6 +7,31 @@ try:
 except ImportError:
 	openpyxl = None
 
+from core.capability_support import clamp
+
+
+def _clean_headers(raw) -> list[str]:
+	"""Make header names non-empty and unique so rows keep every column."""
+	out: list[str] = []
+	counts: dict[str, int] = {}
+	for i, value in enumerate(raw):
+		base = str(value).strip() if value not in (None, '') else f'column_{i + 1}'
+		counts[base] = counts.get(base, 0) + 1
+		out.append(base if counts[base] == 1 else f'{base}_{counts[base]}')
+	return out
+
+
+def _clean_row(row: dict, headers: list[str]) -> dict:
+	clean: dict = {}
+	for idx, (key, value) in enumerate(row.items()):
+		if key is None:
+			extras = value if isinstance(value, list) else [value]
+			for j, extra in enumerate(extras):
+				clean[f'extra_{j + 1}'] = extra
+		else:
+			clean[headers[idx] if idx < len(headers) else str(key)] = value
+	return clean
+
 
 class ExcelReader:
 
@@ -15,6 +40,7 @@ class ExcelReader:
 			if not os.path.exists(file_path):
 				return {'status': 'error', 'error': f'File not found: {file_path}'}
 
+			max_rows = int(clamp(max_rows, 1, 10000, default=500))
 			ext = os.path.splitext(file_path)[1].lower()
 
 			if ext == '.csv':
@@ -30,14 +56,14 @@ class ExcelReader:
 		try:
 			with open(file_path, newline='', encoding='utf-8-sig') as f:
 				reader = csv.DictReader(f)
-				headers = list(reader.fieldnames or [])
+				headers = _clean_headers(reader.fieldnames or [])
 				rows: list[dict] = []
 				truncated = False
 				for i, row in enumerate(reader):
 					if i >= max_rows:
 						truncated = True
 						break
-					rows.append(dict(row))
+					rows.append(_clean_row(row, headers))
 
 			sheet = {
 				'name': os.path.basename(file_path),
@@ -80,7 +106,7 @@ class ExcelReader:
 					sheets.append({'name': name, 'headers': [], 'rows': [], 'row_count': 0, 'col_count': 0})
 					continue
 
-				headers = [str(h) if h is not None else '' for h in header_row]
+				headers = _clean_headers(list(header_row))
 				rows: list[dict] = []
 
 				for i, row in enumerate(rows_iter):

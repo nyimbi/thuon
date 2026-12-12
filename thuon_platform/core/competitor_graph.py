@@ -103,7 +103,7 @@ class CompetitorGraph:
 	def __init__(self, db_path: Path | None = None) -> None:
 		self._path = db_path or _DB_PATH
 		self._path.parent.mkdir(parents=True, exist_ok=True)
-		self._lock = threading.Lock()
+		self._lock = threading.RLock()
 		self._db = self._open()
 
 	# ── lifecycle ─────────────────────────────────────────────────────────────

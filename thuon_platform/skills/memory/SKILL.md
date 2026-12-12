@@ -28,6 +28,7 @@ metadata:
   tags: [memory, remember, recall, persist, notes, context, sessions]
 
 thuon:
+  model_tier: fast
   capability: memory_consolidator
   method: consolidate
   deps: [ai_engine, rag_engine]

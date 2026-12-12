@@ -13,6 +13,7 @@ from typing import Any
 import httpx
 
 from core.ai_engine import AIModel
+from core.capability_support import clamp, require_list, string_list, text_engine
 
 logger = logging.getLogger(__name__)
 
@@ -53,11 +54,15 @@ class BidCalendarBuilder:
 		within the next *months_ahead* months, enrich each with AI analysis, and
 		return the full calendar dict.
 		"""
-		keywords = keywords or []
+		require_list('naics_codes', naics_codes)
+		codes = string_list(naics_codes)
+		keywords = string_list(keywords)
+		months_ahead = int(clamp(months_ahead, 1, 60, default=12))
+		warnings: list[str] = []
 		today = datetime.utcnow().date()
 		cutoff = today + timedelta(days=months_ahead * 30)
 
-		raw_results = self._fetch_awards(naics_codes, keywords)
+		raw_results = self._fetch_awards(codes, keywords, warnings)
 
 		opportunities: list[dict] = []
 		for award in raw_results:
@@ -65,14 +70,17 @@ class BidCalendarBuilder:
 			try:
 				pop_end = datetime.strptime(pop_end_str, "%Y-%m-%d").date()
 			except (ValueError, TypeError):
+				warnings.append(f"award {award.get('Award ID', '')}: unparseable end date {pop_end_str!r} skipped")
 				continue
 			if not (today <= pop_end <= cutoff):
 				continue
-			enriched = self._enrich_opportunity(award, pop_end_str)
-			opportunities.append(enriched)
+			opportunities.append(self._enrich_opportunity(award, pop_end_str))
 
 		if not opportunities:
-			return self._sample_response(naics_codes, months_ahead, note="No live results — sample data shown.")
+			out = self._sample_response(codes, months_ahead, note="No live results - sample data shown.")
+			out['warnings'] = warnings
+			out['status'] = 'degraded'
+			return out
 
 		total_pipeline_value = sum(
 			(opp.get("estimated_value_min", 0) + opp.get("estimated_value_max", 0)) / 2
@@ -87,12 +95,14 @@ class BidCalendarBuilder:
 
 		return {
 			"generated_date": today.isoformat(),
-			"naics_codes": naics_codes,
+			"naics_codes": codes,
 			"months_ahead": months_ahead,
 			"opportunities": opportunities,
-			"total_pipeline_value": total_pipeline_value,
+			"total_pipeline_value": round(total_pipeline_value, 2),
 			"by_month": by_month,
 			"api_note": "Live data from api.usaspending.gov",
+			"status": "success",
+			"warnings": warnings,
 		}
 
 	def get_upcoming_from(self, calendar: dict, days: int = 90) -> list[dict]:
@@ -113,21 +123,11 @@ class BidCalendarBuilder:
 				results.append(opp)
 		return sorted(results, key=lambda o: o.get("estimated_recompete_date", ""))
 
-	def get_upcoming(self, days: int = 90) -> list[dict]:  # noqa: ARG002
-		"""
-		Not implemented — call get_upcoming_from(calendar, days) instead, passing the
-		dict returned by build_calendar().
-		"""
-		raise NotImplementedError(
-			"get_upcoming() has no internal state. "
-			"Call build_calendar() first, then pass the result to get_upcoming_from(calendar, days)."
-		)
-
 	# ------------------------------------------------------------------
 	# Internal helpers
 	# ------------------------------------------------------------------
 
-	def _fetch_awards(self, naics_codes: list[str], keywords: list[str]) -> list[dict]:
+	def _fetch_awards(self, naics_codes: list[str], keywords: list[str], warnings: list[str] | None = None) -> list[dict]:
 		"""Page through USASpending award search, returning raw result rows."""
 		url = "https://api.usaspending.gov/api/v2/search/spending_by_award/"
 		filters: dict[str, Any] = {
@@ -170,6 +170,8 @@ class BidCalendarBuilder:
 					break
 			except (httpx.TimeoutException, httpx.HTTPStatusError, httpx.RequestError) as exc:
 				logger.warning("USASpending API error on page %d: %s", page, exc)
+				if warnings is not None:
+					warnings.append(f'USASpending fetch failed on page {page}: {exc}')
 				break
 
 		return all_results
@@ -207,14 +209,19 @@ class BidCalendarBuilder:
 			"action_items": [],
 		}
 		try:
-			raw = self._ai.generate_text(prompt)
+			raw = text_engine(self._ai).generate_text(prompt)
 			parsed = extract_json(raw)
 			if parsed:
-				enriched["recompete_likelihood"] = float(parsed.get("recompete_likelihood", 0.5))
-				enriched["estimated_value_min"] = int(parsed.get("estimated_value_min", 0))
-				enriched["estimated_value_max"] = int(parsed.get("estimated_value_max", 0))
+				enriched["recompete_likelihood"] = clamp(parsed.get("recompete_likelihood", 0.5), 0.0, 1.0, default=0.5)
+				try:
+					low = max(0, int(parsed.get("estimated_value_min", 0) or 0))
+					high = max(low, int(parsed.get("estimated_value_max", 0) or 0))
+				except (TypeError, ValueError):
+					low, high = 0, 0
+				enriched["estimated_value_min"] = low
+				enriched["estimated_value_max"] = high
 				enriched["rationale"] = str(parsed.get("rationale", ""))
-				enriched["action_items"] = list(parsed.get("action_items", []))
+				enriched["action_items"] = string_list(parsed.get("action_items"))[:4]
 		except Exception as exc:  # noqa: BLE001
 			logger.warning("AI enrichment failed for award %s: %s", enriched["award_id"], exc)
 		return enriched

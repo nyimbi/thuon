@@ -10,6 +10,12 @@ import logging
 from typing import Any
 
 from core.ai_engine import AIModel
+from core.capability_support import (
+	CapabilityInputError,
+	valid_git_ref,
+	valid_remote_path,
+	valid_unit_name,
+)
 from core.fleet_inventory import get_fleet_inventory
 from core.ssh_executor import run_command
 
@@ -52,6 +58,16 @@ class DeploymentRunner:
 		servers = inventory.resolve(host)
 		if not servers:
 			return {'error': f'No server matched: {host!r}'}
+
+		try:
+			if repo_path:
+				repo_path = valid_remote_path(repo_path, 'repo_path')
+			if deploy_script:
+				deploy_script = valid_remote_path(deploy_script, 'deploy_script')
+			branch = valid_git_ref(branch)
+			services_to_reload = [valid_unit_name(s, 'service') for s in (services_to_reload or [])]
+		except CapabilityInputError as exc:
+			return {'error': str(exc)}
 
 		srv = servers[0]
 		services_to_reload = services_to_reload or []
@@ -105,6 +121,7 @@ class DeploymentRunner:
 				break  # Stop on first failure
 
 		analysis = ''
+		analysis_warnings: list[str] = []
 		if results:
 			steps_summary = '\n'.join(
 				f"[{'OK' if r['success'] else 'FAIL'}] {r['step']}: {r['stderr'] or r['stdout'][:200]}"
@@ -116,8 +133,8 @@ class DeploymentRunner:
 			)
 			try:
 				analysis = self.ai_engine.generate_text(prompt)
-			except Exception:
-				analysis = ''
+			except Exception as exc:
+				analysis_warnings.append(f'AI analysis failed: {exc}')
 
 		return {
 			'host':    srv.hostname,
@@ -126,4 +143,5 @@ class DeploymentRunner:
 			'steps':   results,
 			'success': overall_success,
 			'analysis': analysis,
+			'warnings': analysis_warnings,
 		}

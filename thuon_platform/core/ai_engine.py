@@ -2,12 +2,28 @@
 
 import json
 import logging
+import os
 import re
 from abc import ABC, abstractmethod
 from typing import Any
 from core.settings_manager import get_settings
 
 logger = logging.getLogger('thuon.ai_engine')
+
+
+def _ollama_auth_kwargs() -> dict:
+	"""
+	Ollama auth taken from the environment, never from config or disk.
+
+	Local Ollama needs no key; ollama.com or a proxied endpoint reads
+	OLLAMA_API_KEY. Returned as client kwargs so langchain-ollama forwards
+	the bearer header without the key being persisted or logged.
+	"""
+	key = os.environ.get('OLLAMA_API_KEY', '').strip()
+	if not key:
+		return {}
+	return {'headers': {'Authorization': f'Bearer {key}'}}
+
 
 
 class AIModel(ABC):
@@ -65,7 +81,11 @@ class OllamaModel(AIModel):
 		resolved_url = base_url or settings.get_setting('ollama.endpoint', 'http://localhost:11434')
 		super().__init__(resolved_model)
 		from langchain_ollama import OllamaLLM
-		self.llm = OllamaLLM(model=resolved_model, base_url=resolved_url)
+		llm_kwargs: dict[str, Any] = {'model': resolved_model, 'base_url': resolved_url}
+		auth = _ollama_auth_kwargs()
+		if auth:
+			llm_kwargs['client_kwargs'] = auth
+		self.llm = OllamaLLM(**llm_kwargs)
 
 	def generate_text(self, prompt: str, generation_parameters: dict = {}) -> str:
 		return self.llm.invoke(prompt)
@@ -129,7 +149,11 @@ class OllamaVisionModel:
 		resolved_url = base_url or settings.get_setting('ollama.endpoint', 'http://localhost:11434')
 		self.model_name = resolved_model
 		from langchain_ollama import ChatOllama
-		self.llm = ChatOllama(model=resolved_model, base_url=resolved_url)
+		llm_kwargs: dict[str, Any] = {'model': resolved_model, 'base_url': resolved_url}
+		auth = _ollama_auth_kwargs()
+		if auth:
+			llm_kwargs['client_kwargs'] = auth
+		self.llm = ChatOllama(**llm_kwargs)
 
 	# ── Core primitives ───────────────────────────────────────────────────
 

@@ -13,6 +13,7 @@ import logging
 from typing import Any
 
 from core.ai_engine import AIModel
+from core.capability_support import clamp, require_text, string_list
 from core.ab_test_store import get_ab_test_store
 from core.llm_utils import extract_json
 
@@ -84,14 +85,18 @@ def _parse_judge_response(
 			'rationale': 'Judge response could not be parsed.',
 			'strengths_a': [],
 			'strengths_b': [],
+			'parse_failed': True,
 		}
 
-	scores_a: dict[str, float] = {
-		c: float(data.get('scores_a', {}).get(c, 0)) for c in criteria
-	}
-	scores_b: dict[str, float] = {
-		c: float(data.get('scores_b', {}).get(c, 0)) for c in criteria
-	}
+	def _scores(key: str) -> dict[str, float]:
+		raw_scores = data.get(key) if isinstance(data.get(key), dict) else {}
+		return {
+			c: clamp(raw_scores.get(c), 0, 10, default=0)
+			for c in criteria
+		}
+
+	scores_a = _scores('scores_a')
+	scores_b = _scores('scores_b')
 
 	raw_winner = str(data.get('winner', 'tie')).lower().strip()
 	if raw_winner not in ('a', 'b', 'tie'):
@@ -107,8 +112,9 @@ def _parse_judge_response(
 		'scores_a': scores_a,
 		'scores_b': scores_b,
 		'rationale': str(data.get('rationale', '')),
-		'strengths_a': list(data.get('strengths_a', [])),
-		'strengths_b': list(data.get('strengths_b', [])),
+		'strengths_a': string_list(data.get('strengths_a'))[:5],
+		'strengths_b': string_list(data.get('strengths_b'))[:5],
+		'parse_failed': False,
 	}
 
 
@@ -165,10 +171,14 @@ class CapabilityJudge:
 		    strengths_b – list of strengths for B
 		    promoted    – True if check_and_promote() declared a winner this call
 		"""
+		require_text(experiment_id=experiment_id, input_text=input_text,
+		             output_a=output_a, output_b=output_b)
 		# Resolve criteria list
-		if criteria.strip():
-			criteria_list = [c.strip() for c in criteria.split(',') if c.strip()]
+		if criteria and str(criteria).strip():
+			criteria_list = string_list(str(criteria).split(','))
 		else:
+			criteria_list = list(_DEFAULT_CRITERIA)
+		if not criteria_list:
 			criteria_list = list(_DEFAULT_CRITERIA)
 
 		criteria_formatted = '\n'.join(f'- {c}' for c in criteria_list)
@@ -194,9 +204,14 @@ class CapabilityJudge:
 				'strengths_a': [],
 				'strengths_b': [],
 				'promoted': False,
+				'status': 'degraded',
+				'warnings': [f'AI call failed: {exc}'],
 			}
 
 		parsed = _parse_judge_response(raw_response, criteria_list)
+		warnings: list[str] = []
+		if parsed.get('parse_failed'):
+			warnings.append('judge response could not be parsed; trials recorded with zero scores')
 		score_a = _mean(parsed['scores_a'])
 		score_b = _mean(parsed['scores_b'])
 
@@ -228,6 +243,7 @@ class CapabilityJudge:
 			)
 		except Exception as exc:
 			logger.error('CapabilityJudge: failed to record trials: %s', exc)
+			warnings.append(f'failed to record trials: {exc}')
 
 		promoted = False
 		try:
@@ -235,6 +251,7 @@ class CapabilityJudge:
 			promoted = winner_variant is not None
 		except Exception as exc:
 			logger.error('CapabilityJudge: check_and_promote failed: %s', exc)
+			warnings.append(f'promotion check failed: {exc}')
 
 		return {
 			'winner': parsed['winner'],
@@ -246,6 +263,9 @@ class CapabilityJudge:
 			'strengths_a': parsed['strengths_a'],
 			'strengths_b': parsed['strengths_b'],
 			'promoted': promoted,
+			'parse_failed': bool(parsed.get('parse_failed')),
+			'status': 'degraded' if parsed.get('parse_failed') else 'success',
+			'warnings': warnings,
 		}
 
 	def run_trial(

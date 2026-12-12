@@ -27,6 +27,7 @@ metadata:
   tags: [image, chart, visualization, diagram, graph, picture]
 
 thuon:
+  model_tier: fast
   capability: chart_generator
   method: generate
   deps: []

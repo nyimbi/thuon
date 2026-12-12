@@ -32,12 +32,15 @@ Key correctness guarantees:
 from __future__ import annotations
 
 import json
+import logging
 import re
 import subprocess
 import time
 from collections import defaultdict
 from pathlib import Path
 from unicodedata import normalize
+
+logger = logging.getLogger('thuon.long_form_document_engine')
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -320,6 +323,10 @@ class LongFormDocumentEngine:
 		def _progress(stage: str, i: int, n: int) -> None:
 			if callable(on_progress):
 				on_progress(stage, i, n)
+
+		from core.capability_support import clamp as _clamp, require_text as _require_text
+		_require_text(topic=topic)
+		target_pages = int(_clamp(target_pages, 1, 500, default=50))
 
 		start  = time.time()
 		issues: list[str] = []
@@ -1207,8 +1214,8 @@ Return JSON: {{"entries": [{{"term": "...", "sections": ["1", "2.3"], "see_also"
 				span = self._extract_json_span(response, '{', '}')
 				if span:
 					return json.loads(span)
-			except Exception:
-				pass
+			except Exception as exc:
+				logger.warning('long_form _llm_json attempt %d failed: %s', _attempt + 1, exc)
 			active_prompt = (
 				prompt + '\n\nYour previous response was not parseable as JSON. '
 				'Return ONLY a raw JSON object (no markdown, no explanations).'

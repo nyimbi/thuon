@@ -28,6 +28,7 @@ metadata:
   tags: [terminal, shell, execute, script, command, python, subprocess, bash]
 
 thuon:
+  model_tier: fast
   capability: python_executor
   method: execute
   deps: []

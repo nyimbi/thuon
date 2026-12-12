@@ -4,12 +4,13 @@ Atomic capability: identify content gaps and improvement priorities for a websit
 """
 
 from core.ai_engine import AIModel
+from core.capability_support import require_text, string_list, structured_call
 from core.search_engine import SearchEngine
 
 
 class WebsiteGapAnalyzer:
 	def __init__(self, ai_engine: AIModel, search_engine: SearchEngine):
-		self.ai_engine     = ai_engine
+		self.ai_engine = ai_engine
 		self.search_engine = search_engine
 
 	def analyze(
@@ -25,43 +26,75 @@ class WebsiteGapAnalyzer:
 
 		Returns:
 			{missing_topics, outdated_claims, seo_gaps, competitor_advantages,
-			 improvement_priority, recommended_structure}
+			 improvement_priority, recommended_structure,
+			 value_propositions_to_add, status, warnings}
 		"""
-		# Search for what competitors are covering on similar pages
-		search_q = f'best {page_path.strip("/") or "homepage"} content {target_audience}'
-		results  = self.search_engine.search(search_q, num_results=4)
-		context  = '\n'.join(
-			f"- {r.get('title','')}: {r.get('body','')[:200]}"
-			for r in results
-		)
+		require_text(current_content=current_content)
+		page = '/' + str(page_path or '').strip().strip('/')
+		if page != '/':
+			page = page.rstrip('/')
+		competitors = string_list(competitor_urls)
+		warnings: list[str] = []
 
+		context = ''
+		try:
+			results = self.search_engine.search(
+				f'best {page.strip("/") or "homepage"} content {target_audience}', num_results=4,
+			)
+			context = '\n'.join(
+				f"- {r.get('title', '')}: {r.get('body', '')[:200]}" for r in results
+			)
+		except Exception as exc:
+			warnings.append(f'search unavailable: {exc}')
+
+		competitor_block = (
+			'\nKNOWN COMPETITOR URLS:\n' + '\n'.join(f'- {u}' for u in competitors) + '\n'
+			if competitors else ''
+		)
 		prompt = (
 			f'You are a content strategist analyzing a website page for improvement.\n\n'
-			f'Page: {page_path}\n'
+			f'Page: {page}\n'
 			f'Target audience: {target_audience or "business decision makers"}\n\n'
 			f'CURRENT PAGE CONTENT:\n{current_content[:3000]}\n\n'
 			f'COMPANY CAPABILITIES:\n{company_context[:1500]}\n\n'
-			f'COMPETITOR / INDUSTRY CONTEXT:\n{context}\n\n'
+			f'COMPETITOR / INDUSTRY CONTEXT:\n{context}\n'
+			f'{competitor_block}\n'
 			'Return ONLY a valid JSON object with:\n'
-			'- missing_topics (list of str): important topics absent from current page\n'
-			'- outdated_claims (list of str): statements that may be stale or need updating\n'
-			'- seo_gaps (list of str): keywords and topics to target for this page\n'
-			'- competitor_advantages (list of str): things competitors cover that we don\'t\n'
+			'- missing_topics (list of str): important topics absent from the page\n'
+			'- outdated_claims (list of str): statements that may be stale\n'
+			'- seo_gaps (list of str): keywords and topics to target\n'
+			'- competitor_advantages (list of str): things competitors cover that we do not\n'
 			'- improvement_priority (list of str): top 5 changes, ordered by impact\n'
-			'- recommended_structure (list of str): suggested new section order / structure\n'
-			'- value_propositions_to_add (list of str): company strengths not yet highlighted'
+			'- recommended_structure (list of str): suggested section order\n'
+			'- value_propositions_to_add (list of str): strengths not yet highlighted\n'
 		)
+		result = structured_call(
+			self.ai_engine, prompt,
+			required_keys=['missing_topics'],
+			optional_keys=['seo_gaps', 'improvement_priority', 'recommended_structure',
+			               'value_propositions_to_add'],
+		)
+		warnings += list(result.get('warnings') or [])
 
-		from core.output_validator import validated_llm_call
-		result = validated_llm_call(self.ai_engine, prompt, fallback_key='result', required_keys=[], max_retries=2)
-		if result.get('status') == 'parse_failed':
-			return {
-				'missing_topics':          [],
-				'outdated_claims':         [],
-				'seo_gaps':                [],
-				'competitor_advantages':   [],
-				'improvement_priority':    [str(result.get('result', ''))[:300]],
-				'recommended_structure':   [],
-				'value_propositions_to_add': [],
-			}
-		return result
+		priority = string_list(result.get('improvement_priority'))
+		if len(priority) > 5:
+			warnings.append(f'improvement_priority had {len(priority)} items; kept the top 5')
+			priority = priority[:5]
+
+		out: dict = {
+			'page_path': page,
+			'target_audience': target_audience,
+			'competitor_urls': competitors,
+			'missing_topics': string_list(result.get('missing_topics')),
+			'outdated_claims': string_list(result.get('outdated_claims')),
+			'seo_gaps': string_list(result.get('seo_gaps')),
+			'competitor_advantages': string_list(result.get('competitor_advantages')),
+			'improvement_priority': priority,
+			'recommended_structure': string_list(result.get('recommended_structure')),
+			'value_propositions_to_add': string_list(result.get('value_propositions_to_add')),
+			'status': 'success' if result.get('status') == 'success' else 'degraded',
+			'warnings': warnings,
+		}
+		if result.get('status') == 'degraded':
+			out['raw_response'] = result.get('raw_response', '')
+		return out

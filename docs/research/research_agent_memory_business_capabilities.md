@@ -305,3 +305,14 @@ skills: id, agent_id, description, embedding, code, success_count, fail_count
 - SPI Research PSA Benchmarks (2025)
 - GovDash Federal Contracting CRM Guide (2026)
 - Federal News Network: AI-evaluated proposals (Apr 2026)
+
+---
+
+## Review log
+
+**Reviewed:** 2026-12-12 · **Status:** reviewed, sources preserved · **Sources saved:** [`sources/research_agent_memory_business_capabilities.sources.md`](sources/research_agent_memory_business_capabilities.sources.md)
+
+The original text above is preserved unchanged. Findings from the review:
+- **Hermes-style memory implemented:** `core/memory_store.py` now provides the three tiers described here — `USER.md` (semantic, user), `MEMORY.md` (semantic, world), and `sessions.db` (episodic, SQLite FTS5).
+- **Supporting stores added since writing:** `task_store`, `calendar_store`, `crm_store`, `session_store`, `lineage_store`, `feedback_store`, and `ab_test_store`.
+- **Capability count:** the platform now registers 105 capabilities (see `docs/CAPABILITY_CATALOG.md`); the business-capability catalogue discussed here has grown accordingly.

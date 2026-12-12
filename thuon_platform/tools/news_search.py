@@ -6,50 +6,78 @@ try:
 except ImportError:
 	DDGS = None
 
+from core.capability_support import clamp, require_text
 from core.settings_manager import get_settings
+
+
+def _parse_date(value) -> datetime | None:
+	if not value:
+		return None
+	try:
+		parsed = datetime.fromisoformat(str(value).replace('Z', '+00:00'))
+	except ValueError:
+		return None
+	return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+
+
+def _normalise_articles(raw, cutoff: datetime) -> list[dict[str, Any]]:
+	articles: list[dict[str, Any]] = []
+	seen: set[str] = set()
+	for item in raw if isinstance(raw, list) else []:
+		if not isinstance(item, dict):
+			continue
+		url = str(item.get('url') or '').strip()
+		title = str(item.get('title') or '').strip()
+		if not url or not title or url in seen:
+			continue
+		published = str(item.get('date') or '')
+		published_at = _parse_date(published)
+		if published_at and published_at < cutoff:
+			continue
+		seen.add(url)
+		articles.append({
+			'title': title,
+			'url': url,
+			'summary': str(item.get('body') or '')[:1000],
+			'published': published,
+			'published_at': published_at.isoformat() if published_at else '',
+			'source': str(item.get('source') or ''),
+		})
+	dated = [a for a in articles if a['published_at']]
+	undated = [a for a in articles if not a['published_at']]
+	dated.sort(key=lambda a: a['published_at'], reverse=True)
+	return dated + undated
 
 
 class NewsSearcher:
 
 	def search(self, query: str, max_results: int | None = None, days_back: int | None = None) -> dict:
-		try:
-			if DDGS is None:
-				return {'status': 'error', 'error': 'Package ddgs not installed. Run: uv add ddgs'}
+		require_text(query=query)
+		if DDGS is None:
+			return {'status': 'error', 'error': 'Package ddgs not installed. Run: uv add ddgs'}
 
+		try:
 			settings = get_settings()
-			max_results = max_results if max_results is not None else settings.get_setting('news.max_results', 10)
-			days_back = days_back if days_back is not None else settings.get_setting('news.days_back', 7)
+			max_results = int(clamp(
+				max_results if max_results is not None else settings.get_setting('news.max_results', 10),
+				1, 50, default=10,
+			))
+			days_back = int(clamp(
+				days_back if days_back is not None else settings.get_setting('news.days_back', 7),
+				0, 365, default=7,
+			))
 			cutoff = datetime.now(tz=timezone.utc) - timedelta(days=days_back)
 
 			raw = list(DDGS().news(query, max_results=max_results))
-
-			articles: list[dict[str, Any]] = []
-			for r in raw:
-				date_str = r.get('date', '')
-				# filter by date if parseable
-				if date_str:
-					try:
-						pub = datetime.fromisoformat(date_str.replace('Z', '+00:00'))
-						if pub.tzinfo is None:
-							pub = pub.replace(tzinfo=timezone.utc)
-						if pub < cutoff:
-							continue
-					except ValueError:
-						pass
-
-				articles.append({
-					'title': r.get('title', ''),
-					'url': r.get('url', ''),
-					'summary': r.get('body', ''),
-					'published': date_str,
-					'source': r.get('source', ''),
-				})
+			articles = _normalise_articles(raw, cutoff)
 
 			return {
 				'status': 'success',
 				'query': query,
 				'articles': articles,
 				'count': len(articles),
+				'filters': {'max_results': max_results, 'days_back': days_back},
+				'dropped': max(0, len(raw) - len(articles)),
 			}
 		except Exception as e:
 			return {'status': 'error', 'error': str(e)}

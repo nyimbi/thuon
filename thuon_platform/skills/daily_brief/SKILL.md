@@ -14,6 +14,7 @@ keywords:
   - todo list
   - what's on today
 thuon:
+  model_tier: fast
   capability: daily_brief
   module: capabilities.daily_brief
   class: DailyBrief

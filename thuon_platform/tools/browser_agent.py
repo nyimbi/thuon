@@ -1,12 +1,59 @@
 import base64
 from typing import Any
+from urllib.parse import urlparse
 
+from core.capability_support import clamp
 from core.settings_manager import get_settings
+
+_ALLOWED_ACTIONS = {
+	'click': ('selector',),
+	'fill': ('selector', 'value'),
+	'wait': (),
+	'scroll': (),
+	'press': ('key',),
+}
+
+
+def _validate_url(url: str) -> str:
+	url = str(url or '').strip()
+	parsed = urlparse(url)
+	if parsed.scheme not in ('http', 'https') or not parsed.netloc:
+		raise ValueError('url must be an absolute http(s) URL')
+	return url
+
+
+def _validate_actions(actions) -> list[dict]:
+	"""Reject an invalid script before a browser is launched."""
+	if not isinstance(actions, list):
+		raise ValueError('actions must be a list')
+	if len(actions) > 20:
+		raise ValueError('at most 20 actions per navigation')
+	out: list[dict] = []
+	for i, action in enumerate(actions):
+		if not isinstance(action, dict):
+			raise ValueError(f'action {i} must be an object')
+		atype = str(action.get('type') or '')
+		if atype not in _ALLOWED_ACTIONS:
+			raise ValueError(
+				f'action {i}: unknown type {atype!r} (allowed: {sorted(_ALLOWED_ACTIONS)})'
+			)
+		for key in _ALLOWED_ACTIONS[atype]:
+			if not str(action.get(key) or '').strip():
+				raise ValueError(f'action {i} ({atype}) requires {key!r}')
+		out.append(dict(action))
+	return out
 
 
 class BrowserAgent:
 
 	def navigate(self, url: str, actions: list = [], screenshot: bool = False, timeout: int = 30) -> dict[str, Any]:
+		try:
+			url = _validate_url(url)
+			validated_actions = _validate_actions(actions)
+			timeout = int(clamp(timeout, 1, 120, default=30))
+		except ValueError as exc:
+			return {'status': 'error', 'error': str(exc)}
+
 		try:
 			try:
 				from playwright.sync_api import sync_playwright
@@ -21,7 +68,7 @@ class BrowserAgent:
 				page = browser.new_page()
 				page.goto(url, timeout=timeout * 1000)
 
-				for action in actions:
+				for action in validated_actions:
 					atype = action.get('type')
 					if atype == 'click':
 						page.click(action['selector'])
@@ -50,7 +97,7 @@ class BrowserAgent:
 				'title': title,
 				'text': text,
 				'screenshot_base64': b64,
-				'actions_performed': len(actions),
+				'actions_performed': len(validated_actions),
 			}
 
 		except Exception as e:

@@ -6,8 +6,10 @@ Check systemd service status across the fleet.
 from __future__ import annotations
 
 import logging
+import re
 from typing import Any
 
+from core.capability_support import CapabilityInputError, valid_unit_name
 from core.fleet_inventory import get_fleet_inventory
 from core.ssh_executor import run_on_fleet
 from core.sysadmin_types import ServiceStatus
@@ -58,6 +60,13 @@ class ServiceStatusChecker:
 			 failed_count, not_found_count}
 		"""
 		inventory = get_fleet_inventory()
+		try:
+			service = valid_unit_name(service)
+		except CapabilityInputError as exc:
+			return {
+				'error': str(exc),
+				'statuses': [], 'status': 'error', 'warnings': [],
+			}
 		servers = inventory.resolve(hosts)
 		if not servers:
 			return {'error': f'No servers matched: {hosts!r}', 'statuses': []}

@@ -28,6 +28,7 @@ metadata:
   tags: [database, sql, postgresql, query, data, records, schema]
 
 thuon:
+  model_tier: fast
   capability: sql_executor
   method: query
   deps: []

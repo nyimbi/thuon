@@ -4,8 +4,23 @@ Atomic capability: SEO-optimize website page content.
 """
 
 import json
+
 from core.ai_engine import AIModel
-from core.llm_utils import extract_json
+from core.capability_support import require_text, structured_call
+
+
+def _normalise_headings(raw) -> list[dict]:
+	out: list[dict] = []
+	for item in raw if isinstance(raw, list) else []:
+		if isinstance(item, dict) and item.get('text'):
+			level = str(item.get('level') or 'h2').lower()
+			out.append({
+				'level': level if level in ('h1', 'h2', 'h3', 'h4') else 'h2',
+				'text': str(item['text']),
+			})
+		elif isinstance(item, str) and item.strip():
+			out.append({'level': 'h2', 'text': item.strip()})
+	return out
 
 
 class WebsiteSEOOptimizer:
@@ -24,8 +39,10 @@ class WebsiteSEOOptimizer:
 
 		Returns:
 			{optimized_content, title_tag, meta_description,
-			 heading_structure, schema_markup_suggestion, canonical_url}
+			 heading_structure, schema_markup_suggestion, canonical_url,
+			 og_title, og_description, status, warnings}
 		"""
+		require_text(content=content)
 		kw_text = json.dumps(target_keywords) if isinstance(target_keywords, list) else str(target_keywords)
 
 		prompt = (
@@ -38,28 +55,39 @@ class WebsiteSEOOptimizer:
 			'- optimized_content (str): SEO-improved content in markdown\n'
 			'- title_tag (str): 50-60 char title tag with primary keyword\n'
 			'- meta_description (str): 150-160 char meta description\n'
-			'- heading_structure (list): [{level: h1|h2|h3, text: ...}] list of headings\n'
-			'- schema_markup_suggestion (str): recommended schema type e.g. "Organization", "Service"\n'
+			'- heading_structure (list): [{level: h1|h2|h3, text: ...}]\n'
+			'- schema_markup_suggestion (str): recommended schema type\n'
 			'- canonical_url (str): canonical URL path\n'
 			'- og_title (str): Open Graph title\n'
 			'- og_description (str): Open Graph description'
 		)
 
-		response = self.ai_engine.generate_text(prompt)
-		# extract_json returns None rather than raising when the model emits no
-		# JSON, so the except below never fires and this method would return
-		# None from a `-> dict` signature.
-		result = extract_json(response)
-		if result:
-			return result
+		result = structured_call(
+			self.ai_engine, prompt,
+			required_keys=['optimized_content', 'title_tag', 'meta_description'],
+			optional_keys=['heading_structure', 'schema_markup_suggestion', 'canonical_url',
+			               'og_title', 'og_description'],
+		)
+		ok = result.get('status') == 'success'
 
-		return {
-			'optimized_content':          content,
-			'title_tag':                  '',
-			'meta_description':           '',
-			'heading_structure':          [],
-			'schema_markup_suggestion':   'Organization',
-			'canonical_url':              page_path,
-			'og_title':                   '',
-			'og_description':             '',
+		optimized: dict = {
+			'optimized_content':        result.get('optimized_content') if ok else content,
+			'title_tag':                str(result.get('title_tag') or ''),
+			'meta_description':         str(result.get('meta_description') or ''),
+			'heading_structure':        _normalise_headings(result.get('heading_structure')),
+			'schema_markup_suggestion': result.get('schema_markup_suggestion') or 'Organization',
+			'canonical_url':            result.get('canonical_url') or page_path,
+			'og_title':                 str(result.get('og_title') or ''),
+			'og_description':           str(result.get('og_description') or ''),
+			'status':                   'success' if ok else 'degraded',
+			'warnings':                 list(result.get('warnings') or []),
 		}
+		title = optimized['title_tag']
+		if title and not 30 <= len(title) <= 65:
+			optimized['warnings'].append(f'title_tag is {len(title)} chars (target 30-65)')
+		meta = optimized['meta_description']
+		if meta and not 120 <= len(meta) <= 165:
+			optimized['warnings'].append(f'meta_description is {len(meta)} chars (target 120-165)')
+		if not ok:
+			optimized['raw_response'] = result.get('raw_response', '')
+		return optimized

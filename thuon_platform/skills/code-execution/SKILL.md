@@ -24,6 +24,7 @@ metadata:
   tags: [python, code, execution, sandbox, compute, script]
 
 thuon:
+  model_tier: fast
   capability: python_executor
   method: execute
   deps: []

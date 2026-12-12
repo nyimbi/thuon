@@ -1,9 +1,17 @@
 # capabilities/LegalComplianceOfficer.py
 
 import json
-import re
 from core.ai_engine import AIModel
+from core.capability_support import clamp, require_text, structured_call
+from core.llm_utils import extract_json
 from core.search_engine import SearchEngine
+
+_RISK_RATINGS = ('low', 'medium', 'high', 'critical')
+
+
+def _risk_rating(value) -> str:
+	rating = str(value or 'medium').lower()
+	return rating if rating in _RISK_RATINGS else 'medium'
 
 _CHUNK_SIZE   = 2500
 _CHUNK_OVERLAP = 300
@@ -32,6 +40,9 @@ class LegalComplianceOfficer:
 		contract_text: str,
 		compliance_standards: list = ['GDPR', 'CCPA', 'HIPAA'],
 	) -> dict:
+		require_text(contract_text=contract_text)
+		if not isinstance(compliance_standards, list) or not compliance_standards:
+			compliance_standards = ['GDPR', 'CCPA', 'HIPAA']
 		standards_str = ', '.join(compliance_standards)
 		web_results = self.search_engine.search(
 			f"contract compliance {standards_str} requirements legal checklist", num_results=4
@@ -43,6 +54,7 @@ class LegalComplianceOfficer:
 		chunks = _chunk_text(contract_text)
 		per_chunk_gaps: list[list] = []
 		per_chunk_problems: list[list] = []
+		chunks_failed: list[int] = []
 
 		for i, chunk in enumerate(chunks):
 			chunk_prompt = (
@@ -55,14 +67,12 @@ class LegalComplianceOfficer:
 				f"problematic_clauses (list with: clause_excerpt, issue, recommendation)."
 			)
 			chunk_response = self.ai_engine.generate_text(chunk_prompt)
-			try:
-				m = re.search(r'\{.*\}', chunk_response, re.DOTALL)
-				if m:
-					chunk_data = json.loads(m.group())
-					per_chunk_gaps.extend(chunk_data.get('gaps', []))
-					per_chunk_problems.extend(chunk_data.get('problematic_clauses', []))
-			except Exception:
-				pass
+			chunk_data = extract_json(chunk_response)
+			if not isinstance(chunk_data, dict):
+				chunks_failed.append(i)
+				continue
+			per_chunk_gaps.extend(chunk_data.get('gaps') or [])
+			per_chunk_problems.extend(chunk_data.get('problematic_clauses') or [])
 
 		# Final synthesis across all chunks
 		merged_gaps    = json.dumps(per_chunk_gaps[:30], indent=2)
@@ -80,20 +90,31 @@ class LegalComplianceOfficer:
 			f"problematic_clauses (list), recommended_changes (list), "
 			f"legal_risk_rating (low/medium/high/critical), requires_legal_counsel (bool), summary."
 		)
-		final_response = self.ai_engine.generate_text(summary_prompt)
-		try:
-			m = re.search(r'\{.*\}', final_response, re.DOTALL)
-			if m:
-				result = json.loads(m.group())
-				result['chunks_analyzed'] = len(chunks)
-				result['contract_length'] = len(contract_text)
-				return result
-		except Exception:
-			pass
-		return {
-			'result':          final_response,
-			'standards':       compliance_standards,
-			'chunks_analyzed': len(chunks),
-			'contract_length': len(contract_text),
-			'status':          'success',
+		result = structured_call(
+			self.ai_engine, summary_prompt,
+			required_keys=['overall_compliance_score', 'standards_analysis'],
+			optional_keys=['risk_areas', 'missing_clauses', 'problematic_clauses',
+			               'recommended_changes', 'summary'],
+		)
+		review: dict = {
+			'overall_compliance_score': clamp(result.get('overall_compliance_score'), 0, 100, default=0),
+			'standards_analysis':       result.get('standards_analysis') or {},
+			'risk_areas':               result.get('risk_areas') or [],
+			'missing_clauses':          result.get('missing_clauses') or [],
+			'problematic_clauses':      result.get('problematic_clauses') or per_chunk_problems[:20],
+			'recommended_changes':      result.get('recommended_changes') or [],
+			'legal_risk_rating':        _risk_rating(result.get('legal_risk_rating')),
+			'requires_legal_counsel':   bool(result.get('requires_legal_counsel', True)),
+			'summary':                  result.get('summary') or '',
+			'standards':                compliance_standards,
+			'chunks_analyzed':          len(chunks),
+			'chunks_failed':            chunks_failed,
+			'contract_length':          len(contract_text),
+			'status':                   'success' if result.get('status') == 'success' else 'degraded',
+			'warnings':                 list(result.get('warnings') or []) + (
+				[f'{len(chunks_failed)} section(s) could not be parsed'] if chunks_failed else []
+			),
 		}
+		if result.get('status') == 'degraded':
+			review['raw_response'] = result.get('raw_response', '')
+		return review

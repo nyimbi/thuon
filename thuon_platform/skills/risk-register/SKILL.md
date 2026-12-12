@@ -4,6 +4,7 @@ description: "Maintain and review a ranked risk register: likelihood, impact, ve
 keywords: [risk, register, mitigation, velocity, impact, likelihood]
 category: analysis
 thuon:
+  model_tier: frontier
   category: reporting
 
 ---

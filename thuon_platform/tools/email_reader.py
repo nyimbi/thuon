@@ -2,21 +2,34 @@ import imaplib
 import email
 import email.header
 import email.message  # `import email` alone does not bind the submodule
+import html
+import os
 import re
+from email.utils import parsedate_to_datetime
 from typing import Any
 
+from core.capability_support import clamp
 from core.settings_manager import get_settings
+
+_MAX_BODY = 20000
 
 
 class EmailReader:
 
 	def read_inbox(self, folder: str = 'INBOX', max_messages: int = 20, search_filter: str = 'UNSEEN', mark_read: bool = False) -> dict[str, Any]:
 		try:
+			folder = str(folder or 'INBOX').strip() or 'INBOX'
+			search_filter = str(search_filter or 'UNSEEN')
+			if any(ch in folder for ch in '\r\n') or any(ch in search_filter for ch in '\r\n'):
+				return {'status': 'error', 'error': 'folder and search_filter must not contain CR/LF'}
+			max_messages = int(clamp(max_messages, 1, 200, default=20))
+
 			settings = get_settings()
 			imap_host = settings.get_setting('tools.email.imap_host', '')
 			port = int(settings.get_setting('tools.email.imap_port', 993))
 			username = settings.get_setting('tools.email.username', '')
-			password = settings.get_setting('tools.email.password', '')
+			# Credentials from the environment win; config is the fallback.
+			password = os.environ.get('THUON_IMAP_PASSWORD') or settings.get_setting('tools.email.password', '')
 
 			if not imap_host:
 				return {'status': 'error', 'error': 'Email not configured. Set tools.email.* in config.yaml'}
@@ -33,6 +46,7 @@ class EmailReader:
 			uids = all_uids[-max_messages:]
 
 			messages: list[dict[str, Any]] = []
+			skipped = 0
 			for uid in uids:
 				try:
 					_, msg_data = mail.fetch(uid, '(RFC822)')
@@ -57,11 +71,13 @@ class EmailReader:
 						'to': to_addr,
 						'subject': subject,
 						'date': date,
-						'body': body,
+						'date_iso': self._parse_date(date),
+						'body': body[:_MAX_BODY],
 						'has_attachments': has_attachments,
 					})
 				except Exception:
-					# skip malformed messages, continue fetching rest
+					# Skip malformed messages, but count them so the loss is visible.
+					skipped += 1
 					continue
 
 			mail.logout()
@@ -71,6 +87,7 @@ class EmailReader:
 				'folder': folder,
 				'messages': messages,
 				'count': len(messages),
+				'skipped': skipped,
 			}
 		except Exception as e:
 			return {'status': 'error', 'error': str(e)}
@@ -124,5 +141,13 @@ class EmailReader:
 			return self._strip_tags(html).strip(), has_attachments
 		return '', has_attachments
 
-	def _strip_tags(self, html: str) -> str:
-		return re.sub(r'<[^>]+>', '', html)
+	def _strip_tags(self, html_text: str) -> str:
+		return html.unescape(re.sub(r'<[^>]+>', '', html_text))
+
+	@staticmethod
+	def _parse_date(value: str) -> str:
+		"""RFC 2822 header date -> ISO 8601, or '' when unparseable."""
+		try:
+			return parsedate_to_datetime(value).isoformat()
+		except (TypeError, ValueError):
+			return ''

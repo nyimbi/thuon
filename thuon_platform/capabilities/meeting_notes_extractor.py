@@ -1,12 +1,49 @@
 """
 Extracts structured meeting notes, decisions, and action items from raw transcripts.
-Action items are automatically pushed to TaskStore. Calendar events for follow-ups.
+Action items are pushed to TaskStore and follow-ups to CalendarStore; the outcome of
+each side effect is reported, never swallowed.
 """
 from __future__ import annotations
 
-import json
-import re
+import datetime as _dt
 from typing import Any
+
+from core.capability_support import require_text, structured_call, text_engine
+
+
+def _normalise_action_items(raw) -> tuple[list[dict], list[str]]:
+	items: list[dict] = []
+	warnings: list[str] = []
+	for i, item in enumerate(raw if isinstance(raw, list) else []):
+		if isinstance(item, str):
+			item = {'task': item}
+		if not isinstance(item, dict):
+			warnings.append(f'action item {i} dropped: not an object')
+			continue
+		task = str(item.get('task') or '').strip()
+		if not task:
+			warnings.append(f'action item {i} dropped: empty task')
+			continue
+		try:
+			priority = int(item.get('priority') or 2)
+		except (TypeError, ValueError):
+			priority = 2
+		priority = min(3, max(1, priority))
+		deadline = str(item.get('deadline') or '').strip()
+		if deadline:
+			try:
+				_dt.date.fromisoformat(deadline)
+			except ValueError:
+				warnings.append(f'action item {task!r}: invalid deadline {deadline!r} cleared')
+				deadline = ''
+		items.append({
+			'task': task,
+			'owner': str(item.get('owner') or ''),
+			'deadline': deadline,
+			'priority': priority,
+			'notes': str(item.get('notes') or ''),
+		})
+	return items, warnings
 
 
 class MeetingNotesExtractor:
@@ -27,14 +64,16 @@ class MeetingNotesExtractor:
 
 		Returns:
 		  summary, key_points, decisions, action_items, open_questions,
-		  follow_up_dates, sentiment, tags, tasks_created
+		  follow_up_dates, sentiment, tags, tasks_created, side_effects
 		"""
+		require_text(transcript=transcript)
+
 		company_context = ''
 		if self._profile:
 			try:
 				company_context = self._profile.get_context('meeting client project')[:600]
 			except Exception:
-				pass
+				company_context = ''
 
 		prompt = f"""You are extracting structured meeting notes from a transcript.
 
@@ -50,109 +89,114 @@ Extract and return JSON with exactly this structure:
 {{
   "summary": "2-3 sentence executive summary of the meeting",
   "key_points": ["bullet point 1", "bullet point 2"],
-  "decisions": [
-    {{"decision": "what was decided", "owner": "who owns it or empty string", "context": "why"}}
-  ],
-  "action_items": [
-    {{
+  "decisions": [{{"decision": "what was decided", "owner": "who owns it or empty string", "context": "why"}}],
+  "action_items": [{{
       "task": "specific actionable task description",
       "owner": "person responsible (first name or role)",
       "deadline": "YYYY-MM-DD or empty string",
       "priority": 1,
       "notes": "any context"
-    }}
-  ],
+  }}],
   "open_questions": ["question 1", "question 2"],
-  "follow_up_dates": [
-    {{"title": "follow-up event title", "date": "YYYY-MM-DD", "type": "meeting|milestone|reminder"}}
-  ],
+  "follow_up_dates": [{{"title": "follow-up event title", "date": "YYYY-MM-DD", "type": "meeting|milestone|reminder"}}],
   "sentiment": "positive|neutral|tense|mixed",
   "tags": ["tag1", "tag2"],
   "risks_flagged": ["any risks mentioned in the meeting"]
 }}
 
-Be specific about deadlines when mentioned. Use YYYY-MM-DD format for all dates.
-If no date was mentioned for an action item, leave deadline as empty string.
+Use YYYY-MM-DD for all dates; leave deadline empty when none was mentioned.
 Return only the JSON object."""
 
-		response = self._ai.generate(prompt)
-		data = self._parse_json(response)
+		result = structured_call(
+			text_engine(self._ai), prompt,
+			required_keys=['summary', 'action_items', 'decisions'],
+			optional_keys=['key_points', 'follow_up_dates', 'risks_flagged'],
+		)
 
-		tasks_created: list[str] = []
-		if auto_create_tasks and data.get('action_items'):
+		action_items, warnings = _normalise_action_items(result.get('action_items'))
+		warnings += list(result.get('warnings') or [])
+
+		data: dict[str, Any] = {
+			'summary': str(result.get('summary') or ''),
+			'key_points': result.get('key_points') if isinstance(result.get('key_points'), list) else [],
+			'decisions': result.get('decisions') if isinstance(result.get('decisions'), list) else [],
+			'action_items': action_items,
+			'open_questions': result.get('open_questions') if isinstance(result.get('open_questions'), list) else [],
+			'follow_up_dates': result.get('follow_up_dates') if isinstance(result.get('follow_up_dates'), list) else [],
+			'sentiment': str(result.get('sentiment') or 'neutral'),
+			'tags': result.get('tags') if isinstance(result.get('tags'), list) else [],
+			'risks_flagged': result.get('risks_flagged') if isinstance(result.get('risks_flagged'), list) else [],
+			'status': 'success' if result.get('status') == 'success' else 'degraded',
+			'warnings': warnings,
+		}
+		if result.get('status') == 'degraded':
+			data['raw_response'] = result.get('raw_response', '')
+
+		side_effects: dict[str, dict] = {
+			'tasks':    {'created': [], 'errors': []},
+			'calendar': {'created': [], 'errors': []},
+			'memory':   {'logged': False, 'error': ''},
+		}
+
+		if auto_create_tasks and action_items:
 			try:
 				from core.task_store import get_task_store
 				store = get_task_store()
-				for item in data['action_items']:
-					task = store.create(
-						title=item.get('task', ''),
-						notes=f"From meeting: {meeting_title or 'untitled'}\nOwner: {item.get('owner', '')}\n{item.get('notes', '')}",
-						priority=item.get('priority', 2),
-						due_date=item.get('deadline') or None,
-						project=meeting_title or '',
-						tags='meeting,action-item',
-					)
-					# create() returns None if the row cannot be read back.
-					if task is not None:
-						tasks_created.append(task['id'])
-			except Exception:
-				pass
+				for item in action_items:
+					try:
+						task = store.create(
+							title=item['task'],
+							notes=f"From meeting: {meeting_title or 'untitled'}\nOwner: {item['owner']}\n{item['notes']}",
+							priority=item['priority'],
+							due_date=item['deadline'] or None,
+							project=meeting_title or '',
+							tags='meeting,action-item',
+						)
+						if task is None:
+							side_effects['tasks']['errors'].append(f'{item["task"]}: create() returned None')
+						else:
+							side_effects['tasks']['created'].append(task['id'])
+					except Exception as exc:
+						side_effects['tasks']['errors'].append(f'{item["task"]}: {exc}')
+			except Exception as exc:
+				side_effects['tasks']['errors'].append(f'task store unavailable: {exc}')
 
-		follow_ups_created: list[str] = []
-		if data.get('follow_up_dates'):
+		for follow_up in data['follow_up_dates']:
+			if not isinstance(follow_up, dict) or not follow_up.get('date'):
+				continue
+			try:
+				_dt.date.fromisoformat(str(follow_up['date']))
+			except ValueError:
+				side_effects['calendar']['errors'].append(f'invalid date {follow_up["date"]!r}')
+				continue
 			try:
 				from core.calendar_store import get_calendar_store
-				cal = get_calendar_store()
-				for fu in data['follow_up_dates']:
-					if fu.get('date'):
-						ev_type = {'meeting': 'meeting', 'milestone': 'milestone'}.get(fu.get('type', ''), 'reminder')
-						cal.create(
-							title=fu.get('title', 'Follow-up'),
-							date=fu['date'],
-							event_type=ev_type,
-							notes=f'Auto-created from meeting: {meeting_title}',
-						)
-						follow_ups_created.append(fu['date'])
-			except Exception:
-				pass
+				event_type = {'meeting': 'meeting', 'milestone': 'milestone'}.get(follow_up.get('type', ''), 'reminder')
+				get_calendar_store().create(
+					title=follow_up.get('title', 'Follow-up'),
+					date=follow_up['date'],
+					event_type=event_type,
+					notes=f'Auto-created from meeting: {meeting_title}',
+				)
+				side_effects['calendar']['created'].append(follow_up['date'])
+			except Exception as exc:
+				side_effects['calendar']['errors'].append(f'{follow_up.get("date")}: {exc}')
 
-		# Log to memory store
 		try:
 			from core.memory_store import get_memory_store
 			import uuid
-			ms = get_memory_store()
-			session_id = str(uuid.uuid4())
-			ms.log_episode(
-				session_id=session_id,
+			get_memory_store().log_episode(
+				session_id=str(uuid.uuid4()),
 				event_type='meeting',
-				content=f"Meeting: {meeting_title or 'untitled'}\n{data.get('summary', '')}",
-				metadata={'action_items': len(data.get('action_items', [])), 'date': meeting_date},
+				content=f"Meeting: {meeting_title or 'untitled'}\n{data['summary']}",
+				metadata={'action_items': len(action_items), 'date': meeting_date},
 			)
-		except Exception:
-			pass
+			side_effects['memory']['logged'] = True
+		except Exception as exc:
+			side_effects['memory']['error'] = str(exc)
 
-		data['tasks_created'] = len(tasks_created)
-		data['task_ids'] = tasks_created
-		data['follow_ups_created'] = len(follow_ups_created)
+		data['tasks_created'] = len(side_effects['tasks']['created'])
+		data['task_ids'] = side_effects['tasks']['created']
+		data['follow_ups_created'] = len(side_effects['calendar']['created'])
+		data['side_effects'] = side_effects
 		return data
-
-	@staticmethod
-	def _parse_json(text: str) -> dict[str, Any]:
-		text = text.strip()
-		m = re.search(r'\{.*\}', text, re.DOTALL)
-		if m:
-			try:
-				return json.loads(m.group())
-			except json.JSONDecodeError:
-				pass
-		return {
-			'summary': text[:500],
-			'key_points': [],
-			'decisions': [],
-			'action_items': [],
-			'open_questions': [],
-			'follow_up_dates': [],
-			'sentiment': 'neutral',
-			'tags': [],
-			'risks_flagged': [],
-		}

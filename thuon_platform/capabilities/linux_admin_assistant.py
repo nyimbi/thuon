@@ -13,11 +13,42 @@ import logging
 from typing import Any
 
 from core.ai_engine import AIModel
+from core.capability_support import require_text, string_list
 from core.fleet_inventory import get_fleet_inventory
 from core.ssh_executor import run_on_fleet
 from core.output_validator import validated_llm_call
 
 logger = logging.getLogger('thuon.linux_admin_assistant')
+
+# Commands proposed by the LLM and executed remotely must pass both checks:
+# a mutating-verb denylist AND a shell-metacharacter ban. A substring denylist
+# alone is bypassable (';rm', '$(...)', pipes), so chaining is rejected too.
+_MUTATING = (
+	'rm ', 'rm\t', 'dd ', 'mkfs', 'fdisk', 'kill ', 'killall', 'pkill',
+	'systemctl stop', 'systemctl disable', 'systemctl restart', 'systemctl start',
+	'iptables -F', 'iptables -A', 'iptables -D', 'ufw disable', 'ufw delete',
+	'chmod 000', 'chown', 'mv ', 'cp ', 'tee ', 'truncate', 'shred', '> /',
+	'>>', 'sudo', 'su ', 'passwd', 'useradd', 'usermod', 'apt ', 'yum ',
+	'dnf ', 'pip install', 'curl ', 'wget ',
+)
+_SHELL_META = (';', '&&', '||', '$(', '`', '\n', '\r', '<')
+_CONFIDENCE = ('high', 'medium', 'low')
+
+
+def _command_is_safe(cmd: str) -> tuple[bool, str]:
+	"""True only for single, read-only-looking commands without chaining."""
+	text = str(cmd or '').strip()
+	if not text:
+		return False, 'empty command'
+	if len(text) > 500:
+		return False, 'command exceeds 500 characters'
+	if any(meta in text for meta in _SHELL_META):
+		return False, 'command contains shell metacharacters (chaining/substitution)'
+	lower = text.lower()
+	for kw in _MUTATING:
+		if kw in lower:
+			return False, f'blocked keyword {kw.strip()!r}'
+	return True, ''
 
 _FLEET_SUMMARY_CMD = r"""
 python3 -c "
@@ -65,6 +96,8 @@ class LinuxAdminAssistant:
 			{question, gathered_data, analysis, recommended_commands, hosts_queried}
 		"""
 		inventory = get_fleet_inventory()
+		require_text(question=question)
+		warnings: list[str] = []
 
 		# Step 1: Determine target hosts
 		servers = inventory.resolve(host) if host else []
@@ -110,14 +143,10 @@ class LinuxAdminAssistant:
 			)
 
 			# Run any LLM-suggested diagnostic commands (safe only)
-			for i, cmd in enumerate(diag_commands[:3]):
-				# Safety filter: reject obviously mutating commands
-				cmd_lower = cmd.lower()
-				if any(kw in cmd_lower for kw in ('rm ', 'dd ', 'mkfs', 'fdisk', 'kill ',
-												   'systemctl stop', 'systemctl disable',
-												   'iptables -F', 'ufw disable', '>',
-												   'chmod 000', 'chown')):
-					gathered_data[f'cmd_{i}_skipped'] = f'Skipped unsafe command: {cmd}'
+			for i, cmd in enumerate(string_list(diag_commands)[:3]):
+				safe, reason = _command_is_safe(cmd)
+				if not safe:
+					gathered_data[f'cmd_{i}_skipped'] = f'Skipped unsafe command ({reason}): {cmd}'
 					continue
 				cmd_results = run_on_fleet(servers[:5], cmd, timeout=15)
 				gathered_data[f'cmd_{i}_{cmd[:30]}'] = '\n'.join(
@@ -151,18 +180,30 @@ class LinuxAdminAssistant:
 			optional_keys=['safety_notes', 'confidence'],
 		)
 
-		if result.get('status') == 'parse_failed':
+		parse_failed = result.get('status') == 'parse_failed'
+		if parse_failed:
 			result = {
 				'analysis': result.get('result', 'Unable to analyse'),
 				'recommended_commands': [],
 				'safety_notes': [],
 				'confidence': 'low',
 			}
+			warnings.append('analysis could not be parsed; confidence forced to low')
+
+		confidence = str(result.get('confidence') or 'low').lower()
+		if confidence not in _CONFIDENCE:
+			warnings.append(f'unknown confidence {confidence!r} replaced with low')
+			confidence = 'low'
 
 		return {
 			'question':            question,
 			'hosts_queried':       hosts_queried,
 			'gathered_data':       gathered_data,
 			'execute_safe':        execute_safe,
-			**result,
+			'analysis':            str(result.get('analysis') or ''),
+			'recommended_commands': string_list(result.get('recommended_commands')),
+			'safety_notes':        string_list(result.get('safety_notes')),
+			'confidence':          confidence,
+			'status':              'degraded' if parse_failed else 'success',
+			'warnings':            warnings,
 		}

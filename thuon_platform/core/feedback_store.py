@@ -52,6 +52,17 @@ def _new_id() -> str:
 	return str(uuid.uuid4())
 
 
+def _percentile(values: list[float], q: float) -> float:
+	"""Linear-interpolated percentile over an already-sorted list."""
+	assert values, 'values must not be empty'
+	if len(values) == 1:
+		return values[0]
+	pos = (len(values) - 1) * q
+	lo = int(pos)
+	hi = min(lo + 1, len(values) - 1)
+	return values[lo] + (values[hi] - values[lo]) * (pos - lo)
+
+
 class FeedbackStore:
 	"""SQLite-backed bid outcome store."""
 
@@ -201,6 +212,53 @@ class FeedbackStore:
 			except (TypeError, json.JSONDecodeError):
 				r['win_themes'] = []
 		return rows
+
+	def score_thresholds(
+		self,
+		naics: str = '',
+		min_samples: int = 5,
+	) -> dict[str, Any] | None:
+		"""
+		Derive auto-go / auto-no-bid thresholds from recorded bid scores.
+
+		Winning bids set the floor for auto-go (25th percentile of won scores);
+		losing bids set the ceiling for auto-no-bid (75th percentile of lost
+		scores). Both are clamped to a sane band so a handful of odd bids
+		cannot push the gate to an extreme.
+
+		Returns {auto_go, auto_no_bid, sample_size, win_pct} or None when
+		there is not enough decided data.
+		"""
+		# A missing score is stored as 0.0; those rows carry no signal about
+		# where the gate belongs, so they only feed the win-rate fallback.
+		clauses = ["outcome IN ('won','lost')", 'bid_score > 0']
+		params: list[Any] = []
+		if naics:
+			clauses.append('naics = ?')
+			params.append(naics)
+
+		rows = self._rows(
+			f"""SELECT bid_score, outcome FROM rfp_outcomes
+			    WHERE {' AND '.join(clauses)}""",
+			tuple(params),
+		)
+		if len(rows) < min_samples:
+			return None
+
+		won  = sorted(float(r['bid_score']) for r in rows if r['outcome'] == 'won')
+		lost = sorted(float(r['bid_score']) for r in rows if r['outcome'] == 'lost')
+		if not won:
+			return None
+
+		auto_go     = min(95.0, max(70.0, _percentile(won, 0.25)))
+		auto_no_bid = min(60.0, max(20.0, _percentile(lost, 0.75))) if lost else 40.0
+
+		return {
+			'auto_go':     round(auto_go, 1),
+			'auto_no_bid': round(auto_no_bid, 1),
+			'sample_size': len(rows),
+			'win_pct':     round(len(won) / len(rows) * 100, 1),
+		}
 
 	def best_win_themes(
 		self,

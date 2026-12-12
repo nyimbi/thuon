@@ -1,0 +1,1580 @@
+
+<!DOCTYPE html>
+<html lang="en" class="transparent alicloud back-to-top new_default light" traceid="2b6dd69617970246684545438e">
+<link rel="stylesheet" href="//g.alicdn.com/aliyun-help/help-portal-fe/0.12.66/css/index.css" />
+<head>
+<meta http-equiv="content-type" content="text/html; charset=UTF-8"/>
+<meta name="spm-id" content="a2c63">
+<meta name="data-spm" content="a2c63" />
+<meta name="aplus-core" content="aplus.js">
+<meta name="aplus-ajax" content="chksum">
+<meta name="aplus-waiting" content="MAN">
+<meta name="aplus-pvhash" content="1">
+ <!-- MINOR_LANG_ENTRY_GATE：vi/th 入口暂关；开放时把码追加到下方 content 并同步 Constants 卡点列表 -->
+<meta name="kloud:supported-langs" content="en,zh,tc,ja,id,pt-BR,fr,es,tr,ko,de"/>
+
+<meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<meta name="applicable-device" content="pc,mobile">
+<meta name="aplus-rhost-v" content="sg.mmstat.com">
+<meta name="aplus-rhost-g" content="sg.mmstat.com">
+<title>
+ Use deep thinking models via API | Model Studio - Alibaba Cloud Model Studio - Alibaba Cloud Documentation Center
+
+</title>
+ <meta name="keywords" content="deep thinking,deepseek,qwen3">
+ <meta name="description" content="Deep thinking models reason before responding, improving accuracy on complex tasks like logical reasoning and math.">
+ <script>
+window.globalData = {
+website: "intl",
+language: "en",
+nodeId:"2870973",
+channel: "",
+notfound: "",
+statusCode: "",
+errorType: ""
+};
+// UT的全局配置变量，在CDN加载前配置
+window.$ACE_TRACKER_CONFIG = {
+enableHistory: true,
+enableHash: false
+};
+</script>
+<!-- <base href="https://www.alibabacloud.com">-->
+<link rel="canonical" href="https://www.alibabacloud.com/help/en/model-studio/deep-thinking"/>
+ <meta property="og:title" content="Deep thinking - Alibaba Cloud" />
+ <meta property="og:type" content="website" />
+ <meta property="og:url" content="https://www.alibabacloud.com/help/en/model-studio/deep-thinking" />
+ <meta property="og:image" content="https://img.alicdn.com/tfs/TB1xpNqnmslXu8jSZFuXXXg7FXa-1200-630.png_.webp" />
+ <meta property="og:description" content="Deep thinking models reason before responding, improving accuracy on complex tasks like logical reasoning and math." />
+ <link rel="shortcut icon" href="//img.alicdn.com/tfs/TB1ugg7M9zqK1RjSZPxXXc4tVXa-32-32.png"/>
+<link rel="stylesheet" href="https://o.alicdn.com/fund/alicloud-pure-layout/css/index.min.css" />
+ <link
+rel="icon"
+href="https://img.alicdn.com/imgextra/i2/O1CN01TFs5Qw27uYvfA6gib_!!6000000007857-55-tps-32-32.svg"
+type="image/x-icon"
+/>
+</head>
+<body data-spm="" class="HAS_ALPS_RESOURCE"><script>
+with(document)with(body)with(insertBefore(createElement("script"),firstChild))setAttribute("exparams","category=&userid=&aplus&yunid=&&trid=2b6dd69617970246684545438e&asid=AQAAAACcaxxrvVQFSwAAAAA0K5tRcGRnAQ==",id="tb-beacon-aplus",src=(location>"https"?"//g":"//g")+".alicdn.com/alilog/mlog/aplus_v2.js")
+</script>
+
+ <script async src="https://o.alicdn.com/fund/alicloud-pure-layout/index.js"></script>
+
+<div id="app">
+<div class="aliyun-app-layout">
+
+<!-- docId:2870973 -->
+<input type="hidden" id="website" value="intl">
+<div class="products-wrapper$tip" data-spm="879954">
+<section id="products" class="intl-product container">
+<div class="row">
+<div class="col-lg-3 col-md-3 col-sm-4 col-xs-12" id="navDocument">
+<div class="doc-nav">
+<a class="doc-center" href="/help/en">
+<i class="icon-docs icon-docs-back"></i>
+Document Center
+</a>
+</div>
+<div class="placeholder-ele">&nbsp;</div>
+</div>
+<div class="col-lg-7 col-md-7 col-sm-8 col-xs-12 doc-content">
+<div class="all-products action" id="J_AllProducts">
+<div class="all-products-head">
+<div class="all-products-title">All Products</div>
+<div class="all-products-search-wrapper">
+<div class="all-products-search focus">
+<input autocomplete="off" class="all-products-search-box-input" id="J_AllProductsSearch" placeholder="Search Product" data-spm-anchor-id="a2c4g.11186623.6.i0.1f753945H9RVzu">
+<i class="icon-search icon-docs icon-docs-search"></i>
+<ul class="all-products-search-result" style="display: none;">
+</ul>
+</div>
+</div>
+</div>
+<div class="all-products-body" id="J_AllProductsBody"></div>
+</div>
+<div class="search-product-modal">
+Search
+</div>
+<div class="breadcrumbs-top" data-spm="a1">
+<div class="row nav-breadcrumb">
+ <div class="col-md-12 hidden-sm hidden-xs">
+<ul class="breadcrumb text-sm">
+<li><a class="active" title="Document Center" href="/help/en">Document Center</a></li>
+ <li><a class="active" title="Alibaba Cloud Model Studio" href="/help/en/model-studio/">Alibaba Cloud Model Studio</a></li>
+ <li><a class="active" title="Models" href="/help/en/model-studio/model-user-guide/">Models</a></li>
+ <li><a class="active" title="Model calls" href="/help/en/model-studio/model-experience/">Model calls</a></li>
+ <li><a class="active" title="Text" href="/help/en/model-studio/text-generation-model/">Text</a></li>
+ <li><a class="active" title="Deep thinking" href="/help/en/model-studio/deep-thinking">Deep thinking</a></li>
+ </ul>
+</div>
+ <div class="col-md-4 col-sm-12">
+<button type="button" class="navbar-toggle bc mr0" data-toggle="collapse"
+data-target="#sideMenu-mobile">
+<span class="icon-bar"></span>
+<span class="icon-bar"></span>
+all-products-head <span class="icon-bar"></span>
+</button>
+</div>
+</div>
+<form class="search-bar clearfix" method="GET" action="/s/en">
+<input type="hidden" name="type" value="doc"/>
+<div class="select">
+<p class="select-text">
+<span class="placeholder">This Product</span>
+<i class="icon-docs icon-docs-selected"></i>
+</p>
+<ul class="select-options" style="display:none;">
+<li class="option selected" data-value="h_pid_$productId">This Product</li>
+<li class="option" data-value="">All Products</li>
+</ul>
+<input type="hidden" name="rangeinfo" value="h_pid_2400256"/>
+</div>
+<input autocomplete="off" class="search-key" type="text" placeholder="Search by keyword" name="k"/>
+<ul class="help-top-search-result" style="display: block;"></ul>
+<button class="search-submit" type="submit">
+<i class="icon-docs icon-docs-search"></i>
+</button>
+<div class="collapse-menus select">
+<p class="select-text">
+<span class="placeholder">Alibaba Cloud Model Studio:Deep thinking</span>
+<i class="icon-docs icon-docs-more"></i>
+</p>
+</div>
+</form>
+</div>
+<header id="header-faq" class="clearfix">
+<a class="doc-center" href="/help/en">
+<i class="icon-docs icon-docs-back"></i>
+Document Center
+</a>
+<div class="download-links">
+ </div>
+<h1 class="page-title">Alibaba Cloud Model Studio:Deep thinking</h1>
+<div class="doc-status">
+Last Updated:Dec 11, 2026
+</div>
+</header>
+<article class="product-description markdown-body">
+<div lang="en" class="icms-help-docs-content">
+<meta property="og:title" content="Deep thinking"/><div lang="en" class="icms-help-docs-content"><p data-tag="shortdesc" class="shortdesc">Deep thinking models reason before responding, improving accuracy on complex tasks like logical reasoning and math.</p>
+<blockquote>
+<p>This article describes how to call the Deep Think model via the OpenAI-compatible Chat Completion interface or the DashScope interface. For Responses API usage, see: <a href="/help/en/model-studio/compatibility-with-openai-responses-api#example-deep-thinking-title">Deep Think</a>.</p>
+</blockquote>
+<h2 id="demo">Demo <span id="h2_demo_deep_thinking"></span> <span id="6ef656ea609ps"></span></h2>
+<p>The following is a conversation example of the Deep Think model, showing how the model first performs reasoning and then gives an answer.</p>
+<table style="display:table;table-layout:fixed;width:100%;overflow-wrap:anywhere"><colgroup><col style="width:100%"/></colgroup><tbody><tr><td style="vertical-align:top"><p><strong>User Question</strong></p> <p>9.9 and 9.11, which is larger?</p> <p><strong>Thinking Process</strong> (reasoning_content field)</p> <p>First, the user&#x27;s question is: &quot;9.9 and 9.11, which is larger&quot;, which appears to be comparing two numbers: 9.9 and 9.11.</p> <p>I need to understand the meaning of these numbers. In mathematics, 9.9 is equivalent to 9.90, and 9.11 is 9.11.</p> <p>To compare them, I should treat them as decimals. 9.9 is 9 + 9/10 = 9.9, while 9.11 is 9 + 11/100 = 9.11.</p> <p>Now, compare 9.9 and 9.11: 9.9 is equal to 9.90 (because 9.9 = 9.90), and 9.11 is 9.11. Now, compare 9.90 with 9.11: 9.90 is greater than 9.11, because 90/100 &gt; 11/100.</p> <p>More precisely: 9.9 = 99/10 = 990/100, 9.11 = 911/100, compare 990/100 with 911/100, obviously 990 &gt; 911, so 990/100 &gt; 911/100, therefore 9.9 &gt; 9.11.</p> <p>I can also look directly at the decimal part: the decimal part of 9.9 is 0.9, and the decimal part of 9.11 is 0.11. 0.9 is greater than 0.11, because 0.9 = 0.90 &gt; 0.11.</p> <p>So, 9.9 is greater than 9.11.</p> <p><strong>Model response</strong>(content field)</p> <p>Conclusion: 9.9 is greater than 9.11.</p></td></tr></tbody></table>
+<p>You can also open a model in the <a href="https://modelstudio.console.alibabacloud.com/ap-southeast-1/model/experience/text">Experience Center</a> of the Model Studio console, turn on Deep Thinking, and view the reasoning process directly.</p>
+<h2 id="usage">Usage <span id="bf233b1632s0l"></span> <span id="95782ce75246y"></span></h2>
+<p>The Bailian Deep Think Model is divided into two modes:</p>
+<ul>
+<li>
+<p><strong>Mixed Thinking Mode</strong>: Thinking can be enabled or disabled per request, and the control parameters vary by model. The following example uses <code>enable_thinking</code>, the values are as follows:</p>
+<ul>
+<li>Set to<code>true</code>: the model thinks before responding;</li>
+<li>Set to<code>false</code>: the model responds directly;</li>
+</ul>
+<section data-tag="tabbed-content-box" outputclass="tabbed-content-box" id="sec-tabs" class="tabbed-content-box section"><section id="openai-compatible" class="section"><h4 id="openai-compatible-h4">OpenAI Compatible</h4><pre data-tag="codeblock" id="code-block" outputclass="language-python" code-type="xCode" class="pre codeblock language-python"><code># Import dependencies and create the client...
+completion = client.chat.completions.create(
+    model=&quot;qwen4-max&quot;, # Select the model
+    messages=[{&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: &quot;Who are you&quot;}],
+    # enable_thinking is not an OpenAI standard parameter; pass it through extra_body
+    extra_body={&quot;enable_thinking&quot;:True},
+    # Call with streaming output
+    stream=True,
+    # Include token usage in the final streamed chunk
+    stream_options={
+        &quot;include_usage&quot;: True
+    }
+)
+</code></pre></section><section id="dashscope" class="section"><h4 id="dashscope-h4">DashScope</h4><blockquote>
+<p>Qwen3.5 series DashScope API uses a multimodal interface, the following example will throw an error <code>url error</code>. For the calling method, please refer to <a href="/help/en/model-studio/vision#bc67a9a2bd2of">Enable/Disable Thinking Mode</a>.</p>
+</blockquote><pre data-tag="codeblock" id="code-block-2" outputclass="language-python" code-type="xCode" class="pre codeblock language-python"><code># Import dependencies and create the client...
+
+response = client.multimodal.chat.create(
+    # Replace with another deep thinking model as needed
+    model=&quot;qwen4-max&quot;,
+    messages=messages,
+    enable_thinking=True,
+    stream=True,
+    # Streaming is incremental by default: each chunk contains only newly generated content.
+)
+</code></pre></section></section>
+</li>
+<li>
+<p><strong>Thinking-only mode</strong>: The model always thinks before replying and cannot be disabled. Except that you do not need to set the <code>enable_thinking</code> parameter, the request format is consistent with the hybrid thinking mode.</p>
+</li>
+</ul>
+<p>The thinking content is returned through the<code>reasoning_content</code>field, and the reply content is returned through the<code>content</code>field. Deep Think requires additional reasoning time. The examples in this article use streaming calling by default (recommended, you can view the Thinking Process in real time and avoid long waits). The commercial Deep Think model also supports non-streaming (synchronous) Output. For usage and precautions, see the<strong>FAQ</strong>below; some models (such as qwen3.5-122b-a10b, qwen3.5-27b and other open-source versions) only support Stream Output, and non-streaming calling will report an error.</p>
+<h2 id="supported-models">Supported Models <span id="78286fdc35hlw"></span> <span id="e77086fb2f2at"></span></h2>
+<section data-tag="tabbed-content-box" outputclass="tabbed-content-box" id="sec-tabs-2" class="tabbed-content-box section"><section id="qwen4" class="section"><h4 id="qwen4-h4">Qwen4</h4><p><strong>Qwen4</strong> (Hybrid thinking mode, <strong>thinking mode enabled by default</strong>): qwen4-max, qwen4-35b-a3b.</p></section><section id="qwen3-8" class="section"><h4 id="qwen3-8-h4">Qwen3.8</h4><p><strong>Qwen3.8 Max Series</strong> (Hybrid thinking mode, <strong>thinking mode enabled by default</strong>): qwen3.8-max</p><p><strong>Qwen3.8 Flash series</strong> (Hybrid thinking mode, <strong>thinking mode enabled by default</strong>): qwen3.8-flash</p><p><strong>Qwen3.8 open-source series</strong> (Hybrid thinking mode, <strong>thinking mode enabled by default</strong>): qwen3.8-27b</p><p><strong>Qwen3.8 open-source series</strong> (<strong>Supports thinking mode only</strong>): qwen3.8-2.4t-a95b</p><p><strong>Qwen3.8 Omni series</strong> (Hybrid thinking mode, <strong>thinking mode enabled by default</strong>): qwen3.8-omni-flash. Adjust thinking effort via <code>reasoning_effort</code>. For more information, see <a href="/help/en/model-studio/qwen-omni#bc67a9a2bd2of">Thinking mode configuration</a>.</p></section><section id="qwen3-7" class="section"><h4 id="qwen3-7-h4">Qwen3.7</h4><p><strong>Qwen3.7 Max series</strong> (Hybrid thinking mode, <strong>thinking mode enabled by default</strong>): qwen3.7-max, qwen3.7-max-2026-05-20, qwen3.7-max-2026-06-08</p><p><strong>Qwen3.7 Max series</strong> (<strong>Only thinking mode supported</strong>): qwen3.7-max-preview, qwen3.7-max-2026-05-17</p><p><strong>Qwen3.7 Plus series</strong> (Hybrid thinking mode, <strong>thinking mode enabled by default</strong>): qwen3.7-plus, qwen3.7-plus-2026-05-26</p><p><strong>Qwen3.7 Flash series</strong> (Hybrid thinking mode, <strong>thinking mode enabled by default</strong>): qwen3.7-flash, qwen3.7-flash-2026-07-15</p></section><section id="qwen3-6" class="section"><h4 id="qwen3-6-h4">Qwen3.6</h4><p><strong>Qwen3.6 Plus Series</strong> (Hybrid Thinking Mode, <strong>Thinking mode enabled by default</strong>): qwen3.6-plus, qwen3.6-plus-2026-04-02</p><p><strong>Qwen3.6 Flash Series</strong> (Hybrid Thinking Mode, <strong>Thinking mode enabled by default</strong>): qwen3.6-flash, qwen3.6-flash-2026-04-16</p><p><strong>Qwen3.6 Open Source Edition</strong>: qwen3.6-35b-a3b</p></section><section id="qwen3-5" class="section"><h4 id="qwen3-5-h4">Qwen3.5</h4><ul>
+<li>
+<strong>Commercial Edition</strong>
+<ul>
+<li><strong>Qwen3.5 Plus Series</strong> (Hybrid Thinking Mode, <strong>Thinking mode enabled by default</strong>): qwen3.5-plus, qwen3.5-plus-2026-02-15</li>
+<li><strong>Qwen3.5 Flash series</strong> (Hybrid thinking mode, <strong>Thinking mode enabled by default</strong>): qwen3.5-flash, qwen3.5-flash-2026-02-23</li>
+</ul>
+</li>
+</ul></section><section id="qwen3" class="section"><h4 id="qwen3-h4">Qwen3</h4><ul>
+<li>
+<strong>Commercial version</strong>
+<ul>
+<li><strong>Qwen Plus Series</strong> (Hybrid thinking mode, thinking mode not enabled by default): qwen-plus, qwen-plus-latest, qwen-plus-2025-04-28 and later snapshot models</li>
+<li><strong>Qwen Flash Series</strong> (Hybrid thinking mode, thinking mode not enabled by default): qwen-flash, qwen-flash-2025-07-28 and later snapshot models</li>
+</ul>
+</li>
+</ul></section><section id="deepseek" class="section"><h4 id="deepseek-h4">DeepSeek</h4><ul>
+<li><code>deepseek-v4.1-flash-1017</code> supports deep thinking.</li>
+<li>Hybrid thinking mode, thinking mode enabled by default: deepseek-v4.1-flash, deepseek-v4-pro</li>
+<li>Thinking-only mode: deepseek-r1 distillation models</li>
+</ul></section><section id="glm" class="section"><h4 id="glm-h4">GLM</h4><ul>
+<li>Thinking-only mode: glm-5.3</li>
+<li>Hybrid thinking mode, thinking mode enabled by default: glm-5.2, glm-5.2-fast-preview, glm-5.1, glm-5</li>
+</ul></section><section id="kimi" class="section"><h4 id="kimi-h4">Kimi</h4><ul>
+<li>Hybrid thinking mode, thinking mode enabled by default: kimi-k3.1-pro</li>
+<li>Hybrid thinking mode, thinking mode disabled by default: kimi-k2.6, kimi-k2.5</li>
+<li>Thinking-only mode: kimi-k2.7-code</li>
+</ul></section><section id="minimax" class="section"><h4 id="minimax-h4">MiniMax</h4><p>Thinking-only mode: MiniMax-M2.5</p></section></section>
+<h2 id="quick-start">Quick Start <span id="0be77a07d89w8"></span> <span id="a0acb1327ftxx"></span></h2>
+<p>API usage prerequisite: Already<a href="/help/en/model-studio/get-api-key">Obtain and Configure API Key</a>and complete<a href="/help/en/model-studio/get-api-key">Configure API Key to environment variables</a>. If Pass SDK Calling, need<a href="/help/en/model-studio/install-sdk">Install OpenAI Or DashScope SDK</a>(DashScope Java SDK requires at least 2.19.4 Version).</p>
+<p>The following code uses stream Calling qwen4-max Enable thinking mode as an example.</p>
+<section data-tag="tabbed-content-box" outputclass="tabbed-content-box" id="sec-tabs-3" class="tabbed-content-box section"><section id="openai-compatible-2" class="section"><h4 id="openai-compatible-2-h4">OpenAI Compatible</h4><section data-tag="tabbed-content-box" outputclass="tabbed-content-box" id="sec-tabs-4" class="tabbed-content-box section"><section id="python" class="section"><h4 id="python-h4">Python</h4><h3>Sample Code <span id="476b0d8764uct"></span> <span id="f10ba272f6uu6"></span></h3><pre data-tag="codeblock" id="code-block-3" outputclass="language-python" code-type="xCode" class="pre codeblock language-python"><code>from openai import OpenAI
+import os
+
+# Initialize the OpenAI client
+client = OpenAI(
+    # API keys differ by region. Get an API key: https://www.alibabacloud.com/help/model-studio/get-api-key
+    # If the environment variable is unset, insert your Model Studio API key: api_key=&quot;sk-xxx&quot;
+    api_key=os.getenv(&quot;DASHSCOPE_API_KEY&quot;),
+    # Singapore configuration. Replace {WorkspaceId} with your actual workspace ID. Configurations differ by region.
+    base_url=&quot;https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1&quot;,
+)
+
+messages = [{&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: &quot;Who are you&quot;}]
+
+completion = client.chat.completions.create(
+    model=&quot;qwen4-max&quot;,  # Replace with other deep-thinking models as needed
+    messages=messages,
+    extra_body={&quot;enable_thinking&quot;: True},
+    stream=True,
+    stream_options={
+        &quot;include_usage&quot;: True
+    },
+)
+
+reasoning_content = &quot;&quot;  # Full thought process
+answer_content = &quot;&quot;  # Full response
+is_answering = False  # Whether in the response stage
+print(&quot;\n&quot; + &quot;=&quot; * 20 + &quot;Thinking Process&quot; + &quot;=&quot; * 20 + &quot;\n&quot;)
+
+for chunk in completion:
+    if not chunk.choices:
+        print(&quot;\nUsage:&quot;)
+        print(chunk.usage)
+        continue
+
+    delta = chunk.choices[0].delta
+
+    # Collect only thinking content
+    if hasattr(delta, &quot;reasoning_content&quot;) and delta.reasoning_content is not None:
+        if not is_answering:
+            print(delta.reasoning_content, end=&quot;&quot;, flush=True)
+        reasoning_content += delta.reasoning_content
+
+    # Received content, start responding
+    if hasattr(delta, &quot;content&quot;) and delta.content:
+        if not is_answering:
+            print(&quot;\n&quot; + &quot;=&quot; * 20 + &quot;Complete Response&quot; + &quot;=&quot; * 20 + &quot;\n&quot;)
+            is_answering = True
+        print(delta.content, end=&quot;&quot;, flush=True)
+        answer_content += delta.content
+</code></pre><h3>Response <span id="0a46d1b6d1jwu"></span> <span id="b3c846e0cfpsc"></span></h3><pre data-tag="codeblock" id="code-block-4" code-type="xCode" class="pre codeblock"><code>====================Thinking Process====================
+
+Okay, the user asked &quot;Who are you&quot;. I need to give an accurate and friendly answer. First, I must confirm my identity: I am Qwen, developed by the Tongyi Lab of Alibaba Group. Next, I should describe my main capabilities, such as answering questions, writing content, and logical reasoning. I should also keep a warm tone and avoid being too technical, so the user feels at ease. Avoid complex terminology and keep the answer concise and clear. In addition, I could add some interactive elements, inviting the user to ask questions and encouraging further conversation. Finally, check for any missing key information, such as my Chinese name &quot;Qianwen&quot; and English name &quot;Qwen&quot;, as well as the company and lab I belong to. Make sure the answer is comprehensive and meets the user&#x27;s expectations.
+====================Complete Response====================
+
+Hello! I am Qwen, a large language model independently developed by the Tongyi Lab of Alibaba Group. I can answer questions, write content, perform logical reasoning, and write code, aiming to provide users with high-quality information and services. You can just call me Qwen. Is there anything I can help you with?
+</code></pre></section><section id="node-js" class="section"><h4 id="node-js-h4">Node.js</h4><h3>Sample Code <span id="aa3379a8a8m8l"></span> <span id="8f86ee2cee7b8"></span></h3><pre data-tag="codeblock" id="code-block-5" outputclass="language-javascript" code-type="xCode" class="pre codeblock language-javascript"><code>import OpenAI from &quot;openai&quot;;
+import process from &#x27;process&#x27;;
+
+// Initialize the openai client
+const openai = new OpenAI({
+    apiKey: process.env.DASHSCOPE_API_KEY, // Read from environment variable
+    // Singapore base_url. For a Virginia model, use https://{WorkspaceId}.us-east-1.maas.aliyuncs.com/compatible-mode/v1
+    // Singapore configuration. Replace {WorkspaceId} with your actual workspace ID. Configurations differ by region.
+    baseURL: &#x27;https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1&#x27;
+});
+
+let reasoningContent = &#x27;&#x27;;
+let answerContent = &#x27;&#x27;;
+let isAnswering = false;
+
+async function main() {
+    try {
+        const messages = [{ role: &#x27;user&#x27;, content: &#x27;Who are you&#x27; }];
+        const stream = await openai.chat.completions.create({
+            model: &#x27;qwen-plus&#x27;,
+            messages,
+            stream: true,
+            enable_thinking: true
+        });
+        console.log(&#x27;\n&#x27; + &#x27;=&#x27;.repeat(20) + &#x27;Thinking Process&#x27; + &#x27;=&#x27;.repeat(20) + &#x27;\n&#x27;);
+
+        for await (const chunk of stream) {
+            if (!chunk.choices?.length) {
+                console.log(&#x27;\nUsage:&#x27;);
+                console.log(chunk.usage);
+                continue;
+            }
+
+            const delta = chunk.choices[0].delta;
+
+            // Collect only thinking content
+            if (delta.reasoning_content !== undefined &amp;&amp; delta.reasoning_content !== null) {
+                if (!isAnswering) {
+                    process.stdout.write(delta.reasoning_content);
+                }
+                reasoningContent += delta.reasoning_content;
+            }
+
+            // Received content, start responding
+            if (delta.content !== undefined &amp;&amp; delta.content) {
+                if (!isAnswering) {
+                    console.log(&#x27;\n&#x27; + &#x27;=&#x27;.repeat(20) + &#x27;Complete Response&#x27; + &#x27;=&#x27;.repeat(20) + &#x27;\n&#x27;);
+                    isAnswering = true;
+                }
+                process.stdout.write(delta.content);
+                answerContent += delta.content;
+            }
+        }
+    } catch (error) {
+        console.error(&#x27;Error:&#x27;, error);
+    }
+}
+
+main();
+</code></pre><h3>Response <span id="ea1e31951foc2"></span> <span id="a2d7f41db5of6"></span></h3><pre data-tag="codeblock" id="code-block-6" code-type="xCode" class="pre codeblock"><code>====================Thinking Process====================
+
+Okay, the user asked &quot;Who are you&quot;. I need to state my identity. First, I should clearly say that I am Qwen, a large language model developed by Alibaba Cloud. Next, I can mention my main capabilities, such as answering questions, writing content, and logical reasoning. I should also highlight my multilingual support, including Chinese and English, so the user knows I can handle requests in different languages. In addition, I could briefly explain my use cases, such as help with study, work, and daily life. However, the question is quite direct and probably does not need too much detail, so I will keep the answer concise. At the same time, I should keep a friendly tone and invite the user to ask further questions. I will also check whether any key information is missing, such as my version or the latest updates, though the user likely does not need that much detail. Finally, make sure the answer is accurate and contains no incorrect information.
+====================Complete Response====================
+
+I am Qwen, a large language model independently developed by the Tongyi Lab of Alibaba Group. I can handle a variety of tasks such as answering questions, writing content, logical reasoning, and programming, and I support multiple languages including Chinese and English. If you have any questions or need help, feel free to let me know anytime!
+</code></pre></section><section id="http" class="section"><h4 id="http-h4">HTTP</h4><h3>Sample Code <span id="8a6ac5c012uov"></span> <span id="9a218b8ab4hbj"></span></h3><section data-tag="tabbed-content-box" outputclass="tabbed-content-box" id="sec-tabs-5" class="tabbed-content-box section"><section id="curl" class="section"><h4 id="curl-h4">curl</h4><pre data-tag="codeblock" id="code-block-7" outputclass="language-bash" code-type="xCode" class="pre codeblock language-bash"><code># ======= Important notes =======
+# Singapore base_url: https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1/chat/completions
+# For a Virginia model, set base_url to https://{WorkspaceId}.us-east-1.maas.aliyuncs.com/compatible-mode/v1/chat/completions
+# === Delete this comment before running ===
+curl -X POST https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1/chat/completions \
+-H &quot;Authorization: Bearer $DASHSCOPE_API_KEY&quot; \
+-H &quot;Content-Type: application/json&quot; \
+-d &#x27;{
+    &quot;model&quot;: &quot;qwen4-max&quot;,
+    &quot;messages&quot;: [
+        {
+            &quot;role&quot;: &quot;user&quot;,
+            &quot;content&quot;: &quot;Who are you&quot;
+        }
+    ],
+    &quot;stream&quot;: true,
+    &quot;stream_options&quot;: {
+        &quot;include_usage&quot;: true
+    },
+    &quot;enable_thinking&quot;: true
+}&#x27;
+</code></pre></section></section><h3>Response <span id="3434f14720siq"></span> <span id="9bf55011438o7"></span></h3><p>The following response example uses <code>qwen3.8-max</code> to illustrate the response fields.</p><pre data-tag="codeblock" id="code-block-8" outputclass="language-json" code-type="xCode" class="pre codeblock language-json"><code>data: {&quot;choices&quot;:[{&quot;delta&quot;:{&quot;content&quot;:null,&quot;role&quot;:&quot;assistant&quot;,&quot;reasoning_content&quot;:&quot;&quot;},&quot;index&quot;:0,&quot;logprobs&quot;:null,&quot;finish_reason&quot;:null}],&quot;object&quot;:&quot;chat.completion.chunk&quot;,&quot;usage&quot;:null,&quot;created&quot;:1745485391,&quot;system_fingerprint&quot;:null,&quot;model&quot;:&quot;qwen3.8-max&quot;,&quot;id&quot;:&quot;chatcmpl-e2edaf2c-8aaf-9e54-90e2-b21dd5045503&quot;}
+
+.....
+
+data: {&quot;choices&quot;:[{&quot;finish_reason&quot;:&quot;stop&quot;,&quot;delta&quot;:{&quot;content&quot;:&quot;&quot;,&quot;reasoning_content&quot;:null},&quot;index&quot;:0,&quot;logprobs&quot;:null}],&quot;object&quot;:&quot;chat.completion.chunk&quot;,&quot;usage&quot;:null,&quot;created&quot;:1745485391,&quot;system_fingerprint&quot;:null,&quot;model&quot;:&quot;qwen3.8-max&quot;,&quot;id&quot;:&quot;chatcmpl-e2edaf2c-8aaf-9e54-90e2-b21dd5045503&quot;}
+
+data: {&quot;choices&quot;:[],&quot;object&quot;:&quot;chat.completion.chunk&quot;,&quot;usage&quot;:{&quot;prompt_tokens&quot;:10,&quot;completion_tokens&quot;:360,&quot;total_tokens&quot;:370},&quot;created&quot;:1745485391,&quot;system_fingerprint&quot;:null,&quot;model&quot;:&quot;qwen3.8-max&quot;,&quot;id&quot;:&quot;chatcmpl-e2edaf2c-8aaf-9e54-90e2-b21dd5045503&quot;}
+
+data: [DONE]
+</code></pre></section></section></section><section id="dashscope-2" class="section"><h4 id="dashscope-2-h4">DashScope</h4><blockquote>
+<p>Qwen3.5 series DashScope API uses a multimodal interface, the following example will report an error <code>url error</code>. For the calling method please see <a href="/help/en/model-studio/vision#bc67a9a2bd2of">Enable/Disable Deep Think mode</a>.</p>
+</blockquote><section data-tag="tabbed-content-box" outputclass="tabbed-content-box" id="sec-tabs-6" class="tabbed-content-box section"><section id="python-2" class="section"><h4 id="python-2-h4">Python</h4><h3>Sample Code <span id="ed8257af27xad"></span> <span id="db8175594ayzt"></span></h3><pre data-tag="codeblock" id="code-block-9" outputclass="language-python" code-type="xCode" class="pre codeblock language-python"><code>import os
+import dashscope
+
+# This configuration is for the Singapore region. Replace {WorkspaceId} with your actual workspace ID. The region value varies by region.
+client = dashscope.Client(
+    # If the environment variable is not configured, replace the following line with your Model Studio API key: api_key = &quot;sk-xxx&quot;,
+    api_key=os.getenv(&quot;DASHSCOPE_API_KEY&quot;),
+    workspace=&quot;{WorkspaceId}&quot;,
+    region=&quot;ap-southeast-1&quot;,
+)
+
+messages = [{&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: [{&quot;text&quot;: &quot;Who are you?&quot;}]}]
+
+completion = client.multimodal.chat.create(
+    # Replace with another deep thinking model as needed
+    model=&quot;qwen4-max&quot;,
+    messages=messages,
+    enable_thinking=True,
+    stream=True,
+    # Streaming is incremental by default: each chunk contains only newly generated content.
+)
+
+# Define the complete thinking process
+reasoning_content = &quot;&quot;
+# Define the complete response
+answer_content = &quot;&quot;
+# Determine if the thinking process has ended and the response has begun
+is_answering = False
+
+print(&quot;=&quot; * 20 + &quot;Thinking Process&quot; + &quot;=&quot; * 20)
+
+for chunk in completion:
+    # Get the current chunk content (incremental output by default)
+    content_text = chunk.choices[0].delta.content or &quot;&quot;
+    reasoning_text = chunk.choices[0].delta.reasoning_content or &quot;&quot;
+    # Ignore the chunk if both reasoning and response content are empty
+    if content_text == &quot;&quot; and reasoning_text == &quot;&quot;:
+        pass
+    else:
+        # If this is reasoning content
+        if reasoning_text != &quot;&quot; and content_text == &quot;&quot;:
+            print(reasoning_text, end=&quot;&quot;, flush=True)
+            reasoning_content += reasoning_text
+        # If this is response content
+        elif content_text != &quot;&quot;:
+            if not is_answering:
+                print(&quot;\n&quot; + &quot;=&quot; * 20 + &quot;Complete Response&quot; + &quot;=&quot; * 20)
+                is_answering = True
+            print(content_text, end=&quot;&quot;, flush=True)
+            answer_content += content_text
+
+# Uncomment the following code to print the full reasoning process and response
+# print(&quot;=&quot; * 20 + &quot;Full thought process&quot; + &quot;=&quot; * 20 + &quot;\n&quot;)
+# print(f&quot;{reasoning_content}&quot;)
+# print(&quot;=&quot; * 20 + &quot;Full response&quot; + &quot;=&quot; * 20 + &quot;\n&quot;)
+# print(f&quot;{answer_content}&quot;)
+</code></pre><h3>Response <span id="ba3b8246a48qv"></span> <span id="27e3023ebfs6k"></span></h3><pre data-tag="codeblock" id="code-block-10" code-type="xCode" class="pre codeblock"><code>====================Thinking Process====================
+Okay, the user asked: &quot;Who are you?&quot; I need to answer this question. First, I must clarify my identity: I am Qwen, a large language model developed by Alibaba Cloud. Next, I should explain my functions and uses, such as answering questions, writing content, and logical reasoning. At the same time, I should emphasize that my goal is to be the user&#x27;s capable assistant, providing help and support.
+
+When phrasing the answer, keep it conversational and avoid technical jargon or complex sentences. I can add some friendly expressions, such as &quot;Hi there~&quot;, to make the conversation more natural. Also, make sure the information is accurate and no key points are missed, such as my developer, main capabilities, and use cases.
+
+I should also consider possible follow-up questions from the user, such as specific application examples or technical details, so the answer can include some hooks that guide the user to ask more. For example, mentioning &quot;whether it is everyday questions or domain-specific problems, I will do my best to help&quot; is both comprehensive and open-ended.
+
+Finally, check whether the answer flows well and contains no repetitive or redundant information, keeping it concise and clear. At the same time, balance friendliness and professionalism so the user finds me both approachable and reliable.
+====================Complete Response====================
+Hi there~ I am Qwen, a large language model developed by Alibaba Cloud. I can answer questions, write content, perform logical reasoning, program, and more, aiming to provide users with help and support. Whether it is everyday questions or domain-specific problems, I will do my best to help. What can I do for you?
+</code></pre></section><section id="java" class="section"><h4 id="java-h4">Java</h4><h3>Sample Code <span id="4ac031f0676c1"></span> <span id="c1f85ae04esps"></span></h3><pre data-tag="codeblock" id="code-block-11" outputclass="language-java" code-type="xCode" class="pre codeblock language-java"><code>// dashscope SDK version &gt;= 2.19.4
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import com.alibaba.dashscope.aigc.multimodalconversation.MultiModalConversation;
+import com.alibaba.dashscope.aigc.multimodalconversation.MultiModalConversationParam;
+import com.alibaba.dashscope.aigc.multimodalconversation.MultiModalConversationResult;
+import com.alibaba.dashscope.common.MultiModalMessage;
+import com.alibaba.dashscope.common.Role;
+import com.alibaba.dashscope.exception.ApiException;
+import com.alibaba.dashscope.exception.InputRequiredException;
+import com.alibaba.dashscope.exception.NoApiKeyException;
+import com.alibaba.dashscope.exception.UploadFileException;
+import io.reactivex.Flowable;
+import java.lang.System;
+import com.alibaba.dashscope.utils.Constants;
+
+public class Main {
+    static {
+        // Singapore base_url. For a Virginia model, use https://{WorkspaceId}.us-east-1.maas.aliyuncs.com/api/v1
+        // Singapore configuration. Replace {WorkspaceId} with your actual workspace ID. Configurations differ by region.
+        Constants.baseHttpApiUrl=&quot;https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/api/v1&quot;;
+    }
+    private static final Logger logger = LoggerFactory.getLogger(Main.class);
+    private static StringBuilder reasoningContent = new StringBuilder();
+    private static StringBuilder finalContent = new StringBuilder();
+    private static boolean isFirstPrint = true;
+
+    private static void handleMultiModalConversationResult(MultiModalConversationResult message) {
+        String reasoning = message.getOutput().getChoices().get(0).getMessage().getReasoningContent();
+        List&lt;Map&lt;String, Object&gt;&gt; contentList = (List&lt;Map&lt;String, Object&gt;&gt;) message.getOutput().getChoices().get(0).getMessage().getContent();
+        String content = (contentList != null &amp;&amp; !contentList.isEmpty()) ? (String) contentList.get(0).get(&quot;text&quot;) : &quot;&quot;;
+
+        if (!reasoning.isEmpty()) {
+            reasoningContent.append(reasoning);
+            if (isFirstPrint) {
+                System.out.println(&quot;====================Thinking Process====================&quot;);
+                isFirstPrint = false;
+            }
+            System.out.print(reasoning);
+        }
+
+        if (!content.isEmpty()) {
+            finalContent.append(content);
+            if (!isFirstPrint) {
+                System.out.println(&quot;\n====================Complete Response====================&quot;);
+                isFirstPrint = true;
+            }
+            System.out.print(content);
+        }
+    }
+    private static MultiModalConversationParam buildMultiModalConversationParam(MultiModalMessage userMsg) {
+        return MultiModalConversationParam.builder()
+                 // API keys differ by region. Get an API key: https://www.alibabacloud.com/help/model-studio/get-api-key
+                // If you haven&#x27;t configured an environment variable, replace the next line with your Alibaba Cloud Model Studio API key: .apiKey(&quot;sk-xxx&quot;)
+                .apiKey(System.getenv(&quot;DASHSCOPE_API_KEY&quot;))
+                .model(&quot;qwen4-max&quot;)
+                .enableThinking(true)
+                .incrementalOutput(true)
+                .messages(Arrays.asList(userMsg))
+                .build();
+    }
+    public static void streamCallWithMessage(MultiModalConversation conv, MultiModalMessage userMsg)
+            throws NoApiKeyException, ApiException, InputRequiredException, UploadFileException {
+        MultiModalConversationParam param = buildMultiModalConversationParam(userMsg);
+        Flowable&lt;MultiModalConversationResult&gt; result = conv.streamCall(param);
+        result.blockingForEach(message -&gt; handleMultiModalConversationResult(message));
+    }
+
+    public static void main(String[] args) {
+        try {
+            MultiModalConversation conv = new MultiModalConversation();
+            MultiModalMessage userMsg = MultiModalMessage.builder().role(Role.USER.getValue()).content(Arrays.asList(Collections.singletonMap(&quot;text&quot;, &quot;Who are you?&quot;))).build();
+            streamCallWithMessage(conv, userMsg);
+//             Print final result
+//            if (reasoningContent.length() &gt; 0) {
+//                System.out.println(&quot;\n====================Full response====================&quot;);
+//                System.out.println(finalContent.toString());
+//            }
+        } catch (ApiException | NoApiKeyException | InputRequiredException | UploadFileException e) {
+            logger.error(&quot;An exception occurred: {}&quot;, e.getMessage());
+        }
+        System.exit(0);
+    }
+}
+</code></pre><h3>Response <span id="24452535a8371"></span> <span id="2d6b7cc6257zq"></span></h3><pre data-tag="codeblock" id="code-block-12" code-type="xCode" class="pre codeblock"><code>====================Thinking Process====================
+Okay, the user asked &quot;Who are you?&quot;. I need to answer according to the previous settings. First, my role is Qwen, a large language model from Alibaba Group. I should keep it conversational, concise, and easy to understand.
+
+The user may be new to me, or wants to confirm my identity. I should first answer directly who I am, then briefly describe my functions and uses, such as answering questions, writing content, and programming. I should also mention multilingual support so the user knows I can handle needs in different languages.
+
+In addition, per the guidelines, I should stay personable, so the tone should be friendly, possibly with emojis to add warmth. Meanwhile, I may need to guide the user to ask further questions or use my features, for example asking what they need help with.
+
+Note not to use complex terminology and avoid being long-winded. Check for any missed key points, such as multilingual support and specific capabilities. Make sure the answer meets all the requirements, including a conversational tone and conciseness.
+====================Complete Response====================
+Hello! I am Qwen, a large language model from Alibaba Group. I can answer questions and write content — such as stories, official documents, emails, and scripts — as well as perform logical reasoning, write code, express opinions, and play games. I am proficient in multiple languages, including but not limited to Chinese, English, German, French, and Spanish. What can I help you with?
+</code></pre></section><section id="http-2" class="section"><h4 id="http-2-h4">HTTP</h4><h3>Sample Code <span id="e93608c894qfe"></span> <span id="97869f545fllm"></span></h3><section data-tag="tabbed-content-box" outputclass="tabbed-content-box" id="sec-tabs-7" class="tabbed-content-box section"><section id="curl-2" class="section"><h4 id="curl-2-h4">curl</h4><pre data-tag="codeblock" id="code-block-13" outputclass="language-bash" code-type="xCode" class="pre codeblock language-bash"><code># ======= Important notes =======
+# API keys differ by region. Get an API key: https://www.alibabacloud.com/help/model-studio/get-api-key
+# Singapore URL: https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation
+# For a Virginia model, set base_url to https://{WorkspaceId}.us-east-1.maas.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation
+# === Delete this comment before running ===
+curl -X POST &quot;https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation&quot; \
+-H &quot;Authorization: Bearer $DASHSCOPE_API_KEY&quot; \
+-H &quot;Content-Type: application/json&quot; \
+-H &quot;X-DashScope-SSE: enable&quot; \
+-d &#x27;{
+    &quot;model&quot;: &quot;qwen4-max&quot;,
+    &quot;input&quot;:{
+        &quot;messages&quot;:[
+            {
+                &quot;role&quot;: &quot;user&quot;,
+                &quot;content&quot;: [{&quot;text&quot;: &quot;Who are you?&quot;}]
+            }
+        ]
+    },
+    &quot;parameters&quot;:{
+        &quot;enable_thinking&quot;: true,
+        &quot;incremental_output&quot;: true,
+        &quot;result_format&quot;: &quot;message&quot;
+    }
+}&#x27;
+</code></pre></section></section><h3>Response <span id="1e0bfae0c9vk1"></span> <span id="e7290dd8d88yb"></span></h3><pre data-tag="codeblock" id="code-block-14" code-type="xCode" class="pre codeblock"><code>id:1
+event:result
+:HTTP_STATUS/200
+data:{&quot;output&quot;:{&quot;choices&quot;:[{&quot;message&quot;:{&quot;content&quot;:&quot;&quot;,&quot;reasoning_content&quot;:&quot;Well&quot;,&quot;role&quot;:&quot;assistant&quot;},&quot;finish_reason&quot;:&quot;null&quot;}]},&quot;usage&quot;:{&quot;total_tokens&quot;:14,&quot;input_tokens&quot;:11,&quot;output_tokens&quot;:3},&quot;request_id&quot;:&quot;25d58c29-c47b-9e8d-a0f1-d6c309ec58b1&quot;}
+
+id:2
+event:result
+:HTTP_STATUS/200
+data:{&quot;output&quot;:{&quot;choices&quot;:[{&quot;message&quot;:{&quot;content&quot;:&quot;&quot;,&quot;reasoning_content&quot;:&quot;,&quot;,&quot;role&quot;:&quot;assistant&quot;},&quot;finish_reason&quot;:&quot;null&quot;}]},&quot;usage&quot;:{&quot;total_tokens&quot;:15,&quot;input_tokens&quot;:11,&quot;output_tokens&quot;:4},&quot;request_id&quot;:&quot;25d58c29-c47b-9e8d-a0f1-d6c309ec58b1&quot;}
+
+id:3
+event:result
+:HTTP_STATUS/200
+data:{&quot;output&quot;:{&quot;choices&quot;:[{&quot;message&quot;:{&quot;content&quot;:&quot;&quot;,&quot;reasoning_content&quot;:&quot; the user&quot;,&quot;role&quot;:&quot;assistant&quot;},&quot;finish_reason&quot;:&quot;null&quot;}]},&quot;usage&quot;:{&quot;total_tokens&quot;:16,&quot;input_tokens&quot;:11,&quot;output_tokens&quot;:5},&quot;request_id&quot;:&quot;25d58c29-c47b-9e8d-a0f1-d6c309ec58b1&quot;}
+
+id:4
+event:result
+:HTTP_STATUS/200
+data:{&quot;output&quot;:{&quot;choices&quot;:[{&quot;message&quot;:{&quot;content&quot;:&quot;&quot;,&quot;reasoning_content&quot;:&quot; asked&quot;,&quot;role&quot;:&quot;assistant&quot;},&quot;finish_reason&quot;:&quot;null&quot;}]},&quot;usage&quot;:{&quot;total_tokens&quot;:17,&quot;input_tokens&quot;:11,&quot;output_tokens&quot;:6},&quot;request_id&quot;:&quot;25d58c29-c47b-9e8d-a0f1-d6c309ec58b1&quot;}
+
+id:5
+event:result
+:HTTP_STATUS/200
+data:{&quot;output&quot;:{&quot;choices&quot;:[{&quot;message&quot;:{&quot;content&quot;:&quot;&quot;,&quot;reasoning_content&quot;:&quot;\&quot;&quot;,&quot;role&quot;:&quot;assistant&quot;},&quot;finish_reason&quot;:&quot;null&quot;}]},&quot;usage&quot;:{&quot;total_tokens&quot;:18,&quot;input_tokens&quot;:11,&quot;output_tokens&quot;:7},&quot;request_id&quot;:&quot;25d58c29-c47b-9e8d-a0f1-d6c309ec58b1&quot;}
+......
+
+id:358
+event:result
+:HTTP_STATUS/200
+data:{&quot;output&quot;:{&quot;choices&quot;:[{&quot;message&quot;:{&quot;content&quot;:&quot; help&quot;,&quot;reasoning_content&quot;:&quot;&quot;,&quot;role&quot;:&quot;assistant&quot;},&quot;finish_reason&quot;:&quot;null&quot;}]},&quot;usage&quot;:{&quot;total_tokens&quot;:373,&quot;input_tokens&quot;:11,&quot;output_tokens&quot;:362},&quot;request_id&quot;:&quot;25d58c29-c47b-9e8d-a0f1-d6c309ec58b1&quot;}
+
+id:359
+event:result
+:HTTP_STATUS/200
+data:{&quot;output&quot;:{&quot;choices&quot;:[{&quot;message&quot;:{&quot;content&quot;:&quot;,&quot;,&quot;reasoning_content&quot;:&quot;&quot;,&quot;role&quot;:&quot;assistant&quot;},&quot;finish_reason&quot;:&quot;null&quot;}]},&quot;usage&quot;:{&quot;total_tokens&quot;:374,&quot;input_tokens&quot;:11,&quot;output_tokens&quot;:363},&quot;request_id&quot;:&quot;25d58c29-c47b-9e8d-a0f1-d6c309ec58b1&quot;}
+
+id:360
+event:result
+:HTTP_STATUS/200
+data:{&quot;output&quot;:{&quot;choices&quot;:[{&quot;message&quot;:{&quot;content&quot;:&quot; feel&quot;,&quot;reasoning_content&quot;:&quot;&quot;,&quot;role&quot;:&quot;assistant&quot;},&quot;finish_reason&quot;:&quot;null&quot;}]},&quot;usage&quot;:{&quot;total_tokens&quot;:375,&quot;input_tokens&quot;:11,&quot;output_tokens&quot;:364},&quot;request_id&quot;:&quot;25d58c29-c47b-9e8d-a0f1-d6c309ec58b1&quot;}
+
+id:361
+event:result
+:HTTP_STATUS/200
+data:{&quot;output&quot;:{&quot;choices&quot;:[{&quot;message&quot;:{&quot;content&quot;:&quot; free&quot;,&quot;reasoning_content&quot;:&quot;&quot;,&quot;role&quot;:&quot;assistant&quot;},&quot;finish_reason&quot;:&quot;null&quot;}]},&quot;usage&quot;:{&quot;total_tokens&quot;:376,&quot;input_tokens&quot;:11,&quot;output_tokens&quot;:365},&quot;request_id&quot;:&quot;25d58c29-c47b-9e8d-a0f1-d6c309ec58b1&quot;}
+
+id:362
+event:result
+:HTTP_STATUS/200
+data:{&quot;output&quot;:{&quot;choices&quot;:[{&quot;message&quot;:{&quot;content&quot;:&quot; to tell me&quot;,&quot;reasoning_content&quot;:&quot;&quot;,&quot;role&quot;:&quot;assistant&quot;},&quot;finish_reason&quot;:&quot;null&quot;}]},&quot;usage&quot;:{&quot;total_tokens&quot;:377,&quot;input_tokens&quot;:11,&quot;output_tokens&quot;:366},&quot;request_id&quot;:&quot;25d58c29-c47b-9e8d-a0f1-d6c309ec58b1&quot;}
+
+id:363
+event:result
+:HTTP_STATUS/200
+data:{&quot;output&quot;:{&quot;choices&quot;:[{&quot;message&quot;:{&quot;content&quot;:&quot;!&quot;,&quot;reasoning_content&quot;:&quot;&quot;,&quot;role&quot;:&quot;assistant&quot;},&quot;finish_reason&quot;:&quot;null&quot;}]},&quot;usage&quot;:{&quot;total_tokens&quot;:378,&quot;input_tokens&quot;:11,&quot;output_tokens&quot;:367},&quot;request_id&quot;:&quot;25d58c29-c47b-9e8d-a0f1-d6c309ec58b1&quot;}
+
+id:364
+event:result
+:HTTP_STATUS/200
+data:{&quot;output&quot;:{&quot;choices&quot;:[{&quot;message&quot;:{&quot;content&quot;:&quot;&quot;,&quot;reasoning_content&quot;:&quot;&quot;,&quot;role&quot;:&quot;assistant&quot;},&quot;finish_reason&quot;:&quot;stop&quot;}]},&quot;usage&quot;:{&quot;total_tokens&quot;:378,&quot;input_tokens&quot;:11,&quot;output_tokens&quot;:367},&quot;request_id&quot;:&quot;25d58c29-c47b-9e8d-a0f1-d6c309ec58b1&quot;}
+</code></pre></section></section></section></section>
+<h2 id="core-capabilities">Core Capabilities <span id="f8de8e9a49ucb"></span> <span id="ba352d9f05zpz"></span></h2>
+<h3 id="switch-thinking-non-thinking-mode">Switch Thinking/Non-Thinking Mode <span id="5a3fefa9786lt"></span> <span id="1dd26768ddaua"></span></h3>
+<p>Enabling thinking mode can improve response quality, but will increase response latency and Token consumption. When using models with hybrid thinking mode, you can dynamically switch based on problem complexity without changing the model:</p>
+<ul>
+<li>Simple tasks (daily chat, simple Q&amp;A): Set<code>enable_thinking</code>to<code>false</code>to disable thinking;</li>
+<li>Complex tasks (logical reasoning, Code generation, mathematical solutions): Set<code>enable_thinking</code>to<code>true</code>Enable thinking.</li>
+</ul>
+<section data-tag="tabbed-content-box" outputclass="tabbed-content-box" id="sec-tabs-8" class="tabbed-content-box section"><section id="openai-compatible-3" class="section"><h4 id="openai-compatible-3-h4">OpenAI Compatible</h4><div class="note note-important"><div class="note-icon-wrapper"></div><div class="note-content"><p><strong>Important</strong><code>enable_thinking</code>Non-OpenAI standard parameter. If using the OpenAI Python SDK, pass it via <code>extra_body</code>. In the Node.js SDK, pass it as a top-level parameter.</p></div></div><section data-tag="tabbed-content-box" outputclass="tabbed-content-box" id="sec-tabs-9" class="tabbed-content-box section"><section id="python-3" class="section"><h4 id="python-3-h4">Python</h4><h3>Sample Code <span id="0f2b6b7fcalv1"></span> <span id="692583ac99vb1"></span></h3><pre data-tag="codeblock" id="code-block-15" outputclass="language-python" code-type="xCode" class="pre codeblock language-python"><code>from openai import OpenAI
+import os
+
+# Initialize the OpenAI client
+client = OpenAI(
+    # If the environment variable is unset, insert your Model Studio API key: api_key=&quot;sk-xxx&quot;
+    # API keys differ by region. Get an API key: https://www.alibabacloud.com/help/model-studio/get-api-key
+    api_key=os.getenv(&quot;DASHSCOPE_API_KEY&quot;),
+    # Singapore configuration. Replace {WorkspaceId} with your actual workspace ID. Configurations differ by region.
+    base_url=&quot;https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1&quot;,
+)
+
+messages = [{&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: &quot;Who are you&quot;}]
+completion = client.chat.completions.create(
+    model=&quot;qwen4-max&quot;,
+    messages=messages,
+    # Set enable_thinking through extra_body to enable thinking
+    extra_body={&quot;enable_thinking&quot;: True},
+    stream=True,
+    stream_options={
+        &quot;include_usage&quot;: True
+    },
+)
+
+reasoning_content = &quot;&quot;  # Full thought process
+answer_content = &quot;&quot;  # Full response
+is_answering = False  # Whether in the response stage
+print(&quot;\n&quot; + &quot;=&quot; * 20 + &quot;Thinking Process&quot; + &quot;=&quot; * 20 + &quot;\n&quot;)
+
+for chunk in completion:
+    if not chunk.choices:
+        print(&quot;\n&quot; + &quot;=&quot; * 20 + &quot;Token Usage&quot; + &quot;=&quot; * 20 + &quot;\n&quot;)
+        print(chunk.usage)
+        continue
+
+    delta = chunk.choices[0].delta
+
+    # Collect only thinking content
+    if hasattr(delta, &quot;reasoning_content&quot;) and delta.reasoning_content is not None:
+        if not is_answering:
+            print(delta.reasoning_content, end=&quot;&quot;, flush=True)
+        reasoning_content += delta.reasoning_content
+
+    # Received content, start responding
+    if hasattr(delta, &quot;content&quot;) and delta.content:
+        if not is_answering:
+            print(&quot;\n&quot; + &quot;=&quot; * 20 + &quot;Complete Response&quot; + &quot;=&quot; * 20 + &quot;\n&quot;)
+            is_answering = True
+        print(delta.content, end=&quot;&quot;, flush=True)
+        answer_content += delta.content
+</code></pre><h3>Response <span id="20bbe18d4apdz"></span> <span id="b9d4c2ab551ee"></span></h3><pre data-tag="codeblock" id="code-block-16" code-type="xCode" class="pre codeblock"><code>====================Thinking Process====================
+
+Well, the user asked &quot;Who are you&quot;. I need to first figure out what they want to know. They may be encountering me for the first time, or want to confirm my identity. I should first introduce myself as Qwen, developed by the Tongyi Lab. Then I should describe my capabilities, such as answering questions, writing content, and programming, so the user understands what help I can provide. I should also mention that I support multiple languages, so international users know they can communicate in different languages. Finally, stay friendly and invite them to ask questions, which encourages further interaction. Keep it concise and clear, avoid too much technical jargon, and make it easy for the user to understand. The user probably wants a quick overview of my capabilities, so focus on functions and uses. Also check for missing information, such as whether to mention Alibaba Group or more technical details. But the user may only need basic information, not too much depth. Make sure the answer is friendly and professional, and encourage the user to keep asking questions.
+====================Complete Response====================
+
+I am Qwen, a large language model developed by the Tongyi Lab. I can help you answer questions, write content, program, express opinions, and more, and I support multilingual communication. What can I help you with?
+====================Token Usage====================
+
+CompletionUsage(completion_tokens=221, prompt_tokens=10, total_tokens=231, completion_tokens_details=CompletionTokensDetails(accepted_prediction_tokens=None, audio_tokens=None, reasoning_tokens=172, rejected_prediction_tokens=None), prompt_tokens_details=PromptTokensDetails(audio_tokens=None, cached_tokens=0))
+</code></pre></section><section id="node-js-2" class="section"><h4 id="node-js-2-h4">Node.js</h4><h3>Sample Code <span id="504bfa803c59y"></span> <span id="ca1b1412614e6"></span></h3><pre data-tag="codeblock" id="code-block-17" outputclass="language-javascript" code-type="xCode" class="pre codeblock language-javascript"><code>import OpenAI from &quot;openai&quot;;
+import process from &#x27;process&#x27;;
+
+// Initialize the OpenAI client
+const openai = new OpenAI({
+    // If the environment variable is unset, insert your Model Studio API key: apiKey: &quot;sk-xxx&quot;
+    apiKey: process.env.DASHSCOPE_API_KEY,
+    // Singapore configuration. Replace {WorkspaceId} with your actual workspace ID. Configurations differ by region.
+    baseURL: &#x27;https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1&#x27;
+});
+
+let reasoningContent = &#x27;&#x27;; // Full thought process
+let answerContent = &#x27;&#x27;; // Full response
+let isAnswering = false; // Whether in the response stage
+
+async function main() {
+    try {
+        const messages = [{ role: &#x27;user&#x27;, content: &#x27;Who are you&#x27; }];
+
+        const stream = await openai.chat.completions.create({
+            model: &#x27;qwen-plus&#x27;,
+            messages,
+            // In the Node.js SDK, pass nonstandard parameters such as enable_thinking as top-level properties, without extra_body
+            enable_thinking: true,
+            stream: true,
+            stream_options: {
+                include_usage: true
+            },
+        });
+
+        console.log(&#x27;\n&#x27; + &#x27;=&#x27;.repeat(20) + &#x27;Thinking Process&#x27; + &#x27;=&#x27;.repeat(20) + &#x27;\n&#x27;);
+
+        for await (const chunk of stream) {
+            if (!chunk.choices?.length) {
+                console.log(&#x27;\n&#x27; + &#x27;=&#x27;.repeat(20) + &#x27;Token Usage&#x27; + &#x27;=&#x27;.repeat(20) + &#x27;\n&#x27;);
+                console.log(chunk.usage);
+                continue;
+            }
+
+            const delta = chunk.choices[0].delta;
+
+            // Collect only thinking content
+            if (delta.reasoning_content !== undefined &amp;&amp; delta.reasoning_content !== null) {
+                if (!isAnswering) {
+                    process.stdout.write(delta.reasoning_content);
+                }
+                reasoningContent += delta.reasoning_content;
+            }
+
+            // Received content, start responding
+            if (delta.content !== undefined &amp;&amp; delta.content) {
+                if (!isAnswering) {
+                    console.log(&#x27;\n&#x27; + &#x27;=&#x27;.repeat(20) + &#x27;Complete Response&#x27; + &#x27;=&#x27;.repeat(20) + &#x27;\n&#x27;);
+                    isAnswering = true;
+                }
+                process.stdout.write(delta.content);
+                answerContent += delta.content;
+            }
+        }
+    } catch (error) {
+        console.error(&#x27;Error:&#x27;, error);
+    }
+}
+
+main();
+</code></pre><h3>Response <span id="afb225cc29u3t"></span> <span id="8333c4b43b3t7"></span></h3><pre data-tag="codeblock" id="code-block-18" code-type="xCode" class="pre codeblock"><code>====================Thinking Process====================
+
+Well, the user asked &quot;Who are you&quot;. I need to first figure out what they want to know. They may be encountering me for the first time, or want to confirm my identity. I should first introduce my name and identity: Qwen, a large language model independently developed by the Tongyi Lab of Alibaba Group. Next, I should mention my capabilities, such as answering questions, writing content, programming, and expressing opinions, so the user understands what I can do. I should also mention that I support multiple languages, which international users will find useful. Finally, invite them to ask questions, staying friendly and open. Use simple, easy-to-understand language and avoid too much technical jargon. The user may need help, or may just be curious, so the response should be warm and encourage further interaction. Also, consider whether the user has deeper needs, such as testing my abilities or looking for specific help, but a first answer should focus on basic information and guidance. Keep it conversational without complex sentences so the message gets across effectively.
+====================Complete Response====================
+
+Hello! I am Qwen, a large language model independently developed by the Tongyi Lab of Alibaba Group. I can help you answer questions, write content (such as stories, official documents, emails, and scripts), perform logical reasoning, write code, and even express opinions and play games. I support multiple languages, including but not limited to Chinese, English, German, French, and Spanish.
+
+If you have any questions or need help, feel free to let me know anytime!
+====================Token Usage====================
+
+{
+  prompt_tokens: 10,
+  completion_tokens: 288,
+  total_tokens: 298,
+  completion_tokens_details: { reasoning_tokens: 188 },
+  prompt_tokens_details: { cached_tokens: 0 }
+}
+</code></pre></section><section id="http-3" class="section"><h4 id="http-3-h4">HTTP</h4><h3>Sample Code <span id="9296838816y68"></span> <span id="ce41bd5dd8kiz"></span></h3><section data-tag="tabbed-content-box" outputclass="tabbed-content-box" id="sec-tabs-10" class="tabbed-content-box section"><section id="curl-3" class="section"><h4 id="curl-3-h4">curl</h4><pre data-tag="codeblock" id="code-block-19" outputclass="language-bash" code-type="xCode" class="pre codeblock language-bash"><code># ======= Important notes =======
+# API keys differ by region. Get an API key: https://www.alibabacloud.com/help/model-studio/get-api-key
+# Singapore configuration. Replace {WorkspaceId} with your actual workspace ID. Configurations differ by region.
+# === Delete this comment before running ===
+curl -X POST https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1/chat/completions \
+-H &quot;Authorization: Bearer $DASHSCOPE_API_KEY&quot; \
+-H &quot;Content-Type: application/json&quot; \
+-d &#x27;{
+    &quot;model&quot;: &quot;qwen4-max&quot;,
+    &quot;messages&quot;: [
+        {
+            &quot;role&quot;: &quot;user&quot;,
+            &quot;content&quot;: &quot;Who are you&quot;
+        }
+    ],
+    &quot;stream&quot;: true,
+    &quot;stream_options&quot;: {
+        &quot;include_usage&quot;: true
+    },
+    &quot;enable_thinking&quot;: true
+}&#x27;
+</code></pre></section></section></section></section></section><section id="dashscope-3" class="section"><h4 id="dashscope-3-h4">DashScope</h4><blockquote>
+<p>The DashScope API of the Qwen3.5 series uses a multimodal interface. The following example will throw an error <code>url error</code>. For the calling method, see <a href="/help/en/model-studio/vision#bc67a9a2bd2of">Enable/Disable Thinking Mode</a>.</p>
+</blockquote><section data-tag="tabbed-content-box" outputclass="tabbed-content-box" id="sec-tabs-11" class="tabbed-content-box section"><section id="python-4" class="section"><h4 id="python-4-h4">Python</h4><h3>Sample Code <span id="fbd4f30ff2lyr"></span> <span id="364e0515d2s1x"></span></h3><pre data-tag="codeblock" id="code-block-20" outputclass="language-python" code-type="xCode" class="pre codeblock language-python"><code>import os
+import dashscope
+
+# This configuration is for the Singapore region. Replace {WorkspaceId} with your actual workspace ID. The region value varies by region.
+client = dashscope.Client(
+    # If the environment variable is unset, insert your Model Studio API key: api_key=&quot;sk-xxx&quot;
+    # API keys differ by region. Get an API key: see https://www.alibabacloud.com/help/model-studio/regions
+    api_key=os.getenv(&quot;DASHSCOPE_API_KEY&quot;),
+    workspace=&quot;{WorkspaceId}&quot;,
+    region=&quot;ap-southeast-1&quot;,
+)
+
+# Initialize request parameters
+messages = [{&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: [{&quot;text&quot;: &quot;Who are you?&quot;}]}]
+
+completion = client.multimodal.chat.create(
+    model=&quot;qwen4-max&quot;,
+    messages=messages,
+    enable_thinking=True,  # Enable thinking
+    stream=True,           # Enable streaming (incremental output by default)
+)
+
+reasoning_content = &quot;&quot;  # Full thought process
+answer_content = &quot;&quot;     # Full response
+is_answering = False    # Whether in the response stage
+
+print(&quot;\n&quot; + &quot;=&quot; * 20 + &quot;Thinking Process&quot; + &quot;=&quot; * 20 + &quot;\n&quot;)
+
+for chunk in completion:
+    delta = chunk.choices[0].delta
+
+    # Collect only thinking content
+    if delta.reasoning_content:
+        if not is_answering:
+            print(delta.reasoning_content, end=&quot;&quot;, flush=True)
+        reasoning_content += delta.reasoning_content
+
+    # Start replying when content arrives
+    if delta.content:
+        if not is_answering:
+            print(&quot;\n&quot; + &quot;=&quot; * 20 + &quot;Complete Response&quot; + &quot;=&quot; * 20 + &quot;\n&quot;)
+            is_answering = True
+        print(delta.content, end=&quot;&quot;, flush=True)
+        answer_content += delta.content
+
+print(&quot;\n&quot; + &quot;=&quot; * 20 + &quot;Token Usage&quot; + &quot;=&quot; * 20 + &quot;\n&quot;)
+print(chunk.usage)
+# After the loop, reasoning_content and answer_content contain the complete content
+# Add further processing here as needed
+# print(f&quot;\n\nFull reasoning process:\n{reasoning_content}&quot;)
+# print(f&quot;\nFull response:\n{answer_content}&quot;)
+</code></pre><h3>Response <span id="c1a078ac98toz"></span> <span id="a78a7acc51em0"></span></h3><pre data-tag="codeblock" id="code-block-21" code-type="xCode" class="pre codeblock"><code>====================Thinking Process====================
+
+Well, the user asked &quot;Who are you?&quot;. I need to first figure out what they want to know. They may be encountering me for the first time, or want to confirm my identity. First, I should introduce my name, Qwen, and then explain that I am a large language model developed by the Tongyi Lab. Next, I may need to explain my capabilities, such as answering questions, writing content, and programming, so the user understands what I can do. I should also mention that I support multiple languages, so international users know they can communicate in different languages. Finally, stay friendly and invite them to ask questions to encourage further interaction. Use concise, easy-to-understand language and avoid too much technical jargon. The user may have deeper needs, such as testing my abilities or seeking help, so providing concrete examples would be better, like writing stories, official documents, or emails. Also make sure the answer is well structured, describing capabilities point by point, though bullet points may not be necessary — natural transitions work fine. In addition, emphasize that I am an AI assistant with no personal consciousness and that all my answers are based on training data, to avoid misunderstanding. I may need to check whether any important information is missing, such as multimodal capabilities or the latest updates, but based on previous replies, going too deep is probably unnecessary. In short, the answer should be comprehensive yet concise, friendly and helpful, making the user feel understood and supported.
+====================Complete Response====================
+
+I am Qwen, a large language model independently developed by the Tongyi Lab of Alibaba Group. I can help you:
+
+1. **Answer questions**: Whether academic, common-sense, or domain-specific questions, I can try to answer them for you.
+2. **Write content**: I can help you write stories, official documents, emails, scripts, and more.
+3. **Logical reasoning**: I can help you with logical reasoning and problem solving.
+4. **Programming**: I can understand and generate code in multiple programming languages.
+5. **Multilingual support**: I support multiple languages, including but not limited to Chinese, English, German, French, and Spanish.
+
+If you have any questions or need help, feel free to let me know anytime!
+====================Token Usage====================
+
+{&quot;input_tokens&quot;: 11, &quot;output_tokens&quot;: 405, &quot;total_tokens&quot;: 416, &quot;output_tokens_details&quot;: {&quot;reasoning_tokens&quot;: 256}, &quot;prompt_tokens_details&quot;: {&quot;cached_tokens&quot;: 0}}
+</code></pre></section><section id="java-2" class="section"><h4 id="java-2-h4">Java</h4><h3>Sample Code <span id="d7b4e7164300j"></span> <span id="7610302307k76"></span></h3><pre data-tag="codeblock" id="code-block-22" outputclass="language-java" code-type="xCode" class="pre codeblock language-java"><code>// dashscope SDK version &gt;= 2.19.4
+import com.alibaba.dashscope.aigc.multimodalconversation.MultiModalConversation;
+import com.alibaba.dashscope.aigc.multimodalconversation.MultiModalConversationParam;
+import com.alibaba.dashscope.aigc.multimodalconversation.MultiModalConversationResult;
+import com.alibaba.dashscope.common.MultiModalMessage;
+import java.util.Collections;
+import com.alibaba.dashscope.common.Role;
+import com.alibaba.dashscope.exception.ApiException;
+import com.alibaba.dashscope.exception.InputRequiredException;
+import com.alibaba.dashscope.exception.NoApiKeyException;
+import com.alibaba.dashscope.exception.UploadFileException;
+import com.alibaba.dashscope.utils.Constants;
+import io.reactivex.Flowable;
+import java.lang.System;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+public class Main {
+    private static final Logger logger = LoggerFactory.getLogger(Main.class);
+    private static StringBuilder reasoningContent = new StringBuilder();
+    private static StringBuilder finalContent = new StringBuilder();
+    private static boolean isFirstPrint = true;
+
+    private static void handleMultiModalConversationResult(MultiModalConversationResult message) {
+        String reasoning = message.getOutput().getChoices().get(0).getMessage().getReasoningContent();
+        List&lt;Map&lt;String, Object&gt;&gt; contentList = (List&lt;Map&lt;String, Object&gt;&gt;) message.getOutput().getChoices().get(0).getMessage().getContent();
+        String content = (contentList != null &amp;&amp; !contentList.isEmpty()) ? (String) contentList.get(0).get(&quot;text&quot;) : &quot;&quot;;
+
+        if (!reasoning.isEmpty()) {
+            reasoningContent.append(reasoning);
+            if (isFirstPrint) {
+                System.out.println(&quot;====================Thinking Process====================&quot;);
+                isFirstPrint = false;
+            }
+            System.out.print(reasoning);
+        }
+
+        if (!content.isEmpty()) {
+            finalContent.append(content);
+            if (!isFirstPrint) {
+                System.out.println(&quot;\n====================Complete Response====================&quot;);
+                isFirstPrint = true;
+            }
+            System.out.print(content);
+        }
+    }
+    private static MultiModalConversationParam buildMultiModalConversationParam(MultiModalMessage userMsg) {
+        return MultiModalConversationParam.builder()
+                // If you haven&#x27;t configured an environment variable, replace the next line with your Alibaba Cloud Model Studio API key: .apiKey(&quot;sk-xxx&quot;)
+                .apiKey(System.getenv(&quot;DASHSCOPE_API_KEY&quot;))
+                .model(&quot;qwen4-max&quot;)
+                .enableThinking(true)
+                .incrementalOutput(true)
+                .messages(Arrays.asList(userMsg))
+                .build();
+    }
+    public static void streamCallWithMessage(MultiModalConversation conv, MultiModalMessage userMsg)
+            throws NoApiKeyException, ApiException, InputRequiredException, UploadFileException {
+        MultiModalConversationParam param = buildMultiModalConversationParam(userMsg);
+        Flowable&lt;MultiModalConversationResult&gt; result = conv.streamCall(param);
+        result.blockingForEach(message -&gt; handleMultiModalConversationResult(message));
+    }
+
+    public static void main(String[] args) {
+        try {
+            // Singapore configuration. Replace {WorkspaceId} with your actual workspace ID. Configurations differ by region.
+            MultiModalConversation conv = new MultiModalConversation(&quot;http&quot;, &quot;https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/api/v1&quot;);
+            MultiModalMessage userMsg = MultiModalMessage.builder().role(Role.USER.getValue()).content(Arrays.asList(Collections.singletonMap(&quot;text&quot;, &quot;Who are you?&quot;))).build();
+            streamCallWithMessage(conv, userMsg);
+//             Print final result
+//            if (reasoningContent.length() &gt; 0) {
+//                System.out.println(&quot;\n====================Full response====================&quot;);
+//                System.out.println(finalContent.toString());
+//            }
+        } catch (ApiException | NoApiKeyException | InputRequiredException | UploadFileException e) {
+            logger.error(&quot;An exception occurred: {}&quot;, e.getMessage());
+        }
+        System.exit(0);
+    }
+}
+</code></pre><h3>Response <span id="81dc6a7769h34"></span> <span id="9b996b3c91hke"></span></h3><pre data-tag="codeblock" id="code-block-23" code-type="xCode" class="pre codeblock"><code>====================Thinking Process====================
+Well, the user asked &quot;Who are you?&quot;. I need to first figure out what they want to know. They may want to know my identity, or be testing my reactions. First, I should clearly answer that I am Qwen, a large language model from Alibaba Group. Then I may briefly introduce my capabilities, such as answering questions, writing content, and programming, so the user understands what I can do. I should also mention that I support multiple languages, so international users know they can communicate in different languages. Finally, stay friendly and invite them to ask questions, so they feel comfortable continuing the interaction. Keep the answer from getting too long while still covering the key information. The user may have follow-up questions about technical details or use cases, but the first answer should be concise and clear. Make sure no specialized terminology is used so all users can understand. Check whether any important information is missing, such as multilingual support and specific capability examples. Okay, this should cover the user&#x27;s needs.
+====================Complete Response====================
+I am Qwen, a large language model from Alibaba Group. I can answer questions, write content (such as stories, official documents, emails, and scripts), perform logical reasoning, program, express opinions, play games, and more, supporting multilingual communication including but not limited to Chinese, English, German, French, and Spanish. If you have any questions or need help, you are welcome to let me know anytime!
+</code></pre></section><section id="http-4" class="section"><h4 id="http-4-h4">HTTP</h4><h3>Sample Code <span id="adea09a017k6l"></span> <span id="44fc443dc6tfg"></span></h3><section data-tag="tabbed-content-box" outputclass="tabbed-content-box" id="sec-tabs-12" class="tabbed-content-box section"><section id="curl-4" class="section"><h4 id="curl-4-h4">curl</h4><pre data-tag="codeblock" id="code-block-24" outputclass="language-bash" code-type="xCode" class="pre codeblock language-bash"><code># ======= Important notes =======
+# API keys differ by region. Get an API key: https://www.alibabacloud.com/help/model-studio/get-api-key
+# Singapore configuration. Replace {WorkspaceId} with your actual workspace ID. Configurations differ by region.
+# === Delete this comment before running ===
+curl -X POST &quot;https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation&quot; \
+-H &quot;Authorization: Bearer $DASHSCOPE_API_KEY&quot; \
+-H &quot;Content-Type: application/json&quot; \
+-H &quot;X-DashScope-SSE: enable&quot; \
+-d &#x27;{
+    &quot;model&quot;: &quot;qwen4-max&quot;,
+    &quot;input&quot;:{
+        &quot;messages&quot;:[
+            {
+                &quot;role&quot;: &quot;user&quot;,
+                &quot;content&quot;: [{&quot;text&quot;: &quot;Who are you?&quot;}]
+            }
+        ]
+    },
+    &quot;parameters&quot;:{
+        &quot;enable_thinking&quot;: true,
+        &quot;incremental_output&quot;: true,
+        &quot;result_format&quot;: &quot;message&quot;
+    }
+}&#x27;
+</code></pre></section></section><h3>Response <span id="f64c0e57dfnap"></span> <span id="42dab521f9zhn"></span></h3><pre data-tag="codeblock" id="code-block-25" code-type="xCode" class="pre codeblock"><code>id:1
+event:result
+:HTTP_STATUS/200
+data:{&quot;output&quot;:{&quot;choices&quot;:[{&quot;message&quot;:{&quot;content&quot;:&quot;&quot;,&quot;reasoning_content&quot;:&quot;Well&quot;,&quot;role&quot;:&quot;assistant&quot;},&quot;finish_reason&quot;:&quot;null&quot;}]},&quot;usage&quot;:{&quot;total_tokens&quot;:14,&quot;input_tokens&quot;:11,&quot;output_tokens&quot;:3},&quot;request_id&quot;:&quot;25d58c29-c47b-9e8d-a0f1-d6c309ec58b1&quot;}
+
+id:2
+event:result
+:HTTP_STATUS/200
+data:{&quot;output&quot;:{&quot;choices&quot;:[{&quot;message&quot;:{&quot;content&quot;:&quot;&quot;,&quot;reasoning_content&quot;:&quot;,&quot;,&quot;role&quot;:&quot;assistant&quot;},&quot;finish_reason&quot;:&quot;null&quot;}]},&quot;usage&quot;:{&quot;total_tokens&quot;:15,&quot;input_tokens&quot;:11,&quot;output_tokens&quot;:4},&quot;request_id&quot;:&quot;25d58c29-c47b-9e8d-a0f1-d6c309ec58b1&quot;}
+
+id:3
+event:result
+:HTTP_STATUS/200
+data:{&quot;output&quot;:{&quot;choices&quot;:[{&quot;message&quot;:{&quot;content&quot;:&quot;&quot;,&quot;reasoning_content&quot;:&quot; the user&quot;,&quot;role&quot;:&quot;assistant&quot;},&quot;finish_reason&quot;:&quot;null&quot;}]},&quot;usage&quot;:{&quot;total_tokens&quot;:16,&quot;input_tokens&quot;:11,&quot;output_tokens&quot;:5},&quot;request_id&quot;:&quot;25d58c29-c47b-9e8d-a0f1-d6c309ec58b1&quot;}
+
+id:4
+event:result
+:HTTP_STATUS/200
+data:{&quot;output&quot;:{&quot;choices&quot;:[{&quot;message&quot;:{&quot;content&quot;:&quot;&quot;,&quot;reasoning_content&quot;:&quot; asked&quot;,&quot;role&quot;:&quot;assistant&quot;},&quot;finish_reason&quot;:&quot;null&quot;}]},&quot;usage&quot;:{&quot;total_tokens&quot;:17,&quot;input_tokens&quot;:11,&quot;output_tokens&quot;:6},&quot;request_id&quot;:&quot;25d58c29-c47b-9e8d-a0f1-d6c309ec58b1&quot;}
+
+id:5
+event:result
+:HTTP_STATUS/200
+data:{&quot;output&quot;:{&quot;choices&quot;:[{&quot;message&quot;:{&quot;content&quot;:&quot;&quot;,&quot;reasoning_content&quot;:&quot;\&quot;&quot;,&quot;role&quot;:&quot;assistant&quot;},&quot;finish_reason&quot;:&quot;null&quot;}]},&quot;usage&quot;:{&quot;total_tokens&quot;:18,&quot;input_tokens&quot;:11,&quot;output_tokens&quot;:7},&quot;request_id&quot;:&quot;25d58c29-c47b-9e8d-a0f1-d6c309ec58b1&quot;}
+......
+
+id:358
+event:result
+:HTTP_STATUS/200
+data:{&quot;output&quot;:{&quot;choices&quot;:[{&quot;message&quot;:{&quot;content&quot;:&quot; help&quot;,&quot;reasoning_content&quot;:&quot;&quot;,&quot;role&quot;:&quot;assistant&quot;},&quot;finish_reason&quot;:&quot;null&quot;}]},&quot;usage&quot;:{&quot;total_tokens&quot;:373,&quot;input_tokens&quot;:11,&quot;output_tokens&quot;:362},&quot;request_id&quot;:&quot;25d58c29-c47b-9e8d-a0f1-d6c309ec58b1&quot;}
+
+id:359
+event:result
+:HTTP_STATUS/200
+data:{&quot;output&quot;:{&quot;choices&quot;:[{&quot;message&quot;:{&quot;content&quot;:&quot;,&quot;,&quot;reasoning_content&quot;:&quot;&quot;,&quot;role&quot;:&quot;assistant&quot;},&quot;finish_reason&quot;:&quot;null&quot;}]},&quot;usage&quot;:{&quot;total_tokens&quot;:374,&quot;input_tokens&quot;:11,&quot;output_tokens&quot;:363},&quot;request_id&quot;:&quot;25d58c29-c47b-9e8d-a0f1-d6c309ec58b1&quot;}
+
+id:360
+event:result
+:HTTP_STATUS/200
+data:{&quot;output&quot;:{&quot;choices&quot;:[{&quot;message&quot;:{&quot;content&quot;:&quot; feel&quot;,&quot;reasoning_content&quot;:&quot;&quot;,&quot;role&quot;:&quot;assistant&quot;},&quot;finish_reason&quot;:&quot;null&quot;}]},&quot;usage&quot;:{&quot;total_tokens&quot;:375,&quot;input_tokens&quot;:11,&quot;output_tokens&quot;:364},&quot;request_id&quot;:&quot;25d58c29-c47b-9e8d-a0f1-d6c309ec58b1&quot;}
+
+id:361
+event:result
+:HTTP_STATUS/200
+data:{&quot;output&quot;:{&quot;choices&quot;:[{&quot;message&quot;:{&quot;content&quot;:&quot; free&quot;,&quot;reasoning_content&quot;:&quot;&quot;,&quot;role&quot;:&quot;assistant&quot;},&quot;finish_reason&quot;:&quot;null&quot;}]},&quot;usage&quot;:{&quot;total_tokens&quot;:376,&quot;input_tokens&quot;:11,&quot;output_tokens&quot;:365},&quot;request_id&quot;:&quot;25d58c29-c47b-9e8d-a0f1-d6c309ec58b1&quot;}
+
+id:362
+event:result
+:HTTP_STATUS/200
+data:{&quot;output&quot;:{&quot;choices&quot;:[{&quot;message&quot;:{&quot;content&quot;:&quot; to tell me&quot;,&quot;reasoning_content&quot;:&quot;&quot;,&quot;role&quot;:&quot;assistant&quot;},&quot;finish_reason&quot;:&quot;null&quot;}]},&quot;usage&quot;:{&quot;total_tokens&quot;:377,&quot;input_tokens&quot;:11,&quot;output_tokens&quot;:366},&quot;request_id&quot;:&quot;25d58c29-c47b-9e8d-a0f1-d6c309ec58b1&quot;}
+
+id:363
+event:result
+:HTTP_STATUS/200
+data:{&quot;output&quot;:{&quot;choices&quot;:[{&quot;message&quot;:{&quot;content&quot;:&quot;!&quot;,&quot;reasoning_content&quot;:&quot;&quot;,&quot;role&quot;:&quot;assistant&quot;},&quot;finish_reason&quot;:&quot;null&quot;}]},&quot;usage&quot;:{&quot;total_tokens&quot;:378,&quot;input_tokens&quot;:11,&quot;output_tokens&quot;:367},&quot;request_id&quot;:&quot;25d58c29-c47b-9e8d-a0f1-d6c309ec58b1&quot;}
+
+id:364
+event:result
+:HTTP_STATUS/200
+data:{&quot;output&quot;:{&quot;choices&quot;:[{&quot;message&quot;:{&quot;content&quot;:&quot;&quot;,&quot;reasoning_content&quot;:&quot;&quot;,&quot;role&quot;:&quot;assistant&quot;},&quot;finish_reason&quot;:&quot;stop&quot;}]},&quot;usage&quot;:{&quot;total_tokens&quot;:378,&quot;input_tokens&quot;:11,&quot;output_tokens&quot;:367},&quot;request_id&quot;:&quot;25d58c29-c47b-9e8d-a0f1-d6c309ec58b1&quot;}
+</code></pre></section></section></section></section>
+<p>In addition, <strong>Qwen3 open-source hybrid thinking model and qwen-plus-2025-04-28 model</strong>support dynamically controlling thinking mode through prompts.<code>enable_thinking</code>When<code>true</code>, add it to the prompt<code>/no_think</code>to disable thinking; in Multi-turn, to re-enable, add it to the latest prompt<code>/think</code>. The Model always follows the latest<code>/think</code> or <code>/no_think</code> instruction.</p>
+<h3 id="limit-thinking-length">Limit Thinking Length <span id="e7c0002fe4meu"></span> <span id="6f0633b9cdts1"></span></h3>
+<p>Deep thinking models can produce long reasoning processes, which increase latency and consume more tokens. Use the <code>thinking_budget</code> parameter to set the maximum number of tokens for the reasoning process. Once the limit is reached, the model immediately starts generating the response. kimi-k3.1-pro and kimi-k3 do not support this parameter, so it cannot limit their thinking length.</p>
+<p>For supported models and their default values, see <a href="/help/en/model-studio/qwen-api-via-openai-chat-completions#afcd41d2b57zf">Chat Completions parameters</a> and <a href="/help/en/model-studio/qwen-api-via-dashscope#2a1c410015otp">DashScope parameters</a>.</p>
+<p>The examples below show only the key parameters. For the complete streaming example, see <a href="#0be77a07d89w8">Quick Start</a>.</p>
+<section data-tag="tabbed-content-box" outputclass="tabbed-content-box" id="sec-tabs-13" class="tabbed-content-box section"><section id="openai-compatible-4" class="section"><h4 id="openai-compatible-4-h4">OpenAI compatible</h4><pre data-tag="codeblock" id="code-block-26" outputclass="language-python" code-type="xCode" class="pre codeblock language-python"><code>completion = client.chat.completions.create(
+    model=&quot;qwen4-max&quot;,
+    messages=messages,
+    # Set the maximum number of tokens for the reasoning process
+    extra_body={&quot;enable_thinking&quot;: True, &quot;thinking_budget&quot;: 50},
+    stream=True,
+)
+</code></pre></section><section id="dashscope-4" class="section"><h4 id="dashscope-4-h4">DashScope</h4><pre data-tag="codeblock" id="code-block-27" outputclass="language-python" code-type="xCode" class="pre codeblock language-python"><code>completion = client.multimodal.chat.create(
+    model=&quot;qwen4-max&quot;,
+    messages=messages,
+    enable_thinking=True,
+    # Set the maximum number of tokens for the reasoning process
+    thinking_budget=50,
+    stream=True,
+)
+</code></pre></section></section>
+<h3 id="pass-thinking-process">Pass Thinking Process <span id="jln7docdq5et5"></span> <span id="28uj4lsfdd393"></span></h3>
+<p>kimi-k3.1-pro and kimi-k3 (deployed on Alibaba Cloud Model Studio) retain historical <code>reasoning_content</code> supplied by the client by default. We recommend returning historical assistant messages and their complete <code>reasoning_content</code> in multi-turn requests.</p>
+<p>In Multi-turn, <code>preserve_thinking</code> controls whether the Model reads historical assistant message <code>reasoning_content</code>. When set to <code>true</code>, these thinking contents will be appended to the next-round input. The client needs to provide historical assistant messages and their <code>messages</code> in the request&#x27;s <code>reasoning_content</code>. The Default Value of each model is based on <a href="/help/en/model-studio/qwen-api-via-openai-chat-completions">Chat Completions Parameter Description</a>.</p>
+<div class="note note-important"><div class="note-icon-wrapper"></div><div class="note-content"><p><strong>Important</strong>For supported models and their default values, see <a href="/help/en/model-studio/qwen-api-via-openai-chat-completions#afcd41d2b57zf">Chat Completions parameters</a> and <a href="/help/en/model-studio/qwen-api-via-dashscope#2a1c410015otp">DashScope parameters</a>.</p></div></div>
+<blockquote>
+<p>For the Qwen3.8 Max, Qwen3.7, Qwen3.6 and Kimi models that support this Parameter, if the historical messages do not contain <code>reasoning_content</code>, enabling this Parameter will not cause an error.</p>
+</blockquote>
+<blockquote>
+<p>After Enable, in the historical conversation <code>reasoning_content</code> will be counted toward input Token count and billing.</p>
+</blockquote>
+<section data-tag="tabbed-content-box" outputclass="tabbed-content-box" id="sec-tabs-14" class="tabbed-content-box section"><section id="openai-compatible-5" class="section"><h4 id="openai-compatible-5-h4">OpenAI Compatible</h4><div class="note note-note"><div class="note-icon-wrapper"></div><div class="note-content"><p><strong>Note</strong><code>preserve_thinking</code>Non OpenAI standard Parameter, Use Python SDK needs to Pass <code>extra_body</code>in.</p></div></div><section data-tag="tabbed-content-box" outputclass="tabbed-content-box" id="sec-tabs-15" class="tabbed-content-box section"><section id="python-5" class="section"><h4 id="python-5-h4">Python</h4><h3>Sample Code <span id="6q1m6d42gm7zm"></span> <span id="pc1pyo6zrw6u1"></span></h3><pre data-tag="codeblock" id="code-block-28" outputclass="language-python" code-type="xCode" class="pre codeblock language-python"><code>from openai import OpenAI
+import os
+
+client = OpenAI(
+    api_key=os.getenv(&quot;DASHSCOPE_API_KEY&quot;),
+    # Singapore configuration. Replace {WorkspaceId} with your actual workspace ID. Configurations differ by region.
+    base_url=&quot;https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1&quot;,
+)
+
+# First conversation turn
+messages = [
+    {&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: &quot;I need to choose a message queue for an e-commerce system with 10 million messages per day. Please recommend one.&quot;}
+]
+
+first_reasoning = &quot;&quot;
+first_content = &quot;&quot;
+is_answering = False
+
+completion = client.chat.completions.create(
+    model=&quot;qwen4-max&quot;,
+    messages=messages,
+    extra_body={&quot;enable_thinking&quot;: True},
+    stream=True,
+    stream_options={&quot;include_usage&quot;: True},
+)
+
+print(&quot;=&quot; * 20 + &quot;Round 1 Thinking Process&quot; + &quot;=&quot; * 20)
+
+for chunk in completion:
+    if not chunk.choices:
+        continue
+    delta = chunk.choices[0].delta
+    if hasattr(delta, &quot;reasoning_content&quot;) and delta.reasoning_content is not None:
+        first_reasoning += delta.reasoning_content
+        if not is_answering:
+            print(delta.reasoning_content, end=&quot;&quot;, flush=True)
+    if hasattr(delta, &quot;content&quot;) and delta.content:
+        if not is_answering:
+            print(&quot;\n&quot; + &quot;=&quot; * 20 + &quot;Round 1 Response&quot; + &quot;=&quot; * 20)
+            is_answering = True
+        print(delta.content, end=&quot;&quot;, flush=True)
+        first_content += delta.content
+
+# Second turn: pass the reasoning process and ask why Kafka was excluded
+messages = [
+    {&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: &quot;I need to choose a message queue for an e-commerce system with 10 million messages per day. Please recommend one.&quot;},
+    {
+        &quot;role&quot;: &quot;assistant&quot;,
+        &quot;content&quot;: first_content,
+        &quot;reasoning_content&quot;: first_reasoning,
+    },
+    {&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: &quot;Why did you exclude Kafka in your comparison?&quot;},
+]
+
+reasoning_content = &quot;&quot;
+answer_content = &quot;&quot;
+is_answering = False
+
+# Pass preserve_thinking through extra_body
+completion = client.chat.completions.create(
+    model=&quot;qwen4-max&quot;,
+    messages=messages,
+    extra_body={
+        &quot;enable_thinking&quot;: True,
+        &quot;preserve_thinking&quot;: True,
+    },
+    stream=True,
+    stream_options={&quot;include_usage&quot;: True},
+)
+
+print(&quot;\n&quot; + &quot;=&quot; * 20 + &quot;Round 2 Thinking Process&quot; + &quot;=&quot; * 20)
+
+for chunk in completion:
+    if not chunk.choices:
+        continue
+    delta = chunk.choices[0].delta
+    if hasattr(delta, &quot;reasoning_content&quot;) and delta.reasoning_content is not None:
+        if not is_answering:
+            print(delta.reasoning_content, end=&quot;&quot;, flush=True)
+        reasoning_content += delta.reasoning_content
+    if hasattr(delta, &quot;content&quot;) and delta.content:
+        if not is_answering:
+            print(&quot;\n&quot; + &quot;=&quot; * 20 + &quot;Round 2 Response&quot; + &quot;=&quot; * 20)
+            is_answering = True
+        print(delta.content, end=&quot;&quot;, flush=True)
+        answer_content += delta.content
+</code></pre><h3>Response <span id="zj18n55n2hahz"></span> <span id="5fankjytluxxv"></span></h3><pre data-tag="codeblock" id="code-block-29" code-type="xCode" class="pre codeblock"><code>====================Round 1 Thinking Process====================
+The user needs to choose a message queue for an e-commerce system with 10 million messages per day. Let me compare mainstream solutions across dimensions such as throughput, reliability, delayed messages, and transaction support...
+
+RocketMQ: proven in Alibaba&#x27;s e-commerce scenarios, natively supports transactional messages and delayed messages, strictly ordered at the partition level...
+Kafka: extremely high throughput, but no native support for transactional or delayed messages; a self-built compensation mechanism is required...
+RabbitMQ: low latency, but limited cluster scalability, with peak throughput of tens of thousands of TPS...
+====================Round 1 Response====================
+Considering the core requirements of e-commerce scenarios (transactional messages, delayed messages, ordering, and peak handling), Apache RocketMQ is recommended. If the team already has a Kafka ecosystem or needs strong real-time analytics, Kafka is also a viable option.
+====================Round 2 Thinking Process====================
+The user is asking why Kafka was excluded. Looking back at my previous thinking, I did not exclude Kafka — I gave it a 4-star rating. Let me refer to the earlier detailed comparison to explain...
+
+In the previous round of thinking, I compared RocketMQ and Kafka in terms of transactional messages, delayed messages, and ordering. Kafka&#x27;s main weakness is that additional architectural design is needed to make up for e-commerce-specific semantics...
+====================Round 2 Response====================
+I did not exclude Kafka. Kafka performs excellently in throughput and ecosystem. RocketMQ scored slightly higher because of how well its &quot;out-of-the-box&quot; capabilities match e-commerce core workflows: RocketMQ natively supports transactional and delayed messages, while Kafka requires implementing them yourself through architectural patterns such as the Outbox Pattern. If the team already has a Kafka ecosystem, Kafka is fully capable of handling tens of millions of messages per day.
+</code></pre></section><section id="node-js-3" class="section"><h4 id="node-js-3-h4">Node.js</h4><h3>Sample Code <span id="myoz9dl6pyu63"></span> <span id="y6t4b0fydozi4"></span></h3><pre data-tag="codeblock" id="code-block-30" outputclass="language-javascript" code-type="xCode" class="pre codeblock language-javascript"><code>import OpenAI from &quot;openai&quot;;
+import process from &#x27;process&#x27;;
+
+const openai = new OpenAI({
+    apiKey: process.env.DASHSCOPE_API_KEY,
+    // Singapore configuration. Replace {WorkspaceId} with your actual workspace ID. Configurations differ by region.
+    baseURL: &#x27;https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1&#x27;
+});
+
+async function main() {
+    // First conversation turn
+    let firstReasoning = &#x27;&#x27;;
+    let firstContent = &#x27;&#x27;;
+    let isAnswering = false;
+
+    const stream1 = await openai.chat.completions.create({
+        model: &#x27;qwen3.7-plus&#x27;,
+        messages: [{ role: &#x27;user&#x27;, content: &#x27;I need to choose a message queue for an e-commerce system with 10 million messages per day. Please recommend one.&#x27; }],
+        stream: true,
+        enable_thinking: true
+    });
+
+    console.log(&#x27;=&#x27;.repeat(20) + &#x27;Round 1 Thinking Process&#x27; + &#x27;=&#x27;.repeat(20));
+
+    for await (const chunk of stream1) {
+        if (!chunk.choices?.length) continue;
+        const delta = chunk.choices[0].delta;
+        if (delta.reasoning_content !== undefined &amp;&amp; delta.reasoning_content !== null) {
+            firstReasoning += delta.reasoning_content;
+            if (!isAnswering) process.stdout.write(delta.reasoning_content);
+        }
+        if (delta.content !== undefined &amp;&amp; delta.content) {
+            if (!isAnswering) {
+                console.log(&#x27;\n&#x27; + &#x27;=&#x27;.repeat(20) + &#x27;Round 1 Response&#x27; + &#x27;=&#x27;.repeat(20));
+                isAnswering = true;
+            }
+            process.stdout.write(delta.content);
+            firstContent += delta.content;
+        }
+    }
+
+    // Second turn: pass the reasoning process
+    let reasoningContent = &#x27;&#x27;;
+    let answerContent = &#x27;&#x27;;
+    isAnswering = false;
+
+    const stream2 = await openai.chat.completions.create({
+        model: &#x27;qwen3.7-plus&#x27;,
+        messages: [
+            { role: &#x27;user&#x27;, content: &#x27;I need to choose a message queue for an e-commerce system with 10 million messages per day. Please recommend one.&#x27; },
+            {
+                role: &#x27;assistant&#x27;,
+                content: firstContent,
+                reasoning_content: firstReasoning
+            },
+            { role: &#x27;user&#x27;, content: &#x27;Why did you exclude Kafka in your comparison?&#x27; }
+        ],
+        stream: true,
+        enable_thinking: true,
+        // Pass preserve_thinking as a top-level parameter
+        preserve_thinking: true
+    });
+
+    console.log(&#x27;\n&#x27; + &#x27;=&#x27;.repeat(20) + &#x27;Round 2 Thinking Process&#x27; + &#x27;=&#x27;.repeat(20));
+
+    for await (const chunk of stream2) {
+        if (!chunk.choices?.length) continue;
+        const delta = chunk.choices[0].delta;
+        if (delta.reasoning_content !== undefined &amp;&amp; delta.reasoning_content !== null) {
+            if (!isAnswering) process.stdout.write(delta.reasoning_content);
+            reasoningContent += delta.reasoning_content;
+        }
+        if (delta.content !== undefined &amp;&amp; delta.content) {
+            if (!isAnswering) {
+                console.log(&#x27;\n&#x27; + &#x27;=&#x27;.repeat(20) + &#x27;Round 2 Response&#x27; + &#x27;=&#x27;.repeat(20));
+                isAnswering = true;
+            }
+            process.stdout.write(delta.content);
+            answerContent += delta.content;
+        }
+    }
+}
+
+main();
+</code></pre><h3>Response <span id="83wsvftv26m9f"></span> <span id="l8asq6s3pzhq7"></span></h3><pre data-tag="codeblock" id="code-block-31" code-type="xCode" class="pre codeblock"><code>====================Round 1 Thinking Process====================
+The user needs to choose a message queue for an e-commerce system with 10 million messages per day. Let me compare mainstream solutions across dimensions such as throughput, reliability, delayed messages, and transaction support...
+====================Round 1 Response====================
+Considering the core requirements of e-commerce scenarios, Apache RocketMQ is recommended. If the team already has a Kafka ecosystem, Kafka is also a viable option.
+====================Round 2 Thinking Process====================
+The user is asking why Kafka was excluded. Referring to my previous thinking, I did not exclude Kafka...
+====================Round 2 Response====================
+I did not exclude Kafka. Kafka performs excellently in throughput and ecosystem. RocketMQ scored slightly higher because of how well its &quot;out-of-the-box&quot; capabilities match e-commerce core workflows.
+</code></pre></section><section id="http-5" class="section"><h4 id="http-5-h4">HTTP</h4><h3>Sample Code <span id="ayokqnr2jhn7d"></span> <span id="5b7im7bv9cfdp"></span></h3><section data-tag="tabbed-content-box" outputclass="tabbed-content-box" id="sec-tabs-16" class="tabbed-content-box section"><section id="curl-5" class="section"><h4 id="curl-5-h4">curl</h4><pre data-tag="codeblock" id="code-block-32" outputclass="language-bash" code-type="xCode" class="pre codeblock language-bash"><code># base_url differs by region. Set it for your region
+curl -X POST https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1/chat/completions \
+-H &quot;Authorization: Bearer $DASHSCOPE_API_KEY&quot; \
+-H &quot;Content-Type: application/json&quot; \
+-d &#x27;{
+    &quot;model&quot;: &quot;qwen4-max&quot;,
+    &quot;messages&quot;: [
+        {
+            &quot;role&quot;: &quot;user&quot;,
+            &quot;content&quot;: &quot;I need to choose a message queue for an e-commerce system with 10 million messages per day. Please recommend one.&quot;
+        },
+        {
+            &quot;role&quot;: &quot;assistant&quot;,
+            &quot;content&quot;: &quot;Considering the core requirements of e-commerce scenarios, Apache RocketMQ is recommended.&quot;,
+            &quot;reasoning_content&quot;: &quot;The user needs to choose a message queue for an e-commerce system with 10 million messages per day. RocketMQ natively supports transactional and delayed messages, making it better suited to e-commerce scenarios. Kafka offers extremely high throughput but requires a self-built compensation mechanism.&quot;
+        },
+        {
+            &quot;role&quot;: &quot;user&quot;,
+            &quot;content&quot;: &quot;Why did you exclude Kafka in your comparison?&quot;
+        }
+    ],
+    &quot;stream&quot;: true,
+    &quot;stream_options&quot;: {
+        &quot;include_usage&quot;: true
+    },
+    &quot;enable_thinking&quot;: true,
+    &quot;preserve_thinking&quot;: true
+}&#x27;
+</code></pre></section></section><h3>Response <span id="9llmpvme58had"></span> <span id="qia67c28e7n64"></span></h3><p>The following response example uses <code>qwen3.8-max</code> to illustrate the response fields.</p><pre data-tag="codeblock" id="code-block-33" outputclass="language-json" code-type="xCode" class="pre codeblock language-json"><code>data: {&quot;choices&quot;:[{&quot;delta&quot;:{&quot;content&quot;:null,&quot;role&quot;:&quot;assistant&quot;,&quot;reasoning_content&quot;:&quot;&quot;},&quot;index&quot;:0,&quot;logprobs&quot;:null,&quot;finish_reason&quot;:null}],&quot;object&quot;:&quot;chat.completion.chunk&quot;,&quot;usage&quot;:null,&quot;created&quot;:1743523200,&quot;system_fingerprint&quot;:null,&quot;model&quot;:&quot;qwen4-max&quot;,&quot;id&quot;:&quot;chatcmpl-example-001&quot;}
+
+.....
+
+data: {&quot;choices&quot;:[{&quot;finish_reason&quot;:&quot;stop&quot;,&quot;delta&quot;:{&quot;content&quot;:&quot;&quot;,&quot;reasoning_content&quot;:null},&quot;index&quot;:0,&quot;logprobs&quot;:null}],&quot;object&quot;:&quot;chat.completion.chunk&quot;,&quot;usage&quot;:null,&quot;created&quot;:1743523200,&quot;system_fingerprint&quot;:null,&quot;model&quot;:&quot;qwen4-max&quot;,&quot;id&quot;:&quot;chatcmpl-example-001&quot;}
+
+data: {&quot;choices&quot;:[],&quot;object&quot;:&quot;chat.completion.chunk&quot;,&quot;usage&quot;:{&quot;prompt_tokens&quot;:3463,&quot;completion_tokens&quot;:2387,&quot;total_tokens&quot;:5850},&quot;created&quot;:1743523200,&quot;system_fingerprint&quot;:null,&quot;model&quot;:&quot;qwen4-max&quot;,&quot;id&quot;:&quot;chatcmpl-example-001&quot;}
+
+data: [DONE]
+</code></pre></section></section></section><section id="dashscope-5" class="section"><h4 id="dashscope-5-h4">DashScope</h4><div class="note note-note"><div class="note-icon-wrapper"></div><div class="note-content"><p><strong>Note</strong>Java SDK does not currently support <code>preserve_thinking</code> parameter. When Calling via HTTP, please put <code>preserve_thinking</code>into <code>parameters</code> object.</p></div></div><section data-tag="tabbed-content-box" outputclass="tabbed-content-box" id="sec-tabs-17" class="tabbed-content-box section"><section id="python-6" class="section"><h4 id="python-6-h4">Python</h4><h3>Sample Code <span id="2hybb7qx5x673"></span> <span id="ppjcnqd8fhfvw"></span></h3><pre data-tag="codeblock" id="code-block-34" outputclass="language-python" code-type="xCode" class="pre codeblock language-python"><code>import os
+import dashscope
+
+# This configuration is for the Singapore region. Replace {WorkspaceId} with your actual workspace ID. The region value varies by region.
+client = dashscope.Client(
+    # If the environment variable is unset, replace the next line with your Model Studio API key: api_key=&quot;sk-xxx&quot;
+    api_key=os.getenv(&quot;DASHSCOPE_API_KEY&quot;),
+    workspace=&quot;{WorkspaceId}&quot;,
+    region=&quot;ap-southeast-1&quot;,
+)
+
+# First conversation turn
+messages = [
+    {&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: [{&quot;text&quot;: &quot;I need to choose a message queue for an e-commerce system with 10 million messages per day. Please recommend one.&quot;}]}
+]
+
+first_reasoning = &quot;&quot;
+first_content = &quot;&quot;
+is_answering = False
+
+completion = client.multimodal.chat.create(
+    model=&quot;qwen4-max&quot;,
+    messages=messages,
+    enable_thinking=True,
+    stream=True,
+    # Streaming is incremental by default: each chunk contains only newly generated content.
+)
+
+print(&quot;=&quot; * 20 + &quot;Round 1 Thinking Process&quot; + &quot;=&quot; * 20)
+
+for chunk in completion:
+    # Get the current chunk content (incremental output by default)
+    content_text = chunk.choices[0].delta.content or &quot;&quot;
+    reasoning_text = chunk.choices[0].delta.reasoning_content or &quot;&quot;
+    if content_text == &quot;&quot; and reasoning_text == &quot;&quot;:
+        pass
+    else:
+        if reasoning_text != &quot;&quot; and content_text == &quot;&quot;:
+            print(reasoning_text, end=&quot;&quot;, flush=True)
+            first_reasoning += reasoning_text
+        elif content_text != &quot;&quot;:
+            if not is_answering:
+                print(&quot;\n&quot; + &quot;=&quot; * 20 + &quot;Round 1 Response&quot; + &quot;=&quot; * 20)
+                is_answering = True
+            print(content_text, end=&quot;&quot;, flush=True)
+            first_content += content_text
+
+# Second turn: pass the reasoning process
+messages = [
+    {&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: [{&quot;text&quot;: &quot;I need to choose a message queue for an e-commerce system with 10 million messages per day. Please recommend one.&quot;}]},
+    {
+        &quot;role&quot;: &quot;assistant&quot;,
+        &quot;content&quot;: [{&quot;text&quot;: first_content}],
+        &quot;reasoning_content&quot;: first_reasoning,
+    },
+    {&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: [{&quot;text&quot;: &quot;Why did you exclude Kafka in your comparison?&quot;}]},
+]
+
+reasoning_content = &quot;&quot;
+answer_content = &quot;&quot;
+is_answering = False
+
+completion = client.multimodal.chat.create(
+    model=&quot;qwen4-max&quot;,
+    messages=messages,
+    enable_thinking=True,
+    # Pass the reasoning process through parameters (preserve_thinking is outside the SDK method signature)
+    parameters={&quot;preserve_thinking&quot;: True},
+    stream=True,
+    # Streaming is incremental by default: each chunk contains only newly generated content.
+)
+
+print(&quot;\n&quot; + &quot;=&quot; * 20 + &quot;Round 2 Thinking Process&quot; + &quot;=&quot; * 20)
+
+for chunk in completion:
+    # Get the current chunk content (incremental output by default)
+    content_text = chunk.choices[0].delta.content or &quot;&quot;
+    reasoning_text = chunk.choices[0].delta.reasoning_content or &quot;&quot;
+    if content_text == &quot;&quot; and reasoning_text == &quot;&quot;:
+        pass
+    else:
+        if reasoning_text != &quot;&quot; and content_text == &quot;&quot;:
+            print(reasoning_text, end=&quot;&quot;, flush=True)
+            reasoning_content += reasoning_text
+        elif content_text != &quot;&quot;:
+            if not is_answering:
+                print(&quot;\n&quot; + &quot;=&quot; * 20 + &quot;Round 2 Response&quot; + &quot;=&quot; * 20)
+                is_answering = True
+            print(content_text, end=&quot;&quot;, flush=True)
+            answer_content += content_text
+</code></pre><h3>Response <span id="1wpk5lk2sxtce"></span> <span id="6j5c82apvuje6"></span></h3><pre data-tag="codeblock" id="code-block-35" code-type="xCode" class="pre codeblock"><code>====================Round 1 Thinking Process====================
+The user needs to choose a message queue for an e-commerce system with 10 million messages per day. Let me compare mainstream solutions across dimensions such as throughput, reliability, delayed messages, and transaction support...
+====================Round 1 Response====================
+Considering the core requirements of e-commerce scenarios, Apache RocketMQ is recommended. If the team already has a Kafka ecosystem, Kafka is also a viable option.
+====================Round 2 Thinking Process====================
+The user is asking why Kafka was excluded. Referring to my previous thinking, I did not exclude Kafka...
+====================Round 2 Response====================
+I did not exclude Kafka. Kafka performs excellently in throughput and ecosystem. RocketMQ scored slightly higher because of how well its &quot;out-of-the-box&quot; capabilities match e-commerce core workflows.
+</code></pre></section><section id="http-6" class="section"><h4 id="http-6-h4">HTTP</h4><h3>Sample Code <span id="km28zc40ouxpi"></span> <span id="zntuutojgvxal"></span></h3><section data-tag="tabbed-content-box" outputclass="tabbed-content-box" id="sec-tabs-18" class="tabbed-content-box section"><section id="curl-6" class="section"><h4 id="curl-6-h4">curl</h4><pre data-tag="codeblock" id="code-block-36" outputclass="language-bash" code-type="xCode" class="pre codeblock language-bash"><code># base_url differs by region. Set it for your region
+curl -X POST &quot;https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation&quot; \
+-H &quot;Authorization: Bearer $DASHSCOPE_API_KEY&quot; \
+-H &quot;Content-Type: application/json&quot; \
+-H &quot;X-DashScope-SSE: enable&quot; \
+-d &#x27;{
+    &quot;model&quot;: &quot;qwen4-max&quot;,
+    &quot;input&quot;:{
+        &quot;messages&quot;:[
+            {
+                &quot;role&quot;: &quot;user&quot;,
+                &quot;content&quot;: [{&quot;text&quot;: &quot;I need to choose a message queue for an e-commerce system with 10 million messages per day. Please recommend one.&quot;}]
+            },
+            {
+                &quot;role&quot;: &quot;assistant&quot;,
+                &quot;content&quot;: [{&quot;text&quot;: &quot;Considering the core requirements of e-commerce scenarios, Apache RocketMQ is recommended.&quot;}],
+                &quot;reasoning_content&quot;: &quot;The user needs to choose a message queue for an e-commerce system with 10 million messages per day. RocketMQ natively supports transactional and delayed messages, making it better suited to e-commerce scenarios. Kafka offers extremely high throughput but requires a self-built compensation mechanism.&quot;
+            },
+            {
+                &quot;role&quot;: &quot;user&quot;,
+                &quot;content&quot;: [{&quot;text&quot;: &quot;Why did you exclude Kafka in your comparison?&quot;}]
+            }
+        ]
+    },
+    &quot;parameters&quot;:{
+        &quot;enable_thinking&quot;: true,
+        &quot;preserve_thinking&quot;: true,
+        &quot;incremental_output&quot;: true,
+        &quot;result_format&quot;: &quot;message&quot;
+    }
+}&#x27;
+</code></pre></section></section><h3>Response <span id="rq5sek85kfs70"></span> <span id="rq5sek85kfs69"></span></h3><pre data-tag="codeblock" id="code-block-37" code-type="xCode" class="pre codeblock"><code>id:1
+event:result
+:HTTP_STATUS/200
+data:{&quot;output&quot;:{&quot;choices&quot;:[{&quot;message&quot;:{&quot;content&quot;:&quot;&quot;,&quot;reasoning_content&quot;:&quot;The user&quot;,&quot;role&quot;:&quot;assistant&quot;},&quot;finish_reason&quot;:&quot;null&quot;}]},&quot;usage&quot;:{&quot;total_tokens&quot;:3466,&quot;output_tokens&quot;:3,&quot;input_tokens&quot;:3463,&quot;output_tokens_details&quot;:{&quot;reasoning_tokens&quot;:1}},&quot;request_id&quot;:&quot;example-request-001&quot;}
+
+id:2
+event:result
+:HTTP_STATUS/200
+data:{&quot;output&quot;:{&quot;choices&quot;:[{&quot;message&quot;:{&quot;content&quot;:&quot;&quot;,&quot;reasoning_content&quot;:&quot; is asking a follow-up&quot;,&quot;role&quot;:&quot;assistant&quot;},&quot;finish_reason&quot;:&quot;null&quot;}]},&quot;usage&quot;:{&quot;total_tokens&quot;:3467,&quot;output_tokens&quot;:4,&quot;input_tokens&quot;:3463,&quot;output_tokens_details&quot;:{&quot;reasoning_tokens&quot;:2}},&quot;request_id&quot;:&quot;example-request-001&quot;}
+
+......
+
+id:200
+event:result
+:HTTP_STATUS/200
+data:{&quot;output&quot;:{&quot;choices&quot;:[{&quot;message&quot;:{&quot;content&quot;:&quot;&quot;,&quot;reasoning_content&quot;:&quot;&quot;,&quot;role&quot;:&quot;assistant&quot;},&quot;finish_reason&quot;:&quot;stop&quot;}]},&quot;usage&quot;:{&quot;total_tokens&quot;:5850,&quot;output_tokens&quot;:2387,&quot;input_tokens&quot;:3463,&quot;output_tokens_details&quot;:{&quot;reasoning_tokens&quot;:1347}},&quot;request_id&quot;:&quot;example-request-001&quot;}
+</code></pre></section></section></section></section>
+<h3 id="other-features">Other Features <span id="8fa1d9d3a7jxk"></span> <span id="0d96871320nty"></span></h3>
+<ul>
+<li><a href="/help/en/model-studio/multi-round-conversation#9c315c95a8omt">Multi-turn</a></li>
+<li><a href="/help/en/model-studio/qwen-function-calling#fbf3d739f2q9f">Built-in Tools</a></li>
+<li><a href="/help/en/model-studio/web-search">Web Search</a></li>
+</ul>
+<h2 id="billing-details">Billing Details <span id="e1b6949c321lc"></span> <span id="a1b69a01e567m"></span></h2>
+<ul>
+<li>
+<p>Thinking content is billed by Output Token.</p>
+</li>
+<li>
+<p>Some hybrid thinking models have different prices in thinking and non-thinking modes.</p>
+<blockquote>
+<p>If the model does not Output Thinking Process in thinking mode, it is billed at the non-thinking mode price.</p>
+</blockquote>
+</li>
+</ul>
+<h2 id="faq">FAQ <span id="b654fdb6bblx9"></span> <span id="fe61e978c9pc3"></span></h2>
+<section class="collapse" id="accordion-q-what-happens-if-i-pass-reasoning-effort-none-and-enable-thinking-false-together-in-chat-completions"><p>Q: What happens if I pass reasoning_effort=&quot;none&quot; and enable_thinking=False together in Chat Completions?</p><div><p>If the model supports turning off thinking with <code>reasoning_effort=&quot;none&quot;</code>, passing it together with <code>extra_body={&quot;chat_template_kwargs&quot;: {&quot;enable_thinking&quot;: False}}</code> returns HTTP 200 and the final answer without reasoning content.</p></div></section>
+<section class="collapse" id="accordion-q-how-to-disable-thinking-mode"><p>Q: How to disable thinking mode?</p><div><p>Whether the thinking mode can be disabled depends on the model used:</p><ul>
+<li>Hybrid thinking mode models (such as qwen3.6-plus, deepseek-v4-pro): <code>enable_thinking</code> set to <code>false</code> to disable;</li>
+<li>Thinking-only mode models (such as glm-5.3, kimi-k2.7-code): cannot be disabled.</li>
+<li>kimi-k3.1-pro and kimi-k3 enable thinking by default. Set <code>enable_thinking=false</code> to disable it, but keeping it enabled is recommended. For kimi-k3.1-pro, disabling thinking significantly degrades output quality, so keeping it enabled is strongly recommended.</li>
+</ul></div></section>
+<section class="collapse" id="accordion-q-how-to-troubleshoot-slow-qwen3-7-plus-responses"><p>Q: How to troubleshoot slow qwen3.7-plus responses?</p><div><p>qwen3.7-plus is a hybrid thinking mode model and enables thinking mode by default. The Thinking Process generates a large number of reasoning Tokens (measured to account for over 60% of the total Output Tokens), so the total time of a single Calling is significantly longer than that of the non-thinking mode. The Token generation speed itself is not abnormal (measured at approximately 52-54 Tokens/s), and the difference in total time mainly comes from the number of Tokens generated by the Thinking Process, rather than the Model or network slowing down.</p><p>Troubleshooting steps:</p><ol>
+<li>Confirm whether thinking mode is Enable. qwen3.7-plus is Enable by default, which can be determined by whether the <code>reasoning_content</code> Field is returned in the response.</li>
+<li>Check the <code>completion_tokens</code> and <code>reasoning_tokens</code> in the response usage. If <code>reasoning_tokens</code> is relatively high, the total time consumption is an expected behavior of the Thinking mode.</li>
+<li>If no Thinking Process is needed, set <code>enable_thinking</code> to <code>false</code> to disable the Thinking mode. Once disabled, the Output Token is significantly reduced, and the actual total time can be reduced by 60%-75%.</li>
+<li>If you need to retain the Thinking capability, you can switch to<strong>Stream</strong> to obtain the first Token more quickly and view the Thinking Process in real time, avoiding long waits for the complete response.</li>
+</ol><blockquote>
+<p>The usage statistics display the overall time consumption of a single Calling (including the generation time of the Thinking Token), rather than the generation latency of a single Token.</p>
+</blockquote></div></section>
+<section class="collapse" id="accordion-q-how-to-call-deep-thinking-models-in-non-streaming-synchronous-mode"><p>Q: How to call deep thinking models in non-streaming (synchronous) mode?</p><div><p>The examples in this article use Stream by default (Recommend, you can view the Thinking Process in real time and avoid long waits). The commercial version Deep Think Model (such as qwen-plus, qwen-flash, etc.) also supports non-stream (synchronous) Output, returning the complete Thinking Process and response at once.</p><blockquote>
+<p>When changing the streaming example to non-streaming, please modify<strong>Result parsing code</strong>: non-streaming Calling returns a complete Response object (<code>completion</code>), <strong>cannot</strong> iterate through <code>for chunk in completion</code> as in the streaming Sample Code (otherwise an error <code>&#x27;tuple&#x27; object has no attribute &#x27;choices&#x27;</code> will be raised), and should directly read <code>completion.choices[0].message.reasoning_content</code>(Thinking Process) and <code>completion.choices[0].message.content</code>(reply content). In addition, <code>stream=False</code> cannot set the <code>stream_options</code> Parameter.</p>
+</blockquote><p>The following uses the OpenAI-compatible interface with non-streaming Calling of qwen4-max with thinking mode enabled as an example:</p><pre data-tag="codeblock" id="code-block-38" outputclass="language-python" code-type="xCode" class="pre codeblock language-python"><code>from openai import OpenAI
+import os
+
+client = OpenAI(
+    # API keys differ by region. Get an API key: https://www.alibabacloud.com/help/model-studio/get-api-key
+    # If the environment variable is unset, insert your Model Studio API key: api_key=&quot;sk-xxx&quot;
+    api_key=os.getenv(&quot;DASHSCOPE_API_KEY&quot;),
+    # Singapore configuration. Replace {WorkspaceId} with your actual workspace ID. Configurations differ by region.
+    base_url=&quot;https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1&quot;,
+)
+
+completion = client.chat.completions.create(
+    model=&quot;qwen4-max&quot;,  # Replace with a deep thinking model that supports non-streaming output
+    messages=[{&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: &quot;Who are you&quot;}],
+    extra_body={&quot;enable_thinking&quot;: True},
+    stream=False,  # Non-streaming (synchronous) output; stream_options cannot be set when stream=False
+)
+
+# Non-streaming returns a complete response object; read message directly without iterating
+message = completion.choices[0].message
+print(&quot;=&quot; * 20 + &quot;Thinking Process&quot; + &quot;=&quot; * 20 + &quot;\n&quot;)
+print(getattr(message, &quot;reasoning_content&quot;, &quot;&quot;) or &quot;&quot;)
+print(&quot;\n&quot; + &quot;=&quot; * 20 + &quot;Complete Response&quot; + &quot;=&quot; * 20 + &quot;\n&quot;)
+print(message.content)
+</code></pre><blockquote>
+<p>Some models (such as qwen3.5-122b-a10b, qwen3.5-27b and other open-source versions) only support Stream output, and non-streaming Calling will result in an error <code>parameter.enable_thinking only support stream call</code>. For such models, please Use streaming Calling.</p>
+</blockquote></div></section>
+<section class="collapse" id="accordion-q-how-to-purchase-tokens-after-the-free-quota-is-exhausted"><p>Q: How to purchase Tokens after the free quota is exhausted?</p><div><p>Go to <a href="https://usercenter2-intl.console.alibabacloud.com/billing/#/account/overview">Fees and Costs</a>center to top up, keeping your account balance sufficient to call models normally.</p><blockquote>
+<p>After exceeding the Free Quota, billing is automatic at minute-level intervals. For consumption details, please go to <strong>;<a href="https://usercenter2-intl.console.alibabacloud.com/finance/expense-report/expense-detail">Bill Details</a></strong> to view.</p>
+</blockquote></div></section>
+<section class="collapse" id="accordion-q-can-i-upload-images-or-documents-for-questioning"><p>Q: Can I upload images or documents for questioning?</p><div><p>Qwen4-35B-A3B accepts text, images, and video. Qwen3-VL supports deep thinking with image inputs.</p></div></section>
+<section class="collapse" id="accordion-q-how-to-view-token-consumption-and-call-count"><p>Q: How to view Token consumption and call count?</p><div><p>After Model Calling occurs<strong>minute-level</strong>can be viewed in the monitoring chart. Log in to the Monitoring page (<a href="https://modelstudio.console.alibabacloud.com/model/telemetry">Singapore</a> or <a href="https://modelstudio.console.alibabacloud.com/model/telemetry">Beijing</a>), select from the left navigation bar<strong>Operations Management</strong> &gt; <strong>Monitoring</strong>to enter the monitoring overview page, set query conditions (for example, select time range, workspace, etc.), then in the<strong>Models</strong>area, find the target model and click<strong>View Details</strong>to view the call statistics of the model. For more information, see <a href="/help/en/model-studio/model-telemetry">Monitoring</a> docs.</p><blockquote>
+<p>Monitoring data is updated at minute level and is for reference only; it is not used as a billing basis.</p>
+</blockquote></div></section>
+<section class="collapse" id="accordion-q-what-to-do-if-a-long-prompt-fails-to-generate-or-times-out"><p>Q: What to do if a long prompt fails to generate or times out?</p><div><p>When Calling the model with long prompts, generation failure or response timeout usually occurs because the thinking mode is enabled (<code>enable_thinking</code> is <code>true</code>). The thinking mode will increase processing time, and in long prompt scenarios may cause response truncation or request timeout.</p><p>Solution:</p><ul>
+<li>Disable thinking mode: Set <code>enable_thinking</code> to <code>false</code>, reducing processing time from about 50 s to about 30 s.</li>
+<li>Enable Stream: Set <code>stream</code> set to <code>true</code> to avoid the timeout limit of non-streaming calls.</li>
+<li>Increase the timeout: If you need to keep thinking mode, set the client timeout to 180 seconds or above.</li>
+</ul></div></section>
+<section class="collapse" id="accordion-q-what-to-do-if-a-third-party-client-disconnects-after-outputting-a-thinking-tag-when-calling-a-deep-thinking-model"><p>Q: What to do if a third-party client disconnects after outputting a thinking tag when calling a deep thinking model?</p><div><p>This is a client-side issue, not the model limiting the Thinking Process output. The Bailian platform uses <code>enable_thinking</code> parameter to control the thinking mode toggle, and the model returns <code>reasoning_content</code> Field contains the complete Thinking Process content, and the model will normally return the thinking content. Disconnections are usually caused by client network fluctuations or client version compatibility issues.</p><p>Troubleshooting steps:</p><ul>
+<li>Check the stability of the client network connection.</li>
+<li>Upgrade the client to the latest version.</li>
+<li>View the client logs to confirm the association between the disconnection time point and the thinking tag Output.</li>
+</ul><p>You can also Calling the model directly via the DashScope API to verify whether the thinking function is working properly.</p></div></section>
+<h2 id="api-reference">API Reference <span id="8202e9793agxx"></span> <span id="c5a5c2752d4m5"></span></h2>
+<p>For the input and Output parameters of the Deep Think model, please see<a href="/help/en/model-studio/qwen-api-reference">Text Generation</a>.</p>
+<h2 id="error-code">Error Code <span id="2048aa1f92x46"></span></h2>
+<p>If an execution error occurs, see <a href="/help/en/model-studio/error-code">Error Code</a> to troubleshoot and resolve.</p></div>
+</div>
+</article>
+<script type="text/javascript">
+window.storeDocs = {
+language: '$lang',
+docGithubLink: '$!githubInfo.url'
+}
+</script>
+<div class="nav-footer">
+ </div>
+<div class="alicloud-document-ask clearfix"></div>
+<div class="feedback-message" style="display:none;">
+<span class="hasfeedback acon acon-done-16"></span>
+Thank you! We've received your  feedback.
+</div>
+</div>
+<div class="col-log-2 col-md-2 col-sm-0 col-xs-0 nav-catalog">
+<div class="article-catalog" id="articleCatalog"></div>
+</div>
+</div>
+</section>
+</div>
+</div>
+</div>
+<script
+crossorigin
+src="https://g.alicdn.com/code/lib/??react/16.8.6/umd/react.production.min.js,react-dom/16.8.6/umd/react-dom.production.min.js"
+></script>
+<script
+src="https://g.alicdn.com/code/lib/lodash.js/4.17.21/lodash.min.js"
+crossorigin="anonymous"
+></script>
+<script src="//g.alicdn.com/aliyun-help/help-portal-fe/0.12.66/js/vendor.js"></script>
+<script src="//g.alicdn.com/aliyun-help/help-portal-fe/0.12.66/js/index.js"></script>
+<script defer src="https://cloud-assets.alicdn.com/alicdn/dawn/user-tracker/latest/js/index.js"></script>
+</body>
+</html>

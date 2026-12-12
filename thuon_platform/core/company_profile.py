@@ -47,8 +47,13 @@ class CompanyProfile:
 		"""Return raw markdown of a specific company file (e.g. 'win_themes.md')."""
 		if not name.endswith('.md'):
 			name = name + '.md'
-		path = self._dir / name
-		if path.exists():
+		path = (self._dir / name).resolve()
+		try:
+			path.relative_to(self._dir.resolve())
+		except ValueError:
+			# Reject ../ traversal out of the company profile directory.
+			return f'[{name} not found in {self._dir}]'
+		if path.is_file():
 			return path.read_text(encoding='utf-8')
 		return f'[{name} not found in {self._dir}]'
 

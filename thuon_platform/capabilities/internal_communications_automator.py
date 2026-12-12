@@ -1,10 +1,25 @@
 # capabilities/internal_communications_automator.py
 
-import json
-import re
 import datetime
+import json
+
 from core.ai_engine import AIModel
+from core.capability_support import (
+	require_mapping,
+	require_text,
+	string_list,
+	structured_call,
+)
 from core.template_manager import TemplateManager
+
+_EXTENSIONS = ('.md', '.docx')
+
+
+def _valid_date(value: str) -> str:
+	try:
+		return datetime.date.fromisoformat(str(value)).isoformat()
+	except (TypeError, ValueError):
+		return ''
 
 
 class InternalCommunicationsAutomator:
@@ -22,53 +37,79 @@ class InternalCommunicationsAutomator:
 	) -> dict:
 		"""
 		Draft a communication and return a dict with:
-		  - content: the drafted communication body
-		  - subject, to, key_messages, call_to_action (parsed fields)
+		  - content, subject, to, key_messages, call_to_action
 		  - output_path: file path if written, else None
 		  - status: 'ok' | 'template_missing'
+		  - warnings
 		"""
-		template_name = 'announcement' if 'announcement' in communication_type.lower() else 'internal_memo'
-		template = self.template_manager.get_template(template_name)
+		require_text(communication_type=communication_type, audience=audience)
+		require_mapping('context_data', context_data)
 
-		context_str = json.dumps(context_data, indent=2)
+		output_path = str(output_path or '').strip() or 'internal_communication.md'
+		warnings: list[str] = []
+		if not output_path.lower().endswith(_EXTENSIONS):
+			warnings.append(f'unsupported output extension; expected one of {_EXTENSIONS}; nothing will be written')
+			write_allowed = False
+		else:
+			write_allowed = True
+
+		template = None
+		if self.template_manager is not None:
+			template_name = 'announcement' if 'announcement' in communication_type.lower() else 'internal_memo'
+			template = self.template_manager.get_template(template_name)
+		if not template:
+			warnings.append('no matching template; returning drafted content only')
+
 		prompt = (
 			f"You are a corporate communications specialist. Draft a {communication_type} internal communication.\n\n"
-			f"Audience: {audience}\nTone: {tone}\nContext: {context_str}\n\n"
+			f"Audience: {audience}\nTone: {tone}\nContext: {json.dumps(context_data, indent=2)[:3000]}\n\n"
 			f"Return JSON with keys: subject, to, from_name, body, headline, contact, key_messages (list), "
-			f"call_to_action, follow_up_date."
+			f"call_to_action, follow_up_date (YYYY-MM-DD)."
 		)
-		response = self.ai_engine.generate_text(prompt)
-		try:
-			match = re.search(r'\{.*\}', response, re.DOTALL)
-			data = json.loads(match.group()) if match else {}
-		except Exception:
-			data = {'body': response}
+		result = structured_call(self.ai_engine, prompt, required_keys=['body'])
+		warnings += list(result.get('warnings') or [])
 
+		data: dict = {
+			'subject': str(result.get('subject') or communication_type.replace('_', ' ').title()),
+			'to': str(result.get('to') or audience),
+			'from_name': str(result.get('from_name') or ''),
+			'body': str(result.get('body') or ''),
+			'headline': str(result.get('headline') or ''),
+			'contact': str(result.get('contact') or ''),
+			'key_messages': string_list(result.get('key_messages')),
+			'call_to_action': str(result.get('call_to_action') or ''),
+		}
 		data.setdefault('date', str(datetime.date.today()))
-		data.setdefault('to', audience)
-		data.setdefault('subject', communication_type.replace('_', ' ').title())
-		data.setdefault('headline', data.get('subject', ''))
-		data.setdefault('contact', 'management@company.com')
+		data.setdefault('headline', data['subject'])
+
+		follow_up = str(result.get('follow_up_date') or '')
+		if follow_up:
+			valid = _valid_date(follow_up)
+			if not valid:
+				warnings.append(f'invalid follow_up_date {follow_up!r} cleared')
+			data['follow_up_date'] = valid
+		else:
+			data['follow_up_date'] = ''
+
 		data.update({k: v for k, v in context_data.items() if k not in data})
 
 		file_written = None
-		if template:
+		if template and write_allowed:
 			fmt = 'docx' if output_path.endswith('.docx') else 'md'
-			ok = self.template_manager.generate_document_from_template_string(
+			if self.template_manager.generate_document_from_template_string(
 				template.get('content', ''), data, fmt, output_path
-			)
-			if ok:
+			):
 				file_written = output_path
 
-		content = data.get('body') or data.get('executive_summary') or response
-
 		return {
-			'content':       content,
-			'subject':       data.get('subject', ''),
-			'to':            data.get('to', audience),
-			'key_messages':  data.get('key_messages', []),
-			'call_to_action': data.get('call_to_action', ''),
-			'output_path':   file_written,
-			'status':        'ok' if template else 'template_missing',
-			'comm_type':     communication_type,
+			'content': data['body'] or data.get('executive_summary', ''),
+			'subject': data['subject'],
+			'to': data['to'],
+			'key_messages': data['key_messages'],
+			'call_to_action': data['call_to_action'],
+			'follow_up_date': data['follow_up_date'],
+			'output_path': file_written,
+			'status': 'ok' if template and write_allowed else 'template_missing',
+			'comm_type': communication_type,
+			'warnings': warnings,
 		}

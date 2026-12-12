@@ -130,6 +130,7 @@ class SecurityAuditor:
 			server_reports.append(report)
 
 		analysis = ''
+		analysis_warnings: list[str] = []
 		if include_ai_analysis:
 			summary_lines = []
 			for r in server_reports:
@@ -153,12 +154,13 @@ class SecurityAuditor:
 			)
 			try:
 				analysis = self.ai_engine.generate_text(prompt)
-			except Exception:
-				analysis = ''
+			except Exception as exc:
+				analysis_warnings.append(f'AI analysis failed: {exc}')
 
 		return {
 			'servers':           server_reports,
 			'critical_findings': critical,
 			'analysis':          analysis,
 			'hosts_audited':     len(server_reports),
+			'warnings':          analysis_warnings,
 		}

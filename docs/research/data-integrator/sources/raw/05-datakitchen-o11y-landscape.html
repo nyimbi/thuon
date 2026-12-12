@@ -1,0 +1,710 @@
+<!DOCTYPE html><html lang="en"> <head><script async src="https://www.googletagmanager.com/gtag/js?id=G-3PQB81XHXX"></script> <script data-ga-measurement-id="G-3PQB81XHXX" data-ga-send-page-view="true" id="ga-init">
+	const gaInit = document.currentScript
+	const measurementId = gaInit?.getAttribute('data-ga-measurement-id')
+	const sendPageView = gaInit?.getAttribute('data-ga-send-page-view') !== 'false'
+
+	window.dataLayer = window.dataLayer || []
+	window.gtag =
+		window.gtag ||
+		function gtag() {
+			window.dataLayer.push(arguments)
+		}
+
+	window.gtag('js', new Date())
+
+	if (measurementId) {
+		window.gtag('config', measurementId, sendPageView ? {} : { send_page_view: false })
+	}
+</script><script data-apollo-app-id="695ec2f776aa7c001f70652a" id="apollo-init">
+	const appId = document.currentScript?.getAttribute('data-apollo-app-id')
+
+	function initApollo() {
+		const n = Math.random().toString(36).substring(7)
+		const o = document.createElement('script')
+		o.src = 'https://assets.apollo.io/micro/website-tracker/tracker.iife.js?nocache=' + n
+		o.async = true
+		o.defer = true
+		o.onload = function () {
+			window.trackingFunctions.onLoad({ appId })
+		}
+		document.head.appendChild(o)
+	}
+
+	if (appId) initApollo()
+</script><script data-reddit-pixel-id="a2_gdqsumo0ot8a" id="reddit-pixel-init">
+	// Wrapped in an IIFE because `return` at the top level of a non-module
+	// <script> tag is a SyntaxError in Firefox (Chrome/Safari tolerate it).
+	// Without the wrap, Firefox visitors would skip the pixel load entirely.
+	;(function () {
+		// Astro re-executes inline scripts across some view transitions, and
+		// `window` survives the swap. Without this guard a second execution
+		// would bind a second `astro:page-load` listener below and every
+		// PageVisit would double-count. Reddit's own loader only guards the
+		// `window.rdt` half, not init or the listener.
+		if (window.__dkRedditPixelInit) return
+		window.__dkRedditPixelInit = true
+
+		const pixelId = document.currentScript?.getAttribute('data-reddit-pixel-id')
+		if (!pixelId) return
+
+		// Reddit's official loader — queues calls until pixel.js arrives.
+		!(function (w, d) {
+			if (!w.rdt) {
+				const p = (w.rdt = function () {
+					p.sendEvent ? p.sendEvent.apply(p, arguments) : p.callQueue.push(arguments)
+				})
+				p.callQueue = []
+				const t = d.createElement('script')
+				t.src = 'https://www.redditstatic.com/ads/pixel.js?pixel_id=' + pixelId
+				t.async = !0
+				const s = d.getElementsByTagName('script')[0]
+				s.parentNode.insertBefore(t, s)
+			}
+		})(window, document)
+
+		window.rdt('init', pixelId)
+
+		// PageVisit fires on `astro:page-load` rather than inline, because
+		// Reddit's pixel has no SPA auto-tracking (contrast Bing UET's
+		// `enableAutoSpaTracking` or GA4's enhanced measurement). Under
+		// <ClientRouter> the stock snippet would report the landing page and
+		// nothing after it. `astro:page-load` covers the initial load *and*
+		// every subsequent client-side navigation.
+		document.addEventListener('astro:page-load', function () {
+			window.rdt?.('track', 'PageVisit')
+		})
+	})()
+</script><script src="https://cdn.brevo.com/js/sdk-loader.js" async></script> <script data-brevo-client-key="yjj1g86a4rdxq2qzuoqrt9q0" id="brevo-init">
+	const clientKey = document.currentScript?.getAttribute('data-brevo-client-key')
+
+	if (clientKey) {
+		window.Brevo = window.Brevo || []
+		window.Brevo.push(['init', { client_key: clientKey }])
+	}
+</script><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"> <meta name="google-site-verification" content="tsSGk5GVx0sBrDrc18NjKZX96o57tFYZaggFybO6_Vs"> <meta name="msvalidate.01" content="AE00E9D900674C2A944AD8DB667780D1">  <title>The 2026 Open-Source Data Quality and Data Observability Landscape | DataKitchen</title> <meta name="description" content="A map of the open-source data quality and data observability tools in 2026, what changed when GX Cloud shut down and Boomi bought Elementary, and how to tell a full open-source product from a trial."> <meta property="og:type" content="article"> <meta property="og:url" content="https://datakitchen.io/blog/the-2026-open-source-data-quality-and-data-observability-landscape/"> <meta property="og:site_name" content="DataKitchen"> <meta property="og:title" content="The 2026 Open-Source Data Quality and Data Observability Landscape | DataKitchen"> <meta property="og:description" content="A map of the open-source data quality and data observability tools in 2026, what changed when GX Cloud shut down and Boomi bought Elementary, and how to tell a full open-source product from a trial."> <meta property="og:image" content="https://datakitchen.io/images/blog/2025/10/Open-Source-Data-Quality-and-Data-Observability-2026-og.jpg"><meta property="og:image:secure_url" content="https://datakitchen.io/images/blog/2025/10/Open-Source-Data-Quality-and-Data-Observability-2026-og.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="646"><meta property="og:image:alt" content="The 2026 Open-Source Data Quality and Data Observability Landscape"><meta property="article:published_time" content="2025-10-28T00:00:00.000Z"><meta property="article:modified_time" content="2026-11-23T00:00:00.000Z"><meta property="article:author" content="https://datakitchen.io/blog/authors/chris-bergh/"><meta property="article:section" content="Data Quality"><meta property="article:tag" content="Data Quality"><meta property="article:tag" content="DataOps"><meta property="article:tag" content="Open Source"><meta property="article:tag" content="Data Observability"><meta property="article:tag" content="DataOps TestGen"><meta property="twitter:card" content="summary_large_image"> <meta property="twitter:url" content="https://datakitchen.io/blog/the-2026-open-source-data-quality-and-data-observability-landscape/"> <meta property="twitter:title" content="The 2026 Open-Source Data Quality and Data Observability Landscape | DataKitchen"> <meta property="twitter:description" content="A map of the open-source data quality and data observability tools in 2026, what changed when GX Cloud shut down and Boomi bought Elementary, and how to tell a full open-source product from a trial."> <meta property="twitter:image" content="https://datakitchen.io/images/blog/2025/10/Open-Source-Data-Quality-and-Data-Observability-2026-og.jpg"><meta property="twitter:image:alt" content="The 2026 Open-Source Data Quality and Data Observability Landscape"><link rel="canonical" href="https://datakitchen.io/blog/the-2026-open-source-data-quality-and-data-observability-landscape/">  <link rel="icon" type="image/x-icon" href="/favicon.ico" sizes="any"> <link rel="icon" type="image/png" href="/favicon-32.png" sizes="32x32"> <link rel="icon" type="image/png" href="/favicon-192.png" sizes="192x192"> <link rel="apple-touch-icon" href="/favicon-192.png"> <link rel="sitemap" href="/sitemap-index.xml"> <link rel="alternate" type="application/rss+xml" title="DataKitchen Blog" href="/rss.xml"> <meta name="theme-color" content="#137742"> <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://datakitchen.io/#organization","name":"DataKitchen","legalName":"DataKitchen, Inc.","url":"https://datakitchen.io","logo":{"@type":"ImageObject","url":"https://datakitchen.io/logo.png","@id":"https://datakitchen.io/#organization/logo","width":600,"height":600},"image":{"@id":"https://datakitchen.io/#organization/logo"},"description":"DataKitchen builds open-source DataOps software for data quality, data observability, and pipeline automation. We help data teams ship reliable analytics with TestGen, DataOps Process Observability, and DataOps Automation — so bad data stops at the layer where it fails and never reaches production.","slogan":"Open Source Data Quality and Data Observability","foundingDate":"2013-02","foundingLocation":"Cambridge, MA, USA","email":"info@datakitchen.io","address":{"@type":"PostalAddress","streetAddress":"405 Waltham Street #101","addressLocality":"Lexington","addressRegion":"MA","postalCode":"02421","addressCountry":"US"},"contactPoint":{"@type":"ContactPoint","contactType":"sales","email":"info@datakitchen.io","areaServed":"Worldwide","availableLanguage":"en"},"knowsAbout":["DataOps","data quality","data observability","data pipeline automation","data engineering","AI data quality","agile data analytics"],"sameAs":["https://www.linkedin.com/company/datakitchen","https://x.com/datakitchen_io","https://github.com/DataKitchen","https://www.youtube.com/channel/UCQrroVYrPbj6htGYjfMzE9w","https://www.wikidata.org/wiki/Q141804155","https://www.g2.com/products/dataops-automation/reviews","https://sourceforge.net/software/product/DataKitchen/"],"founder":[{"@id":"https://datakitchen.io/blog/authors/chris-bergh/#person"},{"@id":"https://datakitchen.io/blog/authors/gil-benghiat/#person"},{"@id":"https://datakitchen.io/blog/authors/eric-estabrooks/#person"}]},{"@type":"WebSite","@id":"https://datakitchen.io/#website","url":"https://datakitchen.io","name":"DataKitchen","publisher":{"@id":"https://datakitchen.io/#organization"},"inLanguage":"en-US","potentialAction":{"@type":"SearchAction","target":{"@type":"EntryPoint","urlTemplate":"https://datakitchen.io/blog/?q={search_term_string}"},"query-input":"required name=search_term_string"}},{"@type":"WebPage","@id":"https://datakitchen.io/blog/the-2026-open-source-data-quality-and-data-observability-landscape/#webpage","url":"https://datakitchen.io/blog/the-2026-open-source-data-quality-and-data-observability-landscape/","name":"The 2026 Open-Source Data Quality and Data Observability Landscape","description":"A map of the open-source data quality and data observability tools in 2026, what changed when GX Cloud shut down and Boomi bought Elementary, and how to tell a full open-source product from a trial.","isPartOf":{"@id":"https://datakitchen.io/#website"},"about":{"@id":"https://datakitchen.io/#organization"},"inLanguage":"en-US","datePublished":"2025-10-28T00:00:00.000Z","dateModified":"2026-11-23T00:00:00.000Z","primaryImageOfPage":{"@type":"ImageObject","url":"https://datakitchen.io/images/blog/2025/10/Open-Source-Data-Quality-and-Data-Observability-2026.webp"},"mainEntity":{"@id":"https://datakitchen.io/blog/the-2026-open-source-data-quality-and-data-observability-landscape/#article"},"breadcrumb":{"@id":"https://datakitchen.io/blog/the-2026-open-source-data-quality-and-data-observability-landscape/#breadcrumb"}},{"@type":"TechArticle","@id":"https://datakitchen.io/blog/the-2026-open-source-data-quality-and-data-observability-landscape/#article","isPartOf":{"@id":"https://datakitchen.io/blog/the-2026-open-source-data-quality-and-data-observability-landscape/#webpage"},"mainEntityOfPage":{"@id":"https://datakitchen.io/blog/the-2026-open-source-data-quality-and-data-observability-landscape/#webpage"},"headline":"The 2026 Open-Source Data Quality and Data Observability Landscape","description":"A map of the open-source data quality and data observability tools in 2026, what changed when GX Cloud shut down and Boomi bought Elementary, and how to tell a full open-source product from a trial.","datePublished":"2025-10-28T00:00:00.000Z","dateModified":"2026-11-23T00:00:00.000Z","author":{"@id":"https://datakitchen.io/blog/authors/chris-bergh/#person"},"publisher":{"@id":"https://datakitchen.io/#organization"},"image":"https://datakitchen.io/images/blog/2025/10/Open-Source-Data-Quality-and-Data-Observability-2026.webp","articleSection":"Data Quality","keywords":["Data Quality","DataOps","Open Source","Data Observability","DataOps TestGen"],"inLanguage":"en-US","speakable":{"@type":"SpeakableSpecification","cssSelector":["h1","[data-speakable]"]}},{"@type":"BreadcrumbList","@id":"https://datakitchen.io/blog/the-2026-open-source-data-quality-and-data-observability-landscape/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://datakitchen.io/"},{"@type":"ListItem","position":2,"name":"Blog","item":"https://datakitchen.io/blog/"},{"@type":"ListItem","position":3,"name":"The 2026 Open-Source Data Quality and Data Observability Landscape"}]},{"@type":"FAQPage","@id":"https://datakitchen.io/blog/the-2026-open-source-data-quality-and-data-observability-landscape/#faq","mainEntity":[{"@type":"Question","name":"What are the key points in this blog?","acceptedAnswer":{"@type":"Answer","text":"Open-source data quality software has split into two jobs: testing, which checks whether data content is correct, and observability, which watches tables over time for freshness, volume, and schema change. Most tools do one or the other. The post maps the main projects, including dbt tests, Soda Core, Elementary, DQOps, and DataOps TestGen, and argues that manual test authoring cannot keep pace with AI pipelines that retrain hourly."}},{"@type":"Question","name":"What are the best open source data quality tools in 2026?","acceptedAnswer":{"@type":"Answer","text":"The main open-source options are dbt tests, Elementary, Great Expectations' GX Core, and DataKitchen's DataOps TestGen and DataOps Observability. Soda Core and DQOps, often listed with them, are now source-available rather than open source: Soda Core under the Elastic License 2.0 since January 2026, DQOps under the Business Source License 1.1 since July 2025. They differ most in how tests get created. dbt, Soda, and Great Expectations expect you to write every rule by hand in YAML or SQL. DQOps ships roughly 150 built-in table and column checks. TestGen generates its tests from profiling results instead."}},{"@type":"Question","name":"Is Great Expectations still available in 2026?","acceptedAnswer":{"@type":"Answer","text":"The open-source framework is. GX Core continues as an Apache 2.0 project, and Fivetran took over stewardship of the project in May 2026. The commercial product, GX Cloud, shut down on June 1, 2026 after the company was acquired, and customers got about 30 days to migrate. FICO holds the assets and is not selling it. If you run GX Core, keep running it. If you paid for GX Cloud, the UI, scheduling, and dashboards are gone."}},{"@type":"Question","name":"What is the difference between data quality testing and data observability?","acceptedAnswer":{"@type":"Answer","text":"Testing checks data content against rules: column formats, value ranges, referential integrity. Observability tracks table-level patterns over time: whether a table updated on schedule, whether row counts moved unexpectedly, whether the schema shifted. A test compares your data to a number you typed. A monitor learns from history and flags deviation on its own. You need both, and most tools deliver only one."}},{"@type":"Question","name":"Is open source data quality software good enough for production?","acceptedAnswer":{"@type":"Answer","text":"Yes, and several of these projects run in production at large organizations today. The real constraint is not capability but coverage: a tool that makes you hand-author every rule will never cover a 4,000-table warehouse, no matter how good the rule engine is. Pick on how tests get created and maintained rather than on the feature checklist."}},{"@type":"Question","name":"Why has AI made data quality more urgent?","acceptedAnswer":{"@type":"Answer","text":"Because bad data now propagates into decisions automatically rather than stopping at a dashboard a human reads. An LLM given wrong numbers will state them confidently to whoever asked. Pipelines that retrain on a schedule consume errors before anyone reviews them. The failure mode changed from a wrong chart somebody notices to thousands of decisions nobody audits."}},{"@type":"Question","name":"How much does open source data quality software cost to run?","acceptedAnswer":{"@type":"Answer","text":"The software is free, but the real costs are compute and staff time. Tests run as SQL inside your warehouse, so you pay your warehouse for that execution. The larger hidden cost is authoring: hand-writing rules for every column is engineering time that scales with your table count. Tools that generate tests from profiling shift that cost from people to machines."}}]},{"@type":"Person","@id":"https://datakitchen.io/blog/authors/chris-bergh/#person","name":"Chris Bergh","givenName":"Christopher","familyName":"Bergh","jobTitle":"CEO & Head Chef","description":"CEO and Head Chef at DataKitchen. He is a leader of the DataOps movement and is the co-author of the DataOps Cookbook and the DataOps Manifesto.","url":"https://datakitchen.io/blog/authors/chris-bergh/","image":{"@type":"ImageObject","url":"https://datakitchen.io/images/authors/chris-bergh.jpg"},"worksFor":{"@id":"https://datakitchen.io/#organization"},"knowsAbout":["DataOps","data observability","data quality","data engineering","AI data quality","software engineering","executive management","agile analytics"],"alumniOf":[{"@type":"EducationalOrganization","name":"Columbia University","sameAs":"https://en.wikipedia.org/wiki/Columbia_University"},{"@type":"EducationalOrganization","name":"University of Wisconsin–Madison","sameAs":"https://en.wikipedia.org/wiki/University_of_Wisconsin%E2%80%93Madison"}],"award":["Co-author, DataOps Cookbook","Co-author, DataOps Manifesto","Co-author, Data Journey Manifesto","Author, Recipes for DataOps Success"],"sameAs":["https://www.linkedin.com/in/chrisbergh/","https://bsky.app/profile/chrisbergh.bsky.social"],"@reverse":{"author":[{"@type":"Book","name":"The DataOps Cookbook","url":"https://datakitchen.io/the-dataops-cookbook/"},{"@type":"Book","name":"Recipes for DataOps Success","url":"https://datakitchen.io/books/recipes-for-dataops-success-guide-to-dataops-transformation/"},{"@type":"Book","name":"The DataOps Way to Data Quality","url":"https://datakitchen.io/books/the-dataops-way-to-data-quality-a-free-book-for-every-data-team/"}]},"mainEntityOfPage":{"@id":"https://datakitchen.io/blog/authors/chris-bergh/#profilepage"}}]}</script> <meta name="astro-view-transitions-enabled" content="true"> <meta name="astro-view-transitions-fallback" content="swap"><script type="module" src="/_astro/ClientRouter.astro_astro_type_script_index_0_lang.CnDxeVtR.js"></script><style>.section[data-astro-cid-5lyysmr3]{--tw-text-opacity:1;color:rgb(112 111 116/var(--tw-text-opacity,1));position:relative}.section[data-astro-cid-5lyysmr3]:where(.dark,.dark *){--tw-text-opacity:1;color:rgb(156 163 175/var(--tw-text-opacity,1))}.section[data-astro-cid-5lyysmr3].dark:not([class*=bg-]){--tw-bg-opacity:1;background-color:rgb(3 7 18/var(--tw-bg-opacity,1))}.section[data-astro-cid-5lyysmr3].dark{--tw-text-opacity:1;color:rgb(156 163 175/var(--tw-text-opacity,1))}.section[data-astro-cid-5lyysmr3].light:not([class*=bg-]){--tw-bg-opacity:1;background-color:rgb(255 255 255/var(--tw-bg-opacity,1))}.section[data-astro-cid-5lyysmr3].light{--tw-bg-opacity:1;background-color:rgb(255 255 255/var(--tw-bg-opacity,1));--tw-text-opacity:1;color:rgb(112 111 116/var(--tw-text-opacity,1))}.section[data-astro-cid-5lyysmr3].section--sticky-col .container[data-astro-cid-5lyysmr3]{height:100%}.section[data-astro-cid-5lyysmr3]:not(.section--sticky-col){overflow:hidden}.section--padded[data-astro-cid-5lyysmr3]{padding-top:3rem;padding-bottom:3rem}.section--padded-t[data-astro-cid-5lyysmr3]{padding-top:3rem}.section--padded-b[data-astro-cid-5lyysmr3]{padding-bottom:3rem}.section--v-allign-top[data-astro-cid-5lyysmr3]{flex-direction:column;justify-content:flex-start;display:flex}.section--v-allign-center[data-astro-cid-5lyysmr3]{flex-direction:column;justify-content:center;display:flex}.section--v-allign-bottom[data-astro-cid-5lyysmr3]{flex-direction:column;justify-content:flex-end;display:flex}.section__bg[data-astro-cid-5lyysmr3]{background-size:cover;position:absolute;inset:0}.container[data-astro-cid-5lyysmr3]{z-index:1;margin-left:auto;margin-right:auto;padding-left:1.5rem;padding-right:1.5rem;position:relative}.section--fullwidth[data-astro-cid-5lyysmr3] .container[data-astro-cid-5lyysmr3]{max-width:100%}@media (width>=768px){.section--fullwidth[data-astro-cid-5lyysmr3] .container[data-astro-cid-5lyysmr3]{padding-left:0;padding-right:0}}.section--alt[data-astro-cid-5lyysmr3]{--tw-border-opacity:1;border-width:1px;border-color:rgb(229 231 235/var(--tw-border-opacity,1));--tw-bg-opacity:1;background-color:rgb(249 250 251/var(--tw-bg-opacity,1));margin-left:auto;margin-right:auto;overflow:hidden}@media (width>=1024px){.section--alt[data-astro-cid-5lyysmr3]{width:calc(100% - 3rem);max-width:1700px;overflow:visible}}.section--alt[data-astro-cid-5lyysmr3]:where(.dark,.dark *){--tw-border-opacity:1;border-color:rgb(31 41 55/var(--tw-border-opacity,1));--tw-bg-opacity:1;background-color:rgb(3 7 18/var(--tw-bg-opacity,1))}.row[data-astro-cid-c24aakuj]{grid-template-columns:repeat(4,minmax(0,1fr));gap:1.5rem;display:grid}@media (width>=768px){.row[data-astro-cid-c24aakuj]{grid-template-columns:repeat(8,minmax(0,1fr))}}@media (width>=1024px){.row[data-astro-cid-c24aakuj]{grid-template-columns:repeat(12,minmax(0,1fr))}}.row--flex[data-astro-cid-c24aakuj]{flex-flow:column wrap;justify-content:center;align-items:center;width:100%;display:flex}@media (width>=1024px){.row--flex[data-astro-cid-c24aakuj]{flex-direction:row}}.col[data-astro-cid-c5p5tevn]:has(.col__placeholder){display:none}@media (width>=1024px){.col[data-astro-cid-c5p5tevn]:has(.col__placeholder){display:block}}.col__placeholder[data-astro-cid-c5p5tevn]{display:none}
+</style><link rel="stylesheet" href="/_astro/Layout.CV1DoJee.css"><link rel="stylesheet" href="/_astro/PostLayout.BTkquVQs.css"><style>.newsletter[data-astro-cid-27x4ut7s]{--tw-bg-opacity:1;background-color:rgb(19 119 66/var(--tw-bg-opacity,1));padding:3rem 1.5rem}.newsletter__inner[data-astro-cid-27x4ut7s]{text-align:center;max-width:36rem;margin-left:auto;margin-right:auto}
+</style><link rel="stylesheet" href="/_astro/BrevoForm.DOOJyiIh.css"><style>.prd-cmp-toolbar[data-astro-cid-7ikjviqu]{flex-wrap:wrap;align-items:center;gap:.75rem;margin-bottom:1.25rem;display:flex}.prd-cmp-search[data-astro-cid-7ikjviqu]{--tw-border-opacity:1;border-width:1px;border-color:rgb(229 231 235/var(--tw-border-opacity,1));--tw-bg-opacity:1;background-color:rgb(255 255 255/var(--tw-bg-opacity,1));--tw-shadow:0 1px 2px 0 #0000000d;--tw-shadow-colored:0 1px 2px 0 var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow,0 0 #0000), var(--tw-ring-shadow,0 0 #0000), var(--tw-shadow);border-radius:9999px;flex:1;align-items:center;min-width:280px;padding:.625rem 1rem .625rem 2.75rem;display:flex;position:relative}.prd-cmp-search[data-astro-cid-7ikjviqu]:focus-within{--tw-border-opacity:1;border-color:rgb(19 133 73/var(--tw-border-opacity,1));box-shadow:0 0 0 3px #15945126}.prd-cmp-search__icon[data-astro-cid-7ikjviqu]{color:#9ca3af;width:18px;height:18px;position:absolute;left:1rem}.prd-cmp-search[data-astro-cid-7ikjviqu] input[data-astro-cid-7ikjviqu]{--tw-text-opacity:1;color:rgb(31 41 55/var(--tw-text-opacity,1));outline-offset:2px;background-color:#0000;border:none;outline:2px solid #0000;flex:1;min-width:0;font-size:1rem;line-height:1.5rem}.prd-cmp-search[data-astro-cid-7ikjviqu] input[data-astro-cid-7ikjviqu]::-moz-placeholder{color:#9ca3af}.prd-cmp-search[data-astro-cid-7ikjviqu] input[data-astro-cid-7ikjviqu]::placeholder{color:#9ca3af}.prd-cmp-search__count[data-astro-cid-7ikjviqu]{color:#137742;text-align:center;background:#d6efde;border-radius:999px;min-width:2ch;padding:.2rem .55rem;font-family:ui-monospace,SF Mono,monospace;font-size:.75rem;font-weight:600}.prd-cmp-seeall[data-astro-cid-7ikjviqu]{--tw-text-opacity:1;color:rgb(19 133 73/var(--tw-text-opacity,1));white-space:nowrap;align-items:center;gap:.25rem;font-size:.875rem;font-weight:600;line-height:1.25rem;text-decoration-line:none;display:inline-flex}.prd-cmp-seeall[data-astro-cid-7ikjviqu]:hover{--tw-text-opacity:1;color:rgb(21 128 61/var(--tw-text-opacity,1));text-underline-offset:4px;text-decoration-line:underline}.prd-cmp-pills[data-astro-cid-7ikjviqu]{flex-wrap:wrap;gap:.5rem;display:flex}.prd-cmp-pills[data-astro-cid-7ikjviqu]:not([data-prd-cmp-ready])>[data-astro-cid-7ikjviqu]{visibility:hidden}.prd-cmp-pill[data-astro-cid-7ikjviqu]{--tw-border-opacity:1;border-width:1px;border-color:rgb(229 231 235/var(--tw-border-opacity,1));--tw-bg-opacity:1;background-color:rgb(255 255 255/var(--tw-bg-opacity,1));--tw-text-opacity:1;color:rgb(55 65 81/var(--tw-text-opacity,1));border-radius:9999px;align-items:center;padding:.375rem .75rem;font-size:.875rem;font-weight:500;line-height:1.25rem;text-decoration-line:none;transition-property:all;transition-duration:.15s;transition-timing-function:cubic-bezier(.4,0,.2,1);display:inline-flex}.prd-cmp-pill[data-astro-cid-7ikjviqu]:hover{--tw-border-opacity:1;border-color:rgb(19 133 73/var(--tw-border-opacity,1));--tw-bg-opacity:1;background-color:rgb(240 253 244/var(--tw-bg-opacity,1));--tw-text-opacity:1;color:rgb(21 128 61/var(--tw-text-opacity,1));transform:translateY(-1px)}.prd-cmp-pill[data-astro-cid-7ikjviqu][hidden]{display:none!important}.prd-cmp-trailing-ellipsis[data-astro-cid-7ikjviqu]{--tw-text-opacity:1;color:rgb(156 163 175/var(--tw-text-opacity,1));align-items:center;font-size:1rem;line-height:1.5rem;display:none}@media (width>=1024px){.prd-cmp-trailing-ellipsis[data-astro-cid-7ikjviqu]{display:inline-flex}}.prd-cmp-trailing-ellipsis[data-astro-cid-7ikjviqu]{letter-spacing:.15em;-webkit-user-select:none;-moz-user-select:none;user-select:none}.prd-cmp-trailing-ellipsis[data-astro-cid-7ikjviqu][hidden]{display:none!important}.prd-cmp-empty[data-astro-cid-7ikjviqu]{--tw-text-opacity:1;color:rgb(112 111 116/var(--tw-text-opacity,1));margin-top:1rem;font-size:.875rem;line-height:1.25rem}.prd-cmp-empty__btn[data-astro-cid-7ikjviqu]{font:inherit;color:#137742;cursor:pointer;text-underline-offset:2px;background:0 0;border:none;padding:0;text-decoration:underline}
+</style><link rel="stylesheet" href="/_astro/InstallCommandBlock.CwlTkL0k.css"><link rel="stylesheet" href="/_astro/pricingCalculators.Cr8p3Bu0.css"></head> <body class="mode-light">   <header class="header header--sticky" data-astro-cid-6cq3ysut> <div class="header__container" data-astro-cid-6cq3ysut> <nav aria-label="main navigation" role="navigation" class="header__nav" data-astro-cid-6cq3ysut>  <a href="/" class="header__logo" data-astro-cid-6cq3ysut> <img src="/logo.png" alt="DataKitchen" width="328" height="64" class="h-8 w-auto" data-astro-cid-6cq3ysut> </a>  <button id="header-toggle" class="header__toggle" aria-expanded="false" aria-label="Toggle navigation" data-astro-cid-6cq3ysut> <div class="header__toggle-inner" data-astro-cid-6cq3ysut> <span aria-hidden="true" data-astro-cid-6cq3ysut></span> <span aria-hidden="true" data-astro-cid-6cq3ysut></span> <span aria-hidden="true" data-astro-cid-6cq3ysut></span> </div> </button>  <ul role="menubar" aria-label="Select page" class="header__menu" data-astro-cid-6cq3ysut> <li role="none" class="header__menu-item" data-astro-cid-6cq3ysut> <button type="button" role="menuitem" aria-haspopup="true" aria-expanded="false" class="header__menu-link header__menu-trigger " data-astro-cid-6cq3ysut> Products  <svg width="1em" height="1em" viewBox="0 0 24 24" class="header__menu-chevron" data-astro-cid-6cq3ysut="true" data-icon="chevron-down">   <symbol id="ai:local:chevron-down"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="m19.5 8.25-7.5 7.5-7.5-7.5"/></symbol><use href="#ai:local:chevron-down"></use>  </svg> </button> <ul class="header__submenu header__submenu--rich header__submenu--feat" data-astro-cid-6cq3ysut> <li role="none" class="header__submenu-item" data-astro-cid-6cq3ysut>  <ul class="header__submenu-col" data-astro-cid-6cq3ysut> <li role="none" class="header__submenu-item" data-astro-cid-6cq3ysut> <a href="/products/dataops-testgen/" role="menuitem" class="header__submenu-rich " data-astro-cid-6cq3ysut> <svg width="1em" height="1em" viewBox="0 0 24 24" class="header__submenu-rich-icon" data-astro-cid-6cq3ysut="true" data-icon="beaker">   <symbol id="ai:local:beaker"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9.75 3.104v5.714a2.25 2.25 0 0 1-.659 1.591L5 14.5M9.75 3.104q-.377.034-.75.082m.75-.082a24.3 24.3 0 0 1 4.5 0m0 0v5.714c0 .597.237 1.17.659 1.591L19.8 15.3M14.25 3.104q.377.034.75.082M19.8 15.3l-1.57.393A9.07 9.07 0 0 1 12 15a9.07 9.07 0 0 0-6.23-.693L5 14.5m14.8.8 1.402 1.402c1.232 1.232.65 3.318-1.067 3.611A48.3 48.3 0 0 1 12 21a48 48 0 0 1-8.135-.687c-1.718-.293-2.3-2.379-1.067-3.61L5 14.5"/></symbol><use href="#ai:local:beaker"></use>  </svg> <span class="header__submenu-rich-body" data-astro-cid-6cq3ysut> <span class="header__submenu-rich-title" data-astro-cid-6cq3ysut>DataOps Data Quality TestGen</span> <span class="header__submenu-rich-desc" data-astro-cid-6cq3ysut>Auto-generate data quality tests, profile every table, detect anomalies.</span>   <span class="header__submenu-chips" data-astro-cid-6cq3ysut> <span class="header__submenu-chip" data-astro-cid-6cq3ysut> Open Source </span><span class="header__submenu-chip header__submenu-chip--ent" data-astro-cid-6cq3ysut> Enterprise </span> </span> <span class="header__submenu-rich-avail" data-astro-cid-6cq3ysut> Open Source · Enterprise </span>  </span> </a> </li><li role="none" class="header__submenu-item" data-astro-cid-6cq3ysut> <a href="/products/dataops-observability/" role="menuitem" class="header__submenu-rich " data-astro-cid-6cq3ysut> <svg width="1em" height="1em" viewBox="0 0 24 24" class="header__submenu-rich-icon" data-astro-cid-6cq3ysut="true" data-icon="chart-bar-square">   <symbol id="ai:local:chart-bar-square"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M7.5 14.25v2.25m3-4.5v4.5m3-6.75v6.75m3-9v9M6 20.25h12A2.25 2.25 0 0 0 20.25 18V6A2.25 2.25 0 0 0 18 3.75H6A2.25 2.25 0 0 0 3.75 6v12A2.25 2.25 0 0 0 6 20.25"/></symbol><use href="#ai:local:chart-bar-square"></use>  </svg> <span class="header__submenu-rich-body" data-astro-cid-6cq3ysut> <span class="header__submenu-rich-title" data-astro-cid-6cq3ysut>DataOps Process Observability</span> <span class="header__submenu-rich-desc" data-astro-cid-6cq3ysut>Monitor every data journey from source to customer value.</span>   <span class="header__submenu-chips" data-astro-cid-6cq3ysut> <span class="header__submenu-chip" data-astro-cid-6cq3ysut> Open Source </span><span class="header__submenu-chip header__submenu-chip--ent" data-astro-cid-6cq3ysut> Enterprise </span> </span> <span class="header__submenu-rich-avail" data-astro-cid-6cq3ysut> Open Source · Enterprise </span>  </span> </a> </li><li role="none" class="header__submenu-item" data-astro-cid-6cq3ysut> <a href="/products/dataops-automation/" role="menuitem" class="header__submenu-rich " data-astro-cid-6cq3ysut> <svg width="1em" height="1em" viewBox="0 0 24 24" class="header__submenu-rich-icon" data-astro-cid-6cq3ysut="true" data-icon="cog-6-tooth">   <symbol id="ai:local:cog-6-tooth"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"><path d="M9.594 3.94c.09-.542.56-.94 1.11-.94h2.593c.55 0 1.02.398 1.11.94l.213 1.281c.063.374.313.686.645.87q.11.06.22.127c.325.196.72.257 1.075.124l1.217-.456a1.125 1.125 0 0 1 1.37.49l1.296 2.247a1.125 1.125 0 0 1-.26 1.431l-1.003.827c-.293.241-.438.613-.43.992a8 8 0 0 1 0 .255c-.008.378.137.75.43.991l1.004.827c.424.35.534.955.26 1.43l-1.298 2.247a1.125 1.125 0 0 1-1.369.491l-1.217-.456c-.355-.133-.75-.072-1.076.124a7 7 0 0 1-.22.128c-.331.183-.581.495-.644.869l-.213 1.281c-.09.543-.56.94-1.11.94h-2.594c-.55 0-1.019-.398-1.11-.94l-.213-1.281c-.062-.374-.312-.686-.644-.87a7 7 0 0 1-.22-.127c-.325-.196-.72-.257-1.076-.124l-1.217.456a1.125 1.125 0 0 1-1.369-.49l-1.297-2.247a1.125 1.125 0 0 1 .26-1.431l1.004-.827c.292-.24.437-.613.43-.991a7 7 0 0 1 0-.255c.007-.38-.138-.751-.43-.992l-1.004-.827a1.125 1.125 0 0 1-.26-1.43l1.297-2.247a1.125 1.125 0 0 1 1.37-.491l1.216.456c.356.133.751.072 1.076-.124q.108-.066.22-.128c.332-.183.582-.495.644-.869z"/><path d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0"/></g></symbol><use href="#ai:local:cog-6-tooth"></use>  </svg> <span class="header__submenu-rich-body" data-astro-cid-6cq3ysut> <span class="header__submenu-rich-title" data-astro-cid-6cq3ysut>DataOps Automation</span> <span class="header__submenu-rich-desc" data-astro-cid-6cq3ysut>Meta-orchestrate pipelines, tools, teams, and environments.</span>   <span class="header__submenu-chips" data-astro-cid-6cq3ysut> <span class="header__submenu-chip header__submenu-chip--ent" data-astro-cid-6cq3ysut> Enterprise </span> </span> <span class="header__submenu-rich-avail" data-astro-cid-6cq3ysut> Enterprise </span>  </span> </a> </li> </ul> </li> <li role="none" class="header__submenu-feat" data-astro-cid-6cq3ysut> <span class="header__submenu-feat-eyebrow" data-astro-cid-6cq3ysut>Start here</span> <span class="header__submenu-feat-title" data-astro-cid-6cq3ysut>Install TestGen in five minutes</span> <span class="header__submenu-feat-body" data-astro-cid-6cq3ysut>Docker compose up, point it at a schema, read the results.</span> <a href="/install/testgen/" role="menuitem" class="header__submenu-feat-cta" data-astro-cid-6cq3ysut> Install Open Source <svg width="1em" height="1em" viewBox="0 0 24 24" class="header__submenu-feat-arrow" data-astro-cid-6cq3ysut="true" data-icon="arrow-right">   <symbol id="ai:local:arrow-right"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M13.5 4.5 21 12m0 0-7.5 7.5M21 12H3"/></symbol><use href="#ai:local:arrow-right"></use>  </svg> </a> </li> </ul> </li><li role="none" class="header__menu-item" data-astro-cid-6cq3ysut> <button type="button" role="menuitem" aria-haspopup="true" aria-expanded="false" class="header__menu-link header__menu-trigger " data-astro-cid-6cq3ysut> Services  <svg width="1em" height="1em" viewBox="0 0 24 24" class="header__menu-chevron" data-astro-cid-6cq3ysut="true" data-icon="chevron-down">   <use href="#ai:local:chevron-down"></use>  </svg> </button> <ul class="header__submenu header__submenu--wide header__submenu--feat" data-astro-cid-6cq3ysut> <li role="none" class="header__submenu-item" data-astro-cid-6cq3ysut> <div class="header__submenu-title" data-astro-cid-6cq3ysut> <svg width="1em" height="1em" viewBox="0 0 24 24" class="header__submenu-icon" data-astro-cid-6cq3ysut="true" data-icon="wrench-screwdriver">   <symbol id="ai:local:wrench-screwdriver"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M11.42 15.17 17.25 21A2.652 2.652 0 0 0 21 17.25l-5.877-5.877M11.42 15.17l2.496-3.03c.317-.384.74-.626 1.208-.766M11.42 15.17l-4.655 5.653a2.548 2.548 0 1 1-3.586-3.586l6.837-5.63m5.108-.233c.55-.164 1.163-.188 1.743-.14a4.5 4.5 0 0 0 4.486-6.336l-3.276 3.277a3 3 0 0 1-2.25-2.25l3.276-3.276a4.5 4.5 0 0 0-6.336 4.486c.091 1.076-.071 2.264-.904 2.95l-.102.085m-1.745 1.437L5.909 7.5H4.5L2.25 3.75l1.5-1.5L7.5 4.5v1.409l4.26 4.26m-1.745 1.437 1.745-1.437m6.615 8.206L15.75 15.75M4.867 19.125h.008v.008h-.008z"/></symbol><use href="#ai:local:wrench-screwdriver"></use>  </svg> DataOps Services </div> <ul class="header__submenu-col" data-astro-cid-6cq3ysut> <li role="none" class="header__submenu-item" data-astro-cid-6cq3ysut> <a href="/services/dataops-consulting-coaching-and-transformation/" role="menuitem" class="header__submenu-link " data-astro-cid-6cq3ysut> DataOps Consulting   </a> </li><li role="none" class="header__submenu-item" data-astro-cid-6cq3ysut> <a href="/services/dataops-assessments/" role="menuitem" class="header__submenu-link " data-astro-cid-6cq3ysut> DataOps Assessments   </a> </li><li role="none" class="header__submenu-item" data-astro-cid-6cq3ysut> <a href="/services/dataops-training/" role="menuitem" class="header__submenu-link " data-astro-cid-6cq3ysut> DataOps Training   </a> </li> </ul> </li><li role="none" class="header__submenu-item" data-astro-cid-6cq3ysut> <div class="header__submenu-title" data-astro-cid-6cq3ysut> <svg width="1em" height="1em" viewBox="0 0 24 24" class="header__submenu-icon" data-astro-cid-6cq3ysut="true" data-icon="square-3-stack-3d">   <symbol id="ai:local:square-3-stack-3d"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M6.429 9.75 2.25 12l4.179 2.25m0-4.5 5.571 3 5.571-3m-11.142 0L2.25 7.5 12 2.25l9.75 5.25-4.179 2.25m0 0L21.75 12l-4.179 2.25m0 0 4.179 2.25L12 21.75 2.25 16.5l4.179-2.25m11.142 0-5.571 3-5.571-3"/></symbol><use href="#ai:local:square-3-stack-3d"></use>  </svg> Data Engineering </div> <ul class="header__submenu-col" data-astro-cid-6cq3ysut> <li role="none" class="header__submenu-item" data-astro-cid-6cq3ysut> <a href="/services/commercial-pharma-agile-data-warehouse/" role="menuitem" class="header__submenu-link " data-astro-cid-6cq3ysut> Commercial Pharma Analytics   </a> </li><li role="none" class="header__submenu-item" data-astro-cid-6cq3ysut> <a href="/services/ai-data-engineering/" role="menuitem" class="header__submenu-link " data-astro-cid-6cq3ysut> AI Data Engineering   </a> </li><li role="none" class="header__submenu-item" data-astro-cid-6cq3ysut> <a href="/services/ai-enablement/" role="menuitem" class="header__submenu-link " data-astro-cid-6cq3ysut> AI Enablement   </a> </li> </ul> </li><li role="none" class="header__submenu-item" data-astro-cid-6cq3ysut> <div class="header__submenu-title" data-astro-cid-6cq3ysut> <svg width="1em" height="1em" viewBox="0 0 24 24" class="header__submenu-icon" data-astro-cid-6cq3ysut="true" data-icon="shield-check">   <symbol id="ai:local:shield-check"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 12.75 11.25 15 15 9.75m-3-7.036A11.96 11.96 0 0 1 3.598 6 12 12 0 0 0 3 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285"/></symbol><use href="#ai:local:shield-check"></use>  </svg> Data Quality </div> <ul class="header__submenu-col" data-astro-cid-6cq3ysut> <li role="none" class="header__submenu-item" data-astro-cid-6cq3ysut> <a href="/services/data-quality-as-a-service/" role="menuitem" class="header__submenu-link " data-astro-cid-6cq3ysut> Data Quality as a Service   </a> </li><li role="none" class="header__submenu-item" data-astro-cid-6cq3ysut> <a href="/services/data-quality-assessments/" role="menuitem" class="header__submenu-link " data-astro-cid-6cq3ysut> Data Quality Assessments   </a> </li> </ul> </li> <li role="none" class="header__submenu-feat" data-astro-cid-6cq3ysut> <span class="header__submenu-feat-eyebrow" data-astro-cid-6cq3ysut>Not sure where to start</span> <span class="header__submenu-feat-title" data-astro-cid-6cq3ysut>Where to actually start with DataOps</span> <span class="header__submenu-feat-body" data-astro-cid-6cq3ysut>What to read, in what order, and the one thing to do this week without asking for budget.</span> <a href="/blog/where-to-actually-start-with-dataops-in-2026/" role="menuitem" class="header__submenu-feat-cta" data-astro-cid-6cq3ysut> Read the guide <svg width="1em" height="1em" viewBox="0 0 24 24" class="header__submenu-feat-arrow" data-astro-cid-6cq3ysut="true" data-icon="arrow-right">   <use href="#ai:local:arrow-right"></use>  </svg> </a> </li> </ul> </li><li role="none" class="header__menu-item" data-astro-cid-6cq3ysut> <button type="button" role="menuitem" aria-haspopup="true" aria-expanded="false" class="header__menu-link header__menu-trigger " data-astro-cid-6cq3ysut> Solutions  <svg width="1em" height="1em" viewBox="0 0 24 24" class="header__menu-chevron" data-astro-cid-6cq3ysut="true" data-icon="chevron-down">   <use href="#ai:local:chevron-down"></use>  </svg> </button> <ul class="header__submenu header__submenu--center header__submenu--feat" data-astro-cid-6cq3ysut> <li role="none" class="header__submenu-item" data-astro-cid-6cq3ysut> <div class="header__submenu-title" data-astro-cid-6cq3ysut> <svg width="1em" height="1em" viewBox="0 0 24 24" class="header__submenu-icon" data-astro-cid-6cq3ysut="true" data-icon="users">   <symbol id="ai:local:users"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M15 19.128a9.4 9.4 0 0 0 2.625.372 9.3 9.3 0 0 0 4.121-.952 4.125 4.125 0 0 0-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.3 12.3 0 0 1 8.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0 1 11.964-3.07M12 6.375a3.375 3.375 0 1 1-6.75 0 3.375 3.375 0 0 1 6.75 0m8.25 2.25a2.625 2.625 0 1 1-5.25 0 2.625 2.625 0 0 1 5.25 0"/></symbol><use href="#ai:local:users"></use>  </svg> By Team </div> <ul class="header__submenu-col" data-astro-cid-6cq3ysut> <li role="none" class="header__submenu-item" data-astro-cid-6cq3ysut> <a href="/solutions/dataops-software-for-data-quality/" role="menuitem" class="header__submenu-link " data-astro-cid-6cq3ysut> Data Quality   </a> </li><li role="none" class="header__submenu-item" data-astro-cid-6cq3ysut> <a href="/solutions/dataops-software-for-data-engineers/" role="menuitem" class="header__submenu-link " data-astro-cid-6cq3ysut> Data Engineering   </a> </li><li role="none" class="header__submenu-item" data-astro-cid-6cq3ysut> <a href="/solutions/dataops-for-data-ingestion-teams/" role="menuitem" class="header__submenu-link " data-astro-cid-6cq3ysut> Data Ingestion Teams   </a> </li><li role="none" class="header__submenu-item" data-astro-cid-6cq3ysut> <a href="/solutions/dataops-for-data-production/" role="menuitem" class="header__submenu-link " data-astro-cid-6cq3ysut> Data Production Teams   </a> </li><li role="none" class="header__submenu-item" data-astro-cid-6cq3ysut> <a href="/solutions/dataops-for-data-science-and-ai-teams/" role="menuitem" class="header__submenu-link " data-astro-cid-6cq3ysut> Data Science/AI   </a> </li> </ul> </li><li role="none" class="header__submenu-item" data-astro-cid-6cq3ysut> <div class="header__submenu-title" data-astro-cid-6cq3ysut> <svg width="1em" height="1em" viewBox="0 0 24 24" class="header__submenu-icon" data-astro-cid-6cq3ysut="true" data-icon="puzzle-piece">   <symbol id="ai:local:puzzle-piece"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M14.25 6.087c0-.355.186-.676.401-.959.221-.29.349-.634.349-1.003 0-1.036-1.007-1.875-2.25-1.875s-2.25.84-2.25 1.875c0 .369.128.713.349 1.003.215.283.401.604.401.959a.64.64 0 0 1-.657.643 48 48 0 0 1-4.163-.3 48 48 0 0 1 .315 4.907.656.656 0 0 1-.658.663c-.355 0-.676-.186-.959-.401a1.65 1.65 0 0 0-1.003-.349c-1.036 0-1.875 1.007-1.875 2.25s.84 2.25 1.875 2.25c.369 0 .713-.128 1.003-.349.283-.215.604-.401.959-.401.31 0 .555.26.532.57a48 48 0 0 1-.642 5.056q2.278.286 4.616.354a.64.64 0 0 0 .657-.643c0-.355-.186-.676-.401-.959a1.65 1.65 0 0 1-.349-1.003c0-1.035 1.008-1.875 2.25-1.875 1.243 0 2.25.84 2.25 1.875 0 .369-.128.713-.349 1.003-.215.283-.4.604-.4.959 0 .333.277.599.61.58a48 48 0 0 0 5.427-.63 48 48 0 0 0 .582-4.717.53.53 0 0 0-.533-.57c-.355 0-.676.186-.959.401-.29.221-.634.349-1.003.349-1.035 0-1.875-1.007-1.875-2.25s.84-2.25 1.875-2.25c.37 0 .713.128 1.003.349.283.215.604.401.96.401a.656.656 0 0 0 .658-.663 48 48 0 0 0-.37-5.36 48 48 0 0 1-5.766.689.58.58 0 0 1-.61-.58Z"/></symbol><use href="#ai:local:puzzle-piece"></use>  </svg> By Buzzword </div> <ul class="header__submenu-col" data-astro-cid-6cq3ysut> <li role="none" class="header__submenu-item" data-astro-cid-6cq3ysut> <a href="/solutions/dataops-software-for-data-contracts/" role="menuitem" class="header__submenu-link " data-astro-cid-6cq3ysut> Data Contracts   </a> </li><li role="none" class="header__submenu-item" data-astro-cid-6cq3ysut> <a href="/solutions/medallion/" role="menuitem" class="header__submenu-link " data-astro-cid-6cq3ysut> Medallion Data Architecture   </a> </li><li role="none" class="header__submenu-item" data-astro-cid-6cq3ysut> <a href="/solutions/automated-testing-and-monitoring/" role="menuitem" class="header__submenu-link " data-astro-cid-6cq3ysut> Data Observability   </a> </li><li role="none" class="header__submenu-item" data-astro-cid-6cq3ysut> <a href="/solutions/datagovops/" role="menuitem" class="header__submenu-link " data-astro-cid-6cq3ysut> DataGovOps   </a> </li> </ul> </li> <li role="none" class="header__submenu-feat" data-astro-cid-6cq3ysut> <span class="header__submenu-feat-eyebrow" data-astro-cid-6cq3ysut>Compare</span> <span class="header__submenu-feat-title" data-astro-cid-6cq3ysut>Every data quality tool, one matrix</span> <span class="header__submenu-feat-body" data-astro-cid-6cq3ysut>Head-to-head against TestGen, capability by capability, sourced.</span> <a href="/comparisons/" role="menuitem" class="header__submenu-feat-cta" data-astro-cid-6cq3ysut> Open the comparisons <svg width="1em" height="1em" viewBox="0 0 24 24" class="header__submenu-feat-arrow" data-astro-cid-6cq3ysut="true" data-icon="arrow-right">   <use href="#ai:local:arrow-right"></use>  </svg> </a> </li> </ul> </li><li role="none" class="header__menu-item" data-astro-cid-6cq3ysut> <button type="button" role="menuitem" aria-haspopup="true" aria-expanded="false" class="header__menu-link header__menu-trigger " data-astro-cid-6cq3ysut> Resources  <svg width="1em" height="1em" viewBox="0 0 24 24" class="header__menu-chevron" data-astro-cid-6cq3ysut="true" data-icon="chevron-down">   <use href="#ai:local:chevron-down"></use>  </svg> </button> <ul class="header__submenu header__submenu--wide header__submenu--feat" data-astro-cid-6cq3ysut> <li role="none" class="header__submenu-item" data-astro-cid-6cq3ysut> <div class="header__submenu-title" data-astro-cid-6cq3ysut> <svg width="1em" height="1em" viewBox="0 0 24 24" class="header__submenu-icon" data-astro-cid-6cq3ysut="true" data-icon="book-open">   <symbol id="ai:local:book-open"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 6.042A8.97 8.97 0 0 0 6 3.75c-1.052 0-2.062.18-3 .512v14.25A9 9 0 0 1 6 18c2.305 0 4.408.867 6 2.292m0-14.25a8.97 8.97 0 0 1 6-2.292c1.052 0 2.062.18 3 .512v14.25A9 9 0 0 0 18 18a8.97 8.97 0 0 0-6 2.292m0-14.25v14.25"/></symbol><use href="#ai:local:book-open"></use>  </svg> Media </div> <ul class="header__submenu-col" data-astro-cid-6cq3ysut> <li role="none" class="header__submenu-item" data-astro-cid-6cq3ysut> <a href="/blog/" role="menuitem" class="header__submenu-link " data-astro-cid-6cq3ysut> Blog  <span class="header__submenu-count" data-astro-cid-6cq3ysut>422 posts</span> </a> </li><li role="none" class="header__submenu-item" data-astro-cid-6cq3ysut> <a href="/blog/tags/on-demand-webinar/" role="menuitem" class="header__submenu-link " data-astro-cid-6cq3ysut> Webinars  <span class="header__submenu-count" data-astro-cid-6cq3ysut>71 recordings</span> </a> </li><li role="none" class="header__submenu-item" data-astro-cid-6cq3ysut> <a href="/white-papers/" role="menuitem" class="header__submenu-link " data-astro-cid-6cq3ysut> White Papers  <span class="header__submenu-count" data-astro-cid-6cq3ysut>22 papers</span> </a> </li><li role="none" class="header__submenu-item" data-astro-cid-6cq3ysut> <a href="/blog/tags/case-studies/" role="menuitem" class="header__submenu-link " data-astro-cid-6cq3ysut> Customer Stories  <span class="header__submenu-count" data-astro-cid-6cq3ysut>13 stories</span> </a> </li><li role="none" class="header__submenu-item" data-astro-cid-6cq3ysut> <a href="/blog/tags/podcast/" role="menuitem" class="header__submenu-link " data-astro-cid-6cq3ysut> Podcasts  <span class="header__submenu-count" data-astro-cid-6cq3ysut>28 episodes</span> </a> </li><li role="none" class="header__submenu-item" data-astro-cid-6cq3ysut> <a href="https://docs.datakitchen.io/" role="menuitem" class="header__submenu-link " target="_blank" rel="noopener" data-astro-cid-6cq3ysut> Documentation  <span class="header__submenu-count" data-astro-cid-6cq3ysut>docs.datakitchen.io</span> </a> </li> </ul> </li><li role="none" class="header__submenu-item" data-astro-cid-6cq3ysut> <div class="header__submenu-title" data-astro-cid-6cq3ysut> <svg width="1em" height="1em" viewBox="0 0 24 24" class="header__submenu-icon" data-astro-cid-6cq3ysut="true" data-icon="academic-cap">   <symbol id="ai:local:academic-cap"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M4.26 10.147a60 60 0 0 0-.491 6.347A48.6 48.6 0 0 1 12 20.904a48.6 48.6 0 0 1 8.232-4.41 61 61 0 0 0-.491-6.347m-15.482 0a51 51 0 0 0-2.658-.813A60 60 0 0 1 12 3.493a60 60 0 0 1 10.399 5.84 51 51 0 0 0-2.658.814m-15.482 0A51 51 0 0 1 12 13.489a50.7 50.7 0 0 1 7.74-3.342M6.75 15a.75.75 0 1 0 0-1.5.75.75 0 0 0 0 1.5m0 0v-3.675A55 55 0 0 1 12 8.443m-7.007 11.55A5.98 5.98 0 0 0 6.75 15.75v-1.5"/></symbol><use href="#ai:local:academic-cap"></use>  </svg> Learn </div> <ul class="header__submenu-col" data-astro-cid-6cq3ysut> <li role="none" class="header__submenu-item" data-astro-cid-6cq3ysut> <a href="/what-is/" role="menuitem" class="header__submenu-link " data-astro-cid-6cq3ysut> What is…  <span class="header__submenu-count" data-astro-cid-6cq3ysut>3 explainers</span> </a> </li><li role="none" class="header__submenu-item" data-astro-cid-6cq3ysut> <a href="/blog/periodic-table-of-data-quality/" role="menuitem" class="header__submenu-link " data-astro-cid-6cq3ysut> Periodic Table of Data Quality  <span class="header__submenu-count" data-astro-cid-6cq3ysut>132 checks</span> </a> </li><li role="none" class="header__submenu-item" data-astro-cid-6cq3ysut> <a href="/books/" role="menuitem" class="header__submenu-link " data-astro-cid-6cq3ysut> Free Books  <span class="header__submenu-count" data-astro-cid-6cq3ysut>4 books</span> </a> </li><li role="none" class="header__submenu-item" data-astro-cid-6cq3ysut> <a href="/certifications/" role="menuitem" class="header__submenu-link " data-astro-cid-6cq3ysut> Free Training  <span class="header__submenu-count" data-astro-cid-6cq3ysut>2 courses</span> </a> </li><li role="none" class="header__submenu-item" data-astro-cid-6cq3ysut> <a href="/answers/" role="menuitem" class="header__submenu-link " data-astro-cid-6cq3ysut> Answers  <span class="header__submenu-count" data-astro-cid-6cq3ysut>149 answers</span> </a> </li><li role="none" class="header__submenu-item" data-astro-cid-6cq3ysut> <a href="/manifestos/" role="menuitem" class="header__submenu-link " data-astro-cid-6cq3ysut> Manifestos  <span class="header__submenu-count" data-astro-cid-6cq3ysut>3 manifestos</span> </a> </li><li role="none" class="header__submenu-item" data-astro-cid-6cq3ysut> <a href="/dataops-maturity-model/" role="menuitem" class="header__submenu-link " data-astro-cid-6cq3ysut> DataOps Maturity Model  <span class="header__submenu-count" data-astro-cid-6cq3ysut>5 levels</span> </a> </li><li role="none" class="header__submenu-item" data-astro-cid-6cq3ysut> <a href="/comparisons/" role="menuitem" class="header__submenu-link " data-astro-cid-6cq3ysut> Compare Products  <span class="header__submenu-count" data-astro-cid-6cq3ysut>59 tools</span> </a> </li> </ul> </li> <li role="none" class="header__submenu-feat" data-astro-cid-6cq3ysut> <span class="header__submenu-feat-eyebrow" data-astro-cid-6cq3ysut>Most read</span> <span class="header__submenu-feat-title" data-astro-cid-6cq3ysut>The DataOps Cookbook</span> <span class="header__submenu-feat-body" data-astro-cid-6cq3ysut>The book that started all of this. Free, and no form in front of it.</span> <a href="/the-dataops-cookbook/" role="menuitem" class="header__submenu-feat-cta" data-astro-cid-6cq3ysut> Read the cookbook <svg width="1em" height="1em" viewBox="0 0 24 24" class="header__submenu-feat-arrow" data-astro-cid-6cq3ysut="true" data-icon="arrow-right">   <use href="#ai:local:arrow-right"></use>  </svg> </a> </li> </ul> </li><li role="none" class="header__menu-item" data-astro-cid-6cq3ysut> <button type="button" role="menuitem" aria-haspopup="true" aria-expanded="false" class="header__menu-link header__menu-trigger " data-astro-cid-6cq3ysut> Company  <svg width="1em" height="1em" viewBox="0 0 24 24" class="header__menu-chevron" data-astro-cid-6cq3ysut="true" data-icon="chevron-down">   <use href="#ai:local:chevron-down"></use>  </svg> </button> <ul class="header__submenu header__submenu--right header__submenu--feat" data-astro-cid-6cq3ysut> <li role="none" class="header__submenu-item" data-astro-cid-6cq3ysut>  <ul class="header__submenu-col" data-astro-cid-6cq3ysut> <li role="none" class="header__submenu-item" data-astro-cid-6cq3ysut> <a href="/about-datakitchen/" role="menuitem" class="header__submenu-link " data-astro-cid-6cq3ysut> About DataKitchen   </a> </li><li role="none" class="header__submenu-item" data-astro-cid-6cq3ysut> <a href="/about-datakitchen/#team" role="menuitem" class="header__submenu-link " data-astro-cid-6cq3ysut> Our Team   </a> </li><li role="none" class="header__submenu-item" data-astro-cid-6cq3ysut> <a href="/careers/" role="menuitem" class="header__submenu-link " data-astro-cid-6cq3ysut> Careers   </a> </li><li role="none" class="header__submenu-item" data-astro-cid-6cq3ysut> <a href="/partner-request/" role="menuitem" class="header__submenu-link " data-astro-cid-6cq3ysut> Partners   </a> </li><li role="none" class="header__submenu-item" data-astro-cid-6cq3ysut> <a href="/contact-us/" role="menuitem" class="header__submenu-link " data-astro-cid-6cq3ysut> Contact Us   </a> </li> </ul> </li> <li role="none" class="header__submenu-feat" data-astro-cid-6cq3ysut> <span class="header__submenu-feat-eyebrow" data-astro-cid-6cq3ysut>Work with us</span> <span class="header__submenu-feat-title" data-astro-cid-6cq3ysut>Every DataKitchen service, one page</span> <span class="header__submenu-feat-body" data-astro-cid-6cq3ysut>Consulting, assessments, training, and data engineering, and which one fits your team.</span> <a href="/services/" role="menuitem" class="header__submenu-feat-cta" data-astro-cid-6cq3ysut> See all services <svg width="1em" height="1em" viewBox="0 0 24 24" class="header__submenu-feat-arrow" data-astro-cid-6cq3ysut="true" data-icon="arrow-right">   <use href="#ai:local:arrow-right"></use>  </svg> </a> </li> </ul> </li><li role="none" class="header__menu-item" data-astro-cid-6cq3ysut> <a href="/pricing/" role="menuitem" class="header__menu-link " data-astro-cid-6cq3ysut> Pricing  </a>  </li> </ul>  <div class="header__actions" data-astro-cid-6cq3ysut> <a href="/install/testgen/" target="_self" class="button button--base button--primary flex-auto" data-astro-cid-j6ocf6pu> Install Open Source </a> </div> </nav> </div> </header><main>   <section id="post-intro" class="section section--padded section--none bg-neutral-50 dark:bg-neutral-900" data-astro-cid-5lyysmr3> <div class="section__bg" style="height:100%" data-astro-cid-5lyysmr3></div> <div class="container" data-astro-cid-5lyysmr3>  <div class="row" data-astro-cid-c24aakuj>  <div class="col col-span-12 lg:col-span-12" data-astro-cid-c5p5tevn>  <header class="post-header" data-astro-cid-l7baz45s> <h1 class="post-header__title" data-astro-cid-l7baz45s> The 2026 Open-Source Data Quality and Data Observability Landscape </h1>  <p class="post-header__description" data-speakable data-astro-cid-l7baz45s>A map of the open-source data quality and data observability tools in 2026, what changed when GX Cloud shut down and Boomi bought Elementary, and how to tell a full open-source product from a trial.</p> <p class="page-header__text" data-astro-cid-l7baz45s> Written by  <a href="/blog/authors/chris-bergh/" data-astro-cid-l7baz45s>Chris Bergh</a> on October 28, 2025, updated November 23, 2026 </p> </header> <div class="post-header__tags" data-astro-cid-l7baz45s> <a href="/blog/tags/data-quality/" class="badge capitalize badge--neutral badge--base" data-astro-cid-gysip5ha> Data Quality </a><a href="/blog/tags/dataops/" class="badge capitalize badge--neutral badge--base" data-astro-cid-gysip5ha> DataOps </a><a href="/blog/tags/open-source/" class="badge capitalize badge--neutral badge--base" data-astro-cid-gysip5ha> Open Source </a><a href="/blog/tags/data-observability/" class="badge capitalize badge--neutral badge--base" data-astro-cid-gysip5ha> Data Observability </a><a href="/blog/tags/dataops-testgen/" class="badge capitalize badge--neutral badge--base" data-astro-cid-gysip5ha> DataOps TestGen </a> </div> </div>  </div>  </div> </section> <div class="bp-hero-img" data-astro-cid-ssdmjifj> <img src="/images/blog/2025/10/Open-Source-Data-Quality-and-Data-Observability-2026.webp" alt="The 2026 Open-Source Data Quality and Data Observability Landscape" class="mx-auto max-w-[61rem] w-full rounded-lg" width="1220" height="657" loading="eager" fetchpriority="high" data-astro-cid-ssdmjifj> </div><div class="bp-takeaways-wrap" data-astro-cid-ssdmjifj> <details class="bp-takeaways" data-astro-cid-ssdmjifj> <summary class="bp-takeaways__summary" data-astro-cid-ssdmjifj> <h2 class="bp-takeaways__title" data-astro-cid-ssdmjifj>Key points</h2> </summary> <div class="bp-takeaways__body" data-astro-cid-ssdmjifj> <ul class="bp-takeaways__list" data-astro-cid-ssdmjifj> <li data-astro-cid-ssdmjifj>Open-source data quality software has split into two jobs: testing, which checks whether data content is correct, and observability, which watches tables over time for freshness, volume, and schema change. Most tools do one or the other.</li><li data-astro-cid-ssdmjifj>The main open-source options are dbt tests, Elementary, Great Expectations&#39; GX Core, and DataKitchen&#39;s DataOps TestGen and DataOps Observability. Soda Core and DQOps, often listed with them, are now source-available rather than open source: Soda Core under the Elastic License 2.0 since January 2026, DQOps under the Business Source License 1.1 since July 2025.</li><li data-astro-cid-ssdmjifj>Great Expectations, the framework that started structured data testing, lost its commercial product in 2026. GX Cloud shut down on June 1, 2026 after the company was acquired, and customers got about 30 days to migrate. The open-source GX Core project continues under Fivetran stewardship. Elementary, the most-adopted dbt-native observability project, was acquired by Boomi on October 19, 2026.</li><li data-astro-cid-ssdmjifj>The tools differ most in how tests get created. dbt, Soda, and Great Expectations expect every rule hand-written in YAML or SQL; DQOps ships roughly 150 built-in checks; TestGen generates its tests from profiling results.</li><li data-astro-cid-ssdmjifj>The real constraint on open source in production is coverage, not capability. A tool that makes you hand-author every rule will never cover a 4,000-table warehouse however good its rule engine is.</li><li data-astro-cid-ssdmjifj>A data quality tool an AI assistant cannot call is a dashboard. A complete Model Context Protocol (MCP) interface, covering the whole loop from profiling to monitoring with write access under the user&#39;s own role, lets an agent do the work instead of narrating it. TestGen&#39;s MCP server exposes 122 tools across eight stages, 117 of them in the open-source edition.</li><li data-astro-cid-ssdmjifj>AI raised the stakes because bad data now propagates into decisions automatically rather than stopping at a dashboard a human reads. The failure mode changed from a wrong chart somebody notices to thousands of decisions nobody audits.</li> </ul> </div> </details> </div><article class="bp-body basic-text basic-text--lg" data-pagefind-body data-astro-cid-ssdmjifj>  <p>A guide for data engineers, data quality professionals, and data team leaders. First published October 2025. Updated October 2026 for the GX Cloud shutdown and the Elementary acquisition, and November 2026 to correct the Soda Core and DQOps licenses and add Databricks Labs DQX.</p>
+<p><em>Your LLM just told the CEO that revenue is up 40% when it’s actually down. Your analytic engineers are vibe coding late into the night. Your predictive models, once your pride and joy, are degrading faster than you can debug them. And nobody trusts your standard reports. Welcome to 2026, where bad data doesn’t stop at a broken dashboard. It gets fed to a model that acts on it.</em></p>
+<p>AI turns a data quality problem into a volume problem. A schema drift that used to mean one broken report now means thousands of wrong predictions before anyone looks. The validation you postponed trained your model to be confidently wrong at scale. Your engineers are spot-checking tables by hand while the models consume data faster than any human can read it. The executives who asked for “AI transformation” now want to know why the models produce nonsense. And the observability platform you bought? It tells you what broke after the model has already made 10,000 bad decisions.</p>
+<p>Here is the bind. AI demands clean data at the exact moment when volume, source count, and complexity have put clean data out of reach for a team writing SQL tests by hand. The pipelines retrain hourly, pull from hundreds of sources, and decide in milliseconds. Your test suite is still written like it’s 2015. The enterprise vendors will take six figures to tell you what you already know: your data is broken.</p>
+<p>This guide maps the open-source alternative. It defines the two categories, compares the tools, and explains what changed in 2026 when the best-known project in the category lost its commercial product in 30 days.</p>
+<h2 id="from-hope-based-data-to-observability-driven-trust">From Hope-Based Data to Observability-Driven Trust</h2>
+<p>Five years ago, most data teams ran on hope. They hoped the source systems behaved, that joins stayed aligned, and that nobody silently changed a schema. Testing, where it existed, was manual and reactive.</p>
+<p>Then came the first wave of structured testing frameworks. Great Expectations brought the software habit of hand-written tests into analytics. That was the start of a shift: from “data should work” to “let’s prove it does.”</p>
+<p>Great Expectations itself did not make it through 2026 intact. The company was acquired, and GX Cloud, its commercial product, <a href="/blog/when-the-cloud-goes-dark-a-note-to-great-expectations-customers/">shut down on June 1, 2026</a>. Customers got about 30 days’ notice. The open-source GX Core project continues under Fivetran stewardship, so the framework that started the discipline is still there. The business built on top of it is not.</p>
+<p>By 2020, the conversation had expanded to data observability: continuous monitoring of freshness, volume, schema, and anomalies in production. Closed-source tools such as Monte Carlo, Databand, and Acceldata made it mainstream.</p>
+<p>Now, in 2026, the open-source projects have caught up. <strong>Elementary</strong>, <strong>dbt tests</strong>, and <strong>GX Core</strong>, alongside DataKitchen’s own <strong>DataOps TestGen</strong> and <strong>DataOps Observability</strong>, deliver what used to sit behind an enterprise license. <a href="/answers/what-is-data-testing/">Data quality testing</a> and data observability are converging on one expectation: pipelines that prove their own reliability, the way modern software does.</p>
+<h2 id="why-open-source-matters">Why Open Source Matters</h2>
+<p>Open source changes who holds the power in data tooling. You can read how a test runs, how a metric is computed, and how an alert fires. You can add your own test types or contribute them back. You can wire the tool into dbt, Airflow, or Dagster without waiting on a vendor’s integration roadmap. You can pick up connectors and checks that peers in other industries already wrote. And you can try all of it without a license conversation.</p>
+<p>Open-source adoption has its own problems: fragmented tools, uneven test coverage, and thin governance. DataKitchen’s tools answer those by putting tests, monitoring, and <a href="/blog/webinar-a-guide-to-the-six-types-of-data-quality-dashboards/">scorecards</a> under one process, so you keep the transparency and add the structure a production pipeline needs.</p>
+<h2 id="mapping-the-open-source-data-quality-and-observability-landscape">Mapping the Open-Source Data Quality and Observability Landscape</h2>
+<p>Open-source tools in this space fall into two categories: <strong>data quality software</strong> and <strong>data observability software</strong>. The last column in each table is new for 2026. It answers the question the GX Cloud shutdown taught everyone to ask: how much of the product do you get if the company behind it disappears tomorrow?</p>
+<h3 id="open-source-data-quality-testing-software">Open Source Data Quality Testing Software</h3>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Open Source Data Quality Tool</th><th>Description</th><th>Comment</th><th>Open Source: Command Line / DSL</th><th>Open Source: UI</th><th>Auto-Generate Data Quality Tests</th><th>Full Product in Open Source?</th></tr></thead><tbody><tr><td>DataOps TestGen: <a href="https://github.com/DataKitchen/dataops-testgen">github.com/DataKitchen/dataops-testgen</a></td><td>Open-source data quality tool that profiles tables, generates tests from the profiles, and runs them on a schedule, with a web UI and freshness, volume, and schema monitoring. Apache 2.0.</td><td>Generates most tests instead of requiring hand-written rules. Same engine and UI in the open-source and enterprise editions.</td><td>yes</td><td>yes</td><td>yes</td><td>yes</td></tr><tr><td>Great Expectations: <a href="https://github.com/great-expectations/great_expectations">github.com/great-expectations/great_expectations</a></td><td>A Python-based framework to define “expectations” about your data (validations/tests/assertions), run them, document outcomes, and monitor data quality over time.</td><td>The framework that started the category; heavy to maintain. GX Core continues under Fivetran. The UI and scheduler were GX Cloud, which <a href="/blog/when-the-cloud-goes-dark-a-note-to-great-expectations-customers/">shut down June 1, 2026</a>.</td><td>yes</td><td>no</td><td>no</td><td>partial</td></tr><tr><td>Soda Core: <a href="https://github.com/sodadata/soda-core">github.com/sodadata/soda-core</a></td><td>CLI + Python library for data quality testing, source-available under the <a href="https://github.com/sodadata/soda-core/blob/main/LICENSE">Elastic License 2.0</a> since January 2026: using SodaCL (checks language) to scan datasets for missing/invalid/unexpected values.</td><td>Really, a DSL (domain-specific language) to write data quality tests. The UI and alerting are Soda Cloud. Not open source since the move to the Elastic License 2.0, which bars offering it as a managed service.</td><td>yes</td><td>no</td><td>no</td><td>partial</td></tr><tr><td>Deequ: <a href="https://github.com/awslabs/deequ">github.com/awslabs/deequ</a></td><td>Scala library (Spark-based) by AWS Labs: define constraints/tests on DataFrames, compute metrics, detect anomalies/constraints violations at scale.</td><td>Very good for big-data / Spark environments; less so for lighter warehousing without Spark.</td><td>yes</td><td>no</td><td>no</td><td>yes</td></tr><tr><td>DataQualityDashboard: <a href="https://github.com/OHDSI/DataQualityDashboard">github.com/OHDSI/DataQualityDashboard</a></td><td>Focused on observational health data (OMOP CDM) but generalizable: runs systematic data quality checks (completeness, consistency) via defined check types.</td><td>DataQualityDashboard is an R package</td><td>yes</td><td>yes</td><td>no</td><td>yes</td></tr><tr><td>DQOps: <a href="https://github.com/dqops/dqo">github.com/dqops/dqo</a></td><td>Data quality monitoring platform: ~150 built-in table/column checks, dashboards, incident grouping, notifications for freshness/timeliness.</td><td>Source-available, not open source: the free edition <a href="https://github.com/dqops/dqo/releases/tag/v1.12.0">moved to the Business Source License 1.1 in version 1.12.0</a> (July 2025). It is also limited to a few tables, so it works as a demo of the enterprise product rather than a deployment.</td><td>yes</td><td>yes</td><td>no</td><td>no (source-available demo)</td></tr><tr><td>Databricks Labs DQX: <a href="https://github.com/databrickslabs/dqx">github.com/databrickslabs/dqx</a></td><td>PySpark data quality framework for Databricks: 80+ built-in row and dataset checks in YAML, JSON, or Python, a profiler that proposes candidate rules, quarantine of failing rows, and streaming and Lakeflow pipeline support.</td><td>Source-available, not open source: the <a href="https://github.com/databrickslabs/dqx/blob/main/LICENSE">Databricks License</a> allows use only with Databricks services, and Databricks Labs offers no SLA. A good fit for a Databricks-only shop. See <a href="/comparisons/datakitchen-vs-databricks-dqx/">TestGen vs DQX</a>.</td><td>yes</td><td>beta (Databricks App)</td><td>partial</td><td>no (Databricks only)</td></tr><tr><td>SQLFluff: <a href="https://github.com/sqlfluff/sqlfluff">github.com/sqlfluff/sqlfluff</a></td><td>A dialect-flexible SQL linter and auto-formatter designed for ELT/DBT codebases; supports templating (Jinja, dbt), multi-dialect SQL.</td><td>Linting of SQL is NOT data quality, more like code quality</td><td>yes</td><td>no</td><td>no</td><td>yes</td></tr><tr><td>CSVPath: <a href="https://www.csvpath.org">www.csvpath.org</a></td><td>A data file feeds a quality management framework centered around data identification, validation, and descriptive and lineage metadata production</td><td>A new player with a unique twist and a narrow focus on enterprise file feeds.</td><td>yes</td><td>yes</td><td>no</td><td>yes</td></tr></tbody></table>
+<h3 id="open-source-data-observability-software">Open Source Data Observability Software</h3>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Open Source Data Observability Tool</th><th>Description</th><th>Comment</th><th>Open Source: Command Line / DSL</th><th>Open Source: UI</th><th>Auto-Generate Data Quality Tests</th><th>Full Product in Open Source?</th></tr></thead><tbody><tr><td>DataOps Observability: <a href="https://github.com/DataKitchen/data-observability-installer">github.com/DataKitchen/data-observability-installer</a></td><td>Open-source observability for data journeys: collects run, test, and timing events from every tool in a pipeline through agents and a REST API, with a web UI, timeline view, and rule-based alerts. Apache 2.0.</td><td>Monitors the chain of tools behind a report rather than one table at a time. Same UI in the open-source and enterprise editions.</td><td>yes</td><td>yes</td><td>no (integrates with DataOps TestGen)</td><td>yes</td></tr><tr><td>Elementary: <a href="https://github.com/elementary-data/elementary">github.com/elementary-data/elementary</a></td><td>“dbt-native” data observability: a dbt package plus CLI that runs tests, tracks anomalies, generates a static report, and sends alerts.</td><td>Good fit for a dbt-plus-warehouse stack; lighter weight. The open-source package emits a static report; the live UI and alert routing are Elementary Cloud. Acquired by Boomi on October 19, 2026. Elementary says the open-source package continues and Elementary Cloud stays standalone, for now; the roadmap is now Boomi’s.</td><td>yes</td><td>static report</td><td>no</td><td>partial</td></tr><tr><td>OpenMetadata: <a href="https://github.com/open-metadata/OpenMetadata">github.com/open-metadata/OpenMetadata</a></td><td>A unified metadata platform: supports data discovery, lineage, governance, and includes data quality testing/test-suites, metrics, and dashboards.</td><td>Strong “observability + governance” angle; growing quickly. The full web UI ships in open source; Collate sells a hosted edition.</td><td>yes</td><td>yes</td><td>no</td><td>yes</td></tr><tr><td>ODD Platform: <a href="https://github.com/opendatadiscovery/odd-platform">github.com/opendatadiscovery/odd-platform</a></td><td>Open-source data discovery and observability platform: includes a data quality dashboard, integration with DQ frameworks, and a metadata graph.</td><td>Less mature than some, but aligns with the observability story rather than pure DQ. Ships its own web UI.</td><td>yes</td><td>yes</td><td>no</td><td>yes</td></tr><tr><td>Prometheus: <a href="https://github.com/prometheus/prometheus">github.com/prometheus/prometheus</a></td><td>Time-series monitoring and alerting system for metrics collection and analysis.</td><td>Very mature; only partial data observability (logs/metrics), no task, subtasks, no schedules, no process lineage</td><td>yes</td><td>no</td><td>no</td><td>yes</td></tr><tr><td>Grafana: <a href="https://github.com/grafana/grafana">github.com/grafana/grafana</a></td><td>A visualization and dashboard platform for metrics/logs/traces integration. Used with Prometheus.</td><td>Extremely mature; default UI layer for IT observability stacks.</td><td>no</td><td>yes</td><td>no</td><td>yes</td></tr></tbody></table>
+<h2 id="what-the-gx-cloud-shutdown-says-about-the-rest-of-this-list">What the GX Cloud Shutdown Says About the Rest of This List</h2>
+<p>The Great Expectations story changes how you should read the two tables above. Most of these projects are not one product. They are an open-source core plus a commercial layer, and the commercial layer is usually where the UI, the scheduler, the alert routing, and the dashboards live. Soda and Elementary both pair a free core with a hosted cloud, and Soda has already moved its core from Apache 2.0 to the Elastic License 2.0, the first step a vendor takes when the free tier starts competing with the paid one. Elementary is now the test case. Boomi acquired it in October 2026, terms not disclosed. Elementary says the hosted product stays standalone and existing contracts are unchanged, for now, and “for now” is the phrase to plan around. The dbt package is still on GitHub. Whether it keeps getting the attention of a team that now reports to an integration vendor is the question every Elementary user should ask this quarter. DQOps limits its free edition to a handful of tables, and since July 2025 that edition is under the Business Source License 1.1, which lets you read the code but is not an open-source license. Great Expectations put the whole operating experience in GX Cloud, and on June 1, 2026 that experience stopped existing. The Python framework survived. Everything a team had built on the paid product had 30 days to go somewhere else.</p>
+<p>So the question to ask of every row is not “is it open source?” It is “what does the open-source edition do on its own, the day the company behind it gets acquired?”</p>
+<p>If the answer is “run tests from the command line and write results to a folder,” you are one funding event away from rebuilding your data quality program. That is not a knock on any of these engineers. It is what venture-funded open source looks like from the inside: the free tier is the top of a funnel, and funnels get sold. We wrote TestGen the other way around. The open-source edition and the enterprise edition run the same engine, the same UI, the same test generation. And it comes from a company that has been <a href="/blog/when-the-cloud-goes-dark-a-note-to-great-expectations-customers/">profitable since 2013 with no investors</a>. The 30-day email is the failure mode we built the company to avoid sending.</p>
+<h2 id="the-brutal-truth-about-open-source-data-quality-in-the-age-of-ai">The Brutal Truth About Open Source Data Quality in the Age of AI</h2>
+<p>AI moves fast, and its appetite for data has broken the traditional approach to quality. While your engineers write test cases one SQL query at a time, bad data reaches the models at volumes nobody is checking. The math does not work. An AI pipeline needs <a href="/blog/scaling-data-reliability-the-definitive-guide-to-test-coverage/">full test coverage</a>: two tests per column, three per table, across hundreds or thousands of tables, maintained as schemas change and data patterns shift. By the time you have written tests for table 10, tables one through nine have changed under you. And the LLM downstream is answering questions with whatever it was given.</p>
+<p>The established frameworks, Great Expectations, Soda Core, Deequ, and dbt tests, are solid engineering built for a slower time, when a human had room to think about test design. They demand setup, skill, and above all time, which is the thing an AI development cycle does not have. Models retrain daily. Source counts keep climbing. AI made data quality more necessary and harder to get by hand in the same year. Engineers burn out chasing a standard the tools cannot help them reach, and predictive models that used to work fail because the assumptions underneath them no longer hold.</p>
+<p>What you need is not another framework that takes months to set up, or another dashboard that looks good and changes nothing. You need tools that fight AI with AI. Tools that generate broad test coverage in hours. Tools a non-engineer can use to add a check. Tools that let you show a stakeholder a problem before it lands instead of explaining it afterward. The hand-written approach to data quality is as dated as hand-coding HTML. That is the gap DataOps TestGen and DataOps Observability were built to fill.</p>
+<h2 id="the-ai-has-to-be-able-to-call-the-tool">The AI Has to Be Able to Call the Tool</h2>
+<p>“Fight AI with AI” has a second half that most of this list misses. Your assistant can write a sonnet about the sales pipeline. It cannot tell you whether the sales table loaded this morning, because nothing on this list hands it that information. That is the job of the Model Context Protocol (MCP): an open standard that lets Claude, Cursor, Copilot, or an agent you build call a system’s functions directly, with real data and real history instead of whatever you pasted into a chat window.</p>
+<p>“Has an MCP server” is not the bar. Complete is the bar. A read-only server that returns a quality score is a demo. If the assistant can see a failed test but cannot read the profile behind it, generate a replacement, run it, record the disposition, and set a monitor, then a human is still doing the loop by hand. The AI is narrating. TestGen’s MCP server covers the whole loop: 122 tools across eight stages, discover, profile, hygiene, test, run, monitor, score, and operate. Every tool runs under the connected person’s existing TestGen role, every tool that writes is marked as such, and anything the assistant changes lands in the UI and the logs like any other operation. All but five ship in the open-source edition under Apache 2.0, where the loop has been complete since the <a href="/blog/testgen-mcp-cheat-sheet/">June 30, 2026 release</a>.</p>
+<p>So ask every vendor on this list two questions: how many MCP tools, and how many of them can write? A chat window bolted onto the product is not an answer. It composes with nothing, and it is not what your autonomous agent will call next year.</p>
+<p>In 2026, a data quality tool your assistant cannot call is a dashboard.</p>
+<h2 id="the-future-of-open-source-data-reliability-dataops">The Future of Open-Source Data Reliability: DataOps</h2>
+<p>Automation and AI will push the line further. Machine-learning models already generate tests, detect anomalies, and predict failures. Soon, generated tests will cover far more ground than any team can author by hand. At the same time, <a href="/blog/flip-the-script-on-data-quality-shift-left-shift-down-and-take-control/">shift-left testing, which embeds quality checks early in development, and shift-down testing</a>, which connects quality results to leadership dashboards, will merge into one continuous feedback loop.</p>
+<p>The teams that master that loop will stop checking quality after the fact. They will design for trust from the start. Open-source frameworks, run with DataOps discipline, are the foundation.</p>
+<h2 id="conclusion">Conclusion</h2>
+<p>The open-source shift in data quality and data observability has already happened. You have access to transparent, community-built tools that match or beat proprietary systems. What remains is coordination: linking those tools into one automated process that tests, monitors, and reports on every dataset. And, after 2026, one more check: making sure the open-source edition you adopt is the whole product and not a trial.</p>
+<div class="markdown-alert markdown-alert-tip" dir="auto">
+<p class="markdown-alert-title" dir="auto"><svg class="octicon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 1.5c-2.363 0-4 1.69-4 3.75 0 .984.424 1.625.984 2.304l.214.253c.223.264.47.556.673.848.284.411.537.896.621 1.49a.75.75 0 0 1-1.484.211c-.04-.282-.163-.547-.37-.847a8.456 8.456 0 0 0-.542-.68c-.084-.1-.173-.205-.268-.32C3.201 7.75 2.5 6.766 2.5 5.25 2.5 2.31 4.863 0 8 0s5.5 2.31 5.5 5.25c0 1.516-.701 2.5-1.328 3.259-.095.115-.184.22-.268.319-.207.245-.383.453-.541.681-.208.3-.33.565-.37.847a.751.751 0 0 1-1.485-.212c.084-.593.337-1.078.621-1.489.203-.292.45-.584.673-.848.075-.088.147-.173.213-.253.561-.679.985-1.32.985-2.304 0-2.06-1.637-3.75-4-3.75ZM5.75 12h4.5a.75.75 0 0 1 0 1.5h-4.5a.75.75 0 0 1 0-1.5ZM6 15.25a.75.75 0 0 1 .75-.75h2.5a.75.75 0 0 1 0 1.5h-2.5a.75.75 0 0 1-.75-.75Z"></path></svg>TIP</p>
+<p>Looking for Commercial Data Quality or Data Observability Software? Read <a href="/blog/the-2026-data-quality-and-data-observability-commercial-software-landscape/">The 2026 Landscape</a></p>
+</div>
+<p>That coordination layer is what DataKitchen provides. TestGen profiles your database and generates 120-plus tests per table set with one click, then monitors freshness, volume, schema, and drift as part of the open-source edition. The scorecards and dashboards ship with it, so you are not spending a quarter building your own.</p>
+<p>The pricing is plain. The open-source edition is free for one user, one database connection, and one project. The core profiling, testing, and monitoring engine is free and open source. Enterprise adds team access, security, Commercial Pharma tests, source-data controls for AI, and support. <a href="/pricing/">TestGen Enterprise is $100 per user per month plus $100 per database connection per month</a>, with unlimited data and events. It comes from a company that has been profitable since 2013 and has never taken outside investment. Venture-backed competitors pivot pricing or sunset products when their investors need them to, and GX Cloud customers got about 30 days’ notice in 2026. There is no exit clock running on TestGen.</p>
+<p>More coverage, lower cost, and a vendor that will still be here. That is the whole pitch.</p>
+<div class="markdown-alert markdown-alert-tip" dir="auto">
+<p class="markdown-alert-title" dir="auto"><svg class="octicon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 1.5c-2.363 0-4 1.69-4 3.75 0 .984.424 1.625.984 2.304l.214.253c.223.264.47.556.673.848.284.411.537.896.621 1.49a.75.75 0 0 1-1.484.211c-.04-.282-.163-.547-.37-.847a8.456 8.456 0 0 0-.542-.68c-.084-.1-.173-.205-.268-.32C3.201 7.75 2.5 6.766 2.5 5.25 2.5 2.31 4.863 0 8 0s5.5 2.31 5.5 5.25c0 1.516-.701 2.5-1.328 3.259-.095.115-.184.22-.268.319-.207.245-.383.453-.541.681-.208.3-.33.565-.37.847a.751.751 0 0 1-1.485-.212c.084-.593.337-1.078.621-1.489.203-.292.45-.584.673-.848.075-.088.147-.173.213-.253.561-.679.985-1.32.985-2.304 0-2.06-1.637-3.75-4-3.75ZM5.75 12h4.5a.75.75 0 0 1 0 1.5h-4.5a.75.75 0 0 1 0-1.5ZM6 15.25a.75.75 0 0 1 .75-.75h2.5a.75.75 0 0 1 0 1.5h-2.5a.75.75 0 0 1-.75-.75Z"></path></svg>TIP</p>
+<p>Explore DataKitchen’s open-source projects: <a href="/install/testgen/">DataOps TestGen</a> and <a href="/products/dataops-observability/">DataOps Observability</a></p>
+</div>
+<hr>
+<h2 id="faq">FAQ</h2><div data-bp-faq=""><details class="bp-faq-item"><summary class="bp-faq-q"><h3 id="what-are-the-key-points-in-this-blog">What are the key points in this blog?</h3></summary><div class="bp-faq-a">
+<p>Open-source data quality software has split into two jobs: testing, which checks whether data content is correct, and observability, which watches tables over time for freshness, volume, and schema change. Most tools do one or the other. The post maps the main projects, including dbt tests, Soda Core, Elementary, DQOps, and DataOps TestGen, and argues that manual test authoring cannot keep pace with AI pipelines that retrain hourly.</p>
+</div></details><details class="bp-faq-item"><summary class="bp-faq-q"><h3 id="what-are-the-best-open-source-data-quality-tools-in-2026">What are the best open source data quality tools in 2026?</h3></summary><div class="bp-faq-a">
+<p>The main open-source options are dbt tests, Elementary, Great Expectations’ GX Core, and DataKitchen’s DataOps TestGen and DataOps Observability. Soda Core and DQOps, often listed with them, are now source-available rather than open source: Soda Core under the Elastic License 2.0 since January 2026, DQOps under the Business Source License 1.1 since July 2025. They differ most in how tests get created. dbt, Soda, and Great Expectations expect you to write every rule by hand in YAML or SQL. DQOps ships roughly 150 built-in table and column checks. TestGen generates its tests from profiling results instead.</p>
+</div></details><details class="bp-faq-item"><summary class="bp-faq-q"><h3 id="is-great-expectations-still-available-in-2026">Is Great Expectations still available in 2026?</h3></summary><div class="bp-faq-a">
+<p>The open-source framework is. GX Core continues as an Apache 2.0 project, and Fivetran took over stewardship of the project in May 2026. The commercial product, GX Cloud, <a href="/blog/when-the-cloud-goes-dark-a-note-to-great-expectations-customers/">shut down on June 1, 2026</a> after the company was acquired, and customers got about 30 days to migrate. FICO holds the assets and is not selling it. If you run GX Core, keep running it. If you paid for GX Cloud, the <a href="/comparisons/datakitchen-vs-great-expectations-gx-enterprise/">UI, scheduling, and dashboards</a> are gone.</p>
+</div></details><details class="bp-faq-item"><summary class="bp-faq-q"><h3 id="what-is-the-difference-between-data-quality-testing-and-data-observability">What is the difference between data quality testing and data observability?</h3></summary><div class="bp-faq-a">
+<p>Testing checks data content against rules: column formats, value ranges, referential integrity. <a href="/blog/data-quality-vs-data-observability-the-pets-and-cattle-of-your-data-estate/">Observability tracks table-level patterns over time</a>: whether a table updated on schedule, whether row counts moved unexpectedly, whether the schema shifted. A test compares your data to a number you typed. A monitor learns from history and flags deviation on its own. You need both, and most tools deliver only one.</p>
+</div></details><details class="bp-faq-item"><summary class="bp-faq-q"><h3 id="is-open-source-data-quality-software-good-enough-for-production">Is open source data quality software good enough for production?</h3></summary><div class="bp-faq-a">
+<p>Yes, and several of these projects run in production at large organizations today. <a href="/blog/scaling-data-reliability-the-definitive-guide-to-test-coverage/">The real constraint is not capability but coverage</a>: a tool that makes you hand-author every rule will never cover a 4,000-table warehouse, no matter how good the rule engine is. Pick on how tests get created and maintained rather than on the feature checklist.</p>
+</div></details><details class="bp-faq-item"><summary class="bp-faq-q"><h3 id="why-has-ai-made-data-quality-more-urgent">Why has AI made data quality more urgent?</h3></summary><div class="bp-faq-a">
+<p>Because bad data now propagates into decisions automatically rather than stopping at a dashboard a human reads. An LLM given wrong numbers will state them confidently to whoever asked. Pipelines that retrain on a schedule consume errors before anyone reviews them. The failure mode changed from a wrong chart somebody notices to thousands of decisions nobody audits.</p>
+</div></details><details class="bp-faq-item"><summary class="bp-faq-q"><h3 id="how-much-does-open-source-data-quality-software-cost-to-run">How much does open source data quality software cost to run?</h3></summary><div class="bp-faq-a">
+<p>The software is free, but the real costs are compute and staff time. Tests run as SQL inside your warehouse, so you pay your warehouse for that execution. The larger hidden cost is authoring: hand-writing rules for every column is engineering time that scales with your table count. <a href="/products/dataops-testgen/">Tools that generate tests from profiling</a> shift that cost from people to machines.</p>
+</div></details></div><h2 id="another-good-source">Another good source</h2>
+<p>For a list of tools, check out <a href="https://toolsfordata.com/lists/data-quality-tools/">Tools for Data’s list of data quality tools</a>. It is a great source.</p>       <div class="bp-comparison-pills" data-comparison-pills-source data-astro-cid-ssdmjifj> <p class="bp-comparison-pills__eyebrow" data-astro-cid-ssdmjifj>Comparisons</p> <p class="bp-comparison-pills__title" data-astro-cid-ssdmjifj>DataKitchen TestGen vs the field</p> <p class="bp-comparison-pills__subhead" data-astro-cid-ssdmjifj>Head-to-head against every major data quality and observability vendor.</p> <div class="prd-cmp-toolbar" data-astro-cid-7ikjviqu> <div class="prd-cmp-search" data-astro-cid-7ikjviqu> <svg class="prd-cmp-search__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-astro-cid-7ikjviqu><path d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607" data-astro-cid-7ikjviqu></path></svg> <input id="prd-cmp-q" type="search" autocomplete="off" spellcheck="false" placeholder="Filter vendors (Monte Carlo, Soda, Collibra…)" aria-label="Filter comparison vendors" data-astro-cid-7ikjviqu> <span id="prd-cmp-count" class="prd-cmp-search__count" title="Comparison vendors" aria-label="59 comparison vendors" data-astro-cid-7ikjviqu>59</span> </div> <a href="/comparisons/" class="prd-cmp-seeall" data-astro-cid-7ikjviqu>See all comparisons →</a> </div> <div id="prd-cmp-pills" class="prd-cmp-pills" role="list" data-prd-cmp-mobile-cap="0" data-prd-cmp-desktop-cap="8" data-astro-cid-7ikjviqu> <a href="/comparisons/datakitchen-vs-acceldata/" class="prd-cmp-pill" role="listitem" data-prd-cmp-pill data-haystack="acceldata" data-astro-cid-7ikjviqu>Acceldata</a><a href="/comparisons/datakitchen-vs-alation/" class="prd-cmp-pill" role="listitem" data-prd-cmp-pill data-haystack="alation" data-astro-cid-7ikjviqu>Alation</a><a href="/comparisons/datakitchen-vs-amundsen/" class="prd-cmp-pill" role="listitem" data-prd-cmp-pill data-haystack="amundsen" data-astro-cid-7ikjviqu>Amundsen</a><a href="/comparisons/datakitchen-vs-anomalo/" class="prd-cmp-pill" role="listitem" data-prd-cmp-pill data-haystack="anomalo" data-astro-cid-7ikjviqu>Anomalo</a><a href="/comparisons/datakitchen-vs-apache-atlas/" class="prd-cmp-pill" role="listitem" data-prd-cmp-pill data-haystack="apache atlas" data-astro-cid-7ikjviqu>Apache Atlas</a><a href="/comparisons/datakitchen-vs-ataccama-one/" class="prd-cmp-pill" role="listitem" data-prd-cmp-pill data-haystack="ataccama one" data-astro-cid-7ikjviqu>Ataccama ONE</a><a href="/comparisons/datakitchen-vs-atlan/" class="prd-cmp-pill" role="listitem" data-prd-cmp-pill data-haystack="atlan" data-astro-cid-7ikjviqu>Atlan</a><a href="/comparisons/datakitchen-vs-aws-glue-data-quality/" class="prd-cmp-pill" role="listitem" data-prd-cmp-pill data-haystack="aws glue data quality" data-astro-cid-7ikjviqu>AWS Glue Data Quality</a><a href="/comparisons/datakitchen-vs-bigeye/" class="prd-cmp-pill" role="listitem" data-prd-cmp-pill data-haystack="bigeye" data-astro-cid-7ikjviqu>Bigeye</a><a href="/comparisons/datakitchen-vs-coalesce/" class="prd-cmp-pill" role="listitem" data-prd-cmp-pill data-haystack="coalesce" data-astro-cid-7ikjviqu>Coalesce</a><a href="/comparisons/datakitchen-vs-synq/" class="prd-cmp-pill" role="listitem" data-prd-cmp-pill data-haystack="coalesce quality (formerly synq)" data-astro-cid-7ikjviqu>Coalesce Quality (formerly SYNQ)</a><a href="/comparisons/datakitchen-vs-collibra-dq-observability/" class="prd-cmp-pill" role="listitem" data-prd-cmp-pill data-haystack="collibra dq &amp; observability" data-astro-cid-7ikjviqu>Collibra DQ &amp; Observability</a><a href="/comparisons/datakitchen-vs-csvpath/" class="prd-cmp-pill" role="listitem" data-prd-cmp-pill data-haystack="csvpath" data-astro-cid-7ikjviqu>CSVPath</a><a href="/comparisons/datakitchen-vs-data-world/" class="prd-cmp-pill" role="listitem" data-prd-cmp-pill data-haystack="data.world (servicenow)" data-astro-cid-7ikjviqu>data.world (ServiceNow)</a><a href="/comparisons/datakitchen-vs-databand-ibm-enterprise/" class="prd-cmp-pill" role="listitem" data-prd-cmp-pill data-haystack="databand (ibm) enterprise" data-astro-cid-7ikjviqu>Databand (IBM) Enterprise</a><a href="/comparisons/datakitchen-vs-databand-ibm-oss/" class="prd-cmp-pill" role="listitem" data-prd-cmp-pill data-haystack="databand (ibm) oss" data-astro-cid-7ikjviqu>Databand (IBM) OSS</a><a href="/comparisons/datakitchen-vs-databricks-dqx/" class="prd-cmp-pill" role="listitem" data-prd-cmp-pill data-haystack="databricks labs dqx" data-astro-cid-7ikjviqu>Databricks Labs DQX</a><a href="/comparisons/datakitchen-vs-datafold/" class="prd-cmp-pill" role="listitem" data-prd-cmp-pill data-haystack="datafold" data-astro-cid-7ikjviqu>Datafold</a><a href="/comparisons/datakitchen-vs-datahub-acryl-enterprise/" class="prd-cmp-pill" role="listitem" data-prd-cmp-pill data-haystack="datahub enterprise" data-astro-cid-7ikjviqu>DataHub Enterprise</a><a href="/comparisons/datakitchen-vs-datahub-acryl-oss/" class="prd-cmp-pill" role="listitem" data-prd-cmp-pill data-haystack="datahub oss" data-astro-cid-7ikjviqu>DataHub OSS</a><a href="/comparisons/datakitchen-vs-dataqualitydashboard-ohdsi/" class="prd-cmp-pill" role="listitem" data-prd-cmp-pill data-haystack="dataqualitydashboard (ohdsi)" data-astro-cid-7ikjviqu>DataQualityDashboard (OHDSI)</a><a href="/comparisons/datakitchen-vs-deequ/" class="prd-cmp-pill" role="listitem" data-prd-cmp-pill data-haystack="deequ" data-astro-cid-7ikjviqu>Deequ</a><a href="/comparisons/datakitchen-vs-dqlabs/" class="prd-cmp-pill" role="listitem" data-prd-cmp-pill data-haystack="dqlabs" data-astro-cid-7ikjviqu>DQLabs</a><a href="/comparisons/datakitchen-vs-dqops-enterprise/" class="prd-cmp-pill" role="listitem" data-prd-cmp-pill data-haystack="dqops enterprise" data-astro-cid-7ikjviqu>DQOps Enterprise</a><a href="/comparisons/datakitchen-vs-dqops-oss/" class="prd-cmp-pill" role="listitem" data-prd-cmp-pill data-haystack="dqops oss" data-astro-cid-7ikjviqu>DQOps OSS</a><a href="/comparisons/datakitchen-vs-elementary-enterprise/" class="prd-cmp-pill" role="listitem" data-prd-cmp-pill data-haystack="elementary (boomi) enterprise" data-astro-cid-7ikjviqu>Elementary (Boomi) Enterprise</a><a href="/comparisons/datakitchen-vs-elementary-oss/" class="prd-cmp-pill" role="listitem" data-prd-cmp-pill data-haystack="elementary (boomi) oss" data-astro-cid-7ikjviqu>Elementary (Boomi) OSS</a><a href="/comparisons/datakitchen-vs-evidently-ai-enterprise/" class="prd-cmp-pill" role="listitem" data-prd-cmp-pill data-haystack="evidently ai enterprise" data-astro-cid-7ikjviqu>Evidently AI Enterprise</a><a href="/comparisons/datakitchen-vs-evidently-ai-oss/" class="prd-cmp-pill" role="listitem" data-prd-cmp-pill data-haystack="evidently ai oss" data-astro-cid-7ikjviqu>Evidently AI OSS</a><a href="/comparisons/datakitchen-vs-firsteigen-databuck/" class="prd-cmp-pill" role="listitem" data-prd-cmp-pill data-haystack="firsteigen (databuck)" data-astro-cid-7ikjviqu>FirstEigen (DataBuck)</a><a href="/comparisons/datakitchen-vs-great-expectations-gx-enterprise/" class="prd-cmp-pill" role="listitem" data-prd-cmp-pill data-haystack="great expectations / gx cloud" data-astro-cid-7ikjviqu>Great Expectations / GX Cloud</a><a href="/comparisons/datakitchen-vs-great-expectations-gx-oss/" class="prd-cmp-pill" role="listitem" data-prd-cmp-pill data-haystack="great expectations / gx oss" data-astro-cid-7ikjviqu>Great Expectations / GX OSS</a><a href="/comparisons/datakitchen-vs-ibm-infosphere-qualitystage/" class="prd-cmp-pill" role="listitem" data-prd-cmp-pill data-haystack="ibm infosphere qualitystage" data-astro-cid-7ikjviqu>IBM InfoSphere QualityStage</a><a href="/comparisons/datakitchen-vs-icedq/" class="prd-cmp-pill" role="listitem" data-prd-cmp-pill data-haystack="icedq" data-astro-cid-7ikjviqu>ICEDQ</a><a href="/comparisons/datakitchen-vs-informatica-data-quality-idmc/" class="prd-cmp-pill" role="listitem" data-prd-cmp-pill data-haystack="informatica data quality / idmc" data-astro-cid-7ikjviqu>Informatica Data Quality / IDMC</a><a href="/comparisons/datakitchen-vs-kensu/" class="prd-cmp-pill" role="listitem" data-prd-cmp-pill data-haystack="kensu" data-astro-cid-7ikjviqu>Kensu</a><a href="/comparisons/datakitchen-vs-lightup/" class="prd-cmp-pill" role="listitem" data-prd-cmp-pill data-haystack="lightup" data-astro-cid-7ikjviqu>Lightup</a><a href="/comparisons/datakitchen-vs-metaplane-datadog/" class="prd-cmp-pill" role="listitem" data-prd-cmp-pill data-haystack="metaplane (datadog)" data-astro-cid-7ikjviqu>Metaplane (Datadog)</a><a href="/comparisons/datakitchen-vs-microsoft-purview/" class="prd-cmp-pill" role="listitem" data-prd-cmp-pill data-haystack="microsoft purview" data-astro-cid-7ikjviqu>Microsoft Purview</a><a href="/comparisons/datakitchen-vs-monte-carlo/" class="prd-cmp-pill" role="listitem" data-prd-cmp-pill data-haystack="monte carlo" data-astro-cid-7ikjviqu>Monte Carlo</a><a href="/comparisons/datakitchen-vs-odd-platform/" class="prd-cmp-pill" role="listitem" data-prd-cmp-pill data-haystack="odd platform" data-astro-cid-7ikjviqu>ODD Platform</a><a href="/comparisons/datakitchen-vs-openmetadata-collate-enterprise/" class="prd-cmp-pill" role="listitem" data-prd-cmp-pill data-haystack="openmetadata (collate) enterprise" data-astro-cid-7ikjviqu>OpenMetadata (Collate) Enterprise</a><a href="/comparisons/datakitchen-vs-openmetadata-collate-oss/" class="prd-cmp-pill" role="listitem" data-prd-cmp-pill data-haystack="openmetadata (collate) oss" data-astro-cid-7ikjviqu>OpenMetadata (Collate) OSS</a><a href="/comparisons/datakitchen-vs-oracle-enterprise-data-quality/" class="prd-cmp-pill" role="listitem" data-prd-cmp-pill data-haystack="oracle enterprise data quality" data-astro-cid-7ikjviqu>Oracle Enterprise Data Quality</a><a href="/comparisons/datakitchen-vs-pantomath/" class="prd-cmp-pill" role="listitem" data-prd-cmp-pill data-haystack="pantomath" data-astro-cid-7ikjviqu>Pantomath</a><a href="/comparisons/datakitchen-vs-precisely-data-integrity-suite/" class="prd-cmp-pill" role="listitem" data-prd-cmp-pill data-haystack="precisely data integrity suite" data-astro-cid-7ikjviqu>Precisely Data Integrity Suite</a><a href="/comparisons/datakitchen-vs-qlik-talend/" class="prd-cmp-pill" role="listitem" data-prd-cmp-pill data-haystack="qlik talend" data-astro-cid-7ikjviqu>Qlik Talend</a><a href="/comparisons/datakitchen-vs-qualytics/" class="prd-cmp-pill" role="listitem" data-prd-cmp-pill data-haystack="qualytics" data-astro-cid-7ikjviqu>Qualytics</a><a href="/comparisons/datakitchen-vs-rakuten-sixthsense/" class="prd-cmp-pill" role="listitem" data-prd-cmp-pill data-haystack="rakuten sixthsense" data-astro-cid-7ikjviqu>Rakuten SixthSense</a><a href="/comparisons/datakitchen-vs-recce/" class="prd-cmp-pill" role="listitem" data-prd-cmp-pill data-haystack="recce" data-astro-cid-7ikjviqu>Recce</a><a href="/comparisons/datakitchen-vs-rightdata/" class="prd-cmp-pill" role="listitem" data-prd-cmp-pill data-haystack="rightdata" data-astro-cid-7ikjviqu>RightData</a><a href="/comparisons/datakitchen-vs-sap-data-services/" class="prd-cmp-pill" role="listitem" data-prd-cmp-pill data-haystack="sap data services" data-astro-cid-7ikjviqu>SAP Data Services</a><a href="/comparisons/datakitchen-vs-sap-information-steward/" class="prd-cmp-pill" role="listitem" data-prd-cmp-pill data-haystack="sap information steward" data-astro-cid-7ikjviqu>SAP Information Steward</a><a href="/comparisons/datakitchen-vs-sas-data-quality/" class="prd-cmp-pill" role="listitem" data-prd-cmp-pill data-haystack="sas data quality" data-astro-cid-7ikjviqu>SAS Data Quality</a><a href="/comparisons/datakitchen-vs-sifflet/" class="prd-cmp-pill" role="listitem" data-prd-cmp-pill data-haystack="sifflet" data-astro-cid-7ikjviqu>Sifflet</a><a href="/comparisons/datakitchen-vs-soda-enterprise/" class="prd-cmp-pill" role="listitem" data-prd-cmp-pill data-haystack="soda enterprise" data-astro-cid-7ikjviqu>Soda Enterprise</a><a href="/comparisons/datakitchen-vs-soda-oss/" class="prd-cmp-pill" role="listitem" data-prd-cmp-pill data-haystack="soda oss" data-astro-cid-7ikjviqu>Soda OSS</a><a href="/comparisons/datakitchen-vs-telmai/" class="prd-cmp-pill" role="listitem" data-prd-cmp-pill data-haystack="telmai" data-astro-cid-7ikjviqu>Telmai</a><a href="/comparisons/datakitchen-vs-validio/" class="prd-cmp-pill" role="listitem" data-prd-cmp-pill data-haystack="validio" data-astro-cid-7ikjviqu>Validio</a> <span class="prd-cmp-trailing-ellipsis" aria-hidden="true" data-prd-cmp-trailing data-astro-cid-7ikjviqu>…</span> </div> <p id="prd-cmp-empty" class="prd-cmp-empty" hidden data-astro-cid-7ikjviqu>No vendors match. <button type="button" id="prd-cmp-clear" class="prd-cmp-empty__btn" data-astro-cid-7ikjviqu>Clear filter</button>.</p> <script data-astro-rerun>
+	(function () {
+		var input = document.getElementById('prd-cmp-q');
+		if (!input) return;
+		var count = document.getElementById('prd-cmp-count');
+		var empty = document.getElementById('prd-cmp-empty');
+		var clearBtn = document.getElementById('prd-cmp-clear');
+		var container = document.getElementById('prd-cmp-pills');
+		var pills = Array.prototype.slice.call(document.querySelectorAll('[data-prd-cmp-pill]'));
+		var trailing = Array.prototype.slice.call(document.querySelectorAll('[data-prd-cmp-trailing]'));
+
+		// Fisher-Yates shuffle, then re-append in shuffled order so the random
+		// cap below picks a different subset on every page view.
+		if (container && pills.length > 1) {
+			for (var s = pills.length - 1; s > 0; s--) {
+				var j = Math.floor(Math.random() * (s + 1));
+				var tmp = pills[s]; pills[s] = pills[j]; pills[j] = tmp;
+			}
+			for (var k = 0; k < pills.length; k++) {
+				container.insertBefore(pills[k], trailing[0] || null);
+			}
+		}
+
+		var mobileCap = parseInt((container && container.getAttribute('data-prd-cmp-mobile-cap')) || '0', 10);
+		var desktopCap = parseInt((container && container.getAttribute('data-prd-cmp-desktop-cap')) || '8', 10);
+		var mql = window.matchMedia('(min-width: 1024px)');
+		function currentCap() { return mql.matches ? desktopCap : mobileCap; }
+
+		function applyFilter(q) {
+			var needle = String(q || '').trim().toLowerCase();
+			var searching = needle !== '';
+			var cap = currentCap();
+			var visible = 0;
+			var shown = 0;
+			for (var i = 0; i < pills.length; i++) {
+				var p = pills[i];
+				var hay = p.getAttribute('data-haystack') || '';
+				var match = !searching || hay.indexOf(needle) !== -1;
+				var capped = !searching && shown >= cap;
+				p.hidden = !match || capped;
+				if (match) {
+					visible++;
+					if (!capped) shown++;
+				}
+			}
+			if (count) count.textContent = String(visible);
+			if (empty) empty.hidden = visible !== 0 || !searching;
+			// Hide the trailing "…" while filtering — it's only there as a
+			// browse-mode affordance signaling more vendors below.
+			for (var t = 0; t < trailing.length; t++) trailing[t].hidden = searching;
+		}
+
+		input.addEventListener('input', function () { applyFilter(input.value); });
+		mql.addEventListener('change', function () { applyFilter(input.value); });
+		if (clearBtn) {
+			clearBtn.addEventListener('click', function () {
+				input.value = '';
+				applyFilter('');
+				input.focus();
+			});
+		}
+		applyFilter(input.value);
+		if (container) container.setAttribute('data-prd-cmp-ready', '');
+	})();
+</script> </div>  </article> <script data-astro-rerun>
+			(function () {
+				var mount = document.querySelector('[data-comparison-pills-mount]');
+				var source = document.querySelector('[data-comparison-pills-source]');
+				if (!mount || !source) return;
+				// Add the inline modifier so the block gets symmetric breathing
+				// room (top + bottom margin) instead of just the leading top
+				// margin used when the block trails the article.
+				source.classList.add('bp-comparison-pills--inline');
+				mount.replaceWith(source);
+			})();
+		</script> <div class="blog-cta-grid" data-astro-cid-57dajz6g> <a href="/install/testgen/" class="blog-cta-card" data-astro-cid-57dajz6g> <span class="blog-cta-card__text" data-astro-cid-57dajz6g>Install Open Source TestGen</span> <span class="blog-cta-card__subtext" data-astro-cid-57dajz6g>Free, no vendor lock-in</span> </a><a href="/request-a-demo/" class="blog-cta-card" data-astro-cid-57dajz6g> <span class="blog-cta-card__text" data-astro-cid-57dajz6g>Request a Demo</span> <span class="blog-cta-card__subtext" data-astro-cid-57dajz6g>See TestGen Enterprise in action</span> </a> </div> <div class="px-6 pb-8" data-astro-cid-ssdmjifj> <div class="author-bio" data-astro-cid-hqeisqlb> <img src="/images/authors/chris-bergh.jpg" alt="Chris Bergh" class="author-bio__avatar" height="728" width="728" loading="lazy" data-astro-cid-hqeisqlb> <div class="author-bio__content" data-astro-cid-hqeisqlb> <h3 class="author-bio__name" data-astro-cid-hqeisqlb> <a href="/blog/authors/chris-bergh/" data-astro-cid-hqeisqlb>Chris Bergh</a> </h3> <p class="author-bio__text" data-astro-cid-hqeisqlb>CEO and Head Chef at DataKitchen. He is a leader of the DataOps movement and is the co-author of the DataOps Cookbook and the DataOps Manifesto.</p> <a href="https://www.linkedin.com/in/chrisbergh/" class="author-bio__link" target="_blank" rel="noopener noreferrer" data-astro-cid-hqeisqlb>
+LinkedIn &rarr;
+</a> </div> </div> </div> <nav class="bp-nav" aria-label="Blog post navigation" data-astro-cid-ssdmjifj> <div class="bp-nav__inner" data-astro-cid-ssdmjifj> <a href="/blog/webinar-the-fitt-way-to-data-products-a-new-data-architecture/" class="bp-nav__link bp-nav__link--prev" data-astro-cid-ssdmjifj> <span class="bp-nav__label" data-astro-cid-ssdmjifj>&larr; Previous</span> <span class="bp-nav__title" data-astro-cid-ssdmjifj>Webinar: The FITT Way To Data Products: A New Data Architecture For A Product-Centric World</span> </a> <a href="/blog/youre-thinking-about-data-products-all-wrong/" class="bp-nav__link bp-nav__link--next" data-astro-cid-ssdmjifj> <span class="bp-nav__label" data-astro-cid-ssdmjifj>Next &rarr;</span> <span class="bp-nav__title" data-astro-cid-ssdmjifj>You&#39;re Thinking About Data Products All Wrong</span> </a> </div> </nav> <link rel="stylesheet" href="/styles/splide-core.min.css"> <link rel="stylesheet" href="/styles/splide-pdf.css"><script type="module" src="/_astro/SplideViewer.astro_astro_type_script_index_0_lang.ChtAyPi8.js"></script>  <div class="newsletter" data-astro-cid-27x4ut7s> <div class="newsletter__inner" data-astro-cid-27x4ut7s> <div class="bv-form bv-form--dark"> <h2 class="bv-form__heading">Sign up for our Newsletter</h2> <p class="bv-form__text">Get the latest DataOps insights, product updates, and data quality best practices delivered to your inbox.</p> <form class="bv-form__form" method="POST" action="https://4ce25e3d.sibforms.com/serve/MUIFADkf5W0luTUT1lKgUx3r4ezfzfP79fcl45iT3EOjqOo1zyxcLK-TTMCRN3tZbs7Ys743S4lmzY1QcuqfYfZdOk-VkBsWmik2GM2gLTV-eOsLIyk9_cuS4tZXEFzzKLovvHfyTLLmlgaiiI1OOLOUUjmkyTndsseW9akDEZMOtjdoCYq9VAdb7uEZCvO1neZDfbzRLAJdVrk3ag==" data-bv-form data-redirect data-success="Thank you for signing up for our Newsletter." novalidate> <div class="bv-form__row"> <label class="bv-form__field"> <span class="bv-form__label"> First name <span class="bv-form__req">*</span> </span> <input class="bv-form__input" type="text" name="FIRSTNAME" autocomplete="given-name" maxlength="200" required> </label><label class="bv-form__field"> <span class="bv-form__label"> Last name <span class="bv-form__req">*</span> </span> <input class="bv-form__input" type="text" name="LASTNAME" autocomplete="family-name" maxlength="200" required> </label> </div><div> <label class="bv-form__field"> <span class="bv-form__label"> Email <span class="bv-form__req">*</span> </span> <input class="bv-form__input" type="email" name="EMAIL" autocomplete="email" maxlength="200" required> </label> </div> <label class="bv-form__consent"> <input type="checkbox" name="OPT_IN" value="1" required> <span> I consent to receive monthly newsletter communications from DataKitchen. <span class="bv-form__req">*</span> </span> </label> <p class="bv-form__fine">By submitting your information, you consent to DataKitchen storing and processing your information to provide you the content requested.</p> <p class="bv-form__fine">We respect your privacy. You can unsubscribe from communications at any time. To learn more, view our  <a href="https://datakitchen.io/privacy-policy/" target="_blank" rel="noopener">Privacy Policy</a> .</p> <input type="hidden" name="SOURCE" value="DataKitchen Monthly Newsletter Sign-Up Form"> <input type="hidden" name="locale" value="en">  <input type="text" name="email_address_check" value="" class="bv-form__hp" tabindex="-1" autocomplete="off" aria-hidden="true"> <p class="bv-form__error" role="alert" hidden></p> <button class="bv-form__button" type="submit">Sign Up</button> </form> </div> <script>
+	;(function () {
+		if (window.__bvFormInit) {
+			window.__bvFormInit()
+			return
+		}
+
+		function showError(form, msg) {
+			var el = form.querySelector('.bv-form__error')
+			el.textContent = msg
+			el.hidden = false
+		}
+
+		// Brevo validates SMS strictly and wants the dial code apart from the
+		// number. Split a leading +<code>; a bare number is assumed to be +1.
+		function splitPhone(raw) {
+			var s = raw.replace(/[^\d+]/g, '')
+			if (!s) return null
+			var m = s.match(/^\+(1|7|2\d|3\d|4\d|5\d|6\d|8\d|9\d)(\d{6,})$/)
+			if (m) return { code: '+' + m[1], number: m[2] }
+			return { code: '+1', number: s.replace(/^\+/, '') }
+		}
+
+		function post(form, fd) {
+			return fetch(form.action + '?isAjax=1', { method: 'POST', body: fd }).then(function (r) {
+				return r.json()
+			})
+		}
+
+		function onSubmit(e) {
+			e.preventDefault()
+			var form = e.currentTarget
+			form.querySelector('.bv-form__error').hidden = true
+
+			var firstInvalid = null
+			form.querySelectorAll('[required]').forEach(function (f) {
+				var ok = f.type === 'checkbox' ? f.checked : f.checkValidity() && f.value.trim() !== ''
+				f.classList.toggle('bv-form__input--invalid', !ok)
+				if (!ok && !firstInvalid) firstInvalid = f
+			})
+			var email = form.querySelector('[name="EMAIL"]')
+			if (!firstInvalid && email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.value.trim())) {
+				email.classList.add('bv-form__input--invalid')
+				firstInvalid = email
+			}
+			if (firstInvalid) {
+				showError(form, 'Please fill in the required fields.')
+				firstInvalid.focus()
+				return
+			}
+
+			var button = form.querySelector('.bv-form__button')
+			button.disabled = true
+
+			var withPhone = new FormData(form)
+			var phoneInput = form.querySelector('[name="SMS"]')
+			var phone = phoneInput ? splitPhone(String(phoneInput.value || '')) : null
+			if (phone) {
+				withPhone.set('SMS', phone.number)
+				withPhone.set('SMS__COUNTRY_CODE', phone.code)
+			} else {
+				withPhone.delete('SMS')
+			}
+			var noPhone = new FormData(form)
+			noPhone.delete('SMS')
+
+			post(form, withPhone)
+				.then(function (res) {
+					// The phone is optional. If Brevo rejects the number, don't lose the
+					// lead over it: send the rest without the phone.
+					if (!res.success && phone) return post(form, noPhone)
+					return res
+				})
+				.then(function (res) {
+					if (!res.success) throw new Error('rejected')
+					var to = form.dataset.redirect
+					if (to) {
+						window.location.href = to
+					} else {
+						var done = document.createElement('p')
+						done.className = 'bv-form__done'
+						done.textContent = form.dataset.success
+						form.replaceWith(done)
+					}
+				})
+				.catch(function () {
+					button.disabled = false
+					showError(form, 'Sorry, something went wrong. Please check your details and try again.')
+				})
+		}
+
+		function init() {
+			document.querySelectorAll('form[data-bv-form]').forEach(function (form) {
+				if (form.dataset.bvInit) return
+				form.dataset.bvInit = 'true'
+				form.addEventListener('submit', onSubmit)
+			})
+		}
+		window.__bvFormInit = init
+
+		if (document.readyState === 'loading') {
+			document.addEventListener('DOMContentLoaded', init)
+		} else {
+			init()
+		}
+		document.addEventListener('astro:page-load', init)
+	})()
+</script> </div> </div>  <section class="section section--padded section--none bg-neutral-50 !py-12" data-astro-cid-5lyysmr3> <div class="section__bg" style="height:100%" data-astro-cid-5lyysmr3></div> <div class="container" data-astro-cid-5lyysmr3>  <div class="row" data-astro-cid-c24aakuj>  <div class="col col-span-12 lg:col-span-12" data-astro-cid-c5p5tevn>  <h2 class="bp-related-heading" data-astro-cid-ssdmjifj>You Might Also Like</h2>  </div>  </div> <div class="row" data-astro-cid-c24aakuj> <div class="col col-span-12 lg:col-span-4" data-astro-cid-c5p5tevn>  <a href="/blog/webinar-detect-and-prevent-ai-failures-in-data-pipelines/" class="bp-related" data-astro-cid-ssdmjifj> <img src="/images/pages/webinars/agent-gone-rogue/ai-failures-watch.webp" srcset="/images/pages/webinars/agent-gone-rogue/ai-failures-watch-400.webp 400w, /images/pages/webinars/agent-gone-rogue/ai-failures-watch-800.webp 800w, /images/pages/webinars/agent-gone-rogue/ai-failures-watch.webp 1600w" sizes="400px" alt="Webinar: Detect and Prevent AI Failures that Derail Data Pipelines and Wreck Data Quality" width="800" height="450" class="bp-related__image" loading="lazy"> <div class="bp-related__body" data-astro-cid-ssdmjifj> <h3 class="bp-related__title" data-astro-cid-ssdmjifj>Webinar: Detect and Prevent AI Failures that Derail Data Pipelines and Wreck Data Quality</h3> <p class="bp-related__meta" data-astro-cid-ssdmjifj> Chip Bloche &middot; Dec 8, 2026 </p> </div> </a>  </div><div class="col col-span-12 lg:col-span-4" data-astro-cid-c5p5tevn>  <a href="/blog/zero-to-a-data-contract-with-hundreds-of-data-validations-in-minutes/" class="bp-related" data-astro-cid-ssdmjifj> <img src="/images/blog/2026/12/zero-to-a-data-contract-with-hundreds-of-data-validations-in-minutes/zero-to-data-contract-hero.webp" srcset="/images/blog/2026/12/zero-to-a-data-contract-with-hundreds-of-data-validations-in-minutes/zero-to-data-contract-hero-400.webp 400w, /images/blog/2026/12/zero-to-a-data-contract-with-hundreds-of-data-validations-in-minutes/zero-to-data-contract-hero-800.webp 800w, /images/blog/2026/12/zero-to-a-data-contract-with-hundreds-of-data-validations-in-minutes/zero-to-data-contract-hero.webp 1600w" sizes="400px" alt="From Zero to a Data Contract With Hundreds of Data Validations in Minutes" width="800" height="450" class="bp-related__image" loading="lazy"> <div class="bp-related__body" data-astro-cid-ssdmjifj> <h3 class="bp-related__title" data-astro-cid-ssdmjifj>From Zero to a Data Contract With Hundreds of Data Validations in Minutes</h3> <p class="bp-related__meta" data-astro-cid-ssdmjifj> Chris Bergh &middot; Dec 3, 2026 </p> </div> </a>  </div><div class="col col-span-12 lg:col-span-4" data-astro-cid-c5p5tevn>  <a href="/blog/four-places-to-put-data-contracts-in-your-data-architecture/" class="bp-related" data-astro-cid-ssdmjifj> <img src="/images/blog/2026/11/four-places-data-contracts-hero-card.webp" srcset="/images/blog/2026/11/four-places-data-contracts-hero-card-400.webp 400w, /images/blog/2026/11/four-places-data-contracts-hero-card-800.webp 800w, /images/blog/2026/11/four-places-data-contracts-hero-card.webp 1600w" sizes="400px" alt="The Four Places to Put Data Contracts in Your Data Architecture" width="800" height="450" class="bp-related__image" loading="lazy"> <div class="bp-related__body" data-astro-cid-ssdmjifj> <h3 class="bp-related__title" data-astro-cid-ssdmjifj>The Four Places to Put Data Contracts in Your Data Architecture</h3> <p class="bp-related__meta" data-astro-cid-ssdmjifj> Chris Bergh &middot; Nov 30, 2026 </p> </div> </a>  </div> </div>  </div> </section> <script data-astro-rerun>
+		(function () {
+			document.querySelectorAll('[data-prompt-box]').forEach(function (box) {
+				if (box.dataset.promptReady) return;
+				box.dataset.promptReady = '1';
+				var summary = box.querySelector(':scope > summary');
+				var prompt = box.querySelector('[data-prompt]');
+				if (!summary || !prompt) return;
+
+				var hint = document.createElement('span');
+				hint.className = 'bp-prompt-hint';
+				hint.textContent = 'click to expand';
+				summary.appendChild(hint);
+
+				if (!navigator.clipboard) return;
+				var btn = document.createElement('button');
+				btn.type = 'button';
+				btn.className = 'bp-prompt-copy';
+				btn.textContent = 'Copy prompt';
+				summary.appendChild(btn);
+
+				// Paragraphs become blank-line-separated, <br> becomes a newline, so the
+				// pasted prompt keeps the shape the reader sees.
+				function promptText() {
+					var parts = Array.prototype.map.call(prompt.querySelectorAll('p, li'), function (el) {
+						var c = el.cloneNode(true);
+						// Source newlines are just whitespace in HTML; only <br> breaks a line.
+						c.querySelectorAll('br').forEach(function (br) { br.replaceWith('\u0001'); });
+						return c.textContent.replace(/\s+/g, ' ').split('\u0001').map(function (l) { return l.trim(); }).join('\n').trim();
+					});
+					return parts.length ? parts.join('\n\n') : prompt.textContent.trim();
+				}
+
+				btn.addEventListener('click', function (e) {
+					// Inside <summary>, so stop the click from also toggling the box.
+					e.preventDefault();
+					e.stopPropagation();
+					navigator.clipboard.writeText(promptText()).then(function () {
+						btn.textContent = 'Copied ✓';
+						btn.setAttribute('data-copied', '');
+						setTimeout(function () {
+							btn.textContent = 'Copy prompt';
+							btn.removeAttribute('data-copied');
+						}, 1500);
+						window.gtag && window.gtag('event', 'prompt_copied', { page_path: location.pathname });
+					});
+				});
+			});
+		})();
+	</script>   </main> <footer class="footer" data-astro-cid-uq6og73e> <!-- Main footer --><div class="footer__main" data-astro-cid-uq6og73e> <div class="footer__container" data-astro-cid-uq6og73e> <div class="footer__cols" data-astro-cid-uq6og73e> <div class="footer__col footer__brand-col" data-astro-cid-uq6og73e> <a aria-label="website logo" aria-current="page" class="footer__main-brand" href="/" data-astro-cid-uq6og73e> <img src="/logo-white.png" alt="DataKitchen" width="331" height="64" class="footer__logo-img" data-astro-cid-uq6og73e> </a> <p data-astro-cid-uq6og73e> DataKitchen provides DataOps tools for data quality testing, data observability, and pipeline automation. Founded in 2013; headquartered in Lexington, MA. </p> <a href="/install/testgen/" class="footer__brand-cta" target="_blank" rel="noopener" data-astro-cid-uq6og73e> Install Open Source </a> <nav aria-labelledby="footer-social-links" class="footer__social" data-astro-cid-uq6og73e> <h2 class="sr-only" id="footer-social-links" data-astro-cid-uq6og73e>Social Media Links</h2> <ul data-astro-cid-uq6og73e> <li data-astro-cid-uq6og73e> <a href="https://www.linkedin.com/company/datakitchen" aria-label="linkedin" target="_blank" rel="noopener" data-astro-cid-uq6og73e> <svg width="1em" height="1em" viewBox="0 0 24 24" data-astro-cid-uq6og73e="true" data-icon="linkedin-icon">   <symbol id="ai:local:linkedin-icon"><path fill="currentColor" d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433a2.06 2.06 0 0 1-2.063-2.065 2.064 2.064 0 1 1 2.063 2.065m1.782 13.019H3.555V9h3.564zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0z"/></symbol><use href="#ai:local:linkedin-icon"></use>  </svg> </a> </li><li data-astro-cid-uq6og73e> <a href="https://x.com/datakitchen_io" aria-label="X" target="_blank" rel="noopener" data-astro-cid-uq6og73e> <svg width="1em" height="1em" viewBox="0 0 24 24" data-astro-cid-uq6og73e="true" data-icon="x-icon">   <symbol id="ai:local:x-icon"><path fill="currentColor" d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></symbol><use href="#ai:local:x-icon"></use>  </svg> </a> </li><li data-astro-cid-uq6og73e> <a href="https://github.com/DataKitchen" aria-label="github" target="_blank" rel="noopener" data-astro-cid-uq6og73e> <svg width="1em" height="1em" viewBox="0 0 24 24" data-astro-cid-uq6og73e="true" data-icon="github-icon">   <symbol id="ai:local:github-icon"><path fill="currentColor" d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></symbol><use href="#ai:local:github-icon"></use>  </svg> </a> </li><li data-astro-cid-uq6og73e> <a href="https://www.youtube.com/channel/UCQrroVYrPbj6htGYjfMzE9w" aria-label="youtube" target="_blank" rel="noopener" data-astro-cid-uq6og73e> <svg width="1em" height="1em" viewBox="0 0 24 24" data-astro-cid-uq6og73e="true" data-icon="youtube-icon">   <symbol id="ai:local:youtube-icon"><path fill="currentColor" d="M23.498 6.186a3.02 3.02 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.02 3.02 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.02 3.02 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.02 3.02 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814M9.545 15.568V8.432L15.818 12z"/></symbol><use href="#ai:local:youtube-icon"></use>  </svg> </a> </li> </ul> </nav> </div> <div class="footer__col" data-astro-cid-uq6og73e> <h3 data-astro-cid-uq6og73e> <a class="footer__col-hub" href="/products/" data-astro-cid-uq6og73e>Products</a> </h3> <ul data-astro-cid-uq6og73e> <li data-astro-cid-uq6og73e> <a href="/products/dataops-testgen/" data-astro-cid-uq6og73e> DataOps Data Quality TestGen </a> </li><li data-astro-cid-uq6og73e> <a href="/products/dataops-observability/" data-astro-cid-uq6og73e> DataOps Process Observability </a> </li><li data-astro-cid-uq6og73e> <a href="/products/dataops-automation/" data-astro-cid-uq6og73e> DataOps Automation </a> </li><li data-astro-cid-uq6og73e> <a href="/pricing/" data-astro-cid-uq6og73e> Pricing </a> </li><li data-astro-cid-uq6og73e> <a href="/comparisons/" data-astro-cid-uq6og73e> Compare Products </a> </li> </ul> </div><div class="footer__col" data-astro-cid-uq6og73e> <h3 data-astro-cid-uq6og73e> <a class="footer__col-hub" href="/services/" data-astro-cid-uq6og73e>Services</a> </h3> <ul data-astro-cid-uq6og73e> <li data-astro-cid-uq6og73e> <a href="/services/dataops-consulting-coaching-and-transformation/" data-astro-cid-uq6og73e> DataOps Consulting </a> </li><li data-astro-cid-uq6og73e> <a href="/services/dataops-assessments/" data-astro-cid-uq6og73e> DataOps Assessments </a> </li><li data-astro-cid-uq6og73e> <a href="/services/dataops-training/" data-astro-cid-uq6og73e> DataOps Training </a> </li><li data-astro-cid-uq6og73e> <a href="/services/commercial-pharma-agile-data-warehouse/" data-astro-cid-uq6og73e> Commercial Pharma Analytics </a> </li><li data-astro-cid-uq6og73e> <a href="/services/ai-data-engineering/" data-astro-cid-uq6og73e> AI Data Engineering </a> </li><li data-astro-cid-uq6og73e> <a href="/services/ai-enablement/" data-astro-cid-uq6og73e> AI Enablement </a> </li><li data-astro-cid-uq6og73e> <a href="/services/data-quality-as-a-service/" data-astro-cid-uq6og73e> Data Quality as a Service </a> </li><li data-astro-cid-uq6og73e> <a href="/services/data-quality-assessments/" data-astro-cid-uq6og73e> Data Quality Assessments </a> </li> </ul> </div><div class="footer__col" data-astro-cid-uq6og73e> <h3 data-astro-cid-uq6og73e> Solutions </h3> <ul data-astro-cid-uq6og73e> <li data-astro-cid-uq6og73e> <a href="/solutions/dataops-software-for-data-quality/" data-astro-cid-uq6og73e> Data Quality </a> </li><li data-astro-cid-uq6og73e> <a href="/solutions/dataops-software-for-data-engineers/" data-astro-cid-uq6og73e> Data Engineering </a> </li><li data-astro-cid-uq6og73e> <a href="/solutions/dataops-software-for-data-contracts/" data-astro-cid-uq6og73e> Data Contracts </a> </li><li data-astro-cid-uq6og73e> <a href="/solutions/medallion/" data-astro-cid-uq6og73e> Medallion Data Architecture </a> </li><li data-astro-cid-uq6og73e> <a href="/solutions/automated-testing-and-monitoring/" data-astro-cid-uq6og73e> Data Observability </a> </li><li data-astro-cid-uq6og73e> <a href="/solutions/datagovops/" data-astro-cid-uq6og73e> DataGovOps </a> </li> </ul> </div><div class="footer__col" data-astro-cid-uq6og73e> <h3 data-astro-cid-uq6og73e> Resources </h3> <ul data-astro-cid-uq6og73e> <li data-astro-cid-uq6og73e> <a href="/blog/" data-astro-cid-uq6og73e> Blog </a> </li><li data-astro-cid-uq6og73e> <a href="/books/" data-astro-cid-uq6og73e> Free Books </a> </li><li data-astro-cid-uq6og73e> <a href="/white-papers/" data-astro-cid-uq6og73e> White Papers </a> </li><li data-astro-cid-uq6og73e> <a href="/blog/tags/case-studies/" data-astro-cid-uq6og73e> Customer Stories </a> </li><li data-astro-cid-uq6og73e> <a href="/certifications/" data-astro-cid-uq6og73e> Free Training </a> </li><li data-astro-cid-uq6og73e> <a href="/what-is/" data-astro-cid-uq6og73e> What is… </a> </li><li data-astro-cid-uq6og73e> <a href="/answers/" data-astro-cid-uq6og73e> Answers </a> </li><li data-astro-cid-uq6og73e> <a href="https://docs.datakitchen.io/" target="_blank" rel="noopener" data-astro-cid-uq6og73e> Documentation </a> </li> </ul> </div><div class="footer__col" data-astro-cid-uq6og73e> <h3 data-astro-cid-uq6og73e> Company </h3> <ul data-astro-cid-uq6og73e> <li data-astro-cid-uq6og73e> <a href="/about-datakitchen/" data-astro-cid-uq6og73e> About DataKitchen </a> </li><li data-astro-cid-uq6og73e> <a href="/about-datakitchen/#team" data-astro-cid-uq6og73e> Our Team </a> </li><li data-astro-cid-uq6og73e> <a href="/careers/" data-astro-cid-uq6og73e> Careers </a> </li><li data-astro-cid-uq6og73e> <a href="/partner-request/" data-astro-cid-uq6og73e> Partners </a> </li><li data-astro-cid-uq6og73e> <a href="/blog/tags/news-pr/" data-astro-cid-uq6og73e> Newsroom </a> </li><li data-astro-cid-uq6og73e> <a href="/contact-us/" data-astro-cid-uq6og73e> Contact Us </a> </li> </ul> </div> </div> </div> </div> <!-- Sub Footer --> <div class="footer__sub" data-astro-cid-uq6og73e> <div class="footer__container" data-astro-cid-uq6og73e> <div class="footer__sub-cols" data-astro-cid-uq6og73e> <span class="footer__sub-text" data-astro-cid-uq6og73e> © DataKitchen 2026. All rights reserved. </span> <span class="footer__legal" data-astro-cid-uq6og73e> <a href="/privacy-policy/" data-astro-cid-uq6og73e>Privacy Policy</a> <span aria-hidden="true" data-astro-cid-uq6og73e>&middot;</span> <a href="/terms-of-service/" data-astro-cid-uq6og73e>Terms of Service</a> </span> </div> </div> </div> </footer><!-- Theme Scripts --><script async defer>
+	/*
+		Runs once on the initial page and again after every ClientRouter swap.
+
+		It used to hang off `astro:page-load` alone. Production fires that at
+		window `load`, so it worked there, but the dev server never dispatches it
+		on the first page (the router's `load` listener registers too late, and
+		`history.state` stays null), so every pull-down was dead in `astro dev`
+		and only came alive after a client-side navigation. Binding on DOM ready
+		as well covers both, and each binding is guarded so the same element is
+		never wired twice — a doubly-bound trigger toggles twice and reads as a
+		no-op, which is the exact symptom this is meant to remove.
+	*/
+	function initThemeUi() {
+		// Menu Dropdown
+		const menuItems = document.querySelectorAll('.header__menu-item')
+
+		// Keep the `.open` class and the trigger's aria-expanded state in sync so
+		// screen readers announce whether each submenu is expanded.
+		function setMenuOpen(menuItem, open) {
+			menuItem.classList.toggle('open', open)
+			const trigger = menuItem.querySelector('.header__menu-trigger')
+			if (trigger) trigger.setAttribute('aria-expanded', open ? 'true' : 'false')
+		}
+
+		menuItems.forEach((menuItem) => {
+			const submenu = menuItem.querySelector('.header__submenu')
+			const trigger = menuItem.querySelector('.header__menu-trigger')
+
+			if (submenu && trigger && !trigger.dataset.dkBound) {
+				trigger.dataset.dkBound = 'true'
+				// The trigger is a <button>, so Enter/Space fire this click too —
+				// keyboard and mouse share one code path.
+				trigger.addEventListener('click', function (event) {
+					event.preventDefault()
+					setMenuOpen(menuItem, !menuItem.classList.contains('open'))
+				})
+				// Escape closes the submenu and returns focus to its trigger.
+				menuItem.addEventListener('keydown', function (event) {
+					if (event.key === 'Escape' && menuItem.classList.contains('open')) {
+						setMenuOpen(menuItem, false)
+						trigger.focus()
+					}
+				})
+				// Tabbing out of the submenu entirely closes it.
+				menuItem.addEventListener('focusout', function (event) {
+					if (!menuItem.contains(event.relatedTarget)) {
+						setMenuOpen(menuItem, false)
+					}
+				})
+			}
+		})
+		// The document outlives every swap, so this listener is registered once
+		// and re-queries the menu items at click time rather than closing over
+		// a list from a page that has since been replaced.
+		if (!window.__dkMenuOutsideClickBound) {
+			window.__dkMenuOutsideClickBound = true
+			document.addEventListener('click', function (event) {
+				const target = event.target
+
+				document.querySelectorAll('.header__menu-item').forEach((menuItem) => {
+					const submenu = menuItem.querySelector('.header__submenu')
+					if (submenu && !menuItem.contains(target)) {
+						setMenuOpen(menuItem, false)
+					}
+				})
+			})
+		}
+
+		// Menu toggle
+		const headerToggle = document.querySelector('.header__toggle')
+		const headerMenu = document.querySelector('.header__menu')
+		if (headerToggle && headerMenu && !headerToggle.dataset.dkBound) {
+			headerToggle.dataset.dkBound = 'true'
+			headerToggle.addEventListener('click', () => {
+				headerToggle.classList.toggle('header__toggle--open')
+				const isExpanded = headerToggle.getAttribute('aria-expanded') === 'true'
+				const newExpandedValue = isExpanded ? 'false' : 'true'
+				headerToggle.setAttribute('aria-expanded', newExpandedValue)
+				headerMenu.classList.toggle('header__menu--open')
+			})
+		}
+
+		// Modals
+		function openModal(modal) {
+			if (modal && modal.classList.contains('modal')) {
+				modal.classList.add('open')
+			}
+		}
+		function closeModal(modal) {
+			if (modal && modal.classList.contains('modal')) {
+				modal.classList.remove('open')
+			}
+		}
+		const modalButtons = document.querySelectorAll('[data-modal]')
+
+		modalButtons.forEach(function (button) {
+			if (button.dataset.dkBound) return
+			button.dataset.dkBound = 'true'
+			button.addEventListener('click', function (event) {
+				event.preventDefault()
+				const modalId = button.getAttribute('data-modal')
+				const modal = document.getElementById(modalId)
+				openModal(modal)
+			})
+		})
+		document.querySelectorAll('.modal').forEach(function (modal) {
+			if (modal.dataset.dkBound) return
+			modal.dataset.dkBound = 'true'
+			modal.addEventListener('click', function (event) {
+				if (event.target === modal) {
+					closeModal(modal)
+				}
+			})
+			const close = modal.querySelector('.modal__close')
+			close.addEventListener('click', function (event) {
+				event.stopPropagation()
+				closeModal(modal)
+			})
+		})
+	}
+
+	if (document.readyState === 'loading') {
+		document.addEventListener('DOMContentLoaded', initThemeUi)
+	} else {
+		initThemeUi()
+	}
+	document.addEventListener('astro:page-load', initThemeUi)
+
+	// Ensure autoplay videos keep working after astro swaps
+	const refreshAutoplayVideos = () => {
+		const videos = document.querySelectorAll('video')
+		videos.forEach((video) => {
+			const shouldAuto = video.autoplay || video.dataset.autoplay === 'true'
+			if (!shouldAuto) return
+			video.muted = true
+			video.playsInline = true
+			try {
+				video.currentTime = 0
+				video.load()
+			} catch (e) {
+				/* ignore */
+			}
+			video.play().catch(() => {})
+		})
+	}
+
+	document.addEventListener('astro:page-load', () => {
+		setTimeout(refreshAutoplayVideos, 50)
+	})
+	document.addEventListener('astro:after-swap', () => {
+		setTimeout(refreshAutoplayVideos, 50)
+	})
+</script><!-- Scroll animations --><script type="module">var e=()=>{let e=new IntersectionObserver(e=>{e.forEach(e=>{e.isIntersecting&&e.target.classList.add(`scroll-animated`)})});document.querySelectorAll(`.scroll-animation .col`).forEach(t=>{e.observe(t)})};document.addEventListener(`DOMContentLoaded`,()=>{e()}),document.addEventListener(`astro:page-loaded`,()=>{e()}),document.addEventListener(`astro:after-swap`,()=>{e()});</script><!-- Light/Dark mode  --><script type="module">if(document.documentElement.classList.contains(`mode-auto`)){let e=()=>{localStorage.theme===`dark`||!(`theme`in localStorage)&&window.matchMedia(`(prefers-color-scheme: dark)`).matches?document.documentElement.classList.add(`dark`):document.documentElement.classList.remove(`dark`)},t=()=>{let e=document.getElementById(`theme-selector`);e&&e.addEventListener(`click`,()=>{localStorage.theme===`dark`?(localStorage.theme=`light`,document.documentElement.classList.remove(`dark`)):(localStorage.theme=`dark`,document.documentElement.classList.add(`dark`))})};document.addEventListener(`DOMContentLoaded`,()=>{e(),t()}),document.addEventListener(`astro:page-loaded`,()=>{e(),t()}),document.addEventListener(`astro:after-swap`,()=>{e(),t()})}else document.documentElement.classList.contains(`mode-dark`)?document.documentElement.classList.add(`dark`):document.documentElement.classList.contains(`mode-light`)&&document.documentElement.classList.remove(`dark`);</script><!-- Counters --><script type="module">var e=()=>{let e=new IntersectionObserver(t=>{t.forEach(t=>{if(t.isIntersecting){let n=t.target;if(n.classList.contains(`counter`)&&n instanceof HTMLElement){let t=parseInt(n.dataset.target||`0`,10),r=n.dataset.suffix||``,i=0,a=t/(1e3/16),o=()=>{i+=a,i>=t?n.textContent=t+r:(n.textContent=Math.floor(i)+r,requestAnimationFrame(o))};o(),e.unobserve(n)}}})},{threshold:.2});document.querySelectorAll(`.counter`).forEach(t=>e.observe(t))};document.addEventListener(`DOMContentLoaded`,e),document.addEventListener(`astro:page-loaded`,e),document.addEventListener(`astro:after-swap`,e);</script>  </body> </html><!--
+	FAQ accordion styling moved to src/styles/global.css.
+
+	It used to live here as an `is:global` block, which meant the accordion only
+	got its styling on pages that render PostLayout. Every other surface built
+	from the same markdown pipeline — the white paper pages — emitted the same
+	rehype-faq-accordion markup and rendered it as bare <details> elements.
+	Styling rehype output in global.css (next to .markdown-alert) keeps every
+	markdown surface identical by construction.
+-->

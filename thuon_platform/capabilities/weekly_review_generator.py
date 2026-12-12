@@ -9,6 +9,8 @@ import re
 from datetime import date, timedelta
 from typing import Any
 
+from core.capability_support import require_date, structured_call, text_engine
+
 
 class WeeklyReviewGenerator:
 	def __init__(self, ai_engine: Any, company_profile: Any | None = None) -> None:
@@ -25,7 +27,10 @@ class WeeklyReviewGenerator:
 			days_since_friday = (today.weekday() - 4) % 7
 			last_friday = today - timedelta(days=days_since_friday)
 			week_ending = last_friday.isoformat()
+		else:
+			require_date('week_ending', week_ending)
 
+		self._unavailable: list[str] = []
 		week_start = (date.fromisoformat(week_ending) - timedelta(days=6)).isoformat()
 
 		# Gather data from all stores
@@ -56,8 +61,8 @@ class WeeklyReviewGenerator:
 		if self._profile:
 			try:
 				company_context = self._profile.get_context('pipeline revenue staffing')[:600]
-			except Exception:
-				pass
+			except Exception as exc:
+				self._unavailable.append(f'company_profile: {exc}')
 
 		context_block = '\n\n'.join(context_parts) if context_parts else 'No data available yet.'
 
@@ -108,8 +113,69 @@ Generate a structured weekly review in JSON format:
 
 Return only the JSON object."""
 
-		response = self._ai.generate(prompt)
-		return self._parse_json(response)
+		response = structured_call(
+			text_engine(self._ai), prompt,
+			required_keys=['headline', 'pipeline', 'tasks'],
+			optional_keys=['wins', 'risks_and_blockers', 'metrics_snapshot', 'focus_next_week'],
+		)
+		return self._normalise(response, week_ending, week_start)
+
+	def _normalise(self, result: dict, week_ending: str, week_start: str) -> dict[str, Any]:
+		"""Force deterministic fields and bound the model-written ones."""
+		def _count(value) -> int:
+			try:
+				return max(0, int(value))
+			except (TypeError, ValueError):
+				return 0
+
+		def _list(value) -> list:
+			return value if isinstance(value, list) else []
+
+		pipeline = result.get('pipeline') if isinstance(result.get('pipeline'), dict) else {}
+		tasks = result.get('tasks') if isinstance(result.get('tasks'), dict) else {}
+		metrics = result.get('metrics_snapshot') if isinstance(result.get('metrics_snapshot'), dict) else {}
+
+		risks = []
+		for risk in _list(result.get('risks_and_blockers')):
+			if not isinstance(risk, dict):
+				continue
+			severity = str(risk.get('severity') or 'medium').lower()
+			risks.append({**risk, 'severity': severity if severity in ('high', 'medium', 'low') else 'medium'})
+
+		out: dict[str, Any] = {
+			'week_ending': week_ending,
+			'week_start':  week_start,
+			'headline':    str(result.get('headline') or 'Weekly review'),
+			'wins':        _list(result.get('wins')),
+			'pipeline': {
+				'summary':               str(pipeline.get('summary') or ''),
+				'active_rfps':           _count(pipeline.get('active_rfps')),
+				'upcoming_deadlines':    _list(pipeline.get('upcoming_deadlines')),
+				'opportunities_added':   _count(pipeline.get('opportunities_added')),
+				'opportunities_advanced': _count(pipeline.get('opportunities_advanced')),
+			},
+			'tasks': {
+				'completed_this_week': _count(tasks.get('completed_this_week')),
+				'overdue':             _count(tasks.get('overdue')),
+				'due_next_week':       _count(tasks.get('due_next_week')),
+				'top_priorities':      _list(tasks.get('top_priorities')),
+			},
+			'upcoming_key_dates':   [e for e in _list(result.get('upcoming_key_dates')) if isinstance(e, dict)],
+			'risks_and_blockers':   risks,
+			'focus_next_week':      _list(result.get('focus_next_week')),
+			'metrics_snapshot': {
+				'rfps_active':              _count(metrics.get('rfps_active')),
+				'tasks_pending':            _count(metrics.get('tasks_pending')),
+				'tasks_overdue':            _count(metrics.get('tasks_overdue')),
+				'days_until_next_deadline': metrics.get('days_until_next_deadline'),
+			},
+			'notes':     str(result.get('notes') or ''),
+			'status':    'success' if result.get('status') == 'success' else 'degraded',
+			'unavailable_sources': self._unavailable,
+		}
+		if result.get('status') == 'degraded':
+			out['raw_response'] = result.get('raw_response', '')
+		return out
 
 	def _gather_rfp_context(self) -> str:
 		try:
@@ -125,7 +191,8 @@ Return only the JSON object."""
 					deadline = f" | Deadline: {r.deadline}" if r.deadline else ''
 					lines.append(f"- [{r.status.value}] {r.title} ({r.issuer}){deadline}")
 			return '\n'.join(lines) if lines else 'No active RFPs.'
-		except Exception:
+		except Exception as exc:
+			self._unavailable.append('rfp_tracker: ' + str(exc))
 			return ''
 
 	def _gather_task_context(self) -> str:
@@ -146,7 +213,8 @@ Return only the JSON object."""
 				lines.append('DUE THIS WEEK:')
 				lines.extend(f"  - {t['title']} (due {t['due_date']})" for t in due_soon[:5])
 			return '\n'.join(lines)
-		except Exception:
+		except Exception as exc:
+			self._unavailable.append('task_store: ' + str(exc))
 			return ''
 
 	def _gather_calendar_context(self) -> str:
@@ -161,7 +229,8 @@ Return only the JSON object."""
 				icon = ev['_type_meta']['icon']
 				lines.append(f"- {ev['date']}: {icon} {ev['title']}")
 			return '\n'.join(lines)
-		except Exception:
+		except Exception as exc:
+			self._unavailable.append('calendar_store: ' + str(exc))
 			return ''
 
 	def _gather_memory_context(self) -> str:
@@ -172,7 +241,8 @@ Return only the JSON object."""
 			if not episodes:
 				return ''
 			return '\n'.join(f"- [{e['type']}] {e['content'][:150]}" for e in episodes)
-		except Exception:
+		except Exception as exc:
+			self._unavailable.append('memory_store: ' + str(exc))
 			return ''
 
 	@staticmethod

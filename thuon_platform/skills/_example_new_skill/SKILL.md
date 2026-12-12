@@ -6,6 +6,7 @@ keywords:
   - example
   - template
 thuon:
+  model_tier: standard
   # Point to an existing Python capability:
   module: capabilities.my_module
   class: MyClass

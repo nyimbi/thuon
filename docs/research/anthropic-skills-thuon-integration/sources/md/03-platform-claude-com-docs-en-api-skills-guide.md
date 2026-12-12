@@ -1,0 +1,446 @@
+[Messages](/docs/en/get-started)Skills
+Using Agent Skills with the API
+Learn how to use Agent Skills to extend Claude’s capabilities through the API.
+Agent Skills extend Claude’s capabilities through organized folders of instructions, scripts, and resources. This guide shows you how to use pre-built and custom Skills through the API and how to create and manage custom Skills.
+Quick links
+Learn how to use Agent Skills to create documents with the Claude API in under 10 minutes.
+Learn how to write effective Skills that Claude can discover and use successfully.
+Overview
+Skills integrate with the Messages API through the [code execution tool](/docs/en/agents-and-tools/tool-use/code-execution-tool). Whether using pre-built Skills managed by Anthropic or custom Skills you’ve uploaded, the integration shape is identical: both require code execution and use the same container structure.
+Using Skills
+Skills integrate identically in the Messages API regardless of source. You specify Skills in the container parameter with a skill_id, type, and optional version, and they run in the code execution environment.
+You can use Skills from two sources:
+| Aspect | Anthropic Skills | Custom Skills | 
+|---|---|---|
+| Type value | anthropic | custom | 
+| Skill IDs | Short names: pptx,xlsx,docx,pdf | Generated: skill_01AbCdEfGhIjKlMnOpQrStUv | 
+| Version format | Date-based: 20251013orlatest | Version ID: skver_01AbCdEfGhIjKlMnOpQrStUvorlatest | 
+| Management | Pre-built and maintained by Anthropic | Upload and manage through the [Skills API](/docs/en/api/skills/create)Preview with links to the API reference available — press Tab until focus enters the card, Escape to return. | 
+| Availability | Available to all users | Private to your workspace | 
+Both skill sources are returned by the [List Skills endpoint](/docs/en/api/skills/list)Preview with links to the API reference available — press Tab until focus enters the card, Escape to return. (use the source parameter to filter). The integration shape and execution environment are identical. The only difference is where the Skills come from and how they’re managed.
+Prerequisites
+To use Skills, you need:
+- Credentials for the Claude API (see [Authentication](/docs/en/manage-claude/authentication)) or for a[cloud platform that offers Skills](/docs/en/agents-and-tools/agent-skills/overview#feature-availability).
+- [Code execution tool](/docs/en/agents-and-tools/tool-use/code-execution-tool)in your request’s- toolsarray.
+Skills require the code execution tool, so use a model listed in its [API support section](/docs/en/agents-and-tools/tool-use/code-execution-tool#availability-feature-support).
+Using Skills in Messages
+Container parameter
+Skills are specified using the container parameter in the Messages API. You can include up to 20 Skills for each request.
+The structure is identical for both Anthropic and custom Skills. Specify the required type and skill_id, and optionally include version to pin to a specific version:
+client = anthropic.Anthropic()
+response = client.messages.create(
+    model="claude-opus-5-5",
+    max_tokens=4096,
+    container={
+        "skills": [{"type": "anthropic", "skill_id": "pptx", "version": "latest"}]
+    },
+    messages=[
+        {"role": "user", "content": "Create a presentation about renewable energy"}
+    ],
+    tools=[{"type": "code_execution_20250825", "name": "code_execution"}],
+)Downloading generated files
+When Skills create documents (Excel, PowerPoint, PDF, Word), they return file_id attributes in the response. You must use the Files API to download these files.
+How it works:
+- Skills create files during code execution.
+- The response includes a file_idfor each created file, inside code-execution tool result blocks (see[Response format](/docs/en/agents-and-tools/tool-use/code-execution-tool#response-format)).
+- Use the Files API to download the actual file content.
+- Save locally or process as needed.
+To provide input files for Skills to work on, [upload them with the Files API](/docs/en/build-with-claude/files#uploading-a-file) and reference them in your request with a [container upload block](/docs/en/build-with-claude/files#container-upload-blocks).
+Example: creating and downloading an Excel file
+client = anthropic.Anthropic()
+# Step 1: Use a Skill to create a file
+response = client.messages.create(
+    model="claude-opus-5-5",
+    max_tokens=4096,
+    container={
+        "skills": [{"type": "anthropic", "skill_id": "xlsx", "version": "latest"}]
+    },
+    messages=[
+        {
+            "role": "user",
+            "content": "Create an Excel file with a simple budget spreadsheet",
+        }
+    ],
+    tools=[{"type": "code_execution_20250825", "name": "code_execution"}],
+)
+# Step 2: Extract file IDs from the response
+def extract_file_ids(response):
+    file_ids = []
+    for item in response.content:
+        if item.type == "bash_code_execution_tool_result":
+            content_item = item.content
+            if content_item.type == "bash_code_execution_result":
+                # each content item is a bash_code_execution_output block carrying a file_id
+                for file in content_item.content:
+                    file_ids.append(file.file_id)
+    return file_ids
+# Step 3: Download the file using Files API
+for file_id in extract_file_ids(response):
+    file_metadata = client.files.retrieve_metadata(file_id=file_id)
+    file_content = client.files.download(file_id=file_id)
+    # Step 4: Save to disk
+    file_content.write_to_file(file_metadata.filename)
+    print(f"Downloaded: {file_metadata.filename}")Additional Files API operations:
+client = anthropic.Anthropic()
+file_id = "file_011CNha8iCJcU1wXNR6q4V8w"
+# Get file metadata
+file_info = client.files.retrieve_metadata(file_id=file_id)
+print(f"Filename: {file_info.filename}, Size: {file_info.size_bytes} bytes")
+# List all files
+for file in client.files.list():
+    print(f"{file.filename} - {file.created_at}")
+# Delete a file
+client.files.delete(file_id=file_id)Multi-turn conversations
+The response’s container object carries the container’s id and expires_at timestamp (see [Container reuse](/docs/en/agents-and-tools/tool-use/code-execution-tool#container-reuse) for lifetime details). Reuse the same container across multiple messages by specifying the container ID:
+client = anthropic.Anthropic()
+# First request creates container
+response1 = client.messages.create(
+    model="claude-opus-5-5",
+    max_tokens=4096,
+    container={
+        "skills": [{"type": "anthropic", "skill_id": "xlsx", "version": "latest"}]
+    },
+    messages=[
+        {"role": "user", "content": "Create a sample sales dataset and analyze it"}
+    ],
+    tools=[{"type": "code_execution_20250825", "name": "code_execution"}],
+)
+# Continue conversation with same container
+messages = [
+    {"role": "user", "content": "Create a sample sales dataset and analyze it"},
+    {
+        # Carry the assistant's text forward; container.id carries the execution state
+        "role": "assistant",
+        "content": "\n".join(
+            block.text for block in response1.content if block.type == "text"
+        ),
+    },
+    {"role": "user", "content": "What was the total revenue?"},
+]
+response2 = client.messages.create(
+    model="claude-opus-5-5",
+    max_tokens=4096,
+    container={
+        "id": response1.container.id,  # Reuse container
+        "skills": [{"type": "anthropic", "skill_id": "xlsx", "version": "latest"}],
+    },
+    messages=messages,
+    tools=[{"type": "code_execution_20250825", "name": "code_execution"}],
+)Long-running operations
+Skills might perform operations that require multiple turns. Handle pause_turn stop reasons:
+client = anthropic.Anthropic()
+messages = [{"role": "user", "content": "Generate and process a large sample dataset"}]
+max_retries = 10
+response = client.messages.create(
+    model="claude-opus-5-5",
+    max_tokens=4096,
+    container={
+        "skills": [
+            {
+                "type": "custom",
+                "skill_id": "skill_01AbCdEfGhIjKlMnOpQrStUv",
+                "version": "latest",
+            }
+        ]
+    },
+    messages=messages,
+    tools=[{"type": "code_execution_20250825", "name": "code_execution"}],
+)
+# Handle pause_turn for long operations
+for _ in range(max_retries):
+    if response.stop_reason != "pause_turn":
+        break
+    messages.append({"role": "assistant", "content": response.content})
+    response = client.messages.create(
+        model="claude-opus-5-5",
+        max_tokens=4096,
+        container={
+            "id": response.container.id,
+            "skills": [
+                {
+                    "type": "custom",
+                    "skill_id": "skill_01AbCdEfGhIjKlMnOpQrStUv",
+                    "version": "latest",
+                }
+            ],
+        },
+        messages=messages,
+        tools=[{"type": "code_execution_20250825", "name": "code_execution"}],
+    )Using multiple Skills
+Combine multiple Skills in a single request to handle complex workflows:
+client = anthropic.Anthropic()
+response = client.messages.create(
+    model="claude-opus-5-5",
+    max_tokens=4096,
+    container={
+        "skills": [
+            {"type": "anthropic", "skill_id": "xlsx", "version": "latest"},
+            {"type": "anthropic", "skill_id": "pptx", "version": "latest"},
+            {
+                "type": "custom",
+                "skill_id": "skill_01AbCdEfGhIjKlMnOpQrStUv",
+                "version": "latest",
+            },
+        ]
+    },
+    messages=[
+        {"role": "user", "content": "Analyze sales data and create a presentation"}
+    ],
+    tools=[{"type": "code_execution_20250825", "name": "code_execution"}],
+)Managing custom Skills
+If you are building a multitenant platform on the Skills API, create a separate [workspace](/docs/en/manage-claude/workspaces) for each tenant. The workspace is the isolation boundary for custom Skills, so a workspace for each tenant gives that tenant’s Skills hard isolation from every other tenant. Each organization can have up to 1,000 workspaces by default (see [How workspaces work](/docs/en/manage-claude/workspaces#how-workspaces-work)). If you need more for tenant isolation, contact your account team.
+On the following platforms, your cloud provider’s IAM controls access to workspaces:
+- Claude Platform on AWS: An IAM policy can name a workspace to grant or deny access to it.
+- Claude Models on Google Cloud (Anthropic managed): An IAM role applies to every workspace in the Google Cloud project. Workspaces in one project don’t limit who can read, use, or manage their resources.
+Before you rely on workspaces to separate tenants on these platforms, read [Access on cloud platforms](/docs/en/manage-claude/workspaces#access-on-cloud-platforms).
+Creating a Skill
+A Skill bundle is a directory containing a SKILL.md file at the top level with name and description YAML frontmatter, plus any supporting scripts or resources. See [Skill authoring best practices](/docs/en/agents-and-tools/agent-skills/best-practices) to author one, and the Requirements list following the examples for the full constraints.
+Upload your custom Skill to make it available in your workspace. You can upload a zip archive or individual file objects. The Python SDK also provides a files_from_dir helper that accepts a directory path, and the CLI’s ant apply uploads the directory itself.
+Files are identified by the file name you attach (the ;filename= suffix in the cURL example and the file name arguments in the SDK examples). For the walkthrough’s skill, create a zip with zip -r financial_skill.zip financial_skill/ and substitute it for the example_skill.zip placeholder in the zip-upload options.
+ant apply financial_skill---
+name: financial-skill
+description: Docs example skill.
+---print("financial analysis helper")Requirements:
+- Must include a SKILL.mdfile at the upload root (or at the top of a single enclosing folder)
+- display_nameis optional: when omitted, it derives from the- SKILL.md- name; an explicit value may be up to 255 characters and does not need to be unique within the workspace
+- Total upload size must be under 30 MB (uncompressed)
+- YAML frontmatter requirements:
+- name: Maximum 64 characters, lowercase letters/numbers/hyphens only, no XML tags, no reserved words (- anthropic,- claude)
+- description: Maximum 1,024 characters, non-empty, no XML tags
+ 
+For complete request/response schemas, see the [Create Skill](/docs/en/api/skills/create)Preview with links to the API reference available — press Tab until focus enters the card, Escape to return. API reference.
+Listing Skills
+Retrieve all Skills available to your workspace, including both Anthropic pre-built Skills and your custom Skills. Use the source parameter to filter by skill type:
+client = anthropic.Anthropic()
+# List all Skills
+for skill in client.skills.list():
+    print(f"{skill.id}: {skill.display_name} (source: {skill.source.type})")
+# List only custom Skills
+custom_skills = client.skills.list(source="custom")See the [List Skills API reference](/docs/en/api/skills/list)Preview with links to the API reference available — press Tab until focus enters the card, Escape to return. for pagination and filtering options.
+Retrieving a Skill
+Get details about a specific Skill:
+client = anthropic.Anthropic()
+skill = client.skills.retrieve(skill_id="skill_01AbCdEfGhIjKlMnOpQrStUv")
+print(f"Skill: {skill.display_name}")
+print(f"Latest version: {skill.latest_version_id}")
+print(f"Created: {skill.created_at}")Deleting a Skill
+Deleting a Skill also deletes all of its versions.
+client = anthropic.Anthropic()
+client.skills.delete(skill_id="skill_01AbCdEfGhIjKlMnOpQrStUv")Versioning
+Skills support versioning to manage updates safely:
+Anthropic Skills:
+- Versions use date format: 20251013
+- New versions released as updates are made
+- Specify exact versions for stability
+Custom Skills:
+- Auto-generated version IDs: skver_01AbCdEfGhIjKlMnOpQrStUv
+- Use "latest"to always get the most recent version
+- Create new versions when updating Skill files
+A new version is a complete snapshot, not a delta: upload the Skill’s full file set each time. Files you omit are not carried over, and the name in the new version’s SKILL.md must match the Skill’s existing name. The following examples re-upload the complete financial_skill/ bundle from [Creating a Skill](#creating-a-skill).
+from anthropic.lib import files_from_dir
+client = anthropic.Anthropic()
+# Create a new version
+new_version = client.skills.versions.create(
+    skill_id="skill_01AbCdEfGhIjKlMnOpQrStUv",
+    files=files_from_dir("financial_skill"),
+)
+# Use specific version
+response = client.messages.create(
+    model="claude-opus-5-5",
+    max_tokens=4096,
+    container={
+        "skills": [
+            {
+                "type": "custom",
+                "skill_id": "skill_01AbCdEfGhIjKlMnOpQrStUv",
+                "version": new_version.id,
+            }
+        ]
+    },
+    messages=[{"role": "user", "content": "Use updated Skill"}],
+    tools=[{"type": "code_execution_20250825", "name": "code_execution"}],
+)
+# Use latest version
+response = client.messages.create(
+    model="claude-opus-5-5",
+    max_tokens=4096,
+    container={
+        "skills": [
+            {
+                "type": "custom",
+                "skill_id": "skill_01AbCdEfGhIjKlMnOpQrStUv",
+                "version": "latest",
+            }
+        ]
+    },
+    messages=[{"role": "user", "content": "Use latest Skill version"}],
+    tools=[{"type": "code_execution_20250825", "name": "code_execution"}],
+)See the [Create Skill Version API reference](/docs/en/api/skills/versions/create)Preview with links to the API reference available — press Tab until focus enters the card, Escape to return. for complete details.
+How Skills are loaded
+When you specify Skills in a container:
+- Metadata discovery: Claude receives metadata for each Skill (name, description) in the system prompt.
+- File loading: Skill files are copied into the container at /skills/{skill-name}/. The directory is the Skill’s name (pptxfor an Anthropic Skill, theSKILL.mdnamefor a custom Skill), not itsskill_01...ID.
+- Automatic use: Claude automatically loads and uses Skills when relevant to your request.
+- Composition: Multiple Skills compose together for complex workflows.
+Claude loads full Skill instructions only when needed.
+Use cases
+Skills fit both organizational and personal work. Organizations use them to apply brand formatting to documents, structure notes and reports around company templates, and run company-specific analytical procedures. Individuals use them for custom document templates, specialized data pipelines, and code generation or deployment conventions.
+Example: financial modeling
+Combine Excel and custom DCF analysis Skills. First, create the custom DCF analysis Skill:
+ant apply dcf_skillThen use it with the Excel Skill to create a financial model. Pass the ID of the Skill you created as the custom Skill’s skill_id:
+client = anthropic.Anthropic()
+# Custom DCF analysis Skill (ID obtained from Skills API create response)
+dcf_skill_id = "skill_01AbCdEfGhIjKlMnOpQrStUv"
+# Use with Excel to create financial model
+response = client.messages.create(
+    model="claude-opus-5-5",
+    max_tokens=4096,
+    container={
+        "skills": [
+            {"type": "anthropic", "skill_id": "xlsx", "version": "latest"},
+            {"type": "custom", "skill_id": dcf_skill_id, "version": "latest"},
+        ]
+    },
+    messages=[
+        {
+            "role": "user",
+            "content": "Build a DCF valuation model for a SaaS company",
+        }
+    ],
+    tools=[{"type": "code_execution_20250825", "name": "code_execution"}],
+)
+print(response)Limits and constraints
+Request limits
+- Maximum Skills for each request: 20
+- Maximum Skill upload size: 30 MB (all files combined, uncompressed)
+- YAML frontmatter requirements:
+- name: Maximum 64 characters, lowercase letters/numbers/hyphens only, no XML tags, no reserved words (- anthropic,- claude)
+- description: Maximum 1,024 characters, non-empty, no XML tags
+ 
+Environment constraints
+Skills run in the code execution container with these limitations:
+- No network access: Cannot make external API calls
+- No runtime package installation: Only pre-installed packages available
+- Isolated environment: A fresh container is created unless you specify an existing container ID
+See [Code execution tool](/docs/en/agents-and-tools/tool-use/code-execution-tool) for available packages.
+Best practices
+When to use multiple Skills
+Combine Skills when tasks involve multiple document types or domains:
+Good use cases:
+- Data analysis (Excel) + presentation creation (PowerPoint)
+- Report generation (Word) + export to PDF
+- Custom domain logic + document generation
+Avoid:
+- Including unused Skills (impacts performance)
+Version management strategy
+The SDK tabs in this section show the container value to include in a Messages request. The cURL and CLI tabs show the full request.
+For production: pin a specific version, so Skill updates never change your deployed behavior. If you omit version or set it to "latest", requests use the newest version of the Skill, so a version uploaded by [anyone in the workspace](#workspace-scoped-access) immediately changes what your production agents run. The version ID comes from the create-version response in [Versioning](#versioning) or from the [List Skill Versions API](/docs/en/api/skills/versions/list)Preview with links to the API reference available — press Tab until focus enters the card, Escape to return.. The ID is always a string, so quote it in JSON or YAML even when it looks numeric.
+# Pin to specific versions for stability
+container = {
+    "skills": [
+        {
+            "type": "custom",
+            "skill_id": "skill_01AbCdEfGhIjKlMnOpQrStUv",
+            "version": "skver_01AbCdEfGhIjKlMnOpQrStUv",
+        }
+    ]
+}For development: use latest to pick up the newest version automatically as you iterate.
+# Use latest for active development
+container = {
+    "skills": [
+        {
+            "type": "custom",
+            "skill_id": "skill_01AbCdEfGhIjKlMnOpQrStUv",
+            "version": "latest",
+        }
+    ]
+}Prompt caching considerations
+If you use [Prompt caching](/docs/en/build-with-claude/prompt-caching), changing the Skills list in your container breaks the cache. Skills render into the system prompt in a fixed order, so the same list produces the same cacheable prefix:
+client = anthropic.Anthropic()
+# Skills render into the system prompt in a fixed, cache-friendly order
+response1 = client.messages.create(
+    model="claude-opus-5-5",
+    max_tokens=4096,
+    container={
+        "skills": [{"type": "anthropic", "skill_id": "xlsx", "version": "latest"}]
+    },
+    messages=[{"role": "user", "content": "Analyze sales data"}],
+    tools=[{"type": "code_execution_20250825", "name": "code_execution"}],
+)
+# Changing the Skills list ([xlsx] versus [xlsx, pptx]) changes the prefix: a cache miss, whereas an identical list is a cache hit
+response2 = client.messages.create(
+    model="claude-opus-5-5",
+    max_tokens=4096,
+    container={
+        "skills": [
+            {"type": "anthropic", "skill_id": "xlsx", "version": "latest"},
+            {
+                "type": "anthropic",
+                "skill_id": "pptx",
+                "version": "latest",
+            },  # prefix change: cache miss
+        ]
+    },
+    messages=[{"role": "user", "content": "Create a presentation"}],
+    tools=[{"type": "code_execution_20250825", "name": "code_execution"}],
+)For best caching performance, keep your Skills list, including its order, consistent across requests. Pinning custom Skill versions also helps: with "latest", publishing a new version can invalidate the cached prefix if it changes the Skill’s description.
+Error handling
+Handle Skill-related errors gracefully:
+client = anthropic.Anthropic()
+try:
+    response = client.messages.create(
+        model="claude-opus-5-5",
+        max_tokens=4096,
+        container={
+            "skills": [
+                {
+                    "type": "custom",
+                    "skill_id": "skill_01AbCdEfGhIjKlMnOpQrStUv",
+                    "version": "latest",
+                }
+            ]
+        },
+        messages=[{"role": "user", "content": "Process data"}],
+        tools=[{"type": "code_execution_20250825", "name": "code_execution"}],
+    )
+except anthropic.BadRequestError as e:
+    if "skill" in str(e):
+        print(f"Skill error: {e}")
+        # Handle skill-specific errors
+    else:
+        raiseMigrate from skills-2025-10-02
+The Skills API is out of beta and needs no beta header. Migrating off skills-2025-10-02 is optional: requests that send it keep working and keep returning the beta response shapes, so an existing integration keeps working until you change it. Removing the header switches those requests to the shapes documented on this page:
+| With skills-2025-10-02 | Without the header | |
+|---|---|---|
+| Skill label | display_title(up to 64 characters, unique per workspace) | display_name(up to 255 characters, not unique); derived from theSKILL.mdnamewhen omitted | 
+| Newest version pointer | latest_version, an epoch-microsecond string such as"1759178010641129" | latest_version_id, a version ID such as"skver_01AbCdEfGhIjKlMnOpQrStUv";GET /v1/skills/{skill_id}/versions/latestresolves it in one call | 
+| Version identifier in URLs | Epoch-microsecond string | Version ID ( skver_...). IDs captured under the beta with theskill_version_prefix are accepted as input. | 
+| Version object | Includes directory(always equal to the Skillname) | No directoryfield | 
+| source | A string, "custom"or"anthropic" | An object, for example {"type": "custom"}; the example catalog value is"anthropic_example" | 
+| List responses | { data, has_more, next_page } | { data, next_page };limitfrom 1 to 1,000 (default 20) | 
+| Versions list order | Oldest first | Newest first, default limit20. Page cursors from one shape are not valid on the other. | 
+| Deleting a Skill | Returns a 400 error while any version exists | Deletes the Skill and all of its versions | 
+| Deleting a Skill’s only version | Allowed, leaving a Skill with no versions | Returns a 400 error; upload a replacement version first, or delete the Skill | 
+| Upload layout | Files must sit inside a top-level directory whose name matches the Skill name | SKILL.mdmay sit at the root of the upload; stored paths are the same either way | 
+| Response types | CreateSkillResponse,GetSkillResponse, and one type per operation | Skill,SkillVersion,DeletedSkill,DeletedSkillVersion | 
+To migrate:
+- Remove the beta header. Drop anthropic-beta: skills-2025-10-02from your requests. With the SDK, callclient.skillsinstead ofclient.beta.skills; keepingclient.beta.skillsworks only on the[SDK releases that no longer send the header](#sdk-beta-namespace). Earlier releases send it fromclient.beta.skillseven when you pass no beta names.
+- Rename fields in your code: display_titletodisplay_nameandlatest_versiontolatest_version_id. Readsource.typeinstead of comparingsourceto a string.
+- Use version IDs. Wherever you stored an epoch-microsecond version, store the version’s idinstead, or uselatest. Skill references in Messages requests accept a version ID,latest, or (for Anthropic Skills) the catalog version.
+- Review delete calls. DELETE /v1/skills/{skill_id}now deletes every version with the Skill. If you relied on the beta’s refusal as a safeguard, add your own check.
+A Skill whose versions were all deleted under the beta has no current version to return: GET /v1/skills/{skill_id} returns a 400 error and the Skill is omitted from list responses until you upload a version to it. You can still delete it.
+SDK beta namespace
+Starting with Python SDK 1.2.0, TypeScript SDK 0.122.0, Go SDK 1.68.0, Java SDK 2.59.0, PHP SDK 0.45.0, Ruby SDK 1.67.0, and C# SDK 12.44.0, client.beta.skills no longer sends skills-2025-10-02 and returns the same shapes as client.skills, with beta type names (BetaSkill, BetaSkillVersion, BetaDeletedSkill, BetaDeletedSkillVersion). It takes beta names through betas for Skills features that are in beta. In the beta Messages types, the container Skill reference type is renamed from BetaSkill to BetaContainerSkill (same fields: type, skill_id, version); BetaSkill now names the Skill resource, matching Skill and ContainerSkill in the non-beta types. Earlier SDK releases are typed to the beta shapes; if you depend on those types, stay on an earlier release until you migrate.
+Data retention
+Agent Skills are not covered by ZDR arrangements. Skill definitions and execution data are retained according to Anthropic’s standard data retention policy.
+For ZDR eligibility across all features, see [API and data retention](/docs/en/manage-claude/api-and-data-retention).
+Audit logging
+When your organization’s [Compliance API](/docs/en/manage-claude/compliance-api) is on, its [Activity Feed](/docs/en/manage-claude/compliance-activity-feed) records the creation and deletion of Skills and Skill versions. This covers changes from the Claude Console, a [CLI sign-in](/docs/en/manage-claude/authentication#sign-in-with-the-cli), or a [Developer API key](/docs/en/manage-claude/api-keys). Operations that occur while the Compliance API is off aren’t recorded and can’t be recovered. [Set up the Compliance API](/docs/en/manage-claude/compliance-api-access) before you rely on this audit trail.
+On the following platforms, turn on the cloud provider’s logs to audit Skills API requests:
+- [Claude Platform on AWS](/docs/en/build-with-claude/claude-platform-on-aws#monitoring-and-logging): AWS CloudTrail data events.
+- [Claude Models on Google Cloud (Anthropic managed)](/docs/en/build-with-claude/claude-models-on-google-cloud/anthropic-managed#monitoring-and-logging): Data Access logs in Cloud Audit Logs. These logs can miss actions in the Claude Console. For those, turn on the Compliance API and use its Activity Feed.
+Next steps
+Complete API reference with all endpoints
+Learn how to write effective Skills that Claude can discover and use successfully.
+Run Python and Bash code in a sandboxed container to analyze data, generate files, and iterate on solutions.
+Was this page helpful?

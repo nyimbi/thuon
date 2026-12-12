@@ -10,13 +10,20 @@ def parse_arguments():
     """
     parser = argparse.ArgumentParser(description='Thuon DeepResearch Platform')
     parser.add_argument('interface', choices=['cli', 'web', 'desktop', 'mobile', 'mcp'], help='Interface to start (cli, web, desktop, mobile, mcp)')
-    return parser.parse_args()
+    args, _ = parser.parse_known_args()
+    return args
 
 def main():
     """Main entry point for the Thuon DeepResearch Platform."""
     args = parse_arguments()
 
     if args.interface == 'cli':
+        # The CLI sub-parser owns everything after the interface token.
+        import sys
+        argv = sys.argv[1:]
+        if argv and argv[0] == 'cli':
+            argv = argv[1:]
+        sys.argv = [sys.argv[0], *argv]
         cli.main_cli()
     elif args.interface == 'web':
         web_app.run_app()

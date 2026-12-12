@@ -4,12 +4,26 @@
 
 import json
 import re
+
 from core.ai_engine import AIModel
+from core.capability_support import require_text, string_list, structured_call, text_engine
+
+_LANGUAGES = {'python', 'javascript', 'typescript', 'bash', 'go', 'rust', 'java', 'sql'}
 
 
 class CodeWriter:
 	def __init__(self, ai_engine: AIModel):
 		self.ai_engine = ai_engine
+
+	def _run_agent(self, prompt: str) -> dict:
+		"""Run the code agent and normalise its result envelope."""
+		from core.agent_loop import code_agent
+		result = code_agent().run(prompt)
+		if not isinstance(result, dict):
+			return {'answer': str(result or ''), 'status': 'degraded', 'warnings': ['agent returned a non-dict result']}
+		result.setdefault('status', 'success')
+		result.setdefault('warnings', [])
+		return result
 
 	def write_and_run(
 		self,
@@ -26,6 +40,12 @@ class CodeWriter:
 		Returns dict with keys: answer, code, output, iterations, tool_calls, status,
 		  packages_installed (list).
 		"""
+		require_text(task_description=task_description)
+		language = str(language or 'python').strip().lower()
+		if language not in _LANGUAGES:
+			raise ValueError(
+				f'unsupported language {language!r}; expected one of {sorted(_LANGUAGES)}'
+			)
 		from core.agent_loop import code_agent
 
 		install_note = (
@@ -40,8 +60,7 @@ class CodeWriter:
 			f"Execute it. Fix any errors. "
 			f"Return the final verified code and its output."
 		)
-		agent  = code_agent()
-		result = agent.run(prompt)
+		result = self._run_agent(prompt)
 
 		code = self._extract_code(result.get('answer', ''), language)
 		result['code'] = code
@@ -111,6 +130,7 @@ class CodeWriter:
 
 	def explain_code(self, code: str, detail_level: str = 'medium') -> dict:
 		"""Explain what a piece of code does, its complexity, and potential issues."""
+		require_text(code=code)
 		prompt = (
 			f"You are a senior software engineer. Explain the following code.\n\n"
 			f"Detail level: {detail_level}\n\n"
@@ -119,20 +139,40 @@ class CodeWriter:
 			f"time_complexity, space_complexity, potential_bugs (list), "
 			f"improvement_suggestions (list), dependencies (list)."
 		)
-		response = self.ai_engine.generate_text(prompt)
-		try:
-			match = re.search(r'\{.*\}', response, re.DOTALL)
-			if match:
-				return json.loads(match.group())
-		except Exception:
-			pass
-		return {'summary': response, 'status': 'success'}
+		result = structured_call(
+			text_engine(self.ai_engine), prompt,
+			required_keys=['summary'],
+			optional_keys=['time_complexity', 'space_complexity', 'potential_bugs',
+			               'improvement_suggestions', 'dependencies'],
+		)
+		line_by_line = []
+		for item in result.get('line_by_line') if isinstance(result.get('line_by_line'), list) else []:
+			if isinstance(item, dict) and item.get('line_range'):
+				line_by_line.append({
+					'line_range': str(item['line_range']),
+					'explanation': str(item.get('explanation') or ''),
+				})
+		out: dict = {
+			'summary': str(result.get('summary') or ''),
+			'line_by_line': line_by_line,
+			'time_complexity': str(result.get('time_complexity') or ''),
+			'space_complexity': str(result.get('space_complexity') or ''),
+			'potential_bugs': string_list(result.get('potential_bugs')),
+			'improvement_suggestions': string_list(result.get('improvement_suggestions')),
+			'dependencies': string_list(result.get('dependencies')),
+			'status': 'success' if result.get('status') == 'success' else 'degraded',
+			'warnings': list(result.get('warnings') or []),
+		}
+		if result.get('status') == 'degraded':
+			out['raw_response'] = result.get('raw_response', '')
+		return out
 
 	def review_and_fix(self, code: str, error_message: str = '') -> dict:
 		"""
 		Review code for bugs, fix them, and verify the fix runs correctly.
 		Uses the agent loop to execute the fixed code.
 		"""
+		require_text(code=code)
 		from core.agent_loop import code_agent
 
 		prompt = (
@@ -141,14 +181,14 @@ class CodeWriter:
 			f"```python\n{code}\n```\n\n"
 			f"Fix all issues, run the corrected code to verify it works, then return the fixed version."
 		)
-		agent = code_agent()
-		result = agent.run(prompt)
+		result = self._run_agent(prompt)
 		result['original_code'] = code
 		result['fixed_code'] = self._extract_code(result.get('answer', ''))
 		return result
 
 	def generate_tests(self, code: str, framework: str = 'pytest') -> dict:
 		"""Generate a test suite for the given code and run it."""
+		require_text(code=code)
 		from core.agent_loop import code_agent
 
 		prompt = (
@@ -157,8 +197,7 @@ class CodeWriter:
 			f"```python\n{code}\n```\n\n"
 			f"Cover: happy path, edge cases, error conditions. Run the tests."
 		)
-		agent = code_agent()
-		result = agent.run(prompt)
+		result = self._run_agent(prompt)
 		result['test_code'] = self._extract_code(result.get('answer', ''))
 		result['framework'] = framework
 		return result

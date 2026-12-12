@@ -110,6 +110,7 @@ class FirewallManager:
 		raw_results = run_on_fleet(servers, cmd, timeout=20)
 
 		analysis = ''
+		analysis_warnings: list[str] = []
 		if action == 'audit' and raw_results:
 			combined = '\n'.join(f'=== {srv.hostname} ===\n{res.stdout}'
 								 for srv, res in zip(servers, raw_results, strict=False) if res.stdout)
@@ -122,8 +123,8 @@ class FirewallManager:
 				)
 				try:
 					analysis = self.ai_engine.generate_text(prompt)
-				except Exception:
-					analysis = ''
+				except Exception as exc:
+					analysis_warnings.append(f'AI analysis failed: {exc}')
 
 		return {
 			'action':        action,
@@ -131,4 +132,5 @@ class FirewallManager:
 			'results':       [r.model_dump() for r in raw_results],
 			'success_count': sum(1 for r in raw_results if r.success),
 			'analysis':      analysis,
+			'warnings':      analysis_warnings,
 		}

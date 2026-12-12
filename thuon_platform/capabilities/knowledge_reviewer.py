@@ -12,6 +12,7 @@ import time
 from pathlib import Path
 
 from core.ai_engine import AIModel
+from core.capability_support import clamp, require_text, string_list, structured_call
 from core.bundle import writable_data_dir
 from core.company_profile import get_company_profile
 from core.llm_utils import extract_json
@@ -139,24 +140,33 @@ class KnowledgeReviewer:
 			}
 
 		# Normalise / fill defaults to guarantee all keys are present.
+		warnings: list[str] = []
 		result: dict = {
 			'approved': bool(parsed.get('approved', False)),
-			'consistency_score': max(0, min(100, int(parsed.get('consistency_score', 50)))),
+			'consistency_score': int(clamp(parsed.get('consistency_score'), 0, 100, default=50)),
 			'issues': [],
-			'suggestions': list(parsed.get('suggestions') or []),
+			'suggestions': string_list(parsed.get('suggestions')),
 			'review_summary': str(parsed.get('review_summary', '')),
 			'reviewer_notes': str(parsed.get('reviewer_notes', '')),
+			'warnings': warnings,
 		}
 
 		for issue in parsed.get('issues') or []:
 			if not isinstance(issue, dict):
+				warnings.append('issue dropped: not an object')
 				continue
 			issue_type = issue.get('type', 'quality')
 			severity = issue.get('severity', 'medium')
+			if issue_type not in _VALID_ISSUE_TYPES:
+				warnings.append(f'unknown issue type {issue_type!r} replaced with quality')
+				issue_type = 'quality'
+			if severity not in _VALID_SEVERITIES:
+				warnings.append(f'unknown severity {severity!r} replaced with medium')
+				severity = 'medium'
 			result['issues'].append({
-				'type': issue_type if issue_type in _VALID_ISSUE_TYPES else 'quality',
+				'type': issue_type,
 				'description': str(issue.get('description', '')),
-				'severity': severity if severity in _VALID_SEVERITIES else 'medium',
+				'severity': severity,
 			})
 
 		# Enforce the rule: any high-severity issue => not approved.
@@ -183,6 +193,8 @@ class KnowledgeReviewer:
 		Returns:
 		    {applied: bool, file_path: str, backup_path: str, message: str}
 		"""
+		require_text(file_name=file_name, proposed_content=proposed_content)
+		file_name = Path(file_name).name
 		if not file_name.endswith('.md'):
 			file_name = file_name + '.md'
 

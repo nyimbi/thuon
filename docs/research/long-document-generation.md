@@ -517,3 +517,14 @@ For charts:    LLM generates Vega-Lite JSON spec → altair → SVG embed
 | Mermaid CLI | https://github.com/mermaid-js/mermaid-cli | mmdc for SVG/PNG rendering |
 | Pandoc + Typst guide | https://slhck.info/software/2025/10/25/typst-pdf-generation-xelatex-alternative.html | Recommended pipeline |
 | Spheron qwen3.5 guide | https://www.spheron.network/blog/deploy-qwen-3-5-gpu-cloud/ | Deployment specs |
+
+---
+
+## Review log
+
+**Reviewed:** 2026-12-12 · **Status:** reviewed, sources preserved · **Sources saved:** [`sources/long-document-generation.sources.md`](sources/long-document-generation.sources.md)
+
+The original text above is preserved unchanged. Findings from the review:
+- **Implementation landed:** `core/document_engine.py` and `capabilities/long_form_document_engine.py` now exist, with durable pipeline checkpointing in `core/pipeline_checkpoint_store.py`.
+- **Not yet verified:** the individual techniques recommended here (hierarchical planning, consistency enforcement, cross-reference resolution) have not been audited section-by-section against the implementation. Treat the recommendations as a checklist for that audit rather than as confirmed features.
+- Exact qwen3.5 model behaviour changed since writing; re-verify against the current Ollama tags.

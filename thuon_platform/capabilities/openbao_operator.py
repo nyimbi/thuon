@@ -9,8 +9,11 @@ When unseal is needed it returns interactive instructions only.
 from __future__ import annotations
 
 import logging
+import re
+import shlex
 from typing import Any
 
+from core.capability_support import CapabilityInputError
 from core.fleet_inventory import get_fleet_inventory
 from core.ssh_executor import run_command
 
@@ -22,6 +25,16 @@ _ALLOWED_ACTIONS = {'status', 'seal_status', 'check_health', 'list_mounts',
 # Default OpenBao host
 _OPENBAO_HOST = 'ml'
 _OPENBAO_ADDR = 'http://127.0.0.1:8200'
+_VAULT_ADDR_RE = re.compile(r'^https?://[A-Za-z0-9_.-]+(:\d{1,5})?$')
+
+
+def _valid_vault_addr(value: str) -> str:
+	addr = str(value or '').strip().rstrip('/')
+	if not _VAULT_ADDR_RE.match(addr):
+		raise CapabilityInputError(
+			f'invalid vault_addr {value!r}: expected http(s)://host[:port] with no path'
+		)
+	return addr
 
 
 class OpenBaoOperator:
@@ -56,13 +69,18 @@ class OpenBaoOperator:
 		if action not in _ALLOWED_ACTIONS:
 			return {'error': f'Unknown action {action!r}. Allowed: {sorted(_ALLOWED_ACTIONS)}'}
 
+		try:
+			vault_addr = _valid_vault_addr(vault_addr)
+		except CapabilityInputError as exc:
+			return {'error': str(exc), 'action': action}
+
 		inventory = get_fleet_inventory()
 		servers = inventory.resolve(host)
 		if not servers:
 			return {'error': f'No server matched: {host!r}'}
 		srv = servers[0]
 
-		env = f'VAULT_ADDR={vault_addr}'
+		env = f'VAULT_ADDR={shlex.quote(vault_addr)}'
 
 		if action in ('status', 'seal_status', 'check_health'):
 			cmd = f'{env} bao status -format=json 2>/dev/null || {env} vault status -format=json 2>/dev/null'

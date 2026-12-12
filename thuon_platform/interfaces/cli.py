@@ -187,6 +187,11 @@ def parse_arguments() -> argparse.Namespace:
 	p.add_argument('action', choices=['list', 'remove'], help='Action to perform')
 	p.add_argument('name', nargs='?', default=None, help='Pack name (required for remove)')
 
+	# ab-promote — promote the winning variant of an A/B experiment
+	p = subparsers.add_parser('ab-promote', help='Promote the winning variant of an A/B experiment')
+	p.add_argument('experiment_id', nargs='?', default=None,
+	               help='Experiment id; omit to list active experiments')
+
 	return parser.parse_args()
 
 
@@ -233,6 +238,32 @@ def cli_packs(args: argparse.Namespace) -> None:
 		print(f"Removed pack '{args.name}'")
 
 
+def cli_ab_promote(args: argparse.Namespace) -> None:
+	from core.ab_test_store import get_ab_test_store
+
+	store = get_ab_test_store()
+
+	if not args.experiment_id:
+		experiments = store.list_experiments(status='active')
+		if not experiments:
+			print('No active A/B experiments.')
+			return
+		for exp in experiments:
+			print(
+				f"{exp['id']}  {exp['capability_name']}  "
+				f"A={exp['variant_a_desc']!r}  B={exp['variant_b_desc']!r}"
+			)
+		print('\nPass an experiment id to promote its winner: thuon ab-promote <id>')
+		return
+
+	results = store.get_results(args.experiment_id)
+	winner = store.check_and_promote(args.experiment_id)
+	if winner is None:
+		print(f'No winner declared for {args.experiment_id}. Results: {results}')
+		sys.exit(2)
+	print(f"Promoted variant {winner!r} for experiment {args.experiment_id}")
+
+
 def main_cli():
 	args = parse_arguments()
 	dispatch = {
@@ -245,6 +276,7 @@ def main_cli():
 		'cybersecurity': cli_cybersecurity,
 		'install': cli_install,
 		'packs':   cli_packs,
+		'ab-promote': cli_ab_promote,
 	}
 	if args.capability in dispatch:
 		dispatch[args.capability](args)

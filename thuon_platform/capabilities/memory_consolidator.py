@@ -2,8 +2,8 @@
 Background memory consolidation — Hermes-inspired.
 
 Runs after conversations or on schedule:
-- Extracts new facts from recent episodes → adds to MEMORY.md or USER.md
-- Detects user preferences, corrections, and preferences → updates USER.md
+- Extracts new facts from recent episodes -> adds to MEMORY.md or USER.md
+- Detects user preferences, corrections, and preferences -> updates USER.md
 - Summarises old episodes into semantic facts
 - Deduplicates conflicting facts
 
@@ -14,6 +14,38 @@ from __future__ import annotations
 import json
 import re
 from typing import Any
+
+from core.capability_support import string_list, text_engine
+
+
+def _tokens(text: str) -> set[str]:
+	return set(re.findall(r'[a-z0-9]{4,}', str(text or '').lower()))
+
+
+def _new_facts(candidates, existing_text: str, warnings: list[str], label: str) -> list[str]:
+	"""Normalise and dedupe candidate facts against each other and memory."""
+	out: list[str] = []
+	seen: set[str] = set()
+	existing_tokens = _tokens(existing_text)
+	for item in candidates:
+		fact = str(item or '').strip()
+		if not fact:
+			continue
+		key = fact.lower()
+		tokens = _tokens(fact)
+		is_existing = bool(
+			key in (existing_text or '').lower()
+			or (tokens and len(tokens & existing_tokens) / len(tokens) >= 2 / 3)
+		)
+		if key in seen:
+			warnings.append(f'duplicate {label} fact dropped')
+			continue
+		seen.add(key)
+		if is_existing:
+			warnings.append(f'existing {label} fact skipped: {fact[:60]}')
+			continue
+		out.append(fact)
+	return out
 
 
 class MemoryConsolidator:
@@ -28,46 +60,51 @@ class MemoryConsolidator:
 		"""
 		Consolidate memory from recent activity.
 
-		conversation: recent conversation text to extract facts from.
-		force_full_scan: re-scan all recent episodes even without new conversation.
-		Returns: {user_facts_added, memory_facts_added, episodes_processed, summary}
+		Returns: {user_facts_added, memory_facts_added, episodes_processed,
+		          summary, status, warnings}
 		"""
 		try:
 			from core.memory_store import get_memory_store
 			ms = get_memory_store()
 		except ImportError:
-			return {'error': 'memory_store not available'}
+			return {'status': 'error', 'error': 'memory_store not available', 'warnings': []}
 
-		user_facts_added = 0
-		memory_facts_added = 0
+		warnings: list[str] = []
+		total = {'user_facts': 0, 'memory_facts': 0, 'episodes_processed': 0}
 
-		# 1. Extract from provided conversation
-		if conversation.strip():
-			result = self._extract_from_text(conversation, ms)
-			user_facts_added   += result.get('user_facts', 0)
-			memory_facts_added += result.get('memory_facts', 0)
+		if str(conversation or '').strip():
+			result = self._extract_from_text(conversation, ms, warnings)
+			total['user_facts'] += result['user_facts']
+			total['memory_facts'] += result['memory_facts']
 
-		# 2. Scan recent episodes if force or no conversation given
-		if force_full_scan or not conversation.strip():
-			episodes = ms.recent_episodes(limit=20)
+		if force_full_scan or not str(conversation or '').strip():
+			try:
+				episodes = ms.recent_episodes(limit=20)
+			except Exception as exc:
+				warnings.append(f'episode scan unavailable: {exc}')
+				episodes = []
+			total['episodes_processed'] = len(episodes)
 			episode_text = '\n'.join(
 				f"[{e['type']}] {e['content'][:300]}" for e in episodes
 			)
 			if episode_text:
-				result = self._extract_from_text(episode_text, ms)
-				user_facts_added   += result.get('user_facts', 0)
-				memory_facts_added += result.get('memory_facts', 0)
+				result = self._extract_from_text(episode_text, ms, warnings)
+				total['user_facts'] += result['user_facts']
+				total['memory_facts'] += result['memory_facts']
 
 		return {
-			'user_facts_added': user_facts_added,
-			'memory_facts_added': memory_facts_added,
+			'user_facts_added': total['user_facts'],
+			'memory_facts_added': total['memory_facts'],
+			'episodes_processed': total['episodes_processed'],
 			'summary': (
-				f"Consolidated memory: {user_facts_added} user facts, "
-				f"{memory_facts_added} company/context facts extracted."
+				f"Consolidated memory: {total['user_facts']} user facts, "
+				f"{total['memory_facts']} company/context facts extracted."
 			),
+			'status': 'success',
+			'warnings': warnings,
 		}
 
-	def _extract_from_text(self, text: str, ms: Any) -> dict[str, int]:
+	def _extract_from_text(self, text: str, ms: Any, warnings: list[str]) -> dict[str, int]:
 		current_user   = ms.read_user()
 		current_memory = ms.read_memory()
 
@@ -104,30 +141,48 @@ Only include facts that are:
 
 Return empty lists if nothing new and durable was found. Return only the JSON object."""
 
-		response = self._ai.generate(prompt)
-		data = self._parse_json(response)
+		response = text_engine(self._ai).generate_text(prompt)
+		data = self._parse_json(response, warnings)
+
+		user_facts = _new_facts(data.get('user_facts'), current_user, warnings, 'user')
+		memory_facts = _new_facts(data.get('memory_facts'), current_memory, warnings, 'memory')
 
 		user_count = 0
-		for fact in data.get('user_facts', []):
-			if fact.strip():
-				ms.add_user_fact(fact.strip())
+		for fact in user_facts:
+			try:
+				ms.add_user_fact(fact)
 				user_count += 1
+			except Exception as exc:
+				warnings.append(f'failed to save user fact: {exc}')
 
 		mem_count = 0
-		for fact in data.get('memory_facts', []):
-			if fact.strip():
-				ms.add_memory_fact(fact.strip())
+		for fact in memory_facts:
+			try:
+				ms.add_memory_fact(fact)
 				mem_count += 1
+			except Exception as exc:
+				warnings.append(f'failed to save memory fact: {exc}')
 
 		return {'user_facts': user_count, 'memory_facts': mem_count}
 
 	@staticmethod
-	def _parse_json(text: str) -> dict[str, Any]:
-		text = text.strip()
-		m = re.search(r'\{.*\}', text, re.DOTALL)
-		if m:
+	def _parse_json(text: str, warnings: list[str] | None = None) -> dict[str, Any]:
+		text = (text or '').strip()
+		match = re.search(r'\{.*\}', text, re.DOTALL)
+		if match:
 			try:
-				return json.loads(m.group())
+				data = json.loads(match.group())
 			except json.JSONDecodeError:
-				pass
+				data = None
+			if isinstance(data, dict):
+				def _raw_list(value):
+					if isinstance(value, list):
+						return [str(v) for v in value]
+					return [str(value)] if value not in (None, '') else []
+				return {
+					'user_facts': _raw_list(data.get('user_facts')),
+					'memory_facts': _raw_list(data.get('memory_facts')),
+				}
+		if warnings is not None:
+			warnings.append('model output could not be parsed as JSON')
 		return {'user_facts': [], 'memory_facts': []}

@@ -28,6 +28,7 @@ metadata:
   tags: [data, analysis, excel, csv, statistics, financial, chart, spreadsheet]
 
 thuon:
+  model_tier: fast
   capability: excel_reader
   method: read
   deps: []

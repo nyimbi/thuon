@@ -7,6 +7,8 @@ import re
 from pathlib import Path
 from typing import Any
 
+from core.capability_support import require_mapping, text_engine
+
 
 # Each file gets its own system prompt snippet so the LLM knows exactly what to produce.
 _FILE_SPECS: list[tuple[str, str, str]] = [
@@ -166,13 +168,20 @@ class CompanyProfileGenerator:
 	def generate(self, interview_answers: dict[str, Any]) -> dict[str, Any]:
 		"""
 		Takes structured interview answers and writes all 9 company KB files.
-		Returns {files_written, errors, summary}.
+		Returns {files_written, skipped, errors, total, summary, status, warnings}.
 		"""
+		require_mapping('interview_answers', interview_answers)
+		if not interview_answers:
+			from core.capability_support import CapabilityInputError
+			raise CapabilityInputError('interview_answers must not be empty')
 		profile_dir = self._resolve_dir()
 		context_block = self._format_context(interview_answers)
+		engine = text_engine(self._ai)
 
 		files_written: list[str] = []
+		skipped: list[str] = []
 		errors: list[str] = []
+		warnings: list[str] = []
 
 		for filename, doc_type, instructions in _FILE_SPECS:
 			try:
@@ -183,33 +192,41 @@ COMPANY INTERVIEW DATA:
 {context_block}
 ---
 
-Write the complete {doc_type} markdown document now. Start directly with the markdown — no preamble, no "Here is..." intro."""
+Write the complete {doc_type} markdown document now. Start directly with the markdown - no preamble, no "Here is..." intro."""
 
-				content = self._ai.generate(prompt)
-				# Strip accidental code fence wrapping
-				content = re.sub(r'^```(?:markdown)?\n', '', content.strip())
+				content = engine.generate_text(prompt)
+				content = re.sub(r'^```(?:markdown)?\n', '', str(content or '').strip())
 				content = re.sub(r'\n```$', '', content)
+				if not content.strip():
+					skipped.append(filename)
+					warnings.append(f'{filename}: model returned empty content; file not written')
+					continue
 
 				out_path = profile_dir / filename
+				out_path.parent.mkdir(parents=True, exist_ok=True)
 				out_path.write_text(content.strip() + '\n', encoding='utf-8')
 				files_written.append(filename)
-			except Exception as exc:  # noqa: BLE001
+			except Exception as exc:
 				errors.append(f'{filename}: {exc}')
 
 		if self._profile is not None:
 			try:
 				self._profile.reload()
-			except Exception:
-				pass
+			except Exception as exc:
+				warnings.append(f'company profile reload failed: {exc}')
 
 		return {
 			'files_written': files_written,
+			'skipped': skipped,
 			'errors': errors,
 			'total': len(files_written),
+			'expected_total': len(_FILE_SPECS),
 			'summary': (
 				f"Generated {len(files_written)}/{len(_FILE_SPECS)} company KB files. "
 				+ (f"Errors: {'; '.join(errors)}" if errors else "All files written successfully.")
 			),
+			'status': 'success' if files_written and not errors else ('degraded' if files_written else 'error'),
+			'warnings': warnings,
 		}
 
 	# ── helpers ──────────────────────────────────────────────────────────────

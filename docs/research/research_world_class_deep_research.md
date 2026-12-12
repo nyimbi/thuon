@@ -410,3 +410,14 @@ Implements the 8-stage pipeline above. Key methods:
 - Zylos AI — Deep research agent architectures survey (2026)
 - ByteByteGo — OpenAI/Gemini/Claude deep research comparison
 - Stanford STORM — Structured Online Research for Multi-perspective reports
+
+---
+
+## Review log
+
+**Reviewed:** 2026-12-12 · **Status:** reviewed, sources preserved · **Sources saved:** [`sources/research_world_class_deep_research.sources.md`](sources/research_world_class_deep_research.sources.md)
+
+The original text above is preserved unchanged. Findings from the review:
+- **Sources:** the original recorded no URLs. The named frameworks (Minto's Pyramid Principle, SCQA, MECE, Porter's Five Forces) are now preserved in the sources file as bibliographic references.
+- **Implementation:** the depth ladder described here (quick → shallow → medium → deep → comprehensive → academic → phd) is implemented in `capabilities/research_assistant.py` and `capabilities/deep_researcher.py`.
+- **Needs re-research:** the consulting-methodology claims have not been re-checked against current literature in this pass.

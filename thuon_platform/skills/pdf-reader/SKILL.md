@@ -28,6 +28,7 @@ metadata:
   tags: [pdf, document, extract, read, text, contract, report, rfp]
 
 thuon:
+  model_tier: fast
   capability: pdf_extractor
   method: extract
   deps: []

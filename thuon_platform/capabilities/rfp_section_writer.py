@@ -5,7 +5,9 @@ management_plan, past_performance, pricing, personnel, corporate_capabilities).
 """
 
 import json
+
 from core.ai_engine import AIModel
+from core.capability_support import clamp, require_text, string_list, text_engine
 from core.llm_utils import extract_json
 
 _memory_store = None
@@ -76,7 +78,10 @@ class RFPSectionWriter:
 			except Exception:
 				return ''
 		query = f'{section_name} {str(requirements)[:200]}'
-		episodes = self._memory.search_episodes(query, limit=3)
+		try:
+			episodes = self._memory.search_episodes(query, limit=3)
+		except Exception:
+			return ''
 		if not episodes:
 			return ''
 		parts = [f'[Past {e["type"]}]: {e["content"][:400]}' for e in episodes]
@@ -113,15 +118,21 @@ class RFPSectionWriter:
 			page_limit:      Target page limit if specified in RFP.
 
 		Returns:
-			{section_name, content, word_count, requirements_addressed, placeholders, notes}
+			{section_name, content, word_count, requirements_addressed, placeholders, notes, status, warnings}
 		"""
+		require_text(section_name=section_name)
+		warnings: list[str] = []
+
 		reqs_text   = json.dumps(requirements) if isinstance(requirements, list) else str(requirements)
 		themes_text = json.dumps(win_themes) if isinstance(win_themes, list) else str(win_themes)
-		instructions = _SECTION_INSTRUCTIONS.get(
-			section_name,
-			f'Write the {section_name.replace("_", " ").title()} section thoroughly.',
-		)
-		page_note = f' Target length: {page_limit} pages.' if page_limit else ''
+		instructions = _SECTION_INSTRUCTIONS.get(section_name)
+		if instructions is None:
+			warnings.append(f'unknown section {section_name!r}: using generic instructions')
+			instructions = f'Write the {section_name.replace("_", " ").title()} section thoroughly.'
+		pages = None
+		if page_limit is not None:
+			pages = int(clamp(page_limit, 1, 20, default=2))
+		page_note = f' Target length: {pages} pages.' if pages else ''
 
 		past_context = self._get_past_section_context(section_name, requirements)
 
@@ -160,11 +171,23 @@ class RFPSectionWriter:
 			'- notes (str): any reviewer notes or flagged gaps'
 		)
 
-		response = self.ai_engine.generate_text(prompt)
+		response = text_engine(self.ai_engine).generate_text(prompt)
 		result = extract_json(response)
 		if result is not None and 'content' in result:
-			self._log_section_to_memory(section_name, result)
-			return result
+			content = str(result.get('content') or '')
+			out: dict = {
+				'section_name': section_name,
+				'content': content,
+				# Measured, not the model's guess.
+				'word_count': len(content.split()),
+				'requirements_addressed': string_list(result.get('requirements_addressed')),
+				'placeholders': string_list(result.get('placeholders')),
+				'notes': str(result.get('notes') or ''),
+				'status': 'success',
+				'warnings': warnings,
+			}
+			self._log_section_to_memory(section_name, out)
+			return out
 
 		# Fallback: treat entire response as content
 		return {
@@ -173,5 +196,8 @@ class RFPSectionWriter:
 			'word_count':              len(response.split()),
 			'requirements_addressed':  [],
 			'placeholders':            [],
-			'notes':                   'Returned as raw text — JSON parse failed',
+			'notes':                   'Returned as raw text - JSON parse failed',
+			'status':                  'degraded',
+			'warnings':                warnings + ['model output could not be parsed as JSON'],
+			'raw_response':             response,
 		}

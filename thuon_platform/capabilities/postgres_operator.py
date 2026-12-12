@@ -10,6 +10,11 @@ import logging
 from typing import Any
 
 from core.ai_engine import AIModel
+from core.capability_support import (
+	CapabilityInputError,
+	valid_db_name,
+	valid_remote_path,
+)
 from core.fleet_inventory import get_fleet_inventory
 from core.ssh_executor import run_command
 
@@ -55,6 +60,13 @@ class PostgresOperator:
 		action = action.lower().strip()
 		if action not in _ALLOWED_ACTIONS:
 			return {'error': f'Unknown action {action!r}. Allowed: {sorted(_ALLOWED_ACTIONS)}'}
+
+		try:
+			if database:
+				database = valid_db_name(database)
+			dump_dir = valid_remote_path(dump_dir, 'dump_dir')
+		except CapabilityInputError as exc:
+			return {'error': str(exc), 'action': action}
 
 		inventory = get_fleet_inventory()
 		servers = inventory.resolve(host)
@@ -124,6 +136,7 @@ class PostgresOperator:
 		res = run_command(srv, cmd, timeout=60)
 
 		analysis = ''
+		analysis_warnings: list[str] = []
 		if res.stdout and action in ('replication_lag', 'pg_stat_activity', 'bloat_check'):
 			prompt = (
 				f'You are a PostgreSQL DBA reviewing output from {srv.hostname}.\n\n'
@@ -132,8 +145,8 @@ class PostgresOperator:
 			)
 			try:
 				analysis = self.ai_engine.generate_text(prompt)
-			except Exception:
-				pass
+			except Exception as exc:
+				analysis_warnings.append(f'AI analysis failed: {exc}')
 
 		return {
 			'action':    action,
@@ -144,4 +157,5 @@ class PostgresOperator:
 			'stdout':    res.stdout,
 			'stderr':    res.stderr,
 			'analysis':  analysis,
+			'warnings':  analysis_warnings,
 		}

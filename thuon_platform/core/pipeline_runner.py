@@ -255,6 +255,69 @@ class PipelineRunner:
 			capability_name=f'pipeline:{pipeline_name}',
 		) if last_result is None else last_result
 
+	def run_dynamic(
+		self,
+		task: str,
+		inputs: dict | None = None,
+		max_steps: int = 10,
+		planner=None,
+	) -> Any:
+		"""
+		Compile a natural-language task into a pipeline and execute it.
+
+		The plan comes from the platform's ``pipeline_planner`` capability
+		unless a ``planner`` callable is injected. The compiled spec is then
+		run through ``run()``, so checkpointing, hooks and template
+		resolution behave exactly as for a hand-written YAML pipeline.
+
+		Args:
+			task:      What the pipeline should accomplish.
+			inputs:    Initial values, available as {input.x} in step params.
+			max_steps: Cap on compiled steps.
+			planner:   Optional callable (task=..., context=..., max_steps=...)
+			           returning a plan dict. Defaults to
+			           ``platform.pipeline_planner``.
+		"""
+		assert task, 'task must not be empty'
+		inputs = inputs or {}
+
+		if planner is None:
+			try:
+				planner = self._platform.pipeline_planner
+			except AttributeError as exc:
+				raise RuntimeError(
+					'The platform exposes no pipeline_planner capability; '
+					'pass planner= explicitly.'
+				) from exc
+
+		plan = planner(task=task, context=inputs, max_steps=max_steps)
+		# The capability proxy wraps results in ThuonResult; a bare planner
+		# returns a plain dict.
+		if hasattr(plan, 'to_dict'):
+			plan = plan.to_dict()
+		if not isinstance(plan, dict):
+			raise ValueError(
+				f'Pipeline planner returned {type(plan).__name__}, expected a dict'
+			)
+
+		steps = plan.get('steps') or []
+		if not steps:
+			warnings = plan.get('warnings') or []
+			raise ValueError(
+				f'Pipeline planner produced no executable steps: {warnings}'
+			)
+
+		spec = {
+			'name':        plan.get('pipeline_name') or 'dynamic_pipeline',
+			'description': plan.get('description', ''),
+			'steps':       steps,
+		}
+		logger.info(
+			'Dynamic pipeline %s compiled from task %r (%d steps)',
+			spec['name'], task, len(steps),
+		)
+		return self.run(spec, inputs)
+
 	def resume(self, run_id: str, inputs: dict | None = None) -> Any:
 		"""Resume a previously interrupted pipeline run by its run_id.
 

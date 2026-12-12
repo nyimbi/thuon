@@ -3,6 +3,7 @@
 import json
 import re
 from core.ai_engine import AIModel
+from core.capability_support import require_text
 from core.search_engine import SearchEngine
 from core.rag_engine import RAGEngine
 
@@ -43,11 +44,16 @@ class ResearchAssistant:
 		depth='consulting'   — McKinsey/BCG-grade: SCQA + MECE issue tree + self-consistency
 		                       + competing hypotheses + pyramid synthesis + G-Eval gate (~15 min)
 		"""
+		require_text(research_query=research_query)
+		warnings: list[str] = []
+		depth = str(depth or 'medium').strip().lower()
+
 		# consulting depth routes to ConsultingResearchEngine
 		if depth == 'consulting':
 			return self._consulting_research(research_query)
 		from capabilities.deep_researcher import RESEARCH_LEVELS
 		if depth not in RESEARCH_LEVELS:
+			warnings.append(f'unknown depth {depth!r} replaced with medium')
 			depth = 'medium'
 		if depth == 'shallow':
 			result = self._shallow_research(research_query)
@@ -57,6 +63,11 @@ class ResearchAssistant:
 		else:
 			# quick/comprehensive/academic/phd: routed through DeepResearcher
 			result = self._routed_research(research_query, depth=depth)
+		if isinstance(result, dict):
+			result.setdefault('status', 'success')
+			result.setdefault('warnings', [])
+			result['warnings'] = list(result.get('warnings') or []) + warnings
+			result.setdefault('depth', depth)
 		return self._verify_citations(result)
 
 	def _verify_citations(self, result: dict) -> dict:

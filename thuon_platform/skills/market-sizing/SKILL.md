@@ -4,6 +4,7 @@ description: Estimate TAM/SAM/SOM for a product with triangulated top-down, bott
 keywords: market size tam sam som market segmentation forecast
 category: strategy
 thuon:
+  model_tier: frontier
   category: reporting
 
 ---

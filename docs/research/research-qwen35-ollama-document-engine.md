@@ -261,3 +261,13 @@ async def doc_engine_call(
 - [RIKER benchmark — coherence at long context](https://arxiv.org/pdf/2601.08847)
 - [Best Ollama Models 2026 — Morph](https://www.morphllm.com/best-ollama-models)
 - [Qwen3.5-35B-A3B model card — HuggingFace](https://huggingface.co/Qwen/Qwen3.5-35B-A3B)
+
+---
+
+## Review log
+
+**Reviewed:** 2026-12-12 · **Status:** reviewed, sources preserved · **Sources saved:** [`sources/research-qwen35-ollama-document-engine.sources.md`](sources/research-qwen35-ollama-document-engine.sources.md)
+
+The original text above is preserved unchanged. Findings from the review:
+- **Current configuration:** `thuon_platform/config/config.yaml` uses `qwen3.5:4b` for both `model` and `chat_model`, and `minicpm-v:4.5` for `vision_model` — consistent with the low-resource tier recommended here.
+- **Volatile details:** exact model tags, disk sizes and context limits change frequently; re-verify them against the Ollama library before relying on the tables above.

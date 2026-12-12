@@ -1,0 +1,159 @@
+# tests/ci/test_strategy_capabilities.py
+"""Corporate strategy, market entry and strategic planning capabilities."""
+
+import json
+
+import pytest
+
+from core.capability_support import CapabilityInputError
+from capabilities._strategy_catalog import load_catalog, resolve_framework
+from capabilities.corporate_strategy import CorporateStrategyAnalyst
+from capabilities.market_entry import MarketEntryAnalyst
+from capabilities.strategic_planning import StrategicPlanner
+
+
+class _AI:
+	def __init__(self, payload):
+		self.payload = json.dumps(payload) if not isinstance(payload, str) else payload
+
+	def generate_text(self, prompt: str, generation_parameters: dict | None = None) -> str:
+		return self.payload
+
+
+class _Search:
+	def __init__(self, fail: bool = False):
+		self.fail = fail
+
+	def search(self, query: str, num_results: int = 5):
+		if self.fail:
+			raise RuntimeError('search down')
+		return [{'title': 'T', 'body': 'B'}]
+
+
+# ── catalog ─────────────────────────────────────────────────────────────
+
+class TestStrategyCatalog:
+	def test_catalog_loaded(self):
+		catalog = load_catalog()
+		assert len(catalog) >= 100
+		assert 'ansoff' in catalog
+		assert catalog['ansoff']['name']
+
+	def test_unknown_framework_falls_back_with_warning(self):
+		warnings: list[str] = []
+		entry = resolve_framework('not-a-framework', 'swot', warnings)
+		assert entry['id'] == 'swot'
+		assert any('unknown framework' in w for w in warnings)
+
+	def test_short_name_resolves(self):
+		warnings: list[str] = []
+		entry = resolve_framework('BCG', 'swot', warnings)
+		assert entry['id'] == 'bcg'
+		assert warnings == []
+
+
+# ── corporate_strategy ──────────────────────────────────────────────────
+
+class TestCorporateStrategy:
+	def test_findings_normalised_and_sorted(self):
+		out = CorporateStrategyAnalyst(_AI({
+			'summary': 's',
+			'findings': [
+				{'finding': 'low', 'importance': 2},
+				{'finding': 'high', 'importance': 99},
+				{'evidence': 'no finding text'},
+			],
+			'strategic_options': [{'option': 'expand', 'risk': 'r'}],
+		}), _Search()).analyse('We are a mid-size IT services firm', framework='porter')
+		assert out['framework'] == 'porter'
+		assert [f['finding'] for f in out['findings']] == ['high', 'low']
+		assert out['findings'][0]['importance'] == 5
+		assert any('no text' in w for w in out['warnings'])
+		assert out['catalog_size'] >= 100
+
+	def test_unknown_framework_warns_and_horizon_clamped(self):
+		out = CorporateStrategyAnalyst(_AI({'summary': 's', 'findings': []})).analyse(
+			'context', framework='bogus', horizon_years=999,
+		)
+		assert out['framework'] == 'swot'
+		assert out['horizon_years'] == 10
+		assert any('unknown framework' in w for w in out['warnings'])
+
+	def test_empty_context_rejected(self):
+		with pytest.raises(CapabilityInputError):
+			CorporateStrategyAnalyst(_AI('x')).analyse('')
+
+	def test_degraded_labelled(self):
+		out = CorporateStrategyAnalyst(_AI('garbage')).analyse('context')
+		assert out['status'] == 'degraded'
+		assert out['raw_response'] == 'garbage'
+
+
+# ── market_entry ────────────────────────────────────────────────────────
+
+class TestMarketEntry:
+	def test_modes_ranked_and_recommendation_derived(self):
+		out = MarketEntryAnalyst(_AI({
+			'summary': 's',
+			'entry_options': [
+				{'mode': 'JV', 'attractiveness': 3, 'risk': 5},
+				{'mode': 'Export', 'attractiveness': 9, 'risk': 9},
+				{'mode': 'Export', 'attractiveness': 5, 'risk': 1},
+			],
+			'phased_plan': [{'phase': 'Pilot', 'actions': 'test', 'timeframe': 'Q1'}],
+		})).assess('Kenya', 'We sell SME lending software', framework='cage-distance')
+		assert out['entry_options'][0]['mode'] == 'Export'
+		assert out['entry_options'][0]['attractiveness'] == 5.0
+		assert out['recommended_entry'] == 'Export'
+		assert out['phased_plan'][0]['actions'] == ['test']
+		assert any('duplicate entry mode' in w for w in out['warnings'])
+
+	def test_empty_target_rejected(self):
+		with pytest.raises(CapabilityInputError):
+			MarketEntryAnalyst(_AI('x')).assess('', 'context')
+
+	def test_framework_context_in_prompt(self):
+		ai = _AI({'entry_options': []})
+		MarketEntryAnalyst(ai).assess('Kenya', 'context', framework='ansoff')
+		# The prompt is built by generate_text; assert via a capturing fake instead.
+		captured: list[str] = []
+
+		class _Cap:
+			def generate_text(self, prompt, generation_parameters=None):
+				captured.append(prompt)
+				return '{"entry_options": []}'
+
+		MarketEntryAnalyst(_Cap()).assess('Kenya', 'context', framework='ansoff')
+		assert 'Ansoff' in captured[0]
+
+
+# ── strategic_planning ──────────────────────────────────────────────────
+
+class TestStrategicPlanning:
+	def test_objectives_normalised_and_cadence_validated(self):
+		out = StrategicPlanner(_AI({
+			'vision': 'v',
+			'objectives': [
+				{'objective': 'Grow revenue', 'level': 'company',
+				 'kpis': [{'name': 'ARR', 'target': 2_000_000, 'unit': 'USD'}],
+				 'initiatives': ['hire AEs']},
+				{'objective': 'Grow revenue'},
+				{'kpis': []},
+			],
+			'review_cadence': 'daily-ish',
+		})).plan('Expand into East Africa', framework='balanced-scorecard', horizon_months=999)
+		assert out['objective_count'] == 1
+		assert out['objectives'][0]['kpis'][0]['target'] == 2_000_000.0
+		assert out['review_cadence'] == 'monthly'
+		assert out['horizon_months'] == 60
+		assert any('unknown review_cadence' in w for w in out['warnings'])
+		assert any('duplicate objective' in w for w in out['warnings'])
+
+	def test_empty_context_rejected(self):
+		with pytest.raises(CapabilityInputError):
+			StrategicPlanner(_AI('x')).plan('')
+
+	def test_degraded_labelled(self):
+		out = StrategicPlanner(_AI('garbage')).plan('context')
+		assert out['status'] == 'degraded'
+		assert out['objective_count'] == 0

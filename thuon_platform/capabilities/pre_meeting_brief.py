@@ -4,9 +4,23 @@ open action items, recent news about the org.
 """
 from __future__ import annotations
 
-import json
-import re
 from typing import Any
+
+from core.capability_support import (
+	clamp,
+	require_date,
+	require_text,
+	structured_call,
+	text_engine,
+)
+
+
+def _as_list(value) -> list:
+	if isinstance(value, list):
+		return value
+	if value in (None, ''):
+		return []
+	return [value]
 
 
 class PreMeetingBrief:
@@ -30,25 +44,30 @@ class PreMeetingBrief:
 		  open_action_items, context_summary, suggested_questions,
 		  risks, prep_checklist
 		"""
+		require_text(attendees=attendees)
+		if meeting_date:
+			require_date('meeting_date', meeting_date)
+		duration_minutes = int(clamp(duration_minutes, 5, 480, default=60))
+		unavailable: list[str] = []
+
 		company_context = ''
 		if self._profile:
 			try:
 				company_context = self._profile.get_context(meeting_purpose or attendees)[:800]
-			except Exception:
-				pass
+			except Exception as exc:
+				unavailable.append(f'company_profile: {exc}')
 
 		# Pull open action items related to these attendees from task store
 		open_items: list[str] = []
 		try:
 			from core.task_store import get_task_store
 			store = get_task_store()
-			tasks = store.all()
-			for t in tasks:
+			for t in store.all():
 				if any(name.strip().lower() in (t['title'] + t['notes']).lower()
 				       for name in attendees.split(',')):
 					open_items.append(f"- {t['title']} (due: {t['due_date'] or 'no date'})")
-		except Exception:
-			pass
+		except Exception as exc:
+			unavailable.append(f'task_store: {exc}')
 
 		# Pull relevant memory
 		memory_context = ''
@@ -56,19 +75,18 @@ class PreMeetingBrief:
 			from core.memory_store import get_memory_store
 			ms = get_memory_store()
 			memory_context = ms.get_context_block(query=f'{attendees} {meeting_purpose}', top_episodes=5)
-		except Exception:
-			pass
+		except Exception as exc:
+			unavailable.append(f'memory_store: {exc}')
 
 		# Search for recent news about attendees/orgs
 		search_context = ''
 		if self._search:
 			try:
-				query = f'{attendees} {meeting_purpose}'[:100]
-				results = self._search.search(query, max_results=3)
+				results = self._search.search(f'{attendees} {meeting_purpose}'[:100], max_results=3)
 				if results:
 					search_context = '\n'.join(r.get('body', r.get('title', ''))[:200] for r in results[:3])
-			except Exception:
-				pass
+			except Exception as exc:
+				unavailable.append(f'search_engine: {exc}')
 
 		open_items_text = '\n'.join(open_items) if open_items else 'None found'
 
@@ -91,61 +109,47 @@ MEMORY / HISTORY:
 RECENT NEWS/CONTEXT:
 {search_context or 'No recent news available'}
 
-Generate a comprehensive pre-meeting brief in JSON format:
-{{
-  "attendee_profiles": [
-    {{
-      "name": "person name",
-      "role": "their title/role",
-      "org": "their organization",
-      "background": "what we know about them",
-      "communication_style": "how they prefer to engage",
-      "priorities": ["what they care about"]
-    }}
-  ],
-  "relationship_history": "summary of past interactions and relationship status",
-  "context_summary": "key context going into this meeting — what's the situation",
-  "talking_points": [
-    {{"point": "specific talking point", "rationale": "why this matters", "desired_outcome": "what you want from this point"}}
-  ],
-  "open_action_items": ["items from prior interactions needing follow-up"],
-  "suggested_questions": ["question to ask them"],
-  "things_to_avoid": ["sensitive topics, past friction points"],
-  "desired_outcomes": ["what success looks like for this meeting"],
-  "prep_checklist": ["thing to prepare or review before the meeting"],
-  "risks": ["potential issues or blockers to be aware of"]
-}}
+Return ONLY a JSON object with these keys:
+- attendee_profiles (list of objects: name, role, org, background, communication_style, priorities (list))
+- relationship_history (str)
+- context_summary (str)
+- talking_points (list of objects: point, rationale, desired_outcome)
+- open_action_items (list of str)
+- suggested_questions (list of str)
+- things_to_avoid (list of str)
+- desired_outcomes (list of str)
+- prep_checklist (list of str)
+- risks (list of str)
+"""
 
-Return only the JSON object."""
+		result = structured_call(
+			text_engine(self._ai), prompt,
+			required_keys=['talking_points'],
+			optional_keys=['attendee_profiles', 'context_summary', 'suggested_questions'],
+		)
 
-		response = self._ai.generate(prompt)
-		data = self._parse_json(response)
-		data['_meta'] = {
-			'attendees': attendees,
-			'purpose': meeting_purpose,
-			'date': meeting_date,
-			'duration_minutes': duration_minutes,
+		brief: dict[str, Any] = {
+			'attendee_profiles':   _as_list(result.get('attendee_profiles')),
+			'relationship_history': str(result.get('relationship_history') or ''),
+			'context_summary':     str(result.get('context_summary') or ''),
+			'talking_points':      _as_list(result.get('talking_points')),
+			'open_action_items':   _as_list(result.get('open_action_items')) or open_items,
+			'suggested_questions': _as_list(result.get('suggested_questions')),
+			'things_to_avoid':     _as_list(result.get('things_to_avoid')),
+			'desired_outcomes':    _as_list(result.get('desired_outcomes')),
+			'prep_checklist':      _as_list(result.get('prep_checklist')),
+			'risks':               _as_list(result.get('risks')),
+			'_meta': {
+				'attendees':        attendees,
+				'purpose':          meeting_purpose,
+				'date':             meeting_date,
+				'duration_minutes': duration_minutes,
+			},
+			'status':   'success' if result.get('status') == 'success' else 'degraded',
+			'warnings': list(result.get('warnings') or []) + [
+				f'source unavailable: {u}' for u in unavailable
+			],
 		}
-		return data
-
-	@staticmethod
-	def _parse_json(text: str) -> dict[str, Any]:
-		text = text.strip()
-		m = re.search(r'\{.*\}', text, re.DOTALL)
-		if m:
-			try:
-				return json.loads(m.group())
-			except json.JSONDecodeError:
-				pass
-		return {
-			'attendee_profiles': [],
-			'relationship_history': '',
-			'context_summary': text[:500],
-			'talking_points': [],
-			'open_action_items': [],
-			'suggested_questions': [],
-			'things_to_avoid': [],
-			'desired_outcomes': [],
-			'prep_checklist': [],
-			'risks': [],
-		}
+		if result.get('status') == 'degraded':
+			brief['raw_response'] = result.get('raw_response', '')
+		return brief

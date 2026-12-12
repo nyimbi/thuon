@@ -4,6 +4,7 @@ description: "Produce a one-page executive summary: bottom line, three supportin
 keywords: [executive summary, board, one-pager, recommendation, decision]
 category: reporting
 thuon:
+  model_tier: frontier
   category: reporting
 
 ---

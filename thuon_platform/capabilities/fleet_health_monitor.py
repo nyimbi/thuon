@@ -10,6 +10,7 @@ import logging
 from typing import Any
 
 from core.ai_engine import AIModel
+from core.capability_support import clamp, text_engine
 from core.fleet_inventory import get_fleet_inventory
 from core.ssh_executor import run_on_fleet
 from core.sysadmin_types import HealthSnapshot, ServerInfo
@@ -116,9 +117,11 @@ class FleetHealthMonitor:
 			 reachable_count: int, unreachable_count: int}
 		"""
 		inventory = get_fleet_inventory()
+		ram_warn = int(clamp(ram_warn, 0, 100, default=70))
+		disk_warn = int(clamp(disk_warn, 0, 100, default=70))
 		servers = inventory.resolve(hosts)
 		if not servers:
-			return {'error': f'No servers matched: {hosts!r}', 'servers': []}
+			return {'error': f'No servers matched: {hosts!r}', 'servers': [], 'status': 'error', 'warnings': []}
 
 		results = run_on_fleet(servers, _HEALTH_SCRIPT, timeout=30)
 
@@ -143,6 +146,7 @@ class FleetHealthMonitor:
 		unreachable = [s for s in snapshots if not s.reachable]
 
 		summary = ''
+		summary_warnings: list[str] = []
 		if include_ai_summary:
 			table_lines = ['hostname | ram% | disk% | load_1m | uptime_d | status']
 			for s in snapshots:
@@ -157,9 +161,9 @@ class FleetHealthMonitor:
 				'and what looks healthy? Be specific about hostnames.'
 			)
 			try:
-				summary = self.ai_engine.generate_text(prompt)
-			except Exception:
-				summary = ''
+				summary = text_engine(self.ai_engine).generate_text(prompt)
+			except Exception as exc:
+				summary_warnings.append(f'AI summary failed: {exc}')
 
 		return {
 			'servers':           [s.model_dump() for s in snapshots],
@@ -169,4 +173,6 @@ class FleetHealthMonitor:
 			'reachable_count':   sum(1 for s in snapshots if s.reachable),
 			'unreachable_count': len(unreachable),
 			'summary':           summary,
+			'status':            'success',
+			'warnings':          summary_warnings,
 		}

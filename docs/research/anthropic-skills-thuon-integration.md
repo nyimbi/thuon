@@ -935,3 +935,17 @@ Return:
 | oh-my-claudecode plugin skills format | https://github.com/anthropics/claude-code-plugins |
 | rank-bm25 Python library | https://github.com/dorianbrown/rank_bm25 |
 | MCP Python SDK | https://github.com/modelcontextprotocol/python-sdk |
+
+---
+
+## Review log
+
+**Reviewed:** 2026-12-12 · **Status:** reviewed, sources preserved · **Sources saved:** [`sources/anthropic-skills-thuon-integration.sources.md`](sources/anthropic-skills-thuon-integration.sources.md)
+
+The original text above is preserved unchanged. Findings from the review:
+- **Registries:** the "two divergent registries" claim is now outdated. `thuon_platform/thuon.py:_REGISTRY` has 30 entries and `thuon_platform/interfaces/web_app.py:CAPABILITY_REGISTRY` has 105; `core/skill_registry.py:SkillRegistry` bootstraps both and then discovers `SKILL.md` files on top.
+- **SKILL.md adopted:** `thuon_platform/skills/` now holds 26 skill packs, parsed by `core/skill_registry.py`.
+- **Routing implemented:** `core/skill_router.py` routes natural-language requests to capabilities; `skills_list` and `skills_run` are registered capabilities.
+- **MCP implemented:** `core/mcp_server.py` exposes all capabilities at `POST /mcp` and over stdio.
+- **Still open:** there is no `/api/skills` route; skills are reached through the capability endpoints instead.
+- The "17 reference skills" count refers to Anthropic's published set at the time of writing, not to this repository.

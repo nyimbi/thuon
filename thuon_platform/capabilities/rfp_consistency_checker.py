@@ -5,8 +5,41 @@ Flags uncovered requirements and internal inconsistencies.
 """
 
 import json
+
 from core.ai_engine import AIModel
-from core.llm_utils import extract_json
+from core.capability_support import clamp, string_list, structured_call
+
+_ISSUE_TYPES = ('coverage_gap', 'inconsistency', 'weak_argument', 'missing_proof')
+_SEVERITIES = ('high', 'medium', 'low')
+
+
+def _normalise_issues(raw, warnings: list[str]) -> list[dict]:
+	issues: list[dict] = []
+	for item in raw if isinstance(raw, list) else []:
+		if isinstance(item, str):
+			item = {'description': item}
+		if not isinstance(item, dict):
+			continue
+		description = str(item.get('description') or '').strip()
+		if not description:
+			warnings.append('issue dropped: no description')
+			continue
+		issue_type = str(item.get('type') or 'weak_argument').lower()
+		if issue_type not in _ISSUE_TYPES:
+			warnings.append(f'unknown issue type {issue_type!r} replaced with weak_argument')
+			issue_type = 'weak_argument'
+		severity = str(item.get('severity') or 'medium').lower()
+		if severity not in _SEVERITIES:
+			warnings.append(f'unknown severity {severity!r} replaced with medium')
+			severity = 'medium'
+		issues.append({
+			'section': str(item.get('section') or ''),
+			'type': issue_type,
+			'description': description,
+			'severity': severity,
+			'recommendation': str(item.get('recommendation') or ''),
+		})
+	return issues
 
 
 class RFPConsistencyChecker:
@@ -22,28 +55,27 @@ class RFPConsistencyChecker:
 		"""
 		Check consistency and completeness across all written sections.
 
-		Args:
-			sections:           Dict of {section_name: content_or_section_dict}.
-			compliance_matrix:  List of compliance matrix items.
-			rfp_title:          Title of the RFP.
-
 		Returns:
 			{issues, coverage_pct, uncovered_requirements, red_team_score,
-			 strengths, improvement_priorities}
+			 strengths, improvement_priorities, status, warnings}
 		"""
 		if isinstance(sections, dict):
+			if not sections:
+				raise ValueError('sections must not be empty')
 			sections_text = '\n\n'.join(
 				f'## {k}\n{v.get("content", str(v)) if isinstance(v, dict) else str(v)[:800]}'
 				for k, v in sections.items()
 			)
 		else:
-			sections_text = str(sections)
+			sections_text = str(sections).strip()
+			if not sections_text:
+				raise ValueError('sections must be a non-empty dict or text')
 
 		matrix_text = json.dumps(compliance_matrix) if isinstance(compliance_matrix, list) else str(compliance_matrix)
 
 		prompt = (
 			f'You are a Red Team reviewer for the proposal responding to "{rfp_title or "this RFP"}".\n\n'
-			'Your job: find gaps, inconsistencies, and weaknesses — be brutal.\n\n'
+			'Your job: find gaps, inconsistencies, and weaknesses - be brutal.\n\n'
 			f'COMPLIANCE MATRIX:\n{matrix_text[:3000]}\n\n'
 			f'WRITTEN SECTIONS:\n{sections_text[:5000]}\n\n'
 			'Return ONLY a valid JSON object with:\n'
@@ -56,19 +88,26 @@ class RFPConsistencyChecker:
 			'- improvement_priorities (list of str): top 3 things to fix before submission'
 		)
 
-		response = self.ai_engine.generate_text(prompt)
-		# extract_json returns None rather than raising when the model emits no
-		# JSON, so the except below never fires and this method would return
-		# None from a `-> dict` signature.
-		result = extract_json(response)
-		if result:
-			return result
+		result = structured_call(self.ai_engine, prompt, required_keys=['issues'])
+		warnings = list(result.get('warnings') or [])
+		issues = _normalise_issues(result.get('issues'), warnings)
+		priorities = string_list(result.get('improvement_priorities'))
+		if len(priorities) > 3:
+			warnings.append(f'improvement_priorities had {len(priorities)} items; kept the top 3')
+			priorities = priorities[:3]
 
-		return {
-			'issues':                    [],
-			'coverage_pct':              0,
-			'uncovered_requirements':    [],
-			'red_team_score':            0,
-			'strengths':                 [],
-			'improvement_priorities':    [response[:300]],
+		out: dict = {
+			'issues': issues,
+			'issue_count': len(issues),
+			'high_severity_count': sum(1 for i in issues if i['severity'] == 'high'),
+			'coverage_pct': clamp(result.get('coverage_pct'), 0, 100, default=0),
+			'uncovered_requirements': string_list(result.get('uncovered_requirements')),
+			'red_team_score': clamp(result.get('red_team_score'), 0, 100, default=0),
+			'strengths': string_list(result.get('strengths')),
+			'improvement_priorities': priorities,
+			'status': 'success' if result.get('status') == 'success' else 'degraded',
+			'warnings': warnings,
 		}
+		if result.get('status') == 'degraded':
+			out['raw_response'] = result.get('raw_response', '')
+		return out

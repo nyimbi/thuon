@@ -8,6 +8,36 @@ from __future__ import annotations
 import os
 import re
 
+from core.capability_support import require_text, string_list
+
+_FORMATS = {'docx', 'pdf', 'pptx', 'xlsx'}
+_DOC_TYPES = {'report', 'proposal', 'memo', 'presentation', 'spreadsheet'}
+
+
+def _validated_rows(rows, warnings: list[str]) -> list[dict]:
+	out: list[dict] = []
+	for i, row in enumerate(rows):
+		if not isinstance(row, dict):
+			warnings.append(f'row {i} dropped: not an object')
+			continue
+		out.append(row)
+	return out
+
+
+def _validated_slides(slides, warnings: list[str]) -> list[dict]:
+	out: list[dict] = []
+	for i, slide in enumerate(slides):
+		if isinstance(slide, str):
+			slide = {'content': slide}
+		if not isinstance(slide, dict):
+			warnings.append(f'slide {i} dropped: not an object')
+			continue
+		out.append({
+			'title': str(slide.get('title') or f'Slide {i + 1}'),
+			'content': str(slide.get('content') or ''),
+		})
+	return out
+
 
 class DocumentGenerator:
 	def __init__(self, ai_engine, output_dir: str = '/tmp/thuon_docs'):
@@ -39,19 +69,42 @@ class DocumentGenerator:
 		"""
 		from core.document_engine import generate_document
 
-		fmt = format.lower().lstrip('.')
-		safe = re.sub(r'[^\w\s-]', '', topic)[:50].strip().replace(' ', '_')
+		require_text(topic=topic)
+		fmt = str(format or 'docx').lower().lstrip('.')
+		warnings: list[str] = []
+		if fmt not in _FORMATS:
+			return {
+				'status': 'error',
+				'error': f'unsupported format {fmt!r}; expected one of {sorted(_FORMATS)}',
+				'format': fmt, 'topic': topic, 'warnings': warnings,
+			}
+		doc_type = str(doc_type or 'report').lower()
+		if doc_type not in _DOC_TYPES:
+			warnings.append(f'unknown doc_type {doc_type!r} kept as-is')
+
+		safe = re.sub(r'[^\w\s-]', '', topic)[:50].strip().replace(' ', '_') or 'document'
 		out = output_path or os.path.join(self.output_dir, f'{safe}.{fmt}')
 
 		if fmt == 'xlsx' and rows:
-			path = generate_document('xlsx', '', topic, out, rows=rows)
-			return {'output_path': path, 'format': 'xlsx', 'topic': topic, 'status': 'ok'}
+			clean_rows = _validated_rows(rows, warnings)
+			if not clean_rows:
+				return {
+					'status': 'error', 'error': 'rows contains no objects',
+					'format': fmt, 'topic': topic, 'warnings': warnings,
+				}
+			path = generate_document('xlsx', '', topic, out, rows=clean_rows)
+			return {
+				'output_path': path, 'format': 'xlsx', 'topic': topic,
+				'row_count': len(clean_rows), 'status': 'ok', 'warnings': warnings,
+			}
 
 		content = self.ai_engine.generate_text(self._build_prompt(topic, doc_type, context, fmt))
 		title = self._extract_title(content, topic)
 
 		if fmt == 'pptx' and slides is None:
 			slides = self._extract_slides(content)
+		elif fmt == 'pptx' and slides is not None:
+			slides = _validated_slides(slides, warnings)
 
 		path = generate_document(fmt, content, title, out, slides=slides)
 		return {
@@ -60,8 +113,10 @@ class DocumentGenerator:
 			'doc_type':     doc_type,
 			'title':        title,
 			'word_count':   len(content.split()),
+			'slide_count':  len(slides) if isinstance(slides, list) else 0,
 			'topic':        topic,
 			'status':       'ok',
+			'warnings':     warnings,
 		}
 
 	def _build_prompt(self, topic: str, doc_type: str, context: str, fmt: str) -> str:

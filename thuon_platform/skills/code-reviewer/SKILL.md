@@ -33,6 +33,7 @@ metadata:
   tags: [code, review, security, bugs, audit, quality, vulnerability, performance]
 
 thuon:
+  model_tier: standard
   capability: code_writer
   method: review
   deps: [ai_engine]

@@ -4,6 +4,7 @@ description: "Structured competitor benchmark on product, pricing, distribution,
 keywords: [competitor, benchmark, positioning, differentiation, swot, moat]
 category: analysis
 thuon:
+  model_tier: frontier
   capability: research_assistant
   category: research
 

@@ -20,6 +20,7 @@ import time
 from collections import Counter
 
 from core.ai_engine import AIModel
+from core.capability_support import require_text
 from core.search_engine import SearchEngine
 
 # Consulting frameworks matched to report type
@@ -91,8 +92,15 @@ class ConsultingResearchEngine:
 			report_type:     framework selection: market|competitive|strategy|operational|technology|ma
 			output_format:   executive (2-page) | full (detailed) | both
 		"""
+		require_text(question=question)
+		# report_type has a fixed vocabulary; unknown values fall back
+		# explicitly rather than silently, and output_format is validated.
+		known_types = sorted(_FRAMEWORK_GUIDES)
+		if report_type not in _FRAMEWORK_GUIDES:
+			report_type = 'strategy'
+		if output_format not in ('executive', 'full', 'both'):
+			output_format = 'both'
 		start = time.time()
-		report_type = report_type if report_type in _FRAMEWORK_GUIDES else 'strategy'
 		framework   = _FRAMEWORK_GUIDES[report_type]
 		context     = self._build_context_header(question, industry, company_context, framework)
 		trace       = {}

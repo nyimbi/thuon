@@ -20,6 +20,7 @@ import logging
 from typing import Any
 
 from core.ai_engine import AIModel
+from core.capability_support import clamp, require_text, string_list, text_engine
 from core.feedback_store import get_feedback_store
 from core.llm_utils import extract_json
 
@@ -276,7 +277,9 @@ class ProposalWinProbability:
 	"""
 
 	def __init__(self, ai_engine: AIModel) -> None:
-		assert isinstance(ai_engine, AIModel), 'ai_engine must be an AIModel instance'
+		# Duck-typing: any engine exposing generate_text is acceptable.
+		if not (hasattr(ai_engine, 'generate_text') or hasattr(ai_engine, 'generate')):
+			raise TypeError('ai_engine must expose generation (generate_text or generate)')
 		self.ai_engine = ai_engine
 
 	# ── public API ────────────────────────────────────────────────────────
@@ -312,10 +315,14 @@ class ProposalWinProbability:
 				suggested_win_themes: list[str],
 			}
 		"""
-		assert scope_summary, 'scope_summary must not be empty'
-		assert issuer or naics, 'at least one of issuer or naics must be provided'
+		require_text(scope_summary=scope_summary)
+		if not (str(issuer or '').strip() or str(naics or '').strip()):
+			from core.capability_support import CapabilityInputError
+			raise CapabilityInputError('at least one of issuer or naics must be provided')
 
-		win_themes = list(win_themes) if win_themes else []
+		bid_score = clamp(bid_score, 0, 100, default=0)
+		budget_est = max(0.0, clamp(budget_est, 0, 1e12, default=0))
+		win_themes = string_list(win_themes)
 
 		# 1. Load historical data ------------------------------------------------
 		hist, has_hist = _load_historical(naics=naics, issuer=issuer, budget_est=budget_est)
@@ -340,19 +347,27 @@ class ProposalWinProbability:
 		# 3. Call AI -------------------------------------------------------------
 		raw = ''
 		try:
-			raw = self.ai_engine.generate_text(prompt)
+			raw = text_engine(self.ai_engine).generate_text(prompt)
 		except Exception as exc:
 			_log.error('AI generation failed: %s', exc)
-			return _fallback_result(str(exc), bid_score, win_themes, hist, has_hist)
+			fallback = _fallback_result(str(exc), bid_score, win_themes, hist, has_hist)
+			fallback['status'] = 'degraded'
+			fallback['warnings'] = [f'AI generation failed: {exc}']
+			return fallback
 
 		# 4. Parse JSON ----------------------------------------------------------
 		parsed = extract_json(raw)
 		if parsed is None:
 			_log.warning('Could not extract JSON from AI response; using fallback')
-			return _fallback_result(raw, bid_score, win_themes, hist, has_hist)
+			fallback = _fallback_result(raw, bid_score, win_themes, hist, has_hist)
+			fallback['status'] = 'degraded'
+			fallback['warnings'] = ['AI response could not be parsed as JSON']
+			return fallback
 
 		# 5. Normalise & validate output ----------------------------------------
 		result = self._normalise(parsed, hist, has_hist, win_themes)
+		result['status'] = 'success'
+		result['warnings'] = []
 		_log.debug('predict() -> win_pct=%d confidence=%s rec=%s',
 				   result['predicted_win_pct'], result['confidence'], result['recommendation'])
 		return result
@@ -389,22 +404,17 @@ class ProposalWinProbability:
 			# derive from pct
 			raw_rec = 'go' if win_pct >= 40 else ('conditional-go' if win_pct >= 20 else 'no-go')
 
-		# risk_factors
-		risk_factors = parsed.get('risk_factors') or parsed.get('risks') or []
-		if isinstance(risk_factors, str):
-			risk_factors = [risk_factors]
-		risk_factors = [str(r) for r in risk_factors][:8]
+		# risk_factors (prompt promises max 6)
+		risk_factors = string_list(parsed.get('risk_factors') or parsed.get('risks'))[:6]
 
-		# suggested_win_themes
+		# suggested_win_themes (prompt promises max 6)
 		suggested = (
 			parsed.get('suggested_win_themes')
 			or parsed.get('recommended_win_themes')
 			or parsed.get('win_themes')
 			or win_themes
 		)
-		if isinstance(suggested, str):
-			suggested = [suggested]
-		suggested = [str(t) for t in suggested][:8]
+		suggested = string_list(suggested)[:6]
 
 		# rationale
 		rationale = str(parsed.get('rationale', '')).strip() or 'No rationale provided.'
@@ -412,7 +422,8 @@ class ProposalWinProbability:
 		# historical_context: merge AI commentary with DB data
 		ai_hist = parsed.get('historical_context') or {}
 		if isinstance(ai_hist, dict):
-			merged_hist = {**hist, **ai_hist}
+			# DB facts win: the model must not rewrite its own history.
+			merged_hist = {**ai_hist, **hist}
 		else:
 			merged_hist = hist
 

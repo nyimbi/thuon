@@ -34,7 +34,7 @@ from typing import Any
 
 import requests
 
-from thuon_platform.core.bundle import user_data_dir, app_root  # noqa: F401 (app_root re-exported)
+from core.bundle import user_data_dir, app_root  # noqa: F401 (app_root re-exported)
 
 # ── Constants ─────────────────────────────────────────────────────────────────
 

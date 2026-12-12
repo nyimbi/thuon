@@ -30,6 +30,7 @@ metadata:
   tags: [calendar, schedule, meeting, event, ics, appointment, agenda]
 
 thuon:
+  model_tier: fast
   capability: calendar_tool
   method: get_events
   deps: []

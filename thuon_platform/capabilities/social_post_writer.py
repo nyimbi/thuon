@@ -4,8 +4,11 @@ Atomic capability: write platform-specific social media posts for a given idea.
 """
 
 import json
+
 from core.ai_engine import AIModel
-from core.llm_utils import extract_json
+from core.capability_support import require_text, structured_call
+
+_PLATFORMS = ('linkedin', 'twitter', 'instagram')
 
 _PLATFORM_RULES = {
 	'linkedin': (
@@ -29,6 +32,19 @@ _PLATFORM_RULES = {
 }
 
 
+def _hashtags(value) -> list[str]:
+	if isinstance(value, str):
+		value = value.replace(',', ' ').split()
+	out: list[str] = []
+	seen: set[str] = set()
+	for item in value if isinstance(value, list) else []:
+		tag = str(item).strip().lstrip('#')
+		if tag and tag.lower() not in seen:
+			seen.add(tag.lower())
+			out.append(tag)
+	return out
+
+
 class SocialPostWriter:
 	def __init__(self, ai_engine: AIModel):
 		self.ai_engine = ai_engine
@@ -47,16 +63,23 @@ class SocialPostWriter:
 
 		Returns:
 			{post_text, hashtags, character_count, suggested_media_prompt,
-			 platform, thread_tweets (if twitter)}
+			 platform, thread_tweets, status, warnings}
 		"""
-		platform_lower = platform.lower()
-		rules          = _PLATFORM_RULES.get(platform_lower, _PLATFORM_RULES['linkedin'])
-		default_tone   = 'professional-thought-leader' if platform_lower == 'linkedin' else 'concise-punchy'
-		actual_tone    = tone or default_tone
-		hashtag_list   = hashtags if isinstance(hashtags, list) else []
+		require_text(idea=idea)
+		warnings: list[str] = []
+
+		platform_lower = str(platform or 'linkedin').strip().lower()
+		if platform_lower not in _PLATFORMS:
+			warnings.append(f'unknown platform {platform!r}; using linkedin')
+			platform_lower = 'linkedin'
+
+		rules        = _PLATFORM_RULES[platform_lower]
+		default_tone = 'professional-thought-leader' if platform_lower == 'linkedin' else 'concise-punchy'
+		actual_tone  = tone or default_tone
+		hashtag_list = _hashtags(hashtags)
 
 		prompt = (
-			f'Write a {platform} post about this idea.\n\n'
+			f'Write a {platform_lower} post about this idea.\n\n'
 			f'Idea: {idea}\n'
 			f'Tone: {actual_tone}\n'
 			f'Trending context: {context[:800]}\n'
@@ -66,22 +89,36 @@ class SocialPostWriter:
 			'Return ONLY a valid JSON object with:\n'
 			'- post_text (str): the complete post ready to publish\n'
 			'- hashtags (list of str): hashtags included\n'
-			'- character_count (int): length of post_text\n'
 			'- suggested_media_prompt (str): image/graphic description to pair with this post\n'
 			'- platform (str): the platform this is for\n'
 			+ ('- thread_tweets (list of str): individual tweet texts for the thread\n'
 			   if platform_lower == 'twitter' else '')
 		)
 
-		response = self.ai_engine.generate_text(prompt)
-		result = extract_json(response)
-		if result is not None and 'post_text' in result:
-			return result
+		result = structured_call(
+			self.ai_engine, prompt,
+			required_keys=['post_text'],
+			optional_keys=['hashtags', 'suggested_media_prompt', 'thread_tweets'],
+		)
+		ok = result.get('status') == 'success'
 
-		return {
-			'post_text':              response[:2000],
-			'hashtags':               hashtag_list,
-			'character_count':        len(response),
-			'suggested_media_prompt': '',
-			'platform':               platform,
+		post_text = str(result.get('post_text') or '')
+		if not ok and not post_text:
+			post_text = str(result.get('raw_response') or '')
+
+		thread = result.get('thread_tweets')
+		out: dict = {
+			'post_text':              post_text,
+			'hashtags':               _hashtags(result.get('hashtags')) or hashtag_list,
+			'character_count':        len(post_text),
+			'suggested_media_prompt': str(result.get('suggested_media_prompt') or ''),
+			'platform':               platform_lower,
+			'thread_tweets':          [str(t) for t in thread] if isinstance(thread, list) else [],
+			'status':                 'success' if ok else 'degraded',
+			'warnings':               warnings + list(result.get('warnings') or []),
 		}
+		if platform_lower == 'twitter' and len(post_text) > 280 and not out['thread_tweets']:
+			out['warnings'].append('post exceeds 280 chars and no thread was returned')
+		if not ok:
+			out['raw_response'] = result.get('raw_response', '')
+		return out

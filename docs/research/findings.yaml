@@ -1,0 +1,245 @@
+claims:
+- id: F-DATAINTEGRATOR-01
+  statement: dlt applies a schema contract per entity (tables, columns, data_type)
+    with modes evolve/freeze/discard_row/discard_value; a frozen columns contract
+    rejects rows that do not fit.
+  sources:
+  - dlthub-com-docs-general-usage-schema-contracts
+  strength: reported
+  status: supported
+- id: F-DATAINTEGRATOR-02
+  statement: Airbyte connector specs mark credential fields with airbyte_secret so
+    they are obfuscated in UI/API; credentials travel as references, not values.
+  sources:
+  - docs-airbyte-com-connector-development-connector-specificati
+  strength: reported
+  status: supported
+- id: F-DATAINTEGRATOR-03
+  statement: 2026 data quality splits into gates that block bad data (GX Core, Soda
+    Core, dbt tests, Pandera, Deequ) and smoke detectors that alert on drift (Elementary,
+    Monte Carlo, Anomalo); most teams need both.
+  sources:
+  - getbruin-com-blog-best-data-quality-tools-2026
+  - datakitchen-io-blog-the-2026-open-source-data-quality-and-da
+  strength: reported
+  status: supported
+- id: F-DATAINTEGRATOR-04
+  statement: Data observability monitors freshness, volume, schema change, distribution
+    anomalies and lineage.
+  sources:
+  - datakitchen-io-blog-the-2026-open-source-data-quality-and-da
+  strength: reported
+  status: supported
+- id: F-WORKFLOW-01
+  statement: 'Temporal is a durable execution platform: workflow state survives failures
+    and failed operations are retried automatically.'
+  sources:
+  - raw-githubusercontent-com-temporalio-temporal-main-readme-md
+  strength: reported
+  status: supported
+- id: F-WORKFLOW-02
+  statement: Prefect exposes retries, scheduling, caching and dependencies as first-class
+    flow features.
+  sources:
+  - raw-githubusercontent-com-prefecthq-prefect-main-readme-md
+  strength: reported
+  status: supported
+- id: F-WORKFLOW-03
+  statement: Windmill models approval as a suspending step (waitForApproval) that
+    releases the worker while waiting; each task runs as its own job with logs.
+  sources:
+  - raw-githubusercontent-com-windmill-labs-windmill-main-readme
+  strength: reported
+  status: supported
+- id: F-WORKFLOW-04
+  statement: n8n describes production workflows as multi-step with logic, tool use,
+    human approvals and full observability.
+  sources:
+  - raw-githubusercontent-com-n8n-io-n8n-master-readme-md
+  strength: reported
+  status: supported
+- id: F-CRM-01
+  statement: Twenty models CRM as objects, views, workflows and agents extendable
+    as code.
+  sources:
+  - raw-githubusercontent-com-twentyhq-twenty-main-readme-md
+  strength: reported
+  status: supported
+- id: F-CRM-02
+  statement: EspoCRM stores leads, contacts, opportunities, campaigns and support
+    cases, with custom entities/fields/relationships and a REST API.
+  sources:
+  - raw-githubusercontent-com-espocrm-espocrm-master-readme-md
+  strength: reported
+  status: supported
+- id: F-HR-01
+  statement: Frappe HR models an employee lifecycle from onboarding through promotions/transfers
+    to exit interviews, across 13+ modules.
+  sources:
+  - raw-githubusercontent-com-frappe-hrms-develop-readme-md
+  strength: reported
+  status: supported
+- id: F-HR-02
+  statement: The Frappe framework provides role-based permissions as a core subsystem
+    for access control.
+  sources:
+  - raw-githubusercontent-com-frappe-frappe-develop-readme-md
+  strength: reported
+  status: supported
+- id: F-HR-03
+  statement: Frappe HR tracks goals aligned to key result areas and runs appraisal
+    cycles.
+  sources:
+  - raw-githubusercontent-com-frappe-hrms-develop-readme-md
+  strength: reported
+  status: supported
+- id: F-FIN-01
+  statement: 'Beancount is double-entry accounting from plain-text files: every transaction
+    balances and the text ledger is authoritative.'
+  sources:
+  - github-com-beancount-beancount
+  strength: reported
+  status: supported
+- id: F-FIN-02
+  statement: Invoice Ninja covers invoices, quotes, payments, recurring invoices and
+    time tracking with a client portal.
+  sources:
+  - raw-githubusercontent-com-invoiceninja-invoiceninja-master-r
+  strength: reported
+  status: supported
+- id: F-FIN-03
+  statement: Akaunting is modular online accounting software with a REST API and an
+    app-store model.
+  sources:
+  - raw-githubusercontent-com-akaunting-akaunting-master-readme-
+  strength: reported
+  status: supported
+- id: F-PROJ-01
+  statement: OpenProject models work packages with agile boards, Kanban/Scrum and
+    Gantt scheduling.
+  sources:
+  - raw-githubusercontent-com-opf-openproject-dev-readme-md
+  strength: reported
+  status: supported
+- id: F-PROJ-02
+  statement: Plane tracks issues with cycles (sprints, burn-down) and modules/roadmaps;
+    its documentation describes cycles as first-class.
+  sources:
+  - raw-githubusercontent-com-makeplane-plane-master-readme-md
+  strength: reported
+  status: supported
+- id: F-PROJ-03
+  statement: Vikunja publishes an OpenAPI document, making the API a first-class surface.
+  sources:
+  - raw-githubusercontent-com-go-vikunja-vikunja-main-readme-md
+  strength: reported
+  status: supported
+- id: F-SKILLS-01
+  statement: The Agent Skills format (SKILL.md with YAML frontmatter and a markdown
+    body) is an open standard supported by many clients.
+  sources:
+  - agentskills-io-specification
+  - agentskills-io-clients-md
+  strength: reported
+  status: supported
+- id: F-SKILLS-02
+  statement: Skill creation best practices emphasise concise instructions and progressive
+    disclosure.
+  sources:
+  - agentskills-io-skill-creation-best-practices-md
+  strength: reported
+  status: supported
+- id: F-SKILLS-03
+  statement: The eleven skill paths cited at write time (web-search, computer-use,
+    ...) no longer exist upstream after the repository reorganisation under skills/.
+  sources: []
+  strength: measured
+  status: supported
+- id: F-LONGDOC-01
+  statement: Vega-Lite v5 is the reference schema for declarative chart specifications.
+  sources:
+  - vega-github-io-schema-vega-lite-v5-json
+  strength: reported
+  status: supported
+- id: F-LONGDOC-02
+  statement: WeasyPrint renders HTML/CSS paged media to PDF with print CSS support.
+  sources:
+  - doc-courtbouillon-org-weasyprint-v52-5-tips-tricks-html
+  strength: reported
+  status: supported
+- id: F-QWEN-01
+  statement: Qwen3.5 is a distinct hybrid-attention (Gated DeltaNet) family, not a
+    rescaled Qwen3, available in sizes from 0.8B to 35B on Ollama.
+  sources:
+  - ollama-com-library-qwen3-5
+  strength: reported
+  status: supported
+- id: F-MEMORY-01
+  statement: 'Hermes Agent uses tiered memory: semantic user/world files plus an episodic
+    SQLite log with FTS5 search.'
+  sources:
+  - github-com-nousresearch-hermes-agent
+  strength: reported
+  status: supported
+- id: F-DEEPRES-01
+  statement: Minto's Pyramid Principle prescribes answer-first hierarchical synthesis
+    (governing thought, supporting arguments, evidence).
+  sources:
+  - slidefind-pyramid-principle
+  - barbaraminto-home
+  strength: reported
+  status: supported
+- id: F-DEEPRES-02
+  statement: SCQA and MECE are the standard structuring devices for consulting reports.
+  sources:
+  - strategyu-scqa
+  strength: reported
+  status: supported
+- id: F-ENGINES-01
+  statement: STORM splits long-article generation into a pre-writing stage (perspective-guided
+    question asking + outline) and a writing stage that drafts from outline and references
+    with citations.
+  sources:
+  - raw-githubusercontent-com-stanford-oval-storm-main-readme-md
+  strength: reported
+  status: supported
+- id: F-ENGINES-02
+  statement: 'GPT-Researcher uses planner/execution agents: the planner generates
+    research questions, execution agents gather information in parallel, and a publisher
+    aggregates findings with citations; recursive deep research explores breadth and
+    depth.'
+  sources:
+  - raw-githubusercontent-com-assafelovic-gpt-researcher-main-re
+  - raw-githubusercontent-com-assafelovic-gpt-researcher-main-mu
+  strength: reported
+  status: supported
+- id: F-ENGINES-03
+  statement: Self-consistency samples diverse reasoning paths and selects the most
+    consistent answer by marginalising over samples, improving reasoning accuracy
+    over greedy decoding.
+  sources:
+  - arxiv-org-abs-2203-11171
+  strength: reported
+  status: supported
+- id: F-ENGINES-04
+  statement: Long-form generation systems plan hierarchically (outline → chapters
+    → sections) and pass continuity context (prior sections) to the writer to maintain
+    consistency (TreeWriter, LLMManuGen, Story).
+  sources:
+  - arxiv-org-html-2601-12740v1
+  - raw-githubusercontent-com-markomanninen-llmmanugen-main-read
+  - raw-githubusercontent-com-eeman1113-story-main-readme-md
+  strength: reported
+  status: supported
+- id: F-ENGINES-05
+  statement: 'Thuon deep_researcher previously labelled unparseable LLM output as
+    success (status: success) and swallowed Semantic Scholar failures silently.'
+  sources: []
+  strength: measured
+  status: supported
+- id: F-ENGINES-06
+  statement: Thuon long_form_document_engine accepted unbounded target_pages and empty
+    topics, propagating nonsense word targets into prompts.
+  sources: []
+  strength: measured
+  status: supported

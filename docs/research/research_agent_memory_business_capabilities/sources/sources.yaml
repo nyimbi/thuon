@@ -1,0 +1,15 @@
+sources:
+- id: github-com-nousresearch-hermes-agent
+  title: 01-github-com-nousresearch-hermes-agent.html
+  url: https://github.com/nousresearch/hermes-agent
+  fetched: '2026-12-12'
+  kind: primary_repo/source
+  credibility: High
+  publisher_sells: false
+  claims: []
+  used_in: []
+  archive: sources/01-github-com-nousresearch-hermes-agent.html
+  raw: sources/raw/01-github-com-nousresearch-hermes-agent.html
+  markdown: sources/md/01-github-com-nousresearch-hermes-agent.md
+  sha256: fd43207a3e03b8d591e3855c2cd7a961aac1727b2b14585fbdac01b07b4a3b3d
+  bytes: 531390

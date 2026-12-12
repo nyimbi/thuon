@@ -7,8 +7,10 @@ to dry_run=True — pass dry_run=False explicitly to actually execute.
 from __future__ import annotations
 
 import logging
+import re
 from typing import Any
 
+from core.capability_support import CapabilityInputError, clamp, valid_unit_name
 from core.fleet_inventory import get_fleet_inventory
 from core.ssh_executor import run_on_fleet
 
@@ -52,6 +54,15 @@ class ServiceManager:
 				'error': f'Invalid action {action!r}. Allowed: {sorted(_ALLOWED_ACTIONS)}',
 				'action': action, 'service': service,
 			}
+
+		try:
+			service = valid_unit_name(service)
+		except CapabilityInputError as exc:
+			return {
+				'error': str(exc),
+				'action': action, 'service': service,
+			}
+		journal_lines = int(clamp(journal_lines, 1, 1000, default=50))
 
 		is_read_only = action in _READ_ONLY_ACTIONS
 

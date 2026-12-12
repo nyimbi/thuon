@@ -5,11 +5,9 @@ Can write the full post when given the full outline.
 """
 
 import json
-from core.ai_engine import AIModel
-from core.llm_utils import extract_json
 
-from core.bundle import writable_data_dir as _wdd
-_OUTPUT_DIR = _wdd() / 'blog'
+from core.ai_engine import AIModel
+from core.capability_support import clamp, require_text, structured_call
 
 
 class BlogSectionWriter:
@@ -31,20 +29,13 @@ class BlogSectionWriter:
 		"""
 		Write a blog section or a full post.
 
-		Args:
-			heading:         The section heading to write.
-			subheadings:     List of H3 subheadings to cover.
-			context:         Notes / key points for this section.
-			tone:            Writing tone.
-			company_context: Company context for incorporating expertise/examples.
-			seo_keyword:     Primary keyword to include naturally.
-			word_target:     Target word count.
-			is_full_post:    If True, write the entire post from the outline.
-			outline:         Full outline (used when is_full_post=True).
-
 		Returns:
-			{content, word_count, sections_written, output_path (if saved)}
+			{content, word_count, sections_written, status, warnings}
 		"""
+		if not is_full_post:
+			require_text(heading=heading)
+		word_target = int(clamp(word_target, 50, 3000, default=300))
+
 		subs_text    = json.dumps(subheadings) if isinstance(subheadings, list) else str(subheadings)
 		outline_text = json.dumps(outline)      if isinstance(outline, list)      else str(outline)
 
@@ -59,7 +50,6 @@ class BlogSectionWriter:
 				f'Each section should flow naturally, no robotic structure. '
 				f'Return ONLY a valid JSON object with:\n'
 				'- content (str): complete blog post in markdown\n'
-				'- word_count (int)\n'
 				'- sections_written (list of str): heading names written'
 			)
 		else:
@@ -74,17 +64,34 @@ class BlogSectionWriter:
 				'Write this section in clean markdown. No meta-commentary.\n'
 				'Return ONLY a valid JSON object with:\n'
 				'- content (str): section content in markdown\n'
-				'- word_count (int)\n'
 				'- sections_written (list of str): [heading name]'
 			)
 
-		response = self.ai_engine.generate_text(prompt)
-		result = extract_json(response)
-		if result is not None and 'content' in result:
-			return result
+		result = structured_call(
+			self.ai_engine, prompt,
+			required_keys=['content'],
+			optional_keys=['sections_written'],
+		)
+		ok = result.get('status') == 'success'
+		content = str(result.get('content') or '')
+		if not ok and not content:
+			content = str(result.get('raw_response') or '')
 
-		return {
-			'content':          response,
-			'word_count':       len(response.split()),
-			'sections_written': [heading],
+		written = result.get('sections_written')
+		out: dict = {
+			'content': content,
+			'word_count': len(content.split()),
+			'sections_written': (
+				[str(s) for s in written] if isinstance(written, list)
+				else ([heading] if heading else [])
+			),
+			'status': 'success' if ok else 'degraded',
+			'warnings': list(result.get('warnings') or []),
 		}
+		if not is_full_post and out['word_count'] < word_target * 0.6:
+			out['warnings'].append(
+				f'section is {out["word_count"]} words, well below the {word_target}-word target'
+			)
+		if not ok:
+			out['raw_response'] = result.get('raw_response', '')
+		return out

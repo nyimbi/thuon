@@ -4,8 +4,22 @@ Atomic capability: write new/updated website page content.
 """
 
 import json
+
 from core.ai_engine import AIModel
-from core.llm_utils import extract_json
+from core.capability_support import require_text, structured_call
+
+
+def _keywords(value) -> list[str]:
+	if isinstance(value, str):
+		value = [k for k in value.replace(',', ' ').split()]
+	out: list[str] = []
+	seen: set[str] = set()
+	for item in value if isinstance(value, list) else []:
+		keyword = str(item).strip().lstrip('#')
+		if keyword and keyword.lower() not in seen:
+			seen.add(keyword.lower())
+			out.append(keyword)
+	return out
 
 
 class WebsiteSectionWriter:
@@ -26,8 +40,10 @@ class WebsiteSectionWriter:
 		Rewrite or create website content for a specific page/section.
 
 		Returns:
-			{new_content, change_summary, seo_keywords, word_count}
+			{new_content, change_summary, seo_keywords, word_count,
+			 headline, subheadline, status, warnings}
 		"""
+		require_text(section_name=section_name)
 		improvements_text = (
 			json.dumps(improvements) if isinstance(improvements, list) else str(improvements)
 		)
@@ -47,21 +63,30 @@ class WebsiteSectionWriter:
 			'- new_content (str): the rewritten page content in markdown\n'
 			'- change_summary (str): what changed and why\n'
 			'- seo_keywords (list of str): keywords naturally incorporated\n'
-			'- word_count (int)\n'
 			'- headline (str): proposed H1 for this page\n'
 			'- subheadline (str): supporting H2 or tagline'
 		)
 
-		response = self.ai_engine.generate_text(prompt)
-		result = extract_json(response)
-		if result is not None and 'new_content' in result:
-			return result
+		result = structured_call(
+			self.ai_engine, prompt,
+			required_keys=['new_content'],
+			optional_keys=['change_summary', 'seo_keywords', 'headline', 'subheadline'],
+		)
+		ok = result.get('status') == 'success'
+		content = str(result.get('new_content') or '')
+		if not ok and not content:
+			content = str(result.get('raw_response') or '')
 
-		return {
-			'new_content':    response,
-			'change_summary': 'Content rewritten',
-			'seo_keywords':   [],
-			'word_count':     len(response.split()),
-			'headline':       '',
-			'subheadline':    '',
+		out: dict = {
+			'new_content':    content,
+			'change_summary': str(result.get('change_summary') or ''),
+			'seo_keywords':   _keywords(result.get('seo_keywords')),
+			'word_count':     len(content.split()),
+			'headline':       str(result.get('headline') or ''),
+			'subheadline':    str(result.get('subheadline') or ''),
+			'status':         'success' if ok else 'degraded',
+			'warnings':       list(result.get('warnings') or []),
 		}
+		if not ok:
+			out['raw_response'] = result.get('raw_response', '')
+		return out
