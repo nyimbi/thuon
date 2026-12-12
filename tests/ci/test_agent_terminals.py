@@ -86,6 +86,17 @@ class TestManagerWithFakeTmux:
 		assert mgr.record_event(rec['id'], 'permission_request')['state'] == 'waiting'
 		assert mgr.record_event(rec['id'], 'stop')['state'] == 'idle'
 
+	def test_zsh_bash_shell_presets(self, tmp_path):
+		runner = _FakeRunner()
+		mgr = AgentTerminalManager(tmp_path / 'db.sqlite', runner=runner)
+		kinds = {h['kind'] for h in mgr.available_harnesses()}
+		assert {'shell', 'zsh', 'bash'} <= kinds
+		for kind in ('zsh', 'bash'):
+			rec = mgr.create_session(kind=kind, cwd=str(tmp_path))
+			assert rec['command'] == [kind]
+			spawn = [c for c in runner.calls if 'new-session' in c][-1]
+			assert any(kind in arg for arg in spawn)
+
 	def test_kimi_preset_and_harness_listing(self, tmp_path):
 		runner = _FakeRunner()
 		mgr = AgentTerminalManager(tmp_path / 'db.sqlite', runner=runner)
@@ -1054,6 +1065,7 @@ class TestTerminalsPage:
 		# Autopilot UI: kimi preset, red waiting border, settings + log controls.
 		assert 'value="kimi"' in html
 		assert 'Kimi' in html
+		assert 'value="zsh"' in html and 'value="bash"' in html
 		assert '.term-screen.waiting' in html
 		assert 'id="termAlert"' in html
 		assert 'id="apSave"' in html

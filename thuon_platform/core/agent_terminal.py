@@ -42,6 +42,8 @@ _MAX_BYTES = 8 * 1024 * 1024
 _SENSITIVE_RE = re.compile(r'(API[_-]?KEY|SECRET|TOKEN|PASSWORD|PASSWD)', re.I)
 _PRESETS: dict[str, list[str]] = {
 	'shell': [],  # resolved from $SHELL at spawn time
+	'zsh': ['zsh'],
+	'bash': ['bash'],
 	'claude': ['claude'],
 	'codex': ['codex'],
 	'opencode': ['opencode'],

@@ -214,7 +214,9 @@
       <div><label for="nfLabel">Label</label><input class="t-input" id="nfLabel" type="text" placeholder="e.g. Auth refactor"></div>
       <div><label for="nfKind">Harness</label>
         <select class="t-input" id="nfKind">
-          <option value="shell">Shell</option>
+          <option value="shell">Shell ($SHELL)</option>
+          <option value="zsh">Zsh shell</option>
+          <option value="bash">Bash shell</option>
           <option value="claude">Claude Code</option>
           <option value="codex">Codex</option>
           <option value="opencode">OpenCode</option>
@@ -227,7 +229,7 @@
           <option value="aider">Aider</option>
         </select>
       </div>
-      <div><label for="nfCommand">Custom command (optional)</label><input class="t-input" id="nfCommand" type="text" placeholder="overrides harness preset"></div>
+      <div><label for="nfCommand">Custom command (optional)</label><input class="t-input" id="nfCommand" type="text" placeholder="overrides harness — e.g. /bin/zsh -l or /bin/bash"></div>
       <div><label for="nfCwd">Working directory (optional)</label>
         <div class="cwd-wrap">
           <input class="t-input" id="nfCwd" type="text" placeholder="~/src/myrepo" autocomplete="off" aria-label="Working directory">
@@ -712,7 +714,8 @@ function renderHarnessOptions(harnesses) {
   if (!sel) return;
   const cur = sel.value;
   const names = {
-    shell: 'Shell', claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode', kimi: 'Kimi Code',
+    shell: 'Shell ($SHELL)', zsh: 'Zsh shell', bash: 'Bash shell',
+    claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode', kimi: 'Kimi Code',
     pi: 'Pi', qwen: 'Qwen Code', gemini: 'Gemini CLI', copilot: 'Copilot CLI',
     crush: 'Crush', aider: 'Aider', goose: 'Goose',
   };
