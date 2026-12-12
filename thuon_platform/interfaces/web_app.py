@@ -2797,6 +2797,7 @@ def create_app() -> Flask:
 					spec_first=_term_bool(body.get('spec_first'), False),
 					spec_max_rounds=int(body.get('spec_max_rounds') if body.get('spec_max_rounds') is not None else 4),
 					spec_ready_threshold=float(body.get('spec_ready_threshold') if body.get('spec_ready_threshold') is not None else 0.8),
+					competitive_research_level=str(body.get('competitive_research_level') or 'deep'),
 				)
 				kind = str(body.get('kind') or 'shell')
 				if body.get('template_id'):
@@ -2966,6 +2967,7 @@ def create_app() -> Flask:
 				spec_first=_term_bool(body.get('spec_first')),
 				spec_max_rounds=body.get('spec_max_rounds'),
 				spec_ready_threshold=body.get('spec_ready_threshold'),
+				competitive_research_level=body.get('competitive_research_level'),
 			)
 			return jsonify(rec)
 		except Exception as exc:
@@ -3163,6 +3165,29 @@ def create_app() -> Flask:
 			return jsonify(_term_manager().abandon_spec(session_id))
 		except Exception as exc:
 			return _term_error(exc)
+
+	@app.route('/api/agent-terminals/<session_id>/spec/research', methods=['GET', 'POST'])
+	def agent_terminal_competitive_research(session_id):
+		mgr = _term_manager()
+		if request.method == 'POST':
+			body = request.get_json(force=True, silent=True) or {}
+			try:
+				rec = mgr.get_session(session_id)
+				if rec is None:
+					return jsonify({'error': f'unknown agent session {session_id!r}'}), 400
+				cached = mgr.get_competitive_research(session_id)
+				if cached and not _term_bool(body.get('force'), False):
+					return jsonify({**cached, 'cached': True})
+				if mgr.competitive_research_fn is not None:
+					return jsonify(mgr.run_competitive_research(
+						session_id, level=str(body.get('level') or '') or None,
+						force=_term_bool(body.get('force'), False)))
+				started = mgr._start_competitive_research(rec)
+				return jsonify({'started': started == 'started', 'cached': started == 'cached',
+				                'research': mgr.get_competitive_research(session_id)}), 202
+			except Exception as exc:
+				return _term_error(exc)
+		return jsonify({'research': mgr.get_competitive_research(session_id)})
 
 	@app.route('/api/agent-terminals/<session_id>/attachments', methods=['POST'])
 	def agent_terminal_attachment(session_id):

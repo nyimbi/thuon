@@ -549,8 +549,10 @@ class TestIntentAndProactive:
 		mgr = AgentTerminalManager(tmp_path / 'db.sqlite', runner=_FakeRunner())
 		rec = mgr.create_session(kind='shell', cwd=str(tmp_path))
 		assert mgr.get_intent(rec['id']) is None
-		saved = mgr.save_intent(rec['id'], {'goal': 'Ship it', 'autonomy': 'autonomous', 'constraints': 'no deploys'})
+		saved = mgr.save_intent(rec['id'], {'goal': 'Ship it', 'autonomy': 'autonomous', 'constraints': 'no deploys',
+		                                   'philosophy': 'Verification is a computation, not a manual step'})
 		assert saved['goal'] == 'Ship it' and saved['autonomy'] == 'autonomous'
+		assert saved['philosophy'].startswith('Verification is a computation')
 		assert mgr.get_intent(rec['id'])['constraints'] == 'no deploys'
 		assert mgr.delete_intent(rec['id']) and mgr.get_intent(rec['id']) is None
 
@@ -740,9 +742,17 @@ class TestPlanLoop:
 
 class TestSpecLoop:
 	PRD_V1 = '## PRD\nProblem: checkout is broken.\nFR-1: The system shall echo hello.\nPRD_READY_FOR_REVIEW\n'
-	PRD_V2 = ('## PRD\nProblem: checkout is broken.\nGoals: verify output. Non-goals: deploys.\n'
-	          'FR-1: The system shall echo hello.\nAcceptance: stdout equals hello.\n'
-	          'Open questions: none.\nPRD_READY_FOR_REVIEW\n')
+	PRD_V2 = ('## PRD\n'
+	          '## Philosophy\nCategory-defining belief: verification is a computation, not a manual step. Axiom: every claim is checked.\n'
+	          '## Competitive research\nCompetitors: Alpha ($10/mo, https://alpha.example.com) and Beta (https://beta.example.com). Gap: no cited verification.\n'
+	          '## Jobs to be done\nWhen a release is cut, the operator wants confidence it works (functional), calm (emotional), and auditability (social).\n'
+	          '## Pain points\nPain point: manual checks are skipped under deadline. Root cause: no automation. Severity: high.\n'
+	          '## TRIZ analysis\nContradiction: more checks slow releases; Ideal Final Result: checks verify themselves. Principle: feedback.\n'
+	          '## Innovation\nNovel: self-verifying release gate. Differentiation: cited competitor gap.\n'
+	          'Problem: checkout is broken.\nGoals: verify output. Non-goals: deploys.\n'
+	          'FR-1: The system shall echo hello.\nNon-functional requirements: fast (<1s).\n'
+	          'Acceptance criteria: stdout equals hello. Success criteria: suite green.\n'
+	          'Open questions: none (TBD: none).\nPRD_READY_FOR_REVIEW\n')
 
 	def _setup(self, tmp_path, decisions, **create_kw):
 		runner = _FakeRunner()
@@ -750,6 +760,9 @@ class TestSpecLoop:
 		rec = mgr.create_session(kind='shell', cwd=str(tmp_path), supervisor_enabled=True,
 		                         spec_first=True, **create_kw)
 		mgr.save_intent(rec['id'], {'goal': 'Verify the build'})
+		mgr.competitive_research_fn = lambda rec_, intent, lvl: {
+			'answer': 'Alpha lacks automated verification.', 'status': 'success',
+			'sources': [{'title': 'Alpha', 'url': 'https://alpha.example.com'}]}
 		mgr.spec_reviewer_fn = lambda ctx: decisions.pop(0)
 		mgr.plan_reviewer_fn = lambda ctx: {'verdict': 'ready', 'score': 0.95, 'issues': [], 'summary': 'ok'}
 		return mgr, runner, rec
@@ -780,6 +793,30 @@ class TestSpecLoop:
 		final = [p for p in (tmp_path / 'docs' / 'specs').glob('*-prd.md')]
 		assert final and 'PRD (complete)' in final[0].read_text()
 		assert (tmp_path / 'docs' / 'plans').exists()
+
+	def test_missing_sections_gate_forces_revision(self, tmp_path):
+		# Reviewer says ready at 0.95, but the PRD has no philosophy,
+		# TRIZ, JTBD, pain points, or cited sources: the deterministic
+		# completeness gate must force a revision.
+		mgr, runner, rec = self._setup(tmp_path, [
+			{'verdict': 'ready', 'score': 0.95, 'issues': [], 'summary': 'looks fine'},
+		])
+		mgr.request_spec(rec['id'])
+		runner.pane_text = self.PRD_V1  # thin PRD: no mandatory sections
+		mgr.poll_once()
+		spec = mgr.get_spec(rec['id'])
+		assert spec['status'] == 'drafting'  # revised, not approved
+		issues = ' '.join(spec['critiques'][-1]['issues'])
+		for needle in ('philosophy', 'TRIZ', 'jobs to be done', 'pain points', 'cited competitor'):
+			assert needle.lower() in issues.lower(), needle
+		assert mgr.get_plan(rec['id']) is None
+
+	def test_request_spec_prompt_requires_new_sections(self, tmp_path):
+		mgr, runner, rec = self._setup(tmp_path, [])
+		mgr.request_spec(rec['id'])
+		sent = ' '.join(' '.join(c) for c in runner.calls if 'send-keys' in c)
+		for needle in ('philosophy', 'COMPETITIVE RESEARCH', 'Jobs to be done', 'Pain points', 'TRIZ', 'Innovation'):
+			assert needle.lower() in sent.lower(), needle
 
 	def test_fast_agent_response_still_reviews(self, tmp_path):
 		# Agent answered before the request-time digest was taken: the
@@ -818,6 +855,9 @@ class TestSpecLoop:
 		rec = mgr.create_session(kind='shell', cwd=str(tmp_path), supervisor_enabled=True,
 		                         spec_first=True)
 		mgr.save_intent(rec['id'], {'goal': 'Verify the build'})
+		mgr.competitive_research_fn = lambda rec_, intent, lvl: {
+			'answer': 'Alpha lacks automated verification.', 'status': 'success',
+			'sources': [{'title': 'Alpha', 'url': 'https://alpha.example.com'}]}
 		calls = []
 		mgr.supervisor_fn = lambda ctx: calls.append(ctx) or {'action': 'send_text', 'text': 'x', 'confidence': 0.99}
 		mgr.poll_once()
@@ -828,6 +868,52 @@ class TestSpecLoop:
 		assert calls == []
 		sent = ' '.join(' '.join(c) for c in runner.calls if 'send-keys' in c)
 		assert 'Write a PRD' in sent and 'PRD_READY_FOR_REVIEW' in sent
+
+
+class TestCompetitiveResearch:
+	def _mgr(self, tmp_path):
+		runner = _FakeRunner()
+		mgr = AgentTerminalManager(tmp_path / 'db.sqlite', runner=runner)
+		rec = mgr.create_session(kind='shell', cwd=str(tmp_path), supervisor_enabled=True, spec_first=True)
+		mgr.save_intent(rec['id'], {'goal': 'Verify releases', 'philosophy': 'Verification is computation'})
+		calls = []
+		def fn(rec_, intent, lvl):
+			calls.append(lvl)
+			return {'answer': 'Alpha lacks automated verification; Beta is manual.',
+			        'status': 'success', 'elapsed_seconds': 1.5,
+			        'sources': [{'title': 'Alpha', 'url': 'https://alpha.example.com'},
+			                    {'title': 'Beta', 'url': 'https://beta.example.com'}]}
+		mgr.competitive_research_fn = fn
+		return mgr, runner, rec, calls
+
+	def test_run_caches_and_writes_file(self, tmp_path):
+		mgr, runner, rec, calls = self._mgr(tmp_path)
+		out = mgr.run_competitive_research(rec['id'], level='shallow')
+		assert out['level'] == 'shallow' and len(out['sources']) == 2
+		assert 'Alpha lacks' in out['report']
+		assert out['path'].startswith(str(tmp_path / 'docs' / 'specs'))
+		assert 'Alpha lacks' in open(out['path']).read()
+		again = mgr.run_competitive_research(rec['id'])
+		assert again['report'] == out['report'] and calls == ['shallow']  # cached
+		mgr.run_competitive_research(rec['id'], force=True)
+		assert len(calls) == 2
+
+	def test_request_spec_injects_research_into_prompt(self, tmp_path):
+		mgr, runner, rec, calls = self._mgr(tmp_path)
+		mgr.spec_reviewer_fn = lambda ctx: {'verdict': 'ready', 'score': 0.9, 'issues': [], 'summary': 'ok'}
+		mgr.request_spec(rec['id'])
+		sent = ' '.join(' '.join(c) for c in runner.calls if 'send-keys' in c)
+		assert 'ALREADY CONDUCTED' in sent and 'Alpha lacks' in sent
+		assert mgr.get_spec(rec['id'])['status'] == 'drafting'
+		# Reviewer sees the research report in its context.
+		seen = {}
+		def reviewer(ctx):
+			seen.update(ctx)
+			return {'verdict': 'ready', 'score': 0.9, 'issues': [], 'summary': 'ok'}
+		mgr.spec_reviewer_fn = reviewer
+		runner.pane_text = TestSpecLoop.PRD_V2
+		mgr.poll_once()
+		assert 'Alpha lacks' in seen.get('competitive_research', '')
 
 
 class TestCapabilityWrapper:
@@ -982,7 +1068,8 @@ class TestTerminalsPage:
 		               'id="supervisorLogList"', 'id="termOptionChips"', '_renderOptionChips', 'loadSupervisorLog',
 		               'id="panelIntent"', 'id="ivStart"', 'id="inGoal"', 'id="apProactive"', 'loadIntent',
 		               'id="panelPlan"', 'id="planRequest"', 'id="planApprove"', 'id="apPlanFirst"', 'loadPlan',
-		               'id="panelSpec"', 'id="specRequest"', 'id="specApprove"', 'id="apSpecFirst"', 'loadSpec'):
+		               'id="panelSpec"', 'id="specRequest"', 'id="specApprove"', 'id="apSpecFirst"', 'loadSpec',
+		               'id="inPhilosophy"'):
 			assert marker in html, marker
 
 	def test_templates_rules_doctor_export_endpoints(self, tmp_path, monkeypatch):
@@ -1038,6 +1125,10 @@ class TestTerminalsPage:
 
 	def test_spec_endpoints_and_docs_specs_files(self, tmp_path, monkeypatch):
 		monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
+		from core.agent_terminal import get_agent_terminal_manager
+		get_agent_terminal_manager().competitive_research_fn = lambda rec_, intent, lvl: {
+			'answer': 'Alpha lacks automated verification.', 'status': 'success',
+			'sources': [{'title': 'Alpha', 'url': 'https://alpha.example.com'}]}
 		client = _create_test_app().test_client()
 		created = client.post('/api/agent-terminals', json={'label': 'Spec EP', 'kind': 'shell', 'cwd': str(tmp_path)})
 		sid = created.get_json()['id']
@@ -1049,6 +1140,9 @@ class TestTerminalsPage:
 			spec = client.get(f'/api/agent-terminals/{sid}/spec').get_json()['spec']
 			assert spec['spec_path'].startswith(str(tmp_path / 'docs' / 'specs'))
 			assert list((tmp_path / 'docs' / 'specs').glob('*.md'))
+			research = client.get(f'/api/agent-terminals/{sid}/spec/research').get_json()['research']
+			assert research and len(research['sources']) == 1
+			assert list((tmp_path / 'docs' / 'specs').glob('*competitive-research.md'))
 		finally:
 			client.post(f'/api/agent-terminals/{sid}/kill', json={})
 			client.post(f'/api/agent-terminals/{sid}/delete', json={'purge': True})
