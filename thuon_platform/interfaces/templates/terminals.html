@@ -25,8 +25,13 @@
 .term-dot.running { background: var(--green); box-shadow: 0 0 6px var(--green); }
 .term-dot.idle { background: var(--amber); }
 .term-dot.waiting { background: var(--red); box-shadow: 0 0 6px var(--red); }
+.term-dot.error, .term-dot.looping { background: var(--red); box-shadow: 0 0 6px var(--red); }
+.term-dot.stalled { background: var(--amber); }
+.term-dot.done { background: var(--green); opacity: .75; }
 .term-dot.dead, .term-dot.killed { background: var(--red); opacity: .55; }
 .term-item.attention { border-color: var(--red); }
+.term-item.deleted { opacity: .65; }
+.term-pin { color: var(--accent); font-size: 10px; }
 .term-item-name { font-size: 13px; font-weight: 650; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .term-item-meta { font-size: 11px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -44,6 +49,9 @@
 .term-state.running { color: var(--green); border-color: var(--green); }
 .term-state.waiting { color: var(--red); border-color: var(--red); font-weight: 700; }
 .term-state.idle { color: var(--amber); border-color: var(--amber); }
+.term-state.done { color: var(--green); border-color: var(--green); }
+.term-state.error, .term-state.looping { color: var(--red); border-color: var(--red); font-weight: 700; }
+.term-state.stalled { color: var(--amber); border-color: var(--amber); font-weight: 700; }
 .term-state.dead, .term-state.killed { color: var(--red); border-color: var(--red); }
 .term-screen {
   flex: 1; min-height: 0; overflow: auto; padding: 16px 18px;
@@ -58,6 +66,71 @@
   border: 2px solid var(--red);
   box-shadow: 0 0 0 1px var(--red), 0 0 22px rgba(229, 72, 77, 0.45);
 }
+.term-screen.error, .term-screen.looping { border: 2px solid var(--red); }
+.term-screen.stalled { border: 2px solid var(--amber); box-shadow: 0 0 0 1px var(--amber); }
+.term-screen.done { border: 2px solid var(--green); }
+.term-body.fullscreen { position: fixed; inset: 0; z-index: 200; background: var(--bg-surface); }
+.term-badge {
+  font-size: 11px; font-weight: 700; padding: 2px 9px; border-radius: 12px;
+  background: var(--red); color: #fff; display: none;
+}
+.term-badge.show { display: inline-block; }
+.term-attn-count { font-size: 11.5px; color: var(--text-muted); }
+.term-filters { display: flex; flex-direction: column; gap: 6px; padding: 2px 6px 10px; border-bottom: 1px solid var(--border); margin-bottom: 8px; }
+.term-filters .t-input { padding: 6px 9px; font-size: 12px; }
+.term-filters label { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--text-secondary); cursor: pointer; }
+.term-mobile-select { display: none; }
+@media (max-width: 860px) {
+  .term-list { display: none; }
+  .term-mobile-select { display: block; margin: 10px 14px 0; }
+}
+.term-readtools, .term-keybar, .term-quick {
+  flex-shrink: 0; display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  padding: 7px 16px; background: var(--bg-elevated); border-top: 1px solid var(--border);
+  font-size: 11.5px; color: var(--text-secondary);
+}
+.term-readtools .t-btn, .term-keybar .t-btn { padding: 3px 9px; font-size: 11.5px; }
+.term-readtools .t-btn[aria-pressed="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
+.term-quick { display: none; background: rgba(229,72,77,.12); border-top-color: var(--red); }
+.term-quick.show { display: flex; }
+.term-quick .t-btn { border-color: var(--red); color: var(--red); font-weight: 650; }
+.term-search-results { display: none; flex-basis: 100%; max-height: 130px; overflow-y: auto; }
+.term-search-results.show { display: block; }
+.term-search-hit {
+  display: block; width: 100%; text-align: left; background: none; border: none; cursor: pointer;
+  font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--text-secondary);
+  padding: 3px 6px; border-radius: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.term-search-hit:hover { background: var(--bg-hover); color: var(--text-primary); }
+.term-direct { flex: 1; min-width: 180px; }
+.term-compare {
+  flex-shrink: 0; display: none; gap: 10px; padding: 10px 16px; overflow-x: auto;
+  background: var(--bg-elevated); border-top: 1px solid var(--border);
+}
+.term-compare.show { display: flex; }
+.term-compare-card { flex: 0 0 340px; max-width: 340px; border: 1px solid var(--border-mid); border-radius: var(--r-md); overflow: hidden; background: #171410; }
+.term-compare-head { display: flex; align-items: center; gap: 6px; padding: 6px 9px; background: var(--bg-surface); font-size: 11.5px; }
+.term-compare-screen { height: 170px; overflow: hidden; padding: 8px 10px; color: #e9e2d0; font-family: 'JetBrains Mono', monospace; font-size: 10.5px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; }
+.term-panel-body { display: flex; flex-direction: column; gap: 8px; }
+.term-panel-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; }
+.term-panel-grid label { font-size: 11px; font-weight: 650; color: var(--text-secondary); display: block; margin-bottom: 3px; }
+.term-mini-list { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+.term-mini-row { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--bg-surface); flex-wrap: wrap; }
+.term-mini-row code { font-family: 'JetBrains Mono', monospace; font-size: 10.5px; }
+.term-inspector {
+  font-family: 'JetBrains Mono', monospace; font-size: 11px; line-height: 1.6; color: var(--text-secondary);
+  background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--r-md); padding: 10px 12px;
+  max-height: 220px; overflow-y: auto; white-space: pre-wrap; word-break: break-word;
+}
+.term-timeline { font-size: 11.5px; line-height: 1.7; color: var(--text-muted); max-height: 160px; overflow-y: auto; }
+#pathMenu {
+  position: fixed; z-index: 999; display: none; gap: 4px; flex-wrap: wrap;
+  background: var(--bg-surface); border: 1px solid var(--border-mid); border-radius: var(--r-md);
+  box-shadow: 0 12px 32px rgba(0,0,0,.25); padding: 6px; max-width: 340px;
+}
+#pathMenu.show { display: flex; }
+#pathMenu .pm-path { flex-basis: 100%; font-family: monospace; font-size: 10.5px; color: var(--text-muted); word-break: break-all; padding: 2px 4px; }
+.term-screen a.term-path { color: #7dd3fc; text-decoration: underline; cursor: pointer; }
 .term-alert {
   flex-shrink: 0; display: none; align-items: center; gap: 8px;
   margin: 10px 16px 0; padding: 8px 12px; border-radius: var(--r-md);
@@ -111,10 +184,14 @@
   <div class="term-toolbar">
     <h1>Agent terminals</h1>
     <span id="tmuxStatus" style="font-size:12px;color:var(--text-muted)"></span>
+    <span class="term-badge" id="termBadge">0 waiting</span>
+    <span class="term-attn-count" id="termCounts"></span>
     <span style="flex:1"></span>
+    <button type="button" class="t-btn t-btn-secondary" id="apPauseAll" aria-pressed="false" title="Stop all autopilot sends across sessions (monitoring and logging continue)">⏸ Pause all autopilot</button>
     <button type="button" class="t-btn t-btn-secondary" id="termRefresh">↻ Refresh</button>
     <button type="button" class="t-btn t-btn-primary" id="termNewToggle">+ New session</button>
   </div>
+  <select class="t-input term-mobile-select" id="termMobileSelect" aria-label="Select agent session"></select>
 
   <div class="term-new" id="termNew">
     <div class="term-new-grid">
@@ -143,7 +220,35 @@
       </div>
       <div><label for="nfBranch">Worktree branch (if worktree)</label><input class="t-input" id="nfBranch" type="text" placeholder="thuon/…"></div>
       <div><label for="nfProject">Project</label><select class="t-input" id="nfProject"><option value="">None</option></select></div>
+      <div><label for="nfTemplate">Launch template</label>
+        <select class="t-input" id="nfTemplate"><option value="">None — blank form</option></select>
+        <div style="display:flex;gap:6px;margin-top:5px">
+          <input class="t-input" id="tplName" type="text" placeholder="Template name" style="flex:1;padding:5px 8px;font-size:12px">
+          <button type="button" class="t-btn t-btn-secondary" id="tplSave">Save form as template</button>
+        </div>
+        <div style="display:flex;gap:10px;margin-top:5px;font-size:11.5px">
+          <button type="button" class="t-btn t-btn-secondary" id="tplDefault" style="padding:2px 8px;font-size:11px">Set selected as project default</button>
+          <button type="button" class="t-btn t-btn-danger" id="tplDelete" style="padding:2px 8px;font-size:11px">Delete selected</button>
+        </div>
+      </div>
+      <div style="grid-column:1/-1"><label for="nfInitial">Initial prompt (sent a few seconds after spawn)</label>
+        <textarea class="t-input" id="nfInitial" rows="2" placeholder="Task for the agent…" style="resize:vertical"></textarea>
+      </div>
     </div>
+    <details style="margin-bottom:10px;font-size:12.5px;color:var(--text-secondary)">
+      <summary style="cursor:pointer;font-weight:650">Spawn matrix — also launch this in other harnesses</summary>
+      <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:8px">
+        <label><input type="checkbox" class="nf-matrix" value="claude"> Claude</label>
+        <label><input type="checkbox" class="nf-matrix" value="codex"> Codex</label>
+        <label><input type="checkbox" class="nf-matrix" value="opencode"> OpenCode</label>
+        <label><input type="checkbox" class="nf-matrix" value="kimi"> Kimi</label>
+        <label><input type="checkbox" class="nf-matrix" value="pi"> Pi</label>
+        <label><input type="checkbox" class="nf-matrix" value="qwen"> Qwen</label>
+        <label><input type="checkbox" class="nf-matrix" value="gemini"> Gemini</label>
+        <label><input type="checkbox" class="nf-matrix" value="copilot"> Copilot</label>
+        <label><input type="checkbox" class="nf-matrix" value="crush"> Crush</label>
+      </div>
+    </details>
     <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">
       <label style="display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--text-secondary);cursor:pointer">
         <input type="checkbox" id="nfWorktree" style="width:16px;height:16px;accent-color:var(--accent)"> Fresh git worktree + branch for this session (edits isolated; not a sandbox)
@@ -160,7 +265,22 @@
   </div>
 
   <div class="term-body">
-    <aside class="term-list" id="termList" aria-label="Agent sessions"><div style="padding:14px;color:var(--text-muted);font-size:12.5px">Loading sessions…</div></aside>
+    <aside class="term-list" id="termList" aria-label="Agent sessions">
+      <div class="term-filters">
+        <input class="t-input" id="termFilterQ" type="search" placeholder="Filter sessions… (label, path, branch)" autocomplete="off">
+        <div style="display:flex;gap:6px">
+          <select class="t-input" id="termFilterState" aria-label="Filter by state">
+            <option value="">Any state</option><option value="waiting">Waiting</option><option value="running">Running</option>
+            <option value="idle">Idle</option><option value="done">Done</option><option value="error">Error</option>
+            <option value="stalled">Stalled</option><option value="dead">Dead</option><option value="killed">Killed</option>
+          </select>
+          <select class="t-input" id="termFilterHarness" aria-label="Filter by harness"><option value="">Any harness</option></select>
+        </div>
+        <label><input type="checkbox" id="termShowArchived"> Show archived</label>
+        <label><input type="checkbox" id="termShowTrash"> Show trash (deleted)</label>
+      </div>
+      <div id="termListItems"><div style="padding:14px;color:var(--text-muted);font-size:12.5px">Loading sessions…</div></div>
+    </aside>
 
     <div class="term-main">
       <div class="term-head" id="termHead" style="display:none">
@@ -168,28 +288,113 @@
         <span class="term-state" id="termState">—</span>
         <span class="t-meta" id="termMeta"></span>
         <span style="flex:1"></span>
+        <button type="button" class="t-btn t-btn-secondary" id="termRename" title="Rename session">✎ Rename</button>
+        <button type="button" class="t-btn t-btn-secondary" id="termPin" title="Pin to top of list">Pin</button>
+        <button type="button" class="t-btn t-btn-secondary" id="termArchive" title="Archive (hide from main list)">Archive</button>
+        <button type="button" class="t-btn t-btn-secondary" id="termRestart" title="Kill and resume with the recorded resume command">Restart</button>
         <button type="button" class="t-btn t-btn-secondary" id="termInterrupt" title="Send Ctrl-C">⌃C Interrupt</button>
+        <button type="button" class="t-btn t-btn-secondary" id="termClear" title="Clear pane history (process and log keep running)">Clear</button>
         <button type="button" class="t-btn t-btn-secondary" id="termResume">Resume</button>
+        <button type="button" class="t-btn t-btn-secondary" id="termCompareToggle" aria-pressed="false" title="Add/remove this session from the compare tray">⇄ Compare</button>
+        <a class="t-btn t-btn-secondary" id="termExport" href="#" download title="Download session bundle (summary, events, log, git status)">⬇ Bundle</a>
+        <button type="button" class="t-btn t-btn-secondary" id="termCopySummary" title="Copy a Markdown summary for chat/projects">Copy summary</button>
+        <button type="button" class="t-btn t-btn-secondary" id="termAttachProject" title="Save this session summary as an artifact in its project">Attach to project</button>
         <button type="button" class="t-btn t-btn-danger" id="termKill">Kill</button>
-        <button type="button" class="t-btn t-btn-danger" id="termDelete" title="Kill and delete the record">Delete</button>
+        <button type="button" class="t-btn t-btn-danger" id="termDelete" title="Kill and move to trash">Delete</button>
+      </div>
+      <div class="term-readtools" id="termReadTools" style="display:none">
+        <button type="button" class="t-btn t-btn-secondary" id="rtFontMinus" title="Smaller font">A−</button>
+        <button type="button" class="t-btn t-btn-secondary" id="rtFontPlus" title="Larger font">A+</button>
+        <button type="button" class="t-btn t-btn-secondary" id="rtWrap" aria-pressed="true" title="Toggle line wrap">Wrap</button>
+        <button type="button" class="t-btn t-btn-secondary" id="rtTimes" aria-pressed="false" title="Show created/last-output times in the header">Times</button>
+        <button type="button" class="t-btn t-btn-secondary" id="rtFollow" aria-pressed="true" title="Follow new output (scrolling up pauses this)">Follow tail</button>
+        <button type="button" class="t-btn t-btn-secondary" id="rtLatest" title="Jump to latest output">⤓ Latest</button>
+        <button type="button" class="t-btn t-btn-secondary" id="rtCopyTail" title="Copy last screen of plain text">Copy screen</button>
+        <button type="button" class="t-btn t-btn-secondary" id="rtGit" title="Show git status for this session's directory">Git</button>
+        <button type="button" class="t-btn t-btn-secondary" id="rtFinder" title="Open working directory in Finder">Finder</button>
+        <button type="button" class="t-btn t-btn-secondary" id="rtEditor" title="Open working directory in editor">Editor</button>
+        <button type="button" class="t-btn t-btn-secondary" id="rtFocusMode" title="Fullscreen terminal area">⛶ Focus</button>
+        <input class="t-input term-direct" id="termSearch" type="search" placeholder="Search output… (Enter jumps to hits)" autocomplete="off" aria-label="Search terminal output">
+        <div class="term-search-results" id="termSearchResults"></div>
+      </div>
+      <div class="term-quick" id="termQuick" aria-label="Quick answers">
+        <span>⚠ Needs a decision — quick answer:</span>
+        <button type="button" class="t-btn" data-quick="y">Yes (y)</button>
+        <button type="button" class="t-btn" data-quick="n">No (n)</button>
+        <button type="button" class="t-btn" data-quick="proceed">Proceed</button>
+        <button type="button" class="t-btn" data-quick="continue">Continue</button>
+        <button type="button" class="t-btn" data-quick="/goal resume">/goal resume</button>
       </div>
       <div class="term-alert" id="termAlert" role="alert">⚠ This agent needs a decision — answer it in the prompt box below (or wait for auto-continue / auto /goal resume).</div>
-      <pre class="term-screen" id="termScreen" aria-label="Terminal output"></pre>
+      <pre class="term-screen" id="termScreen" aria-label="Terminal output" tabindex="0"></pre>
+      <div class="term-compare" id="compareTray">
+        <div style="flex-basis:100%;display:flex;gap:8px;align-items:center;font-size:12px;color:var(--text-secondary)">
+          <strong>Compare tray</strong><span id="compareHint">(broadcast sends to these + selected)</span>
+          <span style="flex:1"></span>
+          <button type="button" class="t-btn t-btn-secondary" id="compareJudge">Copy verdict request for Chat</button>
+          <button type="button" class="t-btn t-btn-secondary" id="compareClear">Clear tray</button>
+        </div>
+        <div id="compareCards" style="display:flex;gap:10px"></div>
+      </div>
       <div class="term-auto" id="termAuto">
         <strong style="color:var(--text-primary)">Autopilot</strong>
         <label><input type="checkbox" id="apContinue"> Auto-continue on idle</label>
         <label>text <input class="t-input" id="apText" type="text" value="continue"></label>
         <label>after <input class="t-input" id="apIdle" type="number" min="0" step="5" value="20"> s idle</label>
         <label><input type="checkbox" id="apGoal" checked> Auto /goal resume when paused</label>
+        <label><input type="checkbox" id="apWatchdog"> Watchdog resume if pane dies</label>
+        <label>stall after <input class="t-input" id="apStall" type="number" min="10" step="30" value="180" style="width:70px"> s</label>
+        <label>max auto/hour <input class="t-input" id="apMax" type="number" min="0" step="5" value="20" style="width:64px"></label>
         <button type="button" class="t-btn t-btn-secondary" id="apSave">Save</button>
         <span id="apStatus" style="color:var(--text-muted)"></span>
         <span style="flex:1"></span>
         <span id="apLogPath" style="font-family:monospace;font-size:11px;color:var(--text-muted)" title="Full output is piped to this log file"></span>
         <a class="t-btn t-btn-secondary" id="termLog" href="#" download>⬇ Output log</a>
       </div>
+      <div class="term-keybar" id="termKeybar" style="display:none">
+        <span>Keys:</span>
+        <button type="button" class="t-btn t-btn-secondary" data-tmux-key="C-c">⌃C</button>
+        <button type="button" class="t-btn t-btn-secondary" data-tmux-key="C-d">⌃D</button>
+        <button type="button" class="t-btn t-btn-secondary" data-tmux-key="C-z">⌃Z</button>
+        <button type="button" class="t-btn t-btn-secondary" data-tmux-key="C-l">⌃L</button>
+        <button type="button" class="t-btn t-btn-secondary" data-tmux-key="Escape">Esc</button>
+        <button type="button" class="t-btn t-btn-secondary" data-tmux-key="Tab">Tab</button>
+        <button type="button" class="t-btn t-btn-secondary" data-tmux-key="Enter">Enter</button>
+        <button type="button" class="t-btn t-btn-secondary" data-tmux-key="BSpace">⌫</button>
+        <button type="button" class="t-btn t-btn-secondary" data-tmux-key="Up">↑</button>
+        <button type="button" class="t-btn t-btn-secondary" data-tmux-key="Down">↓</button>
+        <button type="button" class="t-btn t-btn-secondary" data-tmux-key="Right">→</button>
+        <button type="button" class="t-btn t-btn-secondary" data-tmux-key="Left">←</button>
+        <label style="display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" id="directToggle"> Direct typing</label>
+        <input class="t-input term-direct" id="directInput" type="text" placeholder="Click pane, then type — keys go straight to the agent" autocomplete="off" style="display:none" aria-label="Direct typing input">
+      </div>
       <div class="term-input-row" id="termInputRow" style="display:none">
-        <textarea id="termPrompt" rows="2" placeholder="Type a prompt / command and press Enter (Shift+Enter = newline)"></textarea>
-        <button type="button" class="t-btn t-btn-primary" id="termSend">Send</button>
+        <textarea id="termPrompt" rows="2" list="slashList" placeholder="Type a prompt / command and press Enter (Shift+Enter = newline, ↑ = history)"></textarea>
+        <datalist id="slashList"></datalist>
+        <div style="display:flex;flex-direction:column;gap:6px">
+          <button type="button" class="t-btn t-btn-primary" id="termSend">Send</button>
+          <select class="t-input" id="promptMode" style="padding:4px 6px;font-size:11.5px" aria-label="Send mode" title="Queue when idle, or send after a delay, via follow-ups">
+            <option value="now">Send now</option>
+            <option value="idle">Queue when idle</option>
+            <option value="after">Send after…</option>
+          </select>
+          <input class="t-input" id="promptDelay" type="number" min="1" value="60" style="width:76px;padding:4px 6px;font-size:11.5px" title="Delay seconds for Send after" aria-label="Delay seconds">
+        </div>
+      </div>
+      <div class="term-readtools" id="termPromptTools" style="display:none">
+        <label style="display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" id="promptBroadcast"> Broadcast to compare tray + selected</label>
+        <select class="t-input" id="snippetSelect" aria-label="Prompt snippets">
+          <option value="">Insert snippet…</option>
+          <option value="Please review your changes so far and continue with the safest next step.">Review &amp; continue</option>
+          <option value="Run the relevant tests, fix failures, and report results.">Run tests &amp; fix</option>
+          <option value="Pause and summarise: what is done, blocked, and uncertain?">Summarise status</option>
+          <option value="Explain the current blocker and propose the smallest safe way forward.">Explain blocker</option>
+          <option value="Continue.">Continue</option>
+        </select>
+        <button type="button" class="t-btn t-btn-secondary" id="snippetInsert">Insert snippet</button>
+        <button type="button" class="t-btn t-btn-secondary" id="termAttachBtn" title="Upload a file and insert its server path into the prompt">Attach file</button>
+        <input type="file" id="termAttachInput" multiple style="display:none">
+        <span id="promptHint" style="color:var(--text-muted)">Drafts and history are kept per session.</span>
       </div>
       <details class="term-hooks">
         <summary style="cursor:pointer;font-weight:650;color:var(--text-secondary)">Structured events: feed Claude Code hooks into session state</summary>
@@ -204,9 +409,90 @@
   }
 }</pre>
       </details>
+      <details class="term-hooks" id="panelInspector">
+        <summary style="cursor:pointer;font-weight:650;color:var(--text-secondary)">Inspector — why this state, timeline, scratchpad</summary>
+        <div class="term-panel-body" style="margin-top:10px">
+          <div class="term-inspector" id="termInspector">Select a session.</div>
+          <div class="term-timeline" id="termTimeline"></div>
+          <label style="font-size:11px;font-weight:650;color:var(--text-secondary)" for="termScratch">Shared scratchpad for this directory (saved locally)</label>
+          <textarea class="t-input" id="termScratch" rows="2" placeholder="Notes every agent in this directory can be pointed at…" style="resize:vertical"></textarea>
+        </div>
+      </details>
+      <details class="term-hooks" id="panelRules">
+        <summary style="cursor:pointer;font-weight:650;color:var(--text-secondary)">Watcher rules &amp; follow-ups</summary>
+        <div class="term-panel-body" style="margin-top:10px">
+          <div class="term-panel-grid">
+            <div><label for="rulePreset">Preset</label>
+              <select class="t-input" id="rulePreset">
+                <option value="">Custom…</option>
+                <option value="yn">Auto-answer [y/n] with “y”</option>
+                <option value="traceback">Notify on traceback</option>
+                <option value="tests">Mark done when all tests pass</option>
+                <option value="goal">Notify on goal paused (no auto-send)</option>
+              </select></div>
+            <div><label for="rulePattern">Pattern (regex over last screen lines)</label><input class="t-input" id="rulePattern" type="text" placeholder="\[y/n\]"></div>
+            <div><label for="ruleAction">Action</label>
+              <select class="t-input" id="ruleAction">
+                <option value="notify">Notify</option><option value="mark_waiting">Mark waiting</option>
+                <option value="mark_done">Mark done</option><option value="send_text">Send text</option>
+              </select></div>
+            <div><label for="ruleText">Text to send ( send-text only )</label><input class="t-input" id="ruleText" type="text" placeholder="y"></div>
+            <div><label for="ruleScope">Scope</label>
+              <select class="t-input" id="ruleScope"><option value="session">This session</option><option value="">All sessions</option></select></div>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <input class="t-input" id="ruleName" type="text" placeholder="Rule name (optional)" style="flex:1;min-width:160px">
+            <button type="button" class="t-btn t-btn-primary" id="ruleAdd">Add rule</button>
+            <span id="ruleStatus" style="color:var(--text-muted);font-size:12px"></span>
+          </div>
+          <div class="term-mini-list" id="ruleList"></div>
+          <hr style="border:none;border-top:1px solid var(--border);margin:4px 0">
+          <div class="term-panel-grid">
+            <div><label for="fuTrigger">Follow-up trigger</label>
+              <select class="t-input" id="fuTrigger">
+                <option value="when_idle">When idle</option><option value="when_done">When done</option>
+                <option value="when_contains">When output contains…</option><option value="when_waiting">When waiting</option>
+                <option value="after_seconds">After delay</option>
+              </select></div>
+            <div><label for="fuText">Text to send</label><input class="t-input" id="fuText" type="text" placeholder="Run the tests and report."></div>
+            <div><label for="fuPattern">Contains pattern (regex, optional)</label><input class="t-input" id="fuPattern" type="text" placeholder="all tests pass"></div>
+            <div><label for="fuDelay">Delay / idle seconds</label><input class="t-input" id="fuDelay" type="number" min="0" value="0"></div>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <select class="t-input" id="fuSpawnTemplate" aria-label="Spawn template for chain follow-ups"><option value="">— prompt action (no spawn) —</option></select>
+            <button type="button" class="t-btn t-btn-primary" id="fuAdd">Add follow-up to selected session</button>
+            <span id="fuStatus" style="color:var(--text-muted);font-size:12px">Choosing a template makes this a chain: spawn it when triggered.</span>
+          </div>
+          <div class="term-mini-list" id="fuList"></div>
+        </div>
+      </details>
+      <details class="term-hooks" id="panelMaint">
+        <summary style="cursor:pointer;font-weight:650;color:var(--text-secondary)">Maintenance — doctor, adopt tmux sessions, keyboard shortcuts</summary>
+        <div class="term-panel-body" style="margin-top:10px">
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="t-btn t-btn-secondary" id="doctorBtn">Run doctor</button>
+            <button type="button" class="t-btn t-btn-secondary" id="reconcileBtn">Reconcile with tmux</button>
+            <button type="button" class="t-btn t-btn-secondary" id="adoptDiscoverBtn">Discover my tmux sessions</button>
+          </div>
+          <div class="term-mini-list" id="adoptList"></div>
+          <pre class="term-inspector" id="doctorOut" style="display:none"></pre>
+          <p style="font-size:12px;color:var(--text-muted);line-height:1.7">
+            Shortcuts: <code>j</code>/<code>k</code> next/previous session · <code>1–9</code> jump · <code>/</code> filter · <code>Enter</code> send prompt ·
+            <code>Shift+Enter</code> newline · <code>↑</code> prompt history · <code>Ctrl+Enter</code> fullscreen · <code>Esc</code> leave fullscreen.
+          </p>
+        </div>
+      </details>
     </div>
   </div>
 </div>
+<div id="pathMenu" role="menu">
+  <span class="pm-path" id="pathMenuPath"></span>
+  <button type="button" class="t-btn t-btn-secondary" data-open="finder">Finder</button>
+  <button type="button" class="t-btn t-btn-secondary" data-open="editor">Editor</button>
+  <button type="button" class="t-btn t-btn-secondary" data-open="reveal">Reveal</button>
+  <button type="button" class="t-btn t-btn-secondary" data-open="copy">Copy path</button>
+</div>
+<div id="termLive" aria-live="polite" style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden"></div>
 {% endblock %}
 
 {% block scripts %}
@@ -216,10 +502,44 @@ let _selected = null;
 let _pollTimer = null;
 let _lastScreen = '';
 let _apLoadedFor = null;
-const _urlSession = new URLSearchParams(location.search).get('session');
+let _lastState = '';
+let _pollCount = 0;
+let _gitFor = null;
+let _scratchFor = null;
+let _follow = true;
+let _pausedAll = false;
+let _templates = [];
+const _compare = new Set();
+const _readonly = new URLSearchParams(location.search).get('readonly') === '1' || location.pathname.startsWith('/terminals/share/');
+const _urlSession = new URLSearchParams(location.search).get('session') || (location.pathname.startsWith('/terminals/share/') ? location.pathname.split('/').pop() : null);
+const _ATTN = ['waiting', 'error', 'stalled', 'looping'];
 
-const listEl = document.getElementById('termList');
+const listEl = document.getElementById('termListItems');
 const screenEl = document.getElementById('termScreen');
+
+/* ── Reading preferences (persisted) ───────────────────────────────────── */
+const PREF_KEY = 'thuon_term_prefs';
+let _prefs = { font: 12.5, wrap: true, times: false, follow: true };
+try { Object.assign(_prefs, JSON.parse(localStorage.getItem(PREF_KEY) || '{}')); } catch (_) {}
+_follow = _prefs.follow !== false;
+function savePrefs() { try { localStorage.setItem(PREF_KEY, JSON.stringify(_prefs)); } catch (_) {} }
+function applyPrefs() {
+  screenEl.style.fontSize = _prefs.font + 'px';
+  screenEl.style.whiteSpace = _prefs.wrap ? 'pre-wrap' : 'pre';
+  const set = (id, on) => { const el = document.getElementById(id); if (el) el.setAttribute('aria-pressed', on ? 'true' : 'false'); };
+  set('rtWrap', _prefs.wrap); set('rtTimes', _prefs.times); set('rtFollow', _follow);
+}
+function _ago(ts) {
+  if (!ts) return '—';
+  const s = Math.max(0, Math.floor(Date.now() / 1000 - ts));
+  if (s < 5) return 'just now';
+  if (s < 60) return s + 's ago';
+  if (s < 3600) return Math.floor(s / 60) + 'm ago';
+  if (s < 86400) return Math.floor(s / 3600) + 'h ago';
+  return Math.floor(s / 86400) + 'd ago';
+}
+function _plain(text) { return String(text || '').replace(/\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[()][0-9A-B]|\x1b./g, ''); }
+function _announce(msg) { const el = document.getElementById('termLive'); if (el) el.textContent = msg; }
 
 async function _j(url, opts) {
   const r = await fetch(url, opts);
@@ -230,12 +550,44 @@ async function _j(url, opts) {
 const _post = body => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
 function _human(s) { return String(s || '').replace(/_/g, ' '); }
 
+function _listQuery() {
+  const q = new URLSearchParams();
+  const v = id => { const el = document.getElementById(id); return el ? el.value : ''; };
+  if (v('termFilterQ')) q.set('q', v('termFilterQ'));
+  if (v('termFilterState')) q.set('state', v('termFilterState'));
+  if (v('termFilterHarness')) q.set('harness', v('termFilterHarness'));
+  const arch = document.getElementById('termShowArchived');
+  if (arch && arch.checked) q.set('include_archived', '1');
+  const trash = document.getElementById('termShowTrash');
+  if (trash && trash.checked) q.set('include_deleted', '1');
+  const qs = q.toString();
+  return qs ? '?' + qs : '';
+}
+function _updateBadges() {
+  const waiting = _sessions.filter(s => _ATTN.includes(s.state) && !s.deleted_at).length;
+  const running = _sessions.filter(s => s.state === 'running' && !s.deleted_at).length;
+  const badge = document.getElementById('termBadge');
+  badge.textContent = waiting ? ('⚠ ' + waiting + ' need attention') : '';
+  badge.classList.toggle('show', waiting > 0);
+  document.getElementById('termCounts').textContent = _sessions.length ? (running + ' running · ' + _sessions.length + ' shown') : '';
+  if (!_selected) document.title = waiting ? ('⚠ ' + waiting + ' terminal(s) need attention — Thuon') : 'Agent Terminals — Thuon';
+}
+function _setPausedAll(paused) {
+  _pausedAll = !!paused;
+  const btn = document.getElementById('apPauseAll');
+  btn.textContent = _pausedAll ? '▶ Autopilot PAUSED — resume' : '⏸ Pause all autopilot';
+  btn.setAttribute('aria-pressed', _pausedAll ? 'true' : 'false');
+  btn.classList.toggle('t-btn-danger', _pausedAll);
+  btn.classList.toggle('t-btn-secondary', !_pausedAll);
+}
 async function loadSessions() {
   try {
-    const d = await _j('/api/agent-terminals');
+    const d = await _j('/api/agent-terminals' + _listQuery());
     _sessions = d.sessions || [];
     document.getElementById('tmuxStatus').textContent = d.tmux_available ? 'tmux ready' : 'tmux not found on this machine';
     if (d.harnesses) renderHarnessOptions(d.harnesses);
+    if (typeof d.autopilot_paused === 'boolean') _setPausedAll(d.autopilot_paused);
+    _updateBadges();
     renderList();
     if (_selected && !_sessions.find(s => s.id === _selected)) selectSession(null);
     else if (!_selected && _urlSession && _sessions.find(s => s.id === _urlSession)) selectSession(_urlSession);
@@ -257,44 +609,107 @@ function renderHarnessOptions(harnesses) {
     '<option value="' + _esc(h.kind) + '"' + (h.available ? '' : ' disabled') + '>' +
     _esc(names[h.kind] || h.kind) + ' — ' + _esc(h.command) + (h.available ? '' : ' (not installed)') + '</option>').join('');
   if (cur && [...sel.options].some(o => o.value === cur && !o.disabled)) sel.value = cur;
+  const fh = document.getElementById('termFilterHarness');
+  if (fh && fh.options.length <= 1) {
+    harnesses.forEach(h => {
+      const o = document.createElement('option');
+      o.value = h.kind; o.textContent = names[h.kind] || h.kind;
+      fh.appendChild(o);
+    });
+  }
 }
 function renderList() {
+  const mobile = document.getElementById('termMobileSelect');
+  if (mobile) {
+    const cur = mobile.value;
+    mobile.innerHTML = _sessions.filter(s => !s.deleted_at).map(s =>
+      '<option value="' + _esc(s.id) + '">' + _esc(s.label || s.kind) + ' (' + _esc(s.state || '') + ')</option>').join('');
+    if (cur && [...mobile.options].some(o => o.value === cur)) mobile.value = cur;
+    else if (_selected) mobile.value = _selected;
+  }
   if (!_sessions.length) {
-    listEl.innerHTML = '<div style="padding:14px;color:var(--text-muted);font-size:12.5px">No sessions yet. Create one above — drag-free, no terminal window required.</div>';
+    listEl.innerHTML = '<div style="padding:14px;color:var(--text-muted);font-size:12.5px">No sessions match. Create one above — no terminal window required.</div>';
     return;
   }
   listEl.innerHTML = '';
   _sessions.forEach(s => {
+    const wrap = document.createElement('div');
+    const deleted = !!s.deleted_at;
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'term-item' + (s.id === _selected ? ' active' : '') + (s.state === 'waiting' ? ' attention' : '');
+    btn.className = 'term-item' + (s.id === _selected ? ' active' : '') +
+      (_ATTN.includes(s.state) ? ' attention' : '') + (deleted ? ' deleted' : '');
+    const pin = (s.pinned === 1 || s.pinned === true) ? ' <span class="term-pin">PINNED</span>' : '';
+    const arch = (s.archived === 1 || s.archived === true) ? ' · archived' : '';
     btn.innerHTML = '<span class="term-dot ' + _esc(s.state || '') + '"></span>' +
-      '<span style="flex:1;min-width:0"><span class="term-item-name">' + _esc(s.label || s.kind) + '</span><br>' +
-      '<span class="term-item-meta">' + _esc(s.kind) + ' · ' + _esc(s.cwd || '') + (s.branch ? ' · ' + _esc(s.branch) : '') + '</span></span>';
+      '<span style="flex:1;min-width:0"><span class="term-item-name">' + _esc(s.label || s.kind) + pin + '</span><br>' +
+      '<span class="term-item-meta">' + _esc(s.kind) + ' · ' + _esc(s.cwd || '') + (s.branch ? ' · ' + _esc(s.branch) : '') +
+      ' · ' + _esc(s.state || '') + arch + ' · ' + _esc(_ago(s.last_output_at || s.created_at)) + '</span></span>';
     btn.addEventListener('click', () => selectSession(s.id));
-    listEl.appendChild(btn);
+    wrap.appendChild(btn);
+    if (deleted) {
+      const bar = document.createElement('div');
+      bar.style.cssText = 'display:flex;gap:6px;padding:0 10px 8px 28px';
+      const restore = document.createElement('button');
+      restore.type = 'button'; restore.className = 't-btn t-btn-secondary'; restore.textContent = 'Restore';
+      restore.style.cssText = 'padding:2px 9px;font-size:11px';
+      restore.addEventListener('click', async () => {
+        try { await _j('/api/agent-terminals/' + s.id + '/restore', _post({})); showToast('Session restored', '✓'); await loadSessions(); }
+        catch (e) { showToast(e.message, '✗'); }
+      });
+      const purge = document.createElement('button');
+      purge.type = 'button'; purge.className = 't-btn t-btn-danger'; purge.textContent = 'Delete forever';
+      purge.style.cssText = 'padding:2px 9px;font-size:11px';
+      purge.addEventListener('click', async () => {
+        if (!confirm('Permanently delete this session record? The log file stays on disk.')) return;
+        try { await _j('/api/agent-terminals/' + s.id + '/delete', _post({ purge: true })); await loadSessions(); }
+        catch (e) { showToast(e.message, '✗'); }
+      });
+      bar.append(restore, purge);
+      wrap.appendChild(bar);
+    }
+    listEl.appendChild(wrap);
   });
 }
+function _draftKey() { return 'thuon_term_draft_' + _selected; }
+function _histKey() { return 'thuon_term_hist_' + _selected; }
 function selectSession(id) {
   _selected = id;
   _lastScreen = '';
   _apLoadedFor = null;
+  _lastState = '';
+  _gitFor = null;
+  _scratchFor = null;
+  _follow = _prefs.follow !== false;
+  applyPrefs();
   renderList();
   const head = document.getElementById('termHead');
   const row = document.getElementById('termInputRow');
   const auto = document.getElementById('termAuto');
+  const extras = ['termReadTools', 'termKeybar', 'termPromptTools'];
   if (!id) {
     head.style.display = 'none'; row.style.display = 'none';
+    extras.forEach(x => { document.getElementById(x).style.display = 'none'; });
     auto.classList.remove('show');
-    screenEl.classList.remove('waiting');
+    screenEl.className = 'term-screen';
     document.getElementById('termAlert').classList.remove('show');
-    screenEl.textContent = ''; stopPoll(); return;
+    document.getElementById('termQuick').classList.remove('show');
+    screenEl.textContent = ''; stopPoll(); _updateBadges(); return;
   }
   head.style.display = 'flex';
-  row.style.display = 'flex';
+  row.style.display = _readonly ? 'none' : 'flex';
+  extras.forEach(x => { document.getElementById(x).style.display = _readonly && x !== 'termReadTools' ? 'none' : 'flex'; });
+  if (_readonly) ['termInterrupt', 'termRestart', 'termClear', 'termResume', 'termKill', 'termDelete', 'apSave'].forEach(x => {
+    const el = document.getElementById(x); if (el) el.style.display = 'none';
+  });
   auto.classList.add('show');
+  try { promptEl.value = localStorage.getItem(_draftKey()) || ''; } catch (_) {}
+  _histIdx = -1;
+  loadFollowups();
+  loadRules();
   refreshScreen();
   startPoll();
+  if (!_readonly) setTimeout(() => promptEl.focus({ preventScroll: true }), 50);
 }
 /* ── ANSI SGR → HTML (capture-pane -e output renders as rich text) ─────── */
 function _ansiColor(n) {
@@ -369,42 +784,137 @@ function ansiToHtml(text) {
   return html;
 }
 
+function _renderInspector(s) {
+  const el = document.getElementById('termInspector');
+  if (!el) return;
+  const c = s.classification || {};
+  const fmt = d => new Date(d * 1000).toLocaleTimeString();
+  const lines = [
+    'state: ' + (s.state || '—') + (c.reason ? '  (' + c.reason + ')' : ''),
+    'harness: ' + s.kind + ' · created ' + (s.created_at ? fmt(s.created_at) : '—') + ' · last output ' + _ago(s.last_output_at),
+    'cwd: ' + (s.cwd || '') + (s.branch ? ' · branch ' + s.branch : ''),
+    'log: ' + (s.log_path || ''),
+    'autopilot: ' + (s.autopilot_paused ? 'PAUSED globally' : 'active') +
+      ' · auto-continue ' + (s.auto_continue ? 'on' : 'off') +
+      ' · goal-resume ' + ((s.auto_resume_goal === 1 || s.auto_resume_goal === true) ? 'on' : 'off') +
+      ' · watchdog ' + (s.auto_resume_dead ? 'on' : 'off'),
+  ];
+  const show = (label, arr) => { if (arr && arr.length) lines.push(label + ': ' + arr.slice(0, 3).join(' | ')); };
+  show('waiting lines', c.waiting); show('goal lines', c.goal); show('done lines', c.done); show('error lines', c.error);
+  if (_gitFor === s.id && _gitText) lines.push('', _gitText);
+  el.textContent = lines.join('\n');
+  const tl = document.getElementById('termTimeline');
+  const evs = (s.events || []).slice(-14).reverse();
+  tl.innerHTML = evs.map(ev => {
+    const when = ev.ts ? new Date(ev.ts * 1000).toLocaleTimeString() : '';
+    const extra = ev.preview || ev.label || (ev.command ? ev.command.join(' ') : '') || '';
+    return '<div>' + _esc(when) + ' <strong>' + _esc(String(ev.type || '').replace(/_/g, ' ')) + '</strong> ' + _esc(String(extra).slice(0, 140)) + '</div>';
+  }).join('') || '<div>No events yet.</div>';
+}
+let _gitText = '';
+let _histIdx = -1;
 async function refreshScreen() {
   if (!_selected) return;
   try {
     const s = await _j('/api/agent-terminals/' + _selected);
+    _pollCount++;
+    const _idx = _sessions.findIndex(x => x.id === s.id);
+    if (_idx >= 0) _sessions[_idx] = { ..._sessions[_idx], state: s.state, last_output_at: s.last_output_at };
     const title = document.getElementById('termTitle');
     const meta = document.getElementById('termMeta');
     const state = document.getElementById('termState');
     title.textContent = s.label || s.kind;
     state.textContent = s.state || '—';
     state.className = 'term-state ' + (s.state || '');
-    const waiting = s.state === 'waiting' || s.needs_attention === true;
-    screenEl.classList.toggle('waiting', waiting);
+    if (s.autopilot_paused !== undefined) _setPausedAll(s.autopilot_paused);
+    const waiting = s.state === 'waiting';
+    const attn = s.needs_attention === true || _ATTN.includes(s.state);
+    screenEl.className = 'term-screen' + (s.state ? ' ' + s.state : '');
     document.getElementById('termAlert').classList.toggle('show', waiting);
-    document.title = waiting ? '⚠ Terminal needs a decision — Thuon' : 'Agent Terminals — Thuon';
+    document.getElementById('termQuick').classList.toggle('show', waiting || (s.classification && s.classification.goal && s.classification.goal.length));
+    if (s.state !== _lastState) {
+      if (_lastState) _announce((s.label || s.kind) + ' is now ' + s.state);
+      _lastState = s.state || '';
+    }
+    document.title = attn ? ('⚠ Terminal needs attention (' + s.state + ') — Thuon') : 'Agent Terminals — Thuon';
     if (_apLoadedFor !== s.id) {
       _apLoadedFor = s.id;
       document.getElementById('apContinue').checked = !!s.auto_continue;
       document.getElementById('apText').value = s.auto_continue_text || 'continue';
       document.getElementById('apIdle').value = s.idle_seconds != null ? s.idle_seconds : 20;
       document.getElementById('apGoal').checked = s.auto_resume_goal !== 0 && s.auto_resume_goal !== false;
+      document.getElementById('apWatchdog').checked = !!s.auto_resume_dead;
+      document.getElementById('apStall').value = s.stalled_seconds != null ? s.stalled_seconds : 180;
+      document.getElementById('apMax').value = s.max_auto_per_hour != null ? s.max_auto_per_hour : 20;
       document.getElementById('apLogPath').textContent = s.log_path || '';
       const logLink = document.getElementById('termLog');
       logLink.href = '/api/agent-terminals/' + s.id + '/log';
       logLink.download = s.id + '.log';
+      const ex = document.getElementById('termExport');
+      ex.href = '/api/agent-terminals/' + s.id + '/export.zip';
+      ex.download = s.id + '-bundle.zip';
+      const scratchKey = 'thuon_scratch_' + (s.cwd || s.id);
+      if (_scratchFor !== scratchKey) {
+        _scratchFor = scratchKey;
+        try { document.getElementById('termScratch').value = localStorage.getItem(scratchKey) || ''; } catch (_) {}
+      }
     }
-    meta.textContent = s.id + ' · ' + s.kind + ' · ' + s.cwd + (s.branch ? ' · ' + s.branch : '') + (s.harness_session_id ? ' · session ' + s.harness_session_id : '');
+    document.getElementById('termPin').textContent = (s.pinned === 1 || s.pinned === true) ? 'Unpin' : 'Pin';
+    document.getElementById('termArchive').textContent = (s.archived === 1 || s.archived === true) ? 'Unarchive' : 'Archive';
+    document.getElementById('termCompareToggle').setAttribute('aria-pressed', _compare.has(s.id) ? 'true' : 'false');
+    meta.textContent = s.id + ' · ' + s.kind + ' · ' + s.cwd + (s.branch ? ' · ' + s.branch : '') +
+      (s.harness_session_id ? ' · session ' + s.harness_session_id : '') +
+      ' · last output ' + _ago(s.last_output_at) +
+      ((_prefs.times && s.created_at) ? ' · created ' + new Date(s.created_at * 1000).toLocaleTimeString() : '');
     const text = s.scrollback || '';
     if (text !== _lastScreen) {
       const nearBottom = screenEl.scrollHeight - screenEl.scrollTop - screenEl.clientHeight < 120;
       const tail = text.split('\n').slice(-600).join('\n');
       screenEl.innerHTML = ansiToHtml(tail);
-      if (nearBottom) screenEl.scrollTop = screenEl.scrollHeight;
+      linkifyPaths(screenEl);
+      if (_follow || nearBottom) screenEl.scrollTop = screenEl.scrollHeight;
       _lastScreen = text;
+      if (document.getElementById('termSearch').value.trim()) runSearch(false);
     }
+    _renderInspector(s);
+    if (_gitFor !== s.id || _pollCount % 10 === 0) loadGitStatus(s);
+    if (_compare.size) refreshCompare();
+    _updateBadges();
     renderList();
   } catch (e) { /* transient poll errors are ignored */ }
+}
+async function loadGitStatus(s) {
+  _gitFor = s.id;
+  try {
+    const g = await _j('/api/agent-terminals/' + s.id + '/git-status');
+    _gitText = 'git: ' + (g.branch || '—') + (g.dirty ? ' · dirty (' + g.changed_count + ' files)' : ' · clean') +
+      (g.ahead_behind ? ' · ↕ ' + g.ahead_behind : '') + (g.files && g.files.length ? '\n' + g.files.slice(0, 8).join('\n') : '') +
+      (g.diff_stat ? '\n' + g.diff_stat.slice(0, 800) : '');
+  } catch (_) { _gitText = ''; }
+}
+function linkifyPaths(root) {
+  const re = /(https?:\/\/[^\s<>"']+|~\/[^\s<>"']+|\/(?:Users|home|var|private|opt|tmp)\/[^\s<>"']+)/g;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+    acceptNode(n) { return n.nodeValue && re.test(n.nodeValue) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT; }
+  });
+  const nodes = [];
+  while (walker.nextNode()) nodes.push(walker.currentNode);
+  nodes.forEach(node => {
+    const frag = document.createDocumentFragment();
+    let last = 0, m;
+    re.lastIndex = 0;
+    const text = node.nodeValue;
+    while ((m = re.exec(text))) {
+      if (m.index > last) frag.appendChild(document.createTextNode(text.slice(last, m.index)));
+      const a = document.createElement('a');
+      a.className = 'term-path'; a.href = '#'; a.textContent = m[0];
+      a.dataset.path = m[0].replace(/[).,;:]+$/, '');
+      frag.appendChild(a);
+      last = m.index + m[0].length;
+    }
+    if (last < text.length) frag.appendChild(document.createTextNode(text.slice(last)));
+    if (frag.childNodes.length) node.parentNode.replaceChild(frag, node);
+  });
 }
 function startPoll() {
   stopPoll();
@@ -414,22 +924,146 @@ function stopPoll() { if (_pollTimer) { clearInterval(_pollTimer); _pollTimer = 
 
 /* Prompt */
 const promptEl = document.getElementById('termPrompt');
+function _promptHistory() {
+  try { return JSON.parse(localStorage.getItem(_histKey()) || '[]'); } catch (_) { return []; }
+}
+function _pushHistory(text) {
+  if (!text.trim() || !_selected) return;
+  const h = _promptHistory().filter(x => x !== text);
+  h.push(text);
+  try { localStorage.setItem(_histKey(), JSON.stringify(h.slice(-50))); } catch (_) {}
+}
+function _slashCommands() {
+  return ['/goal resume', '/goal pause', '/clear', '/compact', '/model', '/cost', '/help', '/review', '/diff', '/undo', '/vim', '/exit'];
+}
+async function _deliver(sid, text, mode, delay) {
+  if (mode === 'idle') {
+    await _j('/api/agent-terminals/' + sid + '/followups', _post({ trigger: 'when_idle', delay_seconds: 0, text }));
+  } else if (mode === 'after') {
+    await _j('/api/agent-terminals/' + sid + '/followups', _post({ trigger: 'after_seconds', delay_seconds: delay, text }));
+  } else {
+    await _j('/api/agent-terminals/' + sid + '/prompt', _post({ text, enter: true }));
+  }
+}
 async function sendPrompt() {
   const text = promptEl.value;
-  if (!_selected) return;
+  if (!_selected || _readonly) return;
+  const mode = document.getElementById('promptMode').value;
+  const delay = parseInt(document.getElementById('promptDelay').value || '60', 10);
+  const broadcast = document.getElementById('promptBroadcast').checked;
+  const recipients = broadcast ? [...new Set([..._compare, _selected])] : [_selected];
   promptEl.value = '';
   promptEl.style.height = 'auto';
-  try { await _j('/api/agent-terminals/' + _selected + '/prompt', _post({ text, enter: true })); }
+  try { localStorage.removeItem(_draftKey()); } catch (_) {}
+  _pushHistory(text);
+  _histIdx = -1;
+  try {
+    for (const sid of recipients) await _deliver(sid, text, mode, delay);
+    if (mode !== 'now') showToast('Queued for ' + recipients.length + ' session(s)', '✓');
+    else if (recipients.length > 1) showToast('Sent to ' + recipients.length + ' sessions', '✓');
+  }
   catch (e) { showToast('Send failed: ' + e.message, '✗'); }
+  loadFollowups();
   refreshScreen();
 }
 document.getElementById('termSend').addEventListener('click', sendPrompt);
 promptEl.addEventListener('keydown', e => {
+  if (e.key === 'ArrowUp' && _selected) {
+    const h = _promptHistory();
+    if (h.length) {
+      e.preventDefault();
+      _histIdx = _histIdx < 0 ? h.length - 1 : Math.max(0, _histIdx - 1);
+      promptEl.value = h[_histIdx];
+      promptEl.dispatchEvent(new Event('input'));
+      return;
+    }
+  }
+  if (e.key === 'ArrowDown' && _histIdx >= 0) {
+    const h = _promptHistory();
+    e.preventDefault();
+    _histIdx++;
+    promptEl.value = _histIdx >= h.length ? '' : h[_histIdx];
+    if (_histIdx >= h.length) _histIdx = -1;
+    promptEl.dispatchEvent(new Event('input'));
+    return;
+  }
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); sendPrompt(); }
 });
 promptEl.addEventListener('input', () => {
   promptEl.style.height = 'auto';
   promptEl.style.height = Math.min(promptEl.scrollHeight, 120) + 'px';
+  if (_selected) { try { localStorage.setItem(_draftKey(), promptEl.value); } catch (_) {} }
+  const dl = document.getElementById('slashList');
+  if (promptEl.value.startsWith('/')) {
+    dl.innerHTML = _slashCommands().filter(c => c.startsWith(promptEl.value.split(' ')[0])).map(c => '<option value="' + _esc(c) + '">').join('');
+  }
+});
+document.getElementById('snippetInsert').addEventListener('click', () => {
+  const sel = document.getElementById('snippetSelect');
+  if (!sel.value) return;
+  promptEl.value = (promptEl.value ? promptEl.value.replace(/\s*$/, ' ') : '') + sel.value;
+  promptEl.dispatchEvent(new Event('input'));
+  promptEl.focus();
+});
+async function _uploadAttachments(files) {
+  if (!_selected || !files || !files.length) return;
+  for (const f of files) {
+    const fd = new FormData();
+    fd.append('file', f);
+    try {
+      const r = await fetch('/api/agent-terminals/' + _selected + '/attachments', { method: 'POST', body: fd });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
+      promptEl.value = (promptEl.value ? promptEl.value.replace(/\s*$/, ' ') : '') + d.path + ' ';
+      showToast('Attached ' + d.filename, '✓');
+    } catch (e) { showToast('Attach failed: ' + e.message, '✗'); }
+  }
+  promptEl.dispatchEvent(new Event('input'));
+  promptEl.focus();
+}
+document.getElementById('termAttachBtn').addEventListener('click', () => document.getElementById('termAttachInput').click());
+document.getElementById('termAttachInput').addEventListener('change', e => _uploadAttachments(e.target.files));
+['dragover', 'drop'].forEach(ev => promptEl.addEventListener(ev, e => {
+  e.preventDefault();
+  if (ev === 'drop') _uploadAttachments(e.dataTransfer.files);
+}));
+/* Key bar + direct typing */
+document.getElementById('termKeybar').addEventListener('click', async e => {
+  const btn = e.target.closest('[data-tmux-key]');
+  if (!btn || !_selected) return;
+  try { await _j('/api/agent-terminals/' + _selected + '/keys', _post({ keys: [btn.dataset.tmuxKey] })); refreshScreen(); }
+  catch (err) { showToast(err.message, '✗'); }
+});
+const directInput = document.getElementById('directInput');
+document.getElementById('directToggle').addEventListener('change', e => {
+  directInput.style.display = e.target.checked ? '' : 'none';
+  if (e.target.checked) directInput.focus();
+});
+directInput.addEventListener('keydown', async e => {
+  if (!_selected || _readonly) return;
+  const keyMap = { Enter: 'Enter', Backspace: 'BSpace', Tab: 'Tab', Escape: 'Escape', ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right' };
+  try {
+    if (keyMap[e.key]) {
+      e.preventDefault();
+      await _j('/api/agent-terminals/' + _selected + '/keys', _post({ keys: [keyMap[e.key]] }));
+    } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey) {
+      await _j('/api/agent-terminals/' + _selected + '/type', _post({ text: e.key }));
+    } else { return; }
+    refreshScreen();
+  } catch (err) { showToast(err.message, '✗'); }
+});
+directInput.addEventListener('paste', async e => {
+  const text = (e.clipboardData || window.clipboardData).getData('text');
+  if (!text || !_selected) return;
+  e.preventDefault();
+  try { await _j('/api/agent-terminals/' + _selected + '/type', _post({ text })); refreshScreen(); } catch (_) {}
+});
+screenEl.addEventListener('click', () => { if (document.getElementById('directToggle').checked) directInput.focus(); });
+document.getElementById('termQuick').addEventListener('click', async e => {
+  const btn = e.target.closest('[data-quick]');
+  if (!btn || !_selected) return;
+  try { await _j('/api/agent-terminals/' + _selected + '/prompt', _post({ text: btn.dataset.quick, enter: true })); refreshScreen(); }
+  catch (err) { showToast(err.message, '✗'); }
 });
 
 /* Session actions */
@@ -446,8 +1080,8 @@ document.getElementById('termKill').addEventListener('click', async () => {
   catch (e) { showToast(e.message, '✗'); }
 });
 document.getElementById('termDelete').addEventListener('click', async () => {
-  if (!confirm('Kill and delete this session record? Scrollback will be lost.')) return;
-  try { await _j('/api/agent-terminals/' + _selected + '/delete', _post({})); _selected = null; selectSession(null); await loadSessions(); }
+  if (!confirm('Kill this session and move it to trash? Restore it later from Show trash.')) return;
+  try { await _j('/api/agent-terminals/' + _selected + '/delete', _post({})); showToast('Moved to trash (undo in Show trash)', '✓'); _selected = null; selectSession(null); await loadSessions(); }
   catch (e) { showToast(e.message, '✗'); }
 });
 document.getElementById('termRefresh').addEventListener('click', loadSessions);
@@ -461,11 +1095,500 @@ document.getElementById('apSave').addEventListener('click', async () => {
       auto_continue_text: document.getElementById('apText').value.trim() || 'continue',
       auto_resume_goal: document.getElementById('apGoal').checked,
       idle_seconds: parseInt(document.getElementById('apIdle').value || '20', 10),
+      auto_resume_dead: document.getElementById('apWatchdog').checked,
+      stalled_seconds: parseInt(document.getElementById('apStall').value || '180', 10),
+      max_auto_per_hour: parseInt(document.getElementById('apMax').value || '20', 10),
     }));
     status.textContent = 'Saved ✓';
     showToast('Autopilot settings saved', '✓');
   } catch (e) { status.textContent = 'Failed: ' + e.message; }
 });
+
+/* ── Head actions, reading tools, search, path menu ───────────────────── */
+function _selSession() { return _sessions.find(s => s.id === _selected) || {}; }
+async function _meta(patch) {
+  const r = await _j('/api/agent-terminals/' + _selected + '/meta', _post(patch));
+  _apLoadedFor = null;
+  await loadSessions();
+  refreshScreen();
+  return r;
+}
+document.getElementById('termRename').addEventListener('click', async () => {
+  const cur = _selSession();
+  const name = prompt('Session label', cur.label || '');
+  if (name === null) return;
+  try { await _meta({ label: name }); showToast('Renamed', '✓'); } catch (e) { showToast(e.message, '✗'); }
+});
+document.getElementById('termPin').addEventListener('click', async () => {
+  const pinned = !(_selSession().pinned === 1 || _selSession().pinned === true);
+  try { await _meta({ pinned }); } catch (e) { showToast(e.message, '✗'); }
+});
+document.getElementById('termArchive').addEventListener('click', async () => {
+  const archived = !(_selSession().archived === 1 || _selSession().archived === true);
+  try { await _meta({ archived }); showToast(archived ? 'Archived' : 'Unarchived', '✓'); } catch (e) { showToast(e.message, '✗'); }
+});
+document.getElementById('termRestart').addEventListener('click', async () => {
+  if (!confirm('Restart this session with its recorded command?')) return;
+  try { await _j('/api/agent-terminals/' + _selected + '/restart', _post({})); showToast('Session restarted', '✓'); refreshScreen(); }
+  catch (e) { showToast(e.message, '✗'); }
+});
+document.getElementById('termClear').addEventListener('click', async () => {
+  try { await _j('/api/agent-terminals/' + _selected + '/clear-history', _post({})); refreshScreen(); }
+  catch (e) { showToast(e.message, '✗'); }
+});
+document.getElementById('termCopySummary').addEventListener('click', async () => {
+  try {
+    const text = await (await fetch('/api/agent-terminals/' + _selected + '/summary')).text();
+    await navigator.clipboard.writeText(text);
+    showToast('Summary copied', '✓');
+  } catch (e) { showToast('Copy failed: ' + e.message, '✗'); }
+});
+document.getElementById('termAttachProject').addEventListener('click', async () => {
+  const pid = _selSession().project_id || document.getElementById('nfProject').value;
+  if (!pid) { showToast('Pick a project in the new-session form first', '✗'); return; }
+  try {
+    const art = await _j('/api/agent-terminals/' + _selected + '/attach-project', _post({ project_id: pid }));
+    showToast('Saved as project artifact: ' + (art.title || art.id), '✓');
+  } catch (e) { showToast(e.message, '✗'); }
+});
+document.getElementById('rtFontMinus').addEventListener('click', () => { _prefs.font = Math.max(9, _prefs.font - 1); savePrefs(); applyPrefs(); });
+document.getElementById('rtFontPlus').addEventListener('click', () => { _prefs.font = Math.min(22, _prefs.font + 1); savePrefs(); applyPrefs(); });
+document.getElementById('rtWrap').addEventListener('click', () => { _prefs.wrap = !_prefs.wrap; savePrefs(); applyPrefs(); });
+document.getElementById('rtTimes').addEventListener('click', () => { _prefs.times = !_prefs.times; savePrefs(); applyPrefs(); refreshScreen(); });
+document.getElementById('rtFollow').addEventListener('click', () => {
+  _follow = !_follow; _prefs.follow = _follow; savePrefs(); applyPrefs();
+  if (_follow) screenEl.scrollTop = screenEl.scrollHeight;
+});
+document.getElementById('rtLatest').addEventListener('click', () => {
+  _follow = true; _prefs.follow = true; savePrefs(); applyPrefs();
+  screenEl.scrollTop = screenEl.scrollHeight;
+});
+document.getElementById('rtCopyTail').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText(_plain(_lastScreen)); showToast('Screen copied', '✓'); }
+  catch (e) { showToast(e.message, '✗'); }
+});
+document.getElementById('rtGit').addEventListener('click', async () => {
+  _gitFor = null;
+  await loadGitStatus(_selSession());
+  _renderInspector({ ..._selSession(), classification: {}, last_output_at: _selSession().last_output_at });
+  document.getElementById('panelInspector').open = true;
+  document.getElementById('termInspector').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+});
+async function _openPath(path, target) {
+  try {
+    if (target === 'copy') { await navigator.clipboard.writeText(path); showToast('Path copied', '✓'); return; }
+    await _j('/api/fs/open', _post({ path, target }));
+    showToast('Opened in ' + target, '✓');
+  } catch (e) { showToast(e.message, '✗'); }
+}
+document.getElementById('rtFinder').addEventListener('click', () => _openPath(_selSession().cwd || '~', 'finder'));
+document.getElementById('rtEditor').addEventListener('click', () => _openPath(_selSession().cwd || '~', 'editor'));
+function _toggleFocusMode() {
+  const body = document.querySelector('.term-body');
+  body.classList.toggle('fullscreen');
+  if (body.classList.contains('fullscreen')) {
+    const shell = document.querySelector('.term-shell');
+    if (shell.requestFullscreen) shell.requestFullscreen().catch(() => {});
+  } else if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+}
+document.getElementById('rtFocusMode').addEventListener('click', _toggleFocusMode);
+screenEl.addEventListener('scroll', () => {
+  const near = screenEl.scrollHeight - screenEl.scrollTop - screenEl.clientHeight < 160;
+  if (near !== _follow && document.activeElement !== document.getElementById('rtFollow')) {
+    _follow = near; _prefs.follow = near; savePrefs(); applyPrefs();
+  }
+});
+function runSearch(scrollToFirst) {
+  const q = document.getElementById('termSearch').value.trim().toLowerCase();
+  const box = document.getElementById('termSearchResults');
+  if (!q) { box.classList.remove('show'); box.innerHTML = ''; return; }
+  const lines = _plain(_lastScreen).split('\n');
+  const hits = [];
+  lines.forEach((ln, i) => { if (ln.toLowerCase().includes(q)) hits.push({ i, ln }); });
+  box.innerHTML = hits.length
+    ? hits.slice(0, 40).map(h => '<button type="button" class="term-search-hit" data-line="' + h.i + '" data-total="' + lines.length + '">L' + (h.i + 1) + ': ' + _esc(h.ln.slice(0, 160)) + '</button>').join('')
+    : '<div style="padding:4px 6px;font-size:11px;color:var(--text-muted)">No matches in the loaded output (try the downloaded log).</div>';
+  box.classList.add('show');
+  if (scrollToFirst && hits.length) _jumpToLine(hits[0].i, lines.length);
+}
+function _jumpToLine(idx, total) {
+  _follow = false; _prefs.follow = false; savePrefs(); applyPrefs();
+  const target = (idx / Math.max(1, total)) * screenEl.scrollHeight;
+  screenEl.scrollTop = Math.max(0, target - screenEl.clientHeight / 2);
+}
+document.getElementById('termSearchResults').addEventListener('click', e => {
+  const btn = e.target.closest('[data-line]');
+  if (btn) _jumpToLine(parseInt(btn.dataset.line, 10), parseInt(btn.dataset.total, 10));
+});
+let _searchDebounce = null;
+document.getElementById('termSearch').addEventListener('input', () => {
+  clearTimeout(_searchDebounce);
+  _searchDebounce = setTimeout(() => runSearch(false), 200);
+});
+document.getElementById('termSearch').addEventListener('keydown', e => {
+  if (e.key === 'Enter') { e.preventDefault(); runSearch(true); }
+});
+/* Path popup menu */
+const pathMenu = document.getElementById('pathMenu');
+let _menuPath = '';
+screenEl.addEventListener('click', e => {
+  const a = e.target.closest('a.term-path');
+  if (!a) return;
+  e.preventDefault(); e.stopPropagation();
+  _menuPath = a.dataset.path || '';
+  document.getElementById('pathMenuPath').textContent = _menuPath;
+  pathMenu.style.left = Math.min(e.clientX, innerWidth - 350) + 'px';
+  pathMenu.style.top = (e.clientY + 8) + 'px';
+  pathMenu.classList.add('show');
+});
+pathMenu.addEventListener('click', async e => {
+  const btn = e.target.closest('[data-open]');
+  pathMenu.classList.remove('show');
+  if (btn) await _openPath(_menuPath, btn.dataset.open);
+});
+document.addEventListener('click', e => {
+  if (!e.target.closest('#pathMenu') && !e.target.closest('a.term-path')) pathMenu.classList.remove('show');
+});
+/* Auto-resize pane to the visible area */
+let _lastCols = 0, _lastRows = 0, _resizeTimer = null;
+window.addEventListener('resize', () => {
+  clearTimeout(_resizeTimer);
+  _resizeTimer = setTimeout(async () => {
+    if (!_selected || _readonly) return;
+    const cols = Math.max(40, Math.min(300, Math.floor(screenEl.clientWidth / (_prefs.font * 0.62))));
+    const rows = Math.max(10, Math.min(120, Math.floor(screenEl.clientHeight / (_prefs.font * 1.5))));
+    if (Math.abs(cols - _lastCols) < 4 && Math.abs(rows - _lastRows) < 3) return;
+    _lastCols = cols; _lastRows = rows;
+    try { await _j('/api/agent-terminals/' + _selected + '/resize', _post({ cols, rows })); }
+    catch (_) {}
+  }, 500);
+});
+/* Compare tray */
+function renderCompareTray() {
+  const tray = document.getElementById('compareTray');
+  const cards = document.getElementById('compareCards');
+  tray.classList.toggle('show', _compare.size > 0);
+  cards.innerHTML = '';
+  _compare.forEach(sid => {
+    const s = _sessions.find(x => x.id === sid) || { id: sid };
+    const card = document.createElement('div');
+    card.className = 'term-compare-card';
+    card.innerHTML = '<div class="term-compare-head"><strong style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' +
+      _esc(s.label || sid) + '</strong><span>' + _esc(s.state || '') + '</span>' +
+      '<button type="button" class="t-btn t-btn-secondary" data-cmp-open="' + _esc(sid) + '" style="padding:1px 8px;font-size:11px">Open</button>' +
+      '<button type="button" class="t-btn t-btn-secondary" data-cmp-remove="' + _esc(sid) + '" style="padding:1px 8px;font-size:11px">✕</button></div>' +
+      '<div class="term-compare-screen" id="cmp-' + _esc(sid) + '">…</div>';
+    cards.appendChild(card);
+  });
+}
+async function refreshCompare() {
+  renderCompareTray();
+  for (const sid of _compare) {
+    try {
+      const s = await _j('/api/agent-terminals/' + sid);
+      const el = document.getElementById('cmp-' + sid);
+      if (el) el.innerHTML = ansiToHtml((s.scrollback || '').split('\n').slice(-40).join('\n'));
+    } catch (_) {}
+  }
+}
+document.getElementById('compareCards').addEventListener('click', e => {
+  const open = e.target.closest('[data-cmp-open]');
+  const rem = e.target.closest('[data-cmp-remove]');
+  if (open) selectSession(open.dataset.cmpOpen);
+  if (rem) { _compare.delete(rem.dataset.cmpRemove); renderCompareTray(); refreshScreen(); }
+});
+document.getElementById('termCompareToggle').addEventListener('click', () => {
+  if (!_selected) return;
+  if (_compare.has(_selected)) _compare.delete(_selected);
+  else {
+    if (_compare.size >= 4) { showToast('Compare tray holds 4 sessions', '✗'); return; }
+    _compare.add(_selected);
+  }
+  renderCompareTray();
+  refreshScreen();
+});
+document.getElementById('compareClear').addEventListener('click', () => { _compare.clear(); renderCompareTray(); });
+document.getElementById('compareJudge').addEventListener('click', async () => {
+  const ids = _compare.size ? [..._compare] : [_selected];
+  try {
+    const parts = [];
+    for (const sid of ids) {
+      const text = await (await fetch('/api/agent-terminals/' + sid + '/summary')).text();
+      parts.push(text);
+    }
+    const promptText = 'Compare these agent terminal sessions. Which result is best, what differs, and what should be merged or fixed?\n\n' + parts.join('\n\n---\n\n');
+    await navigator.clipboard.writeText(promptText);
+    showToast('Verdict request copied — paste it into Thuon Chat', '✓');
+  } catch (e) { showToast(e.message, '✗'); }
+});
+/* Templates */
+async function loadTemplates() {
+  try {
+    const pid = document.getElementById('nfProject').value;
+    const d = await _j('/api/agent-terminals/templates' + (pid ? '?project_id=' + encodeURIComponent(pid) : ''));
+    _templates = d.templates || [];
+    const sel = document.getElementById('nfTemplate');
+    const cur = sel.value;
+    sel.innerHTML = '<option value="">None — blank form</option>' + _templates.map(t =>
+      '<option value="' + _esc(t.id) + '">' + _esc(t.name) + (t.is_default ? ' ★ default' : '') + '</option>').join('');
+    if (cur && _templates.some(t => t.id === cur)) sel.value = cur;
+    const fu = document.getElementById('fuSpawnTemplate');
+    const fcur = fu.value;
+    fu.innerHTML = '<option value="">— prompt action (no spawn) —</option>' + _templates.map(t =>
+      '<option value="' + _esc(t.id) + '">' + _esc(t.name) + '</option>').join('');
+    if (fcur) fu.value = fcur;
+  } catch (_) {}
+}
+function _formPayload() {
+  return {
+    label: document.getElementById('nfLabel').value.trim(),
+    kind: document.getElementById('nfKind').value,
+    command: document.getElementById('nfCommand').value.trim() || null,
+    cwd: document.getElementById('nfCwd').value.trim(),
+    worktree: document.getElementById('nfWorktree').checked,
+    branch: document.getElementById('nfBranch').value.trim(),
+    project_id: document.getElementById('nfProject').value,
+    initial_prompt: document.getElementById('nfInitial').value,
+    auto_continue: document.getElementById('nfAutoContinue').checked,
+    auto_resume_goal: document.getElementById('nfAutoGoal').checked,
+    cols: 120, rows: 36,
+  };
+}
+function _applyTemplate(tpl) {
+  const p = tpl.payload || {};
+  const set = (id, v) => { const el = document.getElementById(id); if (el && v !== undefined) el.value = v; };
+  set('nfLabel', p.label || '');
+  if (p.kind) document.getElementById('nfKind').value = p.kind;
+  set('nfCommand', p.command || '');
+  set('nfCwd', p.cwd || '');
+  set('nfBranch', p.branch || '');
+  set('nfInitial', p.initial_prompt || '');
+  if (p.project_id) document.getElementById('nfProject').value = p.project_id;
+  if (p.worktree !== undefined) document.getElementById('nfWorktree').checked = !!p.worktree;
+  if (p.auto_continue !== undefined) document.getElementById('nfAutoContinue').checked = !!p.auto_continue;
+  if (p.auto_resume_goal !== undefined) document.getElementById('nfAutoGoal').checked = !!p.auto_resume_goal;
+}
+document.getElementById('nfTemplate').addEventListener('change', e => {
+  const tpl = _templates.find(t => t.id === e.target.value);
+  if (tpl) _applyTemplate(tpl);
+});
+document.getElementById('tplSave').addEventListener('click', async () => {
+  const name = document.getElementById('tplName').value.trim() || document.getElementById('nfLabel').value.trim() || 'Template';
+  try {
+    await _j('/api/agent-terminals/templates', _post({ name, payload: _formPayload(), project_id: document.getElementById('nfProject').value }));
+    showToast('Template saved', '✓');
+    await loadTemplates();
+  } catch (e) { showToast(e.message, '✗'); }
+});
+document.getElementById('tplDefault').addEventListener('click', async () => {
+  const id = document.getElementById('nfTemplate').value;
+  if (!id) { showToast('Select a template first', '✗'); return; }
+  try { await _j('/api/agent-terminals/templates/' + id + '/default', _post({})); showToast('Project default set', '✓'); await loadTemplates(); }
+  catch (e) { showToast(e.message, '✗'); }
+});
+document.getElementById('tplDelete').addEventListener('click', async () => {
+  const id = document.getElementById('nfTemplate').value;
+  if (!id) return;
+  if (!confirm('Delete this template?')) return;
+  try { await _j('/api/agent-terminals/templates/' + id + '/delete', _post({})); await loadTemplates(); }
+  catch (e) { showToast(e.message, '✗'); }
+});
+document.getElementById('nfProject').addEventListener('change', loadTemplates);
+/* Rules */
+async function loadRules() {
+  const box = document.getElementById('ruleList');
+  try {
+    const d = await _j('/api/agent-terminals/rules' + (_selected ? '?session_id=' + encodeURIComponent(_selected) : ''));
+    const rules = d.rules || [];
+    box.innerHTML = rules.length ? rules.map(r =>
+      '<div class="term-mini-row"><input type="checkbox" data-rule-toggle="' + _esc(r.id) + '" ' + (r.enabled ? 'checked' : '') + ' aria-label="Rule enabled">' +
+      '<strong>' + _esc(r.name || r.pattern) + '</strong><code>' + _esc(r.pattern) + '</code>' +
+      '<span>' + _esc(r.action) + (r.action_text ? ': ' + _esc(r.action_text) : '') + '</span>' +
+      '<span>' + (r.scope_session_id ? 'this session' : 'all sessions') + '</span>' +
+      '<button type="button" class="t-btn t-btn-danger" data-rule-delete="' + _esc(r.id) + '" style="padding:1px 8px;font-size:11px">Delete</button></div>').join('')
+      : '<div style="color:var(--text-muted)">No rules yet.</div>';
+  } catch (_) {}
+}
+document.getElementById('ruleList').addEventListener('click', async e => {
+  const del = e.target.closest('[data-rule-delete]');
+  if (del) { try { await _j('/api/agent-terminals/rules/' + del.dataset.ruleDelete + '/delete', _post({})); loadRules(); } catch (_) {} }
+});
+document.getElementById('ruleList').addEventListener('change', async e => {
+  const t = e.target.closest('[data-rule-toggle]');
+  if (t) { try { await _j('/api/agent-terminals/rules/' + t.dataset.ruleToggle + '/toggle', _post({ enabled: t.checked })); } catch (_) {} }
+});
+document.getElementById('rulePreset').addEventListener('change', e => {
+  const presets = {
+    yn: { pattern: '\\[y/n\\]', action: 'send_text', text: 'y', name: 'Auto-answer y/n' },
+    traceback: { pattern: 'Traceback \\(most recent call last\\)', action: 'notify', text: '', name: 'Notify on traceback' },
+    tests: { pattern: 'all (tests|checks) pass', action: 'mark_done', text: '', name: 'Done when tests pass' },
+    goal: { pattern: 'goal.*paused', action: 'notify', text: '', name: 'Notify goal paused' },
+  };
+  const p = presets[e.target.value];
+  if (!p) return;
+  document.getElementById('rulePattern').value = p.pattern;
+  document.getElementById('ruleAction').value = p.action;
+  document.getElementById('ruleText').value = p.text;
+  document.getElementById('ruleName').value = p.name;
+});
+document.getElementById('ruleAdd').addEventListener('click', async () => {
+  const status = document.getElementById('ruleStatus');
+  const pattern = document.getElementById('rulePattern').value.trim();
+  if (!pattern) { status.textContent = 'Pattern required'; return; }
+  try {
+    await _j('/api/agent-terminals/rules', _post({
+      pattern, action: document.getElementById('ruleAction').value,
+      action_text: document.getElementById('ruleText').value,
+      name: document.getElementById('ruleName').value.trim(),
+      scope_session_id: document.getElementById('ruleScope').value === 'session' ? _selected : '',
+      enabled: true, cooldown_seconds: 60,
+    }));
+    status.textContent = 'Rule added ✓';
+    loadRules();
+  } catch (e) { status.textContent = 'Failed: ' + e.message; }
+});
+/* Follow-ups */
+async function loadFollowups() {
+  const box = document.getElementById('fuList');
+  if (!_selected) { box.innerHTML = ''; return; }
+  try {
+    const d = await _j('/api/agent-terminals/' + _selected + '/followups');
+    const fus = d.followups || [];
+    box.innerHTML = fus.length ? fus.map(fu =>
+      '<div class="term-mini-row"><strong>' + _esc(fu.trigger) + '</strong>' +
+      '<span>' + _esc(fu.action_kind === 'spawn' ? 'spawn template' : (fu.text || '')) + '</span>' +
+      (fu.pattern ? '<code>' + _esc(fu.pattern) + '</code>' : '') +
+      '<span>' + (fu.done ? 'done' : 'pending') + '</span>' +
+      (fu.done ? '' : '<button type="button" class="t-btn t-btn-secondary" data-fu-delete="' + _esc(fu.id) + '" style="padding:1px 8px;font-size:11px">Cancel</button>') +
+      '</div>').join('') : '<div style="color:var(--text-muted)">No follow-ups for this session.</div>';
+  } catch (_) {}
+}
+document.getElementById('fuList').addEventListener('click', async e => {
+  const del = e.target.closest('[data-fu-delete]');
+  if (del) { try { await _j('/api/agent-terminals/followups/' + del.dataset.fuDelete + '/delete', _post({})); loadFollowups(); } catch (_) {} }
+});
+document.getElementById('fuAdd').addEventListener('click', async () => {
+  const status = document.getElementById('fuStatus');
+  if (!_selected) { status.textContent = 'Select a session first'; return; }
+  const tpl = document.getElementById('fuSpawnTemplate').value;
+  try {
+    await _j('/api/agent-terminals/' + _selected + '/followups', _post({
+      trigger: document.getElementById('fuTrigger').value,
+      text: document.getElementById('fuText').value,
+      pattern: document.getElementById('fuPattern').value,
+      delay_seconds: parseInt(document.getElementById('fuDelay').value || '0', 10),
+      action_kind: tpl ? 'spawn' : 'prompt',
+      template_id: tpl,
+    }));
+    status.textContent = 'Follow-up added ✓';
+    loadFollowups();
+  } catch (e) { status.textContent = 'Failed: ' + e.message; }
+});
+/* Maintenance: doctor / reconcile / adopt / cleanup */
+document.getElementById('doctorBtn').addEventListener('click', async () => {
+  const out = document.getElementById('doctorOut');
+  out.style.display = '';
+  try {
+    const d = await _j('/api/agent-terminals/doctor');
+    const mismatch = (d.sessions || []).filter(s => s.mismatch || s.missing_pane || !s.log_exists);
+    out.textContent = [
+      'tmux: ' + d.tmux_version + ' (available=' + d.tmux_available + ')',
+      'autopilot_paused: ' + d.autopilot_paused,
+      'db: ' + d.db_path, 'logs: ' + d.logs_root,
+      'counts: ' + JSON.stringify(d.counts),
+      'harnesses: ' + (d.harnesses || []).map(h => h.kind + '=' + (h.available ? (d.harness_paths[h.kind] || 'yes') : 'MISSING')).join(', '),
+      mismatch.length ? ('problems:\n' + mismatch.map(s => '- ' + s.id + ' ' + s.label + ' state=' + s.state + ' alive=' + s.alive + ' log=' + s.log_exists + (s.missing_pane ? ' MISSING_PANE' : '') + (s.mismatch ? ' MISMATCH' : '')).join('\n')) : 'problems: none',
+    ].join('\n');
+  } catch (e) { out.textContent = 'Doctor failed: ' + e.message; }
+});
+document.getElementById('reconcileBtn').addEventListener('click', async () => {
+  try {
+    const d = await _j('/api/agent-terminals/reconcile', _post({}));
+    showToast('Reconciled: ' + (d.actions || []).length + ' fix(es)', '✓');
+    await loadSessions();
+  } catch (e) { showToast(e.message, '✗'); }
+});
+document.getElementById('adoptDiscoverBtn').addEventListener('click', async () => {
+  const box = document.getElementById('adoptList');
+  try {
+    const d = await _j('/api/agent-terminals/tmux/discover');
+    const list = d.sessions || [];
+    box.innerHTML = list.length ? list.map(s =>
+      '<div class="term-mini-row"><strong>' + _esc(s.tmux_name) + '</strong><code>' + _esc(s.cwd || '') + '</code>' +
+      '<span>' + _esc(s.windows || '') + ' window(s)</span>' +
+      (s.adopted ? '<span>already adopted</span>' : '<button type="button" class="t-btn t-btn-secondary" data-adopt="' + _esc(s.tmux_name) + '" style="padding:1px 9px;font-size:11px">Adopt into Thuon</button>') +
+      '</div>').join('') : '<div style="color:var(--text-muted)">No sessions on your default tmux server.</div>';
+  } catch (e) { box.innerHTML = '<div>Discover failed: ' + _esc(e.message) + '</div>'; }
+});
+document.getElementById('adoptList').addEventListener('click', async e => {
+  const btn = e.target.closest('[data-adopt]');
+  if (!btn) return;
+  try {
+    const rec = await _j('/api/agent-terminals/tmux/adopt', _post({ tmux_name: btn.dataset.adopt }));
+    showToast('Adopted', '✓');
+    await loadSessions();
+    selectSession(rec.id);
+  } catch (err) { showToast(err.message, '✗'); }
+});
+(function addCleanupButton() {
+  const btn = document.createElement('button');
+  btn.type = 'button'; btn.className = 't-btn t-btn-secondary'; btn.id = 'cleanupWtBtn';
+  btn.textContent = 'Clean up selected worktree';
+  btn.title = 'Remove the git worktree created for the selected session (asks before forcing dirty removal)';
+  btn.addEventListener('click', async () => {
+    if (!_selected) return;
+    try {
+      await _j('/api/agent-terminals/' + _selected + '/cleanup-worktree', _post({ force: false }));
+      showToast('Worktree cleaned', '✓'); _gcFor = null; refreshScreen();
+    } catch (e) {
+      if (/uncommitted/.test(e.message) && confirm('Worktree has uncommitted changes. Remove it anyway (--force)?')) {
+        try { await _j('/api/agent-terminals/' + _selected + '/cleanup-worktree', _post({ force: true })); showToast('Worktree force-cleaned', '✓'); refreshScreen(); }
+        catch (e2) { showToast(e2.message, '✗'); }
+      } else showToast(e.message, '✗');
+    }
+  });
+  document.querySelector('#panelMaint .term-panel-body').prepend(btn);
+})();
+let _gcFor = null;
+/* Filters, mobile select, global pause, scratchpad, shortcuts */
+let _filterDebounce = null;
+['termFilterQ', 'termFilterState', 'termFilterHarness', 'termShowArchived', 'termShowTrash'].forEach(id => {
+  const el = document.getElementById(id);
+  el.addEventListener('input', () => { clearTimeout(_filterDebounce); _filterDebounce = setTimeout(loadSessions, 250); });
+  el.addEventListener('change', () => { clearTimeout(_filterDebounce); loadSessions(); });
+});
+document.getElementById('termMobileSelect').addEventListener('change', e => selectSession(e.target.value));
+document.getElementById('apPauseAll').addEventListener('click', async () => {
+  try {
+    const d = await _j('/api/agent-terminals/autopilot-pause', _post({ paused: !_pausedAll }));
+    _setPausedAll(d.autopilot_paused);
+    showToast(d.autopilot_paused ? 'All autopilot sends paused' : 'Autopilot resumed', '✓');
+    refreshScreen();
+  } catch (e) { showToast(e.message, '✗'); }
+});
+document.getElementById('termScratch').addEventListener('input', e => {
+  if (_scratchFor) { try { localStorage.setItem(_scratchFor, e.target.value); } catch (_) {} }
+});
+document.addEventListener('keydown', e => {
+  const tag = (e.target.tagName || '').toLowerCase();
+  const typing = ['input', 'textarea', 'select'].includes(tag) || e.target.isContentEditable;
+  if (e.key === 'Escape' && document.querySelector('.term-body.fullscreen')) _toggleFocusMode();
+  if (typing || e.ctrlKey || e.metaKey || e.altKey) {
+    if (e.ctrlKey && e.key === 'Enter') { e.preventDefault(); _toggleFocusMode(); }
+    return;
+  }
+  const visible = _sessions.filter(s => !s.deleted_at);
+  const idx = visible.findIndex(s => s.id === _selected);
+  if (e.key === 'j' && idx < visible.length - 1) { e.preventDefault(); selectSession(visible[idx + 1].id); }
+  else if (e.key === 'k' && idx > 0) { e.preventDefault(); selectSession(visible[idx - 1].id); }
+  else if (e.key === '/') { e.preventDefault(); document.getElementById('termFilterQ').focus(); }
+  else if (/^[1-9]$/.test(e.key)) {
+    const s = visible[parseInt(e.key, 10) - 1];
+    if (s) selectSession(s.id);
+  }
+});
+loadTemplates();
+applyPrefs();
 
 /* New session */
 document.getElementById('termNewToggle').addEventListener('click', () => {
@@ -499,6 +1622,9 @@ document.getElementById('nfCreate').addEventListener('click', async () => {
       project_id: document.getElementById('nfProject').value,
       auto_continue: document.getElementById('nfAutoContinue').checked,
       auto_resume_goal: document.getElementById('nfAutoGoal').checked,
+      template_id: document.getElementById('nfTemplate').value,
+      initial_prompt: document.getElementById('nfInitial').value,
+      matrix_kinds: [...document.querySelectorAll('.nf-matrix:checked')].map(x => x.value),
       cols: 120, rows: 36,
     }));
     status.textContent = '';

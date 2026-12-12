@@ -33,7 +33,16 @@ class AgentTerminal:
 	def spawn_session(self, label: str = '', kind: str = 'shell', command: str = '', cwd: str = '',
 	                  worktree: bool | str = False, branch: str = '', project_id: str = '',
 	                  auto_continue: bool | str = False, auto_continue_text: str = 'continue',
-	                  auto_resume_goal: bool | str = True, idle_seconds: int | str = 20) -> dict:
+	                  auto_resume_goal: bool | str = True, idle_seconds: int | str = 20,
+	                  auto_resume_dead: bool | str = False, initial_prompt: str = '',
+	                  template_id: str = '') -> dict:
+		if template_id:
+			rec = self.manager.create_from_template(template_id, {
+				'label': label, 'kind': kind, 'command': command or None, 'cwd': cwd or '',
+				'worktree': _as_bool(worktree), 'branch': branch or '', 'project_id': project_id or '',
+				'initial_prompt': initial_prompt or '',
+			})
+			return {'status': 'success', 'session': _summary(rec)}
 		rec = self.manager.create_session(
 			label=label or '', kind=kind or 'shell', command=command or None,
 			cwd=cwd or '', worktree=_as_bool(worktree), branch=branch or '',
@@ -42,13 +51,18 @@ class AgentTerminal:
 			auto_continue_text=auto_continue_text or 'continue',
 			auto_resume_goal=True if auto_resume_goal in (None, '') else _as_bool(auto_resume_goal),
 			idle_seconds=int(20 if idle_seconds in (None, '') else idle_seconds),
+			auto_resume_dead=_as_bool(auto_resume_dead),
+			initial_prompt=initial_prompt or '',
 		)
 		return {'status': 'success', 'session': _summary(rec)}
 
 	def update_autopilot(self, session_id: str, auto_continue: bool | str | None = None,
 	                     auto_continue_text: str | None = None,
 	                     auto_resume_goal: bool | str | None = None,
-	                     idle_seconds: int | str | None = None) -> dict:
+	                     idle_seconds: int | str | None = None,
+	                     auto_resume_dead: bool | str | None = None,
+	                     stalled_seconds: int | str | None = None,
+	                     max_auto_per_hour: int | str | None = None) -> dict:
 		require_text(session_id=session_id)
 		rec = self.manager.update_settings(
 			session_id,
@@ -56,8 +70,45 @@ class AgentTerminal:
 			auto_continue_text=auto_continue_text,
 			auto_resume_goal=None if auto_resume_goal is None else _as_bool(auto_resume_goal),
 			idle_seconds=None if idle_seconds is None else int(idle_seconds),
+			auto_resume_dead=None if auto_resume_dead is None else _as_bool(auto_resume_dead),
+			stalled_seconds=None if stalled_seconds is None else int(stalled_seconds),
+			max_auto_per_hour=None if max_auto_per_hour is None else int(max_auto_per_hour),
 		)
 		return {'status': 'success', 'session': _summary(rec)}
+
+	def set_autopilot_paused(self, paused: bool | str = True) -> dict:
+		return {'status': 'success', 'autopilot_paused': self.manager.set_autopilot_paused(_as_bool(paused))}
+
+	def update_session_meta(self, session_id: str, label: str = '', project_id: str = '',
+	                        pinned: bool | str | None = None, archived: bool | str | None = None) -> dict:
+		require_text(session_id=session_id)
+		rec = self.manager.update_session_meta(
+			session_id, label=label or None, project_id=project_id or None,
+			pinned=None if pinned is None else _as_bool(pinned),
+			archived=None if archived is None else _as_bool(archived))
+		return {'status': 'success', 'session': _summary(rec)}
+
+	def git_status(self, session_id: str) -> dict:
+		require_text(session_id=session_id)
+		return {'status': 'success', **self.manager.git_status(session_id)}
+
+	def session_summary(self, session_id: str) -> dict:
+		require_text(session_id=session_id)
+		return {'status': 'success', 'summary': self.manager.share_summary(session_id)}
+
+	def doctor(self) -> dict:
+		return {'status': 'success', **self.manager.doctor()}
+
+	def list_templates(self, project_id: str = '') -> dict:
+		tpls = self.manager.list_templates(project_id or None)
+		return {'status': 'success', 'count': len(tpls), 'templates': tpls}
+
+	def add_followup(self, session_id: str, trigger: str = 'when_idle', text: str = '',
+	                 pattern: str = '', delay_seconds: int | str = 0) -> dict:
+		require_text(session_id=session_id)
+		rec = self.manager.create_followup(session_id, trigger=trigger, text=text, pattern=pattern,
+		                                   delay_seconds=int(delay_seconds or 0))
+		return {'status': 'success', 'followup': rec}
 
 	def session_log(self, session_id: str) -> dict:
 		require_text(session_id=session_id)

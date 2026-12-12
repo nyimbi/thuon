@@ -760,6 +760,9 @@ CAPABILITY_REGISTRY = {
 			{'name': 'auto_continue_text', 'type': 'str', 'required': False, 'default': 'continue', 'description': 'Text sent by auto-continue'},
 			{'name': 'auto_resume_goal', 'type': 'bool', 'required': False, 'default': True, 'description': 'Autopilot: enter /goal resume when a goal shows paused'},
 			{'name': 'idle_seconds', 'type': 'number', 'required': False, 'default': 20, 'description': 'Seconds of no output before auto-continue fires'},
+			{'name': 'auto_resume_dead', 'type': 'bool', 'required': False, 'default': False, 'description': 'Watchdog: automatically resume if the pane dies unexpectedly'},
+			{'name': 'initial_prompt', 'type': 'textarea', 'required': False, 'default': '', 'description': 'Prompt sent to the new session a few seconds after spawn'},
+			{'name': 'template_id', 'type': 'str', 'required': False, 'default': '', 'description': 'Launch template ID to spawn from (overrides win)'},
 		],
 		'deps': ['ai_engine', 'search_engine'],
 		'module': 'capabilities.agent_terminal',
@@ -2658,8 +2661,19 @@ def create_app() -> Flask:
 			return jsonify({'error': str(exc)}), 400
 		return jsonify({'error': str(exc)}), 502
 
+	def _term_bool(value, default=None):
+		if value is None:
+			return default
+		if isinstance(value, bool):
+			return value
+		return str(value).strip().lower() in ('true', '1', 'yes', 'on')
+
 	@app.route('/terminals')
 	def terminals_page():
+		return render_template('terminals.html')
+
+	@app.route('/terminals/share/<session_id>')
+	def terminals_share_page(session_id):
 		return render_template('terminals.html')
 
 	@app.route('/api/fs/list-dir', methods=['GET'])
@@ -2673,16 +2687,19 @@ def create_app() -> Flask:
 			target = target.parent
 		if not target.is_dir():
 			return jsonify({'error': f'not a directory: {target}'}), 400
+		include_files = str(request.args.get('files') or '').lower() in ('1', 'true', 'yes')
 		entries = []
 		try:
-			for child in sorted(target.iterdir(), key=lambda p: p.name.lower()):
+			for child in sorted(target.iterdir(), key=lambda p: (not p.is_dir(), p.name.lower())):
 				if child.name.startswith('.'):
 					continue
 				if prefix and not child.name.lower().startswith(prefix.lower()):
 					continue
 				try:
 					if child.is_dir():
-						entries.append({'name': child.name, 'path': str(child)})
+						entries.append({'name': child.name, 'path': str(child), 'type': 'dir'})
+					elif include_files and child.is_file():
+						entries.append({'name': child.name, 'path': str(child), 'type': 'file'})
 				except OSError:
 					continue
 		except OSError as exc:
@@ -2694,6 +2711,37 @@ def create_app() -> Flask:
 			'entries': entries[:200],
 		})
 
+	@app.route('/api/fs/open', methods=['POST'])
+	def fs_open():
+		"""Open a local path in Finder or the editor (local-first app)."""
+		import subprocess
+		body = request.get_json(force=True, silent=True) or {}
+		raw = str(body.get('path') or '').strip()
+		if not raw:
+			return jsonify({'error': 'path is required'}), 400
+		target = Path(raw).expanduser()
+		if not target.exists():
+			return jsonify({'error': f'path does not exist: {target}'}), 404
+		mode = str(body.get('target') or 'finder').lower()
+		try:
+			if mode == 'editor':
+				editor = str(body.get('editor') or 'Visual Studio Code')
+				try:
+					subprocess.run(['open', '-a', editor, str(target)], timeout=10, check=True,
+					               capture_output=True, text=True)
+				except Exception:
+					subprocess.run(['code', str(target)], timeout=10, check=True,
+					               capture_output=True, text=True)
+			elif mode == 'reveal':
+				subprocess.run(['open', '-R', str(target)], timeout=10, check=True,
+				               capture_output=True, text=True)
+			else:
+				subprocess.run(['open', str(target)], timeout=10, check=True,
+				               capture_output=True, text=True)
+		except Exception as exc:
+			return jsonify({'error': str(exc)[:300]}), 502
+		return jsonify({'opened': str(target), 'target': mode})
+
 	@app.route('/api/agent-terminals', methods=['GET', 'POST'])
 	def agent_terminals():
 		mgr = _term_manager()
@@ -2702,27 +2750,57 @@ def create_app() -> Flask:
 			if not mgr.available():
 				return jsonify({'error': 'tmux is not available on this machine'}), 503
 			try:
-				rec = mgr.create_session(
-					label=str(body.get('label') or ''), kind=str(body.get('kind') or 'shell'),
+				common = dict(
+					label=str(body.get('label') or ''),
 					command=body.get('command') or None, cwd=str(body.get('cwd') or ''),
-					worktree=body.get('worktree') is True or str(body.get('worktree') or '').lower() in ('true', '1', 'yes'),
+					worktree=_term_bool(body.get('worktree'), False),
 					branch=str(body.get('branch') or ''),
 					cols=int(body.get('cols') or 120), rows=int(body.get('rows') or 36),
 					env=body.get('env') if isinstance(body.get('env'), dict) else None,
 					project_id=str(body.get('project_id') or ''),
 					harness_session_id=str(body.get('harness_session_id') or ''),
-					auto_continue=body.get('auto_continue') is True or str(body.get('auto_continue') or '').lower() in ('true', '1', 'yes'),
+					auto_continue=_term_bool(body.get('auto_continue'), False),
 					auto_continue_text=str(body.get('auto_continue_text') or 'continue'),
-					auto_resume_goal=(body.get('auto_resume_goal') is not False and str(body.get('auto_resume_goal') or '').lower() not in ('false', '0', 'no')),
+					auto_resume_goal=_term_bool(body.get('auto_resume_goal'), True),
 					idle_seconds=int(body.get('idle_seconds') if body.get('idle_seconds') is not None else 20),
+					auto_resume_dead=_term_bool(body.get('auto_resume_dead'), False),
+					stalled_seconds=int(body.get('stalled_seconds') if body.get('stalled_seconds') is not None else 180),
+					max_auto_per_hour=int(body.get('max_auto_per_hour') if body.get('max_auto_per_hour') is not None else 20),
+					initial_prompt=str(body.get('initial_prompt') or ''),
 				)
+				kind = str(body.get('kind') or 'shell')
+				if body.get('template_id'):
+					overrides = {k: body[k] for k in mgr._TEMPLATE_KEYS if k in body}
+					overrides.pop('initial_prompt', None)
+					if body.get('initial_prompt'):
+						overrides['initial_prompt'] = body['initial_prompt']
+					rec = mgr.create_from_template(str(body['template_id']), overrides)
+				else:
+					rec = mgr.create_session(kind=kind, **common)
+				sessions = [rec]
+				for extra_kind in body.get('matrix_kinds') or []:
+					extra_kind = str(extra_kind).strip()
+					if not extra_kind or extra_kind == kind:
+						continue
+					kw = {**common, 'label': f"{common['label'] or kind} · {extra_kind}"}
+					sessions.append(mgr.create_session(kind=extra_kind, **kw))
+				if len(sessions) > 1:
+					rec = {**rec, 'sessions': sessions}
 			except ValueError as exc:
 				return _term_error(exc)
 			except Exception as exc:
 				return _term_error(exc)
 			return jsonify(rec), 201
-		sessions = mgr.list_sessions(request.args.get('project_id') or None)
-		return jsonify({'sessions': sessions, 'tmux_available': mgr.available(), 'harnesses': mgr.available_harnesses()})
+		sessions = mgr.list_sessions(
+			request.args.get('project_id') or None,
+			q=str(request.args.get('q') or ''), state=str(request.args.get('state') or ''),
+			harness=str(request.args.get('harness') or ''),
+			include_archived=_term_bool(request.args.get('include_archived'), False),
+			include_deleted=_term_bool(request.args.get('include_deleted'), False),
+		)
+		return jsonify({'sessions': sessions, 'tmux_available': mgr.available(),
+		                'harnesses': mgr.available_harnesses(),
+		                'autopilot_paused': mgr.get_autopilot_paused()})
 
 	@app.route('/api/agent-terminals/<session_id>', methods=['GET'])
 	def agent_terminal_detail(session_id):
@@ -2744,6 +2822,14 @@ def create_app() -> Flask:
 		body = request.get_json(force=True, silent=True) or {}
 		try:
 			return jsonify(_term_manager().send_keys(session_id, list(body.get('keys') or [])))
+		except Exception as exc:
+			return _term_error(exc)
+
+	@app.route('/api/agent-terminals/<session_id>/type', methods=['POST'])
+	def agent_terminal_type(session_id):
+		body = request.get_json(force=True, silent=True) or {}
+		try:
+			return jsonify(_term_manager().send_text(session_id, str(body.get('text') or '')))
 		except Exception as exc:
 			return _term_error(exc)
 
@@ -2776,11 +2862,33 @@ def create_app() -> Flask:
 		except Exception as exc:
 			return _term_error(exc)
 
+	@app.route('/api/agent-terminals/<session_id>/restart', methods=['POST'])
+	def agent_terminal_restart(session_id):
+		try:
+			return jsonify(_term_manager().restart(session_id))
+		except Exception as exc:
+			return _term_error(exc)
+
+	@app.route('/api/agent-terminals/<session_id>/clear-history', methods=['POST'])
+	def agent_terminal_clear_history(session_id):
+		try:
+			return jsonify(_term_manager().clear_history(session_id))
+		except Exception as exc:
+			return _term_error(exc)
+
+	@app.route('/api/agent-terminals/<session_id>/restore', methods=['POST'])
+	def agent_terminal_restore(session_id):
+		try:
+			return jsonify(_term_manager().restore_session(session_id))
+		except Exception as exc:
+			return _term_error(exc)
+
 	@app.route('/api/agent-terminals/<session_id>/delete', methods=['POST'])
 	def agent_terminal_delete(session_id):
-		if not _term_manager().delete_session(session_id):
+		body = request.get_json(force=True, silent=True) or {}
+		if not _term_manager().delete_session(session_id, purge=_term_bool(body.get('purge'), False)):
 			return jsonify({'error': 'Session not found'}), 404
-		return jsonify({'deleted': session_id})
+		return jsonify({'deleted': session_id, 'purged': _term_bool(body.get('purge'), False)})
 
 	@app.route('/api/agent-terminals/<session_id>/events', methods=['POST'])
 	def agent_terminal_event(session_id):
@@ -2801,10 +2909,13 @@ def create_app() -> Flask:
 		try:
 			rec = _term_manager().update_settings(
 				session_id,
-				auto_continue=body.get('auto_continue'),
+				auto_continue=_term_bool(body.get('auto_continue')),
 				auto_continue_text=body.get('auto_continue_text'),
-				auto_resume_goal=body.get('auto_resume_goal'),
+				auto_resume_goal=_term_bool(body.get('auto_resume_goal')),
 				idle_seconds=body.get('idle_seconds'),
+				auto_resume_dead=_term_bool(body.get('auto_resume_dead')),
+				stalled_seconds=body.get('stalled_seconds'),
+				max_auto_per_hour=body.get('max_auto_per_hour'),
 			)
 			return jsonify(rec)
 		except Exception as exc:
@@ -2818,6 +2929,201 @@ def create_app() -> Flask:
 			return _term_error(exc)
 		return Response(text, mimetype='text/plain; charset=utf-8',
 		                headers={'Content-Disposition': f'attachment; filename="{session_id}.log"'})
+
+	@app.route('/api/agent-terminals/<session_id>/meta', methods=['POST'])
+	def agent_terminal_meta(session_id):
+		body = request.get_json(force=True, silent=True) or {}
+		try:
+			return jsonify(_term_manager().update_session_meta(
+				session_id, label=body.get('label'), project_id=body.get('project_id'),
+				pinned=_term_bool(body.get('pinned')), archived=_term_bool(body.get('archived'))))
+		except Exception as exc:
+			return _term_error(exc)
+
+	@app.route('/api/agent-terminals/<session_id>/git-status', methods=['GET'])
+	def agent_terminal_git_status(session_id):
+		try:
+			return jsonify(_term_manager().git_status(session_id))
+		except Exception as exc:
+			return _term_error(exc)
+
+	@app.route('/api/agent-terminals/<session_id>/cleanup-worktree', methods=['POST'])
+	def agent_terminal_cleanup_worktree(session_id):
+		body = request.get_json(force=True, silent=True) or {}
+		try:
+			return jsonify(_term_manager().cleanup_worktree(session_id, force=_term_bool(body.get('force'), False)))
+		except Exception as exc:
+			return _term_error(exc)
+
+	@app.route('/api/agent-terminals/<session_id>/export.zip', methods=['GET'])
+	def agent_terminal_export(session_id):
+		try:
+			blob = _term_manager().export_bundle(session_id)
+		except Exception as exc:
+			return _term_error(exc)
+		return Response(blob, mimetype='application/zip',
+		                headers={'Content-Disposition': f'attachment; filename="{session_id}-bundle.zip"'})
+
+	@app.route('/api/agent-terminals/<session_id>/summary', methods=['GET'])
+	def agent_terminal_summary(session_id):
+		try:
+			text = _term_manager().share_summary(session_id)
+		except Exception as exc:
+			return _term_error(exc)
+		return Response(text, mimetype='text/markdown; charset=utf-8')
+
+	@app.route('/api/agent-terminals/<session_id>/attach-project', methods=['POST'])
+	def agent_terminal_attach_project(session_id):
+		from core.chat_store import get_chat_store
+		body = request.get_json(force=True, silent=True) or {}
+		project_id = str(body.get('project_id') or '')
+		if not project_id:
+			return jsonify({'error': 'project_id is required'}), 400
+		try:
+			text = _term_manager().share_summary(session_id)
+			rec = _term_manager().get_session(session_id) or {}
+			art = get_chat_store().add_artifact(
+				project_id, 'terminal-session', f"Agent session {rec.get('label') or session_id}",
+				text, metadata={'session_id': session_id, 'kind': rec.get('kind')})
+		except Exception as exc:
+			return _term_error(exc)
+		if art is None:
+			return jsonify({'error': 'Project not found'}), 404
+		return jsonify(art), 201
+
+	@app.route('/api/agent-terminals/<session_id>/attachments', methods=['POST'])
+	def agent_terminal_attachment(session_id):
+		upload = request.files.get('file')
+		if upload is None or not upload.filename:
+			return jsonify({'error': 'No file provided'}), 400
+		blob = upload.read()
+		if len(blob) > 25 * 1024 * 1024:
+			return jsonify({'error': 'Attachment exceeds the 25 MB limit'}), 413
+		try:
+			return jsonify(_term_manager().save_attachment(session_id, upload.filename, blob)), 201
+		except Exception as exc:
+			return _term_error(exc)
+
+	@app.route('/api/agent-terminals/<session_id>/followups', methods=['GET', 'POST'])
+	def agent_terminal_followups(session_id):
+		mgr = _term_manager()
+		if request.method == 'POST':
+			body = request.get_json(force=True, silent=True) or {}
+			try:
+				rec = mgr.create_followup(
+					session_id, trigger=str(body.get('trigger') or 'after_seconds'),
+					text=str(body.get('text') or ''), pattern=str(body.get('pattern') or ''),
+					delay_seconds=int(body.get('delay_seconds') if body.get('delay_seconds') is not None else 2),
+					action_kind=str(body.get('action_kind') or 'prompt'),
+					template_id=str(body.get('template_id') or ''))
+				return jsonify(rec), 201
+			except Exception as exc:
+				return _term_error(exc)
+		return jsonify({'followups': mgr.list_followups(session_id)})
+
+	@app.route('/api/agent-terminals/followups/<followup_id>/delete', methods=['POST'])
+	def agent_followup_delete(followup_id):
+		if not _term_manager().delete_followup(followup_id):
+			return jsonify({'error': 'Follow-up not found'}), 404
+		return jsonify({'deleted': followup_id})
+
+	@app.route('/api/agent-terminals/templates', methods=['GET', 'POST'])
+	def agent_templates():
+		mgr = _term_manager()
+		if request.method == 'POST':
+			body = request.get_json(force=True, silent=True) or {}
+			try:
+				rec = mgr.create_template(str(body.get('name') or 'Template'),
+				                          body.get('payload') if isinstance(body.get('payload'), dict) else {},
+				                          project_id=str(body.get('project_id') or ''),
+				                          is_default=_term_bool(body.get('is_default'), False))
+				return jsonify(rec), 201
+			except Exception as exc:
+				return _term_error(exc)
+		return jsonify({'templates': mgr.list_templates(request.args.get('project_id') or None)})
+
+	@app.route('/api/agent-terminals/templates/<template_id>/delete', methods=['POST'])
+	def agent_template_delete(template_id):
+		if not _term_manager().delete_template(template_id):
+			return jsonify({'error': 'Template not found'}), 404
+		return jsonify({'deleted': template_id})
+
+	@app.route('/api/agent-terminals/templates/<template_id>/default', methods=['POST'])
+	def agent_template_default(template_id):
+		rec = _term_manager().set_default_template(template_id)
+		if rec is None:
+			return jsonify({'error': 'Template not found'}), 404
+		return jsonify(rec)
+
+	@app.route('/api/agent-terminals/rules', methods=['GET', 'POST'])
+	def agent_rules():
+		mgr = _term_manager()
+		if request.method == 'POST':
+			body = request.get_json(force=True, silent=True) or {}
+			try:
+				rec = mgr.create_rule(str(body.get('pattern') or ''), action=str(body.get('action') or 'notify'),
+				                      action_text=str(body.get('action_text') or ''),
+				                      name=str(body.get('name') or ''),
+				                      scope_session_id=str(body.get('scope_session_id') or ''),
+				                      enabled=_term_bool(body.get('enabled'), True),
+				                      cooldown_seconds=int(body.get('cooldown_seconds') if body.get('cooldown_seconds') is not None else 60))
+				return jsonify(rec), 201
+			except Exception as exc:
+				return _term_error(exc)
+		return jsonify({'rules': mgr.list_rules(request.args.get('session_id') or None)})
+
+	@app.route('/api/agent-terminals/rules/<rule_id>/delete', methods=['POST'])
+	def agent_rule_delete(rule_id):
+		if not _term_manager().delete_rule(rule_id):
+			return jsonify({'error': 'Rule not found'}), 404
+		return jsonify({'deleted': rule_id})
+
+	@app.route('/api/agent-terminals/rules/<rule_id>/toggle', methods=['POST'])
+	def agent_rule_toggle(rule_id):
+		body = request.get_json(force=True, silent=True) or {}
+		if not _term_manager().set_rule_enabled(rule_id, _term_bool(body.get('enabled'), True)):
+			return jsonify({'error': 'Rule not found'}), 404
+		return jsonify({'id': rule_id, 'enabled': _term_bool(body.get('enabled'), True)})
+
+	@app.route('/api/agent-terminals/autopilot-pause', methods=['GET', 'POST'])
+	def agent_autopilot_pause():
+		mgr = _term_manager()
+		if request.method == 'POST':
+			body = request.get_json(force=True, silent=True) or {}
+			return jsonify({'autopilot_paused': mgr.set_autopilot_paused(_term_bool(body.get('paused'), True))})
+		return jsonify({'autopilot_paused': mgr.get_autopilot_paused()})
+
+	@app.route('/api/agent-terminals/doctor', methods=['GET'])
+	def agent_doctor():
+		try:
+			return jsonify(_term_manager().doctor())
+		except Exception as exc:
+			return _term_error(exc)
+
+	@app.route('/api/agent-terminals/reconcile', methods=['POST'])
+	def agent_reconcile():
+		try:
+			return jsonify(_term_manager().reconcile())
+		except Exception as exc:
+			return _term_error(exc)
+
+	@app.route('/api/agent-terminals/tmux/discover', methods=['GET'])
+	def agent_tmux_discover():
+		try:
+			return jsonify({'sessions': _term_manager().discover_tmux_sessions()})
+		except Exception as exc:
+			return _term_error(exc)
+
+	@app.route('/api/agent-terminals/tmux/adopt', methods=['POST'])
+	def agent_tmux_adopt():
+		body = request.get_json(force=True, silent=True) or {}
+		try:
+			rec = _term_manager().adopt_tmux_session(
+				str(body.get('tmux_name') or ''), label=str(body.get('label') or ''),
+				project_id=str(body.get('project_id') or ''))
+			return jsonify(rec), 201
+		except Exception as exc:
+			return _term_error(exc)
 
 	# ── Capability run history (restore + export all) ─────────────────────
 

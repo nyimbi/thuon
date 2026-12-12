@@ -20,6 +20,7 @@ tmux runs on an isolated socket (-L thuon-agents) so Thuon sessions never
 collide with the user's own tmux server.
 """
 
+import io
 import json
 import os
 import re
@@ -29,6 +30,7 @@ import subprocess
 import threading
 import time
 import uuid
+import zipfile
 from pathlib import Path
 
 from core.chat_store import data_dir
@@ -90,6 +92,7 @@ class AgentTerminalManager:
 		self._goal_handled: dict[str, str] = {}
 		self._wait_notified: dict[str, str] = {}
 		self._goal_notified: dict[str, str] = {}
+		self._rule_seen: dict[tuple[str, str], tuple[str, float]] = {}
 		self._watcher_started = False
 		self._init_schema()
 
@@ -123,14 +126,72 @@ class AgentTerminalManager:
 				('auto_resume_goal', 'INTEGER NOT NULL DEFAULT 1'),
 				('idle_seconds', 'INTEGER NOT NULL DEFAULT 20'),
 				('log_path', "TEXT NOT NULL DEFAULT ''"),
+				('pinned', 'INTEGER NOT NULL DEFAULT 0'),
+				('archived', 'INTEGER NOT NULL DEFAULT 0'),
+				('deleted_at', 'REAL NOT NULL DEFAULT 0'),
+				('last_output_at', 'REAL NOT NULL DEFAULT 0'),
+				('auto_resume_dead', 'INTEGER NOT NULL DEFAULT 0'),
+				('stalled_seconds', 'INTEGER NOT NULL DEFAULT 180'),
+				('max_auto_per_hour', 'INTEGER NOT NULL DEFAULT 20'),
+				('socket_name', f"TEXT NOT NULL DEFAULT '{_SOCKET}'"),
 			):
 				if col not in existing:
 					conn.execute(f'ALTER TABLE agent_sessions ADD COLUMN {col} {ddl}')
+			conn.executescript(
+				"""
+				CREATE TABLE IF NOT EXISTS agent_meta (
+					key TEXT PRIMARY KEY, value TEXT NOT NULL DEFAULT ''
+				);
+				CREATE TABLE IF NOT EXISTS launch_templates (
+					id TEXT PRIMARY KEY, name TEXT NOT NULL DEFAULT '',
+					project_id TEXT NOT NULL DEFAULT '', payload TEXT NOT NULL DEFAULT '{}',
+					is_default INTEGER NOT NULL DEFAULT 0,
+					created_at REAL NOT NULL, updated_at REAL NOT NULL
+				);
+				CREATE TABLE IF NOT EXISTS watcher_rules (
+					id TEXT PRIMARY KEY, name TEXT NOT NULL DEFAULT '',
+					scope_session_id TEXT NOT NULL DEFAULT '', pattern TEXT NOT NULL DEFAULT '',
+					action TEXT NOT NULL DEFAULT 'notify', action_text TEXT NOT NULL DEFAULT '',
+					enabled INTEGER NOT NULL DEFAULT 1, cooldown_seconds INTEGER NOT NULL DEFAULT 60,
+					created_at REAL NOT NULL
+				);
+				CREATE TABLE IF NOT EXISTS followups (
+					id TEXT PRIMARY KEY, session_id TEXT NOT NULL,
+					trigger TEXT NOT NULL DEFAULT 'after_seconds', pattern TEXT NOT NULL DEFAULT '',
+					delay_seconds INTEGER NOT NULL DEFAULT 2, text TEXT NOT NULL DEFAULT '',
+					action_kind TEXT NOT NULL DEFAULT 'prompt', template_id TEXT NOT NULL DEFAULT '',
+					enabled INTEGER NOT NULL DEFAULT 1, done INTEGER NOT NULL DEFAULT 0,
+					run_at REAL NOT NULL DEFAULT 0, created_at REAL NOT NULL
+				);
+				"""
+			)
 
 	# ── tmux primitive ────────────────────────────────────────────────────
 
-	def _tmux(self, *args: str) -> tuple[int, str, str]:
-		return self.runner.run(['tmux', '-L', _SOCKET, *args])
+	def _tmux(self, *args: str, socket: str | None = None) -> tuple[int, str, str]:
+		sock = _SOCKET if socket is None else socket
+		base = ['tmux', '-L', sock] if sock else ['tmux']
+		return self.runner.run([*base, *args])
+
+	def _tmux_for(self, rec: dict, *args: str) -> tuple[int, str, str]:
+		return self._tmux(*args, socket=rec.get('socket_name', _SOCKET))
+
+	def _meta_get(self, key: str, default: str = '') -> str:
+		with self._connect() as conn:
+			row = conn.execute('SELECT value FROM agent_meta WHERE key = ?', (key,)).fetchone()
+		return row[0] if row else default
+
+	def _meta_set(self, key: str, value: str) -> None:
+		with _LOCK, self._connect() as conn:
+			conn.execute('INSERT INTO agent_meta(key, value) VALUES(?, ?) '
+			             'ON CONFLICT(key) DO UPDATE SET value = excluded.value', (key, value))
+
+	def get_autopilot_paused(self) -> bool:
+		return self._meta_get('autopilot_paused', '0') == '1'
+
+	def set_autopilot_paused(self, paused: bool) -> bool:
+		self._meta_set('autopilot_paused', '1' if paused else '0')
+		return bool(paused)
 
 	def available(self) -> bool:
 		try:
@@ -153,18 +214,45 @@ class AgentTerminalManager:
 			})
 		return out
 
-	def _session_alive(self, tmux_name: str) -> bool:
-		rc, out, _err = self._tmux('list-sessions', '-F', '#{session_name}')
+	def _session_alive(self, tmux_name: str, socket: str | None = None) -> bool:
+		rc, out, _err = self._tmux('list-sessions', '-F', '#{session_name}', socket=socket)
 		return rc == 0 and tmux_name in [ln.strip() for ln in out.splitlines()]
 
 	# ── CRUD ──────────────────────────────────────────────────────────────
+
+	def _insert_session(self, record: dict) -> None:
+		cols = ('id, label, kind, command, resume_command, cwd, worktree_path, branch, tmux_name, cols, rows, '
+		        'project_id, harness_session_id, state, scrollback, events, auto_continue, auto_continue_text, '
+		        'auto_resume_goal, idle_seconds, log_path, pinned, archived, deleted_at, last_output_at, '
+		        'auto_resume_dead, stalled_seconds, max_auto_per_hour, socket_name, created_at, updated_at')
+		vals = [
+			record['id'], record['label'], record['kind'], json.dumps(record.get('command') or []),
+			json.dumps(record.get('resume_command') or []), record.get('cwd', ''), record.get('worktree_path', ''),
+			record.get('branch', ''), record.get('tmux_name', ''), int(record.get('cols') or 80),
+			int(record.get('rows') or 24), record.get('project_id', ''), record.get('harness_session_id', ''),
+			record.get('state', 'running'), record.get('scrollback', ''), json.dumps(record.get('events') or []),
+			int(record.get('auto_continue') or 0), record.get('auto_continue_text', 'continue'),
+			int(record.get('auto_resume_goal') if record.get('auto_resume_goal') is not None else 1),
+			int(record.get('idle_seconds') if record.get('idle_seconds') is not None else 20),
+			record.get('log_path', ''), int(record.get('pinned') or 0), int(record.get('archived') or 0),
+			float(record.get('deleted_at') or 0), float(record.get('last_output_at') or record.get('created_at') or 0),
+			int(record.get('auto_resume_dead') or 0),
+			int(record.get('stalled_seconds') if record.get('stalled_seconds') is not None else 180),
+			int(record.get('max_auto_per_hour') if record.get('max_auto_per_hour') is not None else 20),
+			record.get('socket_name', _SOCKET), float(record['created_at']), float(record['updated_at']),
+		]
+		ph = ', '.join('?' for _ in vals)
+		with _LOCK, self._connect() as conn:
+			conn.execute(f'INSERT INTO agent_sessions ({cols}) VALUES ({ph})', vals)
 
 	def create_session(self, label: str = '', kind: str = 'shell', command: list[str] | str | None = None,
 	                   cwd: str = '', worktree: bool = False, branch: str = '',
 	                   cols: int = 80, rows: int = 24, env: dict | None = None,
 	                   project_id: str = '', harness_session_id: str = '',
 	                   auto_continue: bool = False, auto_continue_text: str = 'continue',
-	                   auto_resume_goal: bool = True, idle_seconds: int = 20) -> dict:
+	                   auto_resume_goal: bool = True, idle_seconds: int = 20,
+	                   auto_resume_dead: bool = False, stalled_seconds: int = 180,
+	                   max_auto_per_hour: int = 20, initial_prompt: str = '') -> dict:
 		kind = (kind or 'shell').strip().lower()
 		if isinstance(command, str) and command.strip():
 			cmd = shlex.split(command)
@@ -221,21 +309,17 @@ class AgentTerminalManager:
 			'auto_resume_goal': 1 if auto_resume_goal else 0,
 			'idle_seconds': max(0, int(20 if idle_seconds is None else idle_seconds)),
 			'log_path': log_path,
+			'auto_resume_dead': 1 if auto_resume_dead else 0,
+			'stalled_seconds': max(10, int(180 if stalled_seconds is None else stalled_seconds)),
+			'max_auto_per_hour': max(0, int(20 if max_auto_per_hour is None else max_auto_per_hour)),
+			'last_output_at': now,
 			'created_at': now, 'updated_at': now,
 		}
-		with _LOCK, self._connect() as conn:
-			conn.execute(
-				"""INSERT INTO agent_sessions (id, label, kind, command, resume_command, cwd, worktree_path,
-				   branch, tmux_name, cols, rows, project_id, harness_session_id, state, scrollback, events,
-				   auto_continue, auto_continue_text, auto_resume_goal, idle_seconds, log_path, created_at, updated_at)
-				   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-				(record['id'], record['label'], kind, json.dumps(cmd), json.dumps(resume_cmd),
-				 record['cwd'], worktree_path, branch_name, tmux_name, record['cols'], record['rows'],
-				 record['project_id'], record['harness_session_id'], 'running', '',
-				 json.dumps(record['events']), record['auto_continue'], record['auto_continue_text'],
-				 record['auto_resume_goal'], record['idle_seconds'], log_path, now, now),
-			)
+		self._insert_session(record)
 		self._start_pipe(record)
+		if initial_prompt and str(initial_prompt).strip():
+			self.create_followup(session_id, 'after_seconds', delay_seconds=3,
+			                     text=str(initial_prompt)[:4000])
 		return self.get_session(session_id) or record
 
 	def get_session(self, session_id: str) -> dict | None:
@@ -251,13 +335,32 @@ class AgentTerminalManager:
 				d[key] = []
 		return d
 
-	def list_sessions(self, project_id: str | None = None) -> list[dict]:
+	def list_sessions(self, project_id: str | None = None, q: str = '', state: str = '',
+	                  harness: str = '', include_archived: bool = False,
+	                  include_deleted: bool = False) -> list[dict]:
+		clauses: list[str] = []
+		params: list[object] = []
+		if project_id:
+			clauses.append('project_id = ?')
+			params.append(project_id)
+		if state:
+			clauses.append('state = ?')
+			params.append(state)
+		if harness:
+			clauses.append('kind = ?')
+			params.append(harness)
+		if not include_archived:
+			clauses.append('COALESCE(archived, 0) = 0')
+		if not include_deleted:
+			clauses.append('COALESCE(deleted_at, 0) = 0')
+		if q:
+			clauses.append('(label LIKE ? OR cwd LIKE ? OR branch LIKE ? OR kind LIKE ? OR tmux_name LIKE ?)')
+			params += [f'%{q}%'] * 5
+		where = (' WHERE ' + ' AND '.join(clauses)) if clauses else ''
 		with self._connect() as conn:
-			if project_id:
-				rows = conn.execute(
-					'SELECT * FROM agent_sessions WHERE project_id = ? ORDER BY updated_at DESC', (project_id,)).fetchall()
-			else:
-				rows = conn.execute('SELECT * FROM agent_sessions ORDER BY updated_at DESC').fetchall()
+			rows = conn.execute(
+				f'SELECT * FROM agent_sessions{where} ORDER BY COALESCE(pinned, 0) DESC, updated_at DESC',
+				params).fetchall()
 		out = []
 		for r in rows:
 			d = dict(r)
@@ -270,14 +373,47 @@ class AgentTerminalManager:
 			out.append(d)
 		return out
 
-	def delete_session(self, session_id: str) -> bool:
+	def update_session_meta(self, session_id: str, label: str | None = None,
+	                        project_id: str | None = None, pinned: bool | None = None,
+	                        archived: bool | None = None) -> dict:
+		rec = self._require(session_id)
+		updates: dict[str, object] = {}
+		if label is not None:
+			updates['label'] = str(label).strip()[:200] or rec.get('label', '')
+		if project_id is not None:
+			updates['project_id'] = str(project_id)
+		if pinned is not None:
+			updates['pinned'] = 1 if pinned else 0
+		if archived is not None:
+			updates['archived'] = 1 if archived else 0
+		if updates:
+			assignments = ', '.join(f'{k} = ?' for k in updates)
+			with _LOCK, self._connect() as conn:
+				conn.execute(f'UPDATE agent_sessions SET {assignments}, updated_at = ? WHERE id = ?',
+				             (*updates.values(), time.time(), session_id))
+		return self.get_session(session_id) or rec
+
+	def delete_session(self, session_id: str, purge: bool = False) -> bool:
 		rec = self.get_session(session_id)
 		if rec is None:
 			return False
 		self.kill_session(session_id)
+		if purge:
+			with _LOCK, self._connect() as conn:
+				cur = conn.execute('DELETE FROM agent_sessions WHERE id = ?', (session_id,))
+			return cur.rowcount > 0
 		with _LOCK, self._connect() as conn:
-			cur = conn.execute('DELETE FROM agent_sessions WHERE id = ?', (session_id,))
+			cur = conn.execute(
+				'UPDATE agent_sessions SET deleted_at = ?, updated_at = ? WHERE id = ?',
+				(time.time(), time.time(), session_id))
 		return cur.rowcount > 0
+
+	def restore_session(self, session_id: str) -> dict:
+		self._require(session_id)
+		with _LOCK, self._connect() as conn:
+			conn.execute('UPDATE agent_sessions SET deleted_at = 0, archived = 0, updated_at = ? WHERE id = ?',
+			             (time.time(), session_id))
+		return self.capture(session_id)
 
 	# ── Interaction ───────────────────────────────────────────────────────
 
@@ -297,7 +433,15 @@ class AgentTerminalManager:
 			state = 'idle'
 		elif etype in ('permission_request', 'waiting'):
 			state = 'waiting'
-		elif etype in ('session_start', 'prompt_sent', 'resumed', 'output_resumed', 'goal_resumed', 'auto_continue'):
+		elif etype in ('done', 'detected_done'):
+			state = 'done'
+		elif etype in ('error', 'detected_error'):
+			state = 'error'
+		elif etype in ('stalled', 'detected_stalled'):
+			state = 'stalled'
+		elif etype in ('looping', 'detected_looping'):
+			state = 'looping'
+		elif etype in ('session_start', 'prompt_sent', 'resumed', 'output_resumed', 'goal_resumed', 'auto_continue', 'auto_rule', 'followup_sent', 'typed'):
 			state = 'running'
 		with _LOCK, self._connect() as conn:
 			conn.execute(
@@ -312,10 +456,10 @@ class AgentTerminalManager:
 
 	def capture(self, session_id: str) -> dict:
 		rec = self._require(session_id)
-		alive = self._session_alive(rec['tmux_name'])
+		alive = self._session_alive(rec['tmux_name'], rec.get('socket_name', _SOCKET))
 		text = ''
 		if alive:
-			rc, out, _err = self._tmux('capture-pane', '-p', '-e', '-t', rec['tmux_name'], '-S', f'-{_MAX_LINES}')
+			rc, out, _err = self._tmux_for(rec, 'capture-pane', '-p', '-e', '-t', rec['tmux_name'], '-S', f'-{_MAX_LINES}')
 			if rc == 0:
 				text = out
 		# Bound persisted scrollback: last N lines / bytes (T3 constants).
@@ -328,26 +472,44 @@ class AgentTerminalManager:
 		state = rec.get('state') or 'running'
 		if not alive and state not in ('killed', 'dead'):
 			state = 'dead'
+		now = time.time()
+		last_output_at = float(rec.get('last_output_at') or rec.get('created_at') or now)
+		stripped = bounded.strip()
+		if alive and stripped and stripped != (rec.get('scrollback') or '').strip():
+			last_output_at = now
 		with _LOCK, self._connect() as conn:
 			conn.execute(
-				'UPDATE agent_sessions SET scrollback = ?, state = ?, updated_at = ? WHERE id = ?',
-				(bounded, state, time.time(), rec['id']),
+				'UPDATE agent_sessions SET scrollback = ?, state = ?, last_output_at = ?, updated_at = ? WHERE id = ?',
+				(bounded, state, last_output_at, now, rec['id']),
 			)
 		out_rec = self.get_session(session_id) or rec
 		out_rec['scrollback'] = bounded
 		out_rec['alive'] = alive
-		out_rec['needs_attention'] = state == 'waiting'
+		out_rec['needs_attention'] = state in ('waiting', 'error', 'stalled', 'looping')
+		out_rec['classification'] = self.classify(bounded, state)
+		out_rec['autopilot_paused'] = self.get_autopilot_paused()
 		return out_rec
 
 	def prompt(self, session_id: str, text: str, enter: bool = True) -> dict:
 		rec = self._require(session_id)
 		if text:
-			rc, _o, err = self._tmux('send-keys', '-t', rec['tmux_name'], '-l', '--', text)
+			rc, _o, err = self._tmux_for(rec, 'send-keys', '-t', rec['tmux_name'], '-l', '--', text)
 			if rc != 0:
 				raise RuntimeError(f'send-keys failed: {err.strip()[:300]}')
 		if enter:
-			self._tmux('send-keys', '-t', rec['tmux_name'], 'Enter')
+			self._tmux_for(rec, 'send-keys', '-t', rec['tmux_name'], 'Enter')
 		self._append_event(rec, {'type': 'prompt_sent', 'ts': time.time(), 'preview': (text or '')[:200]})
+		return self.capture(session_id)
+
+	def send_text(self, session_id: str, text: str) -> dict:
+		"""Send literal typed characters without Enter (direct-typing mode)."""
+		rec = self._require(session_id)
+		if not text:
+			raise ValueError('text must not be empty')
+		rc, _o, err = self._tmux_for(rec, 'send-keys', '-t', rec['tmux_name'], '-l', '--', text)
+		if rc != 0:
+			raise RuntimeError(f'send-keys failed: {err.strip()[:300]}')
+		self._append_event(rec, {'type': 'typed', 'ts': time.time(), 'preview': text[:80]})
 		return self.capture(session_id)
 
 	def send_keys(self, session_id: str, keys: list[str]) -> dict:
@@ -355,7 +517,7 @@ class AgentTerminalManager:
 		clean = [str(k) for k in (keys or []) if str(k).strip()]
 		if not clean:
 			raise ValueError('keys must be a non-empty list')
-		rc, _o, err = self._tmux('send-keys', '-t', rec['tmux_name'], '--', *clean)
+		rc, _o, err = self._tmux_for(rec, 'send-keys', '-t', rec['tmux_name'], '--', *clean)
 		if rc != 0:
 			raise RuntimeError(f'send-keys failed: {err.strip()[:300]}')
 		self._append_event(rec, {'type': 'keys_sent', 'ts': time.time(), 'keys': clean})
@@ -363,15 +525,32 @@ class AgentTerminalManager:
 
 	def interrupt(self, session_id: str) -> dict:
 		rec = self._require(session_id)
-		self._tmux('send-keys', '-t', rec['tmux_name'], 'C-c')
+		self._tmux_for(rec, 'send-keys', '-t', rec['tmux_name'], 'C-c')
 		self._append_event(rec, {'type': 'interrupt', 'ts': time.time()})
 		return self.capture(session_id)
+
+	def clear_history(self, session_id: str) -> dict:
+		rec = self._require(session_id)
+		self._tmux_for(rec, 'clear-history', '-t', rec['tmux_name'])
+		self._tmux_for(rec, 'send-keys', '-t', rec['tmux_name'], '-l', '--', 'clear')
+		self._tmux_for(rec, 'send-keys', '-t', rec['tmux_name'], 'Enter')
+		self._append_event(rec, {'type': 'history_cleared', 'ts': time.time()})
+		return self.capture(session_id)
+
+	def restart(self, session_id: str) -> dict:
+		self.kill_session(session_id)
+		fresh = self.get_session(session_id) or {}
+		with _LOCK, self._connect() as conn:
+			conn.execute('UPDATE agent_sessions SET deleted_at = 0, archived = 0 WHERE id = ?', (session_id,))
+		out = self.resume(session_id)
+		self._append_event(fresh, {'type': 'restarted', 'ts': time.time()})
+		return out
 
 	def resize(self, session_id: str, cols: int, rows: int) -> dict:
 		rec = self._require(session_id)
 		cols, rows = int(cols), int(rows)
-		self._tmux('set-option', '-t', rec['tmux_name'], 'window-size', 'manual')
-		self._tmux('resize-window', '-t', rec['tmux_name'], '-x', str(cols), '-y', str(rows))
+		self._tmux_for(rec, 'set-option', '-t', rec['tmux_name'], 'window-size', 'manual')
+		self._tmux_for(rec, 'resize-window', '-t', rec['tmux_name'], '-x', str(cols), '-y', str(rows))
 		with _LOCK, self._connect() as conn:
 			conn.execute('UPDATE agent_sessions SET cols = ?, rows = ?, updated_at = ? WHERE id = ?',
 			             (cols, rows, time.time(), rec['id']))
@@ -383,7 +562,7 @@ class AgentTerminalManager:
 	def kill_session(self, session_id: str) -> dict:
 		rec = self._require(session_id)
 		self._stop_pipe(rec)
-		self._tmux('kill-session', '-t', rec['tmux_name'])
+		self._tmux_for(rec, 'kill-session', '-t', rec['tmux_name'])
 		self._append_event(rec, {'type': 'killed', 'ts': time.time()})
 		with _LOCK, self._connect() as conn:
 			conn.execute("UPDATE agent_sessions SET state = 'killed', updated_at = ? WHERE id = ?",
@@ -392,14 +571,14 @@ class AgentTerminalManager:
 
 	def resume(self, session_id: str) -> dict:
 		rec = self._require(session_id)
-		if self._session_alive(rec['tmux_name']):
+		if self._session_alive(rec['tmux_name'], rec.get('socket_name', _SOCKET)):
 			return self.capture(session_id)
 		cmd = rec.get('resume_command') or rec.get('command') or []
 		if not cmd:
 			raise RuntimeError('no command recorded for resume')
 		args = ['new-session', '-d', '-s', rec['tmux_name'], '-x', str(rec['cols']), '-y', str(rec['rows']),
 		        '-c', rec['cwd'], shlex.join(cmd)]
-		rc, _o, err = self._tmux(*args)
+		rc, _o, err = self._tmux_for(rec, *args)
 		if rc != 0:
 			raise RuntimeError(f'resume failed: {err.strip()[:300]}')
 		note = f"\n--- Thuon resumed session ({rec['kind']}) at {time.strftime('%H:%M:%S')} ---\n"
@@ -419,13 +598,13 @@ class AgentTerminalManager:
 		try:
 			Path(log_path).parent.mkdir(parents=True, exist_ok=True)
 			Path(log_path).touch(exist_ok=True)
-			self._tmux('pipe-pane', '-o', '-t', rec['tmux_name'], f'cat >> {shlex.quote(log_path)}')
+			self._tmux_for(rec, 'pipe-pane', '-o', '-t', rec['tmux_name'], f'cat >> {shlex.quote(log_path)}')
 		except Exception:
 			pass
 
 	def _stop_pipe(self, rec: dict) -> None:
 		try:
-			self._tmux('pipe-pane', '-t', rec['tmux_name'])
+			self._tmux_for(rec, 'pipe-pane', '-t', rec['tmux_name'])
 		except Exception:
 			pass
 
@@ -441,7 +620,9 @@ class AgentTerminalManager:
 
 	def update_settings(self, session_id: str, auto_continue: bool | None = None,
 	                    auto_continue_text: str | None = None, auto_resume_goal: bool | None = None,
-	                    idle_seconds: int | None = None) -> dict:
+	                    idle_seconds: int | None = None, auto_resume_dead: bool | None = None,
+	                    stalled_seconds: int | None = None,
+	                    max_auto_per_hour: int | None = None) -> dict:
 		rec = self._require(session_id)
 		updates: dict[str, object] = {}
 		if auto_continue is not None:
@@ -452,12 +633,361 @@ class AgentTerminalManager:
 			updates['auto_resume_goal'] = 1 if auto_resume_goal else 0
 		if idle_seconds is not None:
 			updates['idle_seconds'] = max(0, int(idle_seconds))
+		if auto_resume_dead is not None:
+			updates['auto_resume_dead'] = 1 if auto_resume_dead else 0
+		if stalled_seconds is not None:
+			updates['stalled_seconds'] = max(10, int(stalled_seconds))
+		if max_auto_per_hour is not None:
+			updates['max_auto_per_hour'] = max(0, int(max_auto_per_hour))
 		if updates:
 			assignments = ', '.join(f'{k} = ?' for k in updates)
 			with _LOCK, self._connect() as conn:
 				conn.execute(f'UPDATE agent_sessions SET {assignments}, updated_at = ? WHERE id = ?',
 				             (*updates.values(), time.time(), session_id))
 		return self.get_session(session_id) or rec
+
+	# ── Launch templates ────────────────────────────────────────────────
+
+	_TEMPLATE_KEYS = ('label', 'kind', 'command', 'cwd', 'worktree', 'branch', 'cols', 'rows',
+	                  'project_id', 'harness_session_id', 'auto_continue', 'auto_continue_text',
+	                  'auto_resume_goal', 'idle_seconds', 'auto_resume_dead', 'stalled_seconds',
+	                  'max_auto_per_hour', 'initial_prompt')
+
+	def sanitize_template_payload(self, payload: dict | None) -> dict:
+		out: dict[str, object] = {}
+		for key in self._TEMPLATE_KEYS:
+			if payload and key in payload and payload[key] is not None:
+				out[key] = payload[key]
+		for key in ('worktree', 'auto_continue', 'auto_resume_goal', 'auto_resume_dead'):
+			if key in out:
+				out[key] = out[key] is True or str(out[key]).lower() in ('true', '1', 'yes')
+		for key in ('cols', 'rows', 'idle_seconds', 'stalled_seconds', 'max_auto_per_hour'):
+			if key in out:
+				try:
+					out[key] = int(out[key])
+				except (TypeError, ValueError):
+					out.pop(key, None)
+		return out
+
+	def create_template(self, name: str, payload: dict, project_id: str = '', is_default: bool = False) -> dict:
+		tid = f'tpl-{uuid.uuid4().hex[:10]}'
+		now = time.time()
+		clean = self.sanitize_template_payload(payload)
+		if project_id and not clean.get('project_id'):
+			clean['project_id'] = project_id
+		if is_default:
+			with _LOCK, self._connect() as conn:
+				conn.execute('UPDATE launch_templates SET is_default = 0 WHERE project_id = ?', (project_id,))
+		with _LOCK, self._connect() as conn:
+			conn.execute('INSERT INTO launch_templates(id, name, project_id, payload, is_default, created_at, updated_at) '
+			             'VALUES (?, ?, ?, ?, ?, ?, ?)',
+			             (tid, (name or 'Template').strip()[:120], project_id or '', json.dumps(clean, default=str),
+			              1 if is_default else 0, now, now))
+		return self.get_template(tid) or {}
+
+	def get_template(self, template_id: str) -> dict | None:
+		with self._connect() as conn:
+			row = conn.execute('SELECT * FROM launch_templates WHERE id = ?', (template_id,)).fetchone()
+		if row is None:
+			return None
+		d = dict(row)
+		try:
+			d['payload'] = json.loads(d.get('payload') or '{}')
+		except Exception:
+			d['payload'] = {}
+		return d
+
+	def list_templates(self, project_id: str | None = None) -> list[dict]:
+		with self._connect() as conn:
+			if project_id:
+				rows = conn.execute('SELECT * FROM launch_templates WHERE project_id = ? OR project_id = "" '
+				                    'ORDER BY is_default DESC, updated_at DESC', (project_id,)).fetchall()
+			else:
+				rows = conn.execute('SELECT * FROM launch_templates ORDER BY is_default DESC, updated_at DESC').fetchall()
+		out = []
+		for r in rows:
+			d = dict(r)
+			try:
+				d['payload'] = json.loads(d.get('payload') or '{}')
+			except Exception:
+				d['payload'] = {}
+			out.append(d)
+		return out
+
+	def delete_template(self, template_id: str) -> bool:
+		with _LOCK, self._connect() as conn:
+			cur = conn.execute('DELETE FROM launch_templates WHERE id = ?', (template_id,))
+		return cur.rowcount > 0
+
+	def set_default_template(self, template_id: str) -> dict | None:
+		tpl = self.get_template(template_id)
+		if tpl is None:
+			return None
+		with _LOCK, self._connect() as conn:
+			conn.execute('UPDATE launch_templates SET is_default = 0 WHERE project_id = ?', (tpl.get('project_id') or '',))
+			conn.execute('UPDATE launch_templates SET is_default = 1, updated_at = ? WHERE id = ?',
+			             (time.time(), template_id))
+		return self.get_template(template_id)
+
+	def create_from_template(self, template_id: str, overrides: dict | None = None) -> dict:
+		tpl = self.get_template(template_id)
+		if tpl is None:
+			raise ValueError(f'unknown template {template_id!r}')
+		payload = {**(tpl.get('payload') or {}), **self.sanitize_template_payload(overrides or {})}
+		return self.create_session(**payload)
+
+	# ── Watcher rules and follow-ups ────────────────────────────────────
+
+	def create_rule(self, pattern: str, action: str = 'notify', action_text: str = '', name: str = '',
+	                scope_session_id: str = '', enabled: bool = True, cooldown_seconds: int = 60) -> dict:
+		if not str(pattern or '').strip():
+			raise ValueError('pattern is required')
+		re.compile(pattern)
+		if action not in ('notify', 'mark_waiting', 'mark_done', 'send_text'):
+			raise ValueError(f'unknown rule action {action!r}')
+		rid = f'rule-{uuid.uuid4().hex[:10]}'
+		now = time.time()
+		with _LOCK, self._connect() as conn:
+			conn.execute('INSERT INTO watcher_rules(id, name, scope_session_id, pattern, action, action_text, '
+			             'enabled, cooldown_seconds, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+			             (rid, (name or pattern)[:120], scope_session_id or '', pattern[:500], action,
+			              str(action_text or '')[:500], 1 if enabled else 0, max(0, int(cooldown_seconds or 60)), now))
+		return self.get_rule(rid) or {}
+
+	def get_rule(self, rule_id: str) -> dict | None:
+		with self._connect() as conn:
+			row = conn.execute('SELECT * FROM watcher_rules WHERE id = ?', (rule_id,)).fetchone()
+		return dict(row) if row else None
+
+	def list_rules(self, session_id: str | None = None) -> list[dict]:
+		with self._connect() as conn:
+			if session_id:
+				rows = conn.execute('SELECT * FROM watcher_rules WHERE scope_session_id = ? OR scope_session_id = "" '
+				                    'ORDER BY created_at DESC', (session_id,)).fetchall()
+			else:
+				rows = conn.execute('SELECT * FROM watcher_rules ORDER BY created_at DESC').fetchall()
+		return [dict(r) for r in rows]
+
+	def set_rule_enabled(self, rule_id: str, enabled: bool) -> bool:
+		with _LOCK, self._connect() as conn:
+			cur = conn.execute('UPDATE watcher_rules SET enabled = ? WHERE id = ?', (1 if enabled else 0, rule_id))
+		return cur.rowcount > 0
+
+	def delete_rule(self, rule_id: str) -> bool:
+		with _LOCK, self._connect() as conn:
+			cur = conn.execute('DELETE FROM watcher_rules WHERE id = ?', (rule_id,))
+		return cur.rowcount > 0
+
+	def create_followup(self, session_id: str, trigger: str = 'after_seconds', text: str = '',
+	                    pattern: str = '', delay_seconds: int = 2, action_kind: str = 'prompt',
+	                    template_id: str = '') -> dict:
+		self._require(session_id)
+		if trigger not in ('after_seconds', 'when_idle', 'when_done', 'when_waiting', 'when_contains'):
+			raise ValueError(f'unknown follow-up trigger {trigger!r}')
+		if action_kind not in ('prompt', 'spawn'):
+			raise ValueError(f'unknown follow-up action {action_kind!r}')
+		if action_kind == 'spawn' and not template_id:
+			raise ValueError('template_id is required for spawn follow-ups')
+		fid = f'fu-{uuid.uuid4().hex[:10]}'
+		now = time.time()
+		run_at = now + max(0, int(delay_seconds or 0)) if trigger == 'after_seconds' else 0.0
+		with _LOCK, self._connect() as conn:
+			conn.execute('INSERT INTO followups(id, session_id, trigger, pattern, delay_seconds, text, action_kind, '
+			             'template_id, enabled, done, run_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?)',
+			             (fid, session_id, trigger, str(pattern or '')[:500], max(0, int(delay_seconds or 0)),
+			              str(text or '')[:4000], action_kind, template_id or '', run_at, now))
+		return self.get_followup(fid) or {}
+
+	def get_followup(self, followup_id: str) -> dict | None:
+		with self._connect() as conn:
+			row = conn.execute('SELECT * FROM followups WHERE id = ?', (followup_id,)).fetchone()
+		return dict(row) if row else None
+
+	def list_followups(self, session_id: str | None = None) -> list[dict]:
+		with self._connect() as conn:
+			if session_id:
+				rows = conn.execute('SELECT * FROM followups WHERE session_id = ? ORDER BY created_at DESC',
+				                    (session_id,)).fetchall()
+			else:
+				rows = conn.execute('SELECT * FROM followups ORDER BY created_at DESC').fetchall()
+		return [dict(r) for r in rows]
+
+	def delete_followup(self, followup_id: str) -> bool:
+		with _LOCK, self._connect() as conn:
+			cur = conn.execute('DELETE FROM followups WHERE id = ?', (followup_id,))
+		return cur.rowcount > 0
+
+	# ── Attachments, adoption, git, export, doctor ──────────────────────
+
+	def save_attachment(self, session_id: str, filename: str, data: bytes) -> dict:
+		self._require(session_id)
+		safe = re.sub(r'[^A-Za-z0-9._-]+', '-', Path(filename or 'attachment').name)[:120] or 'attachment'
+		dest_dir = self.logs_root / 'attachments' / session_id
+		dest_dir.mkdir(parents=True, exist_ok=True)
+		dest = dest_dir / safe
+		dest.write_bytes(data or b'')
+		return {'filename': safe, 'path': str(dest), 'size': len(data or b'')}
+
+	def discover_tmux_sessions(self) -> list[dict]:
+		rc, out, _err = self.runner.run(
+			['tmux', 'list-sessions', '-F', '#{session_name}\t#{session_path}\t#{session_windows}'])
+		if rc != 0:
+			return []
+		adopted = {r[0] for r in self._connect().execute(
+			"SELECT tmux_name FROM agent_sessions WHERE socket_name = ''").fetchall()}
+		sessions = []
+		for line in out.splitlines():
+			parts = line.split('\t')
+			if not parts or not parts[0].strip():
+				continue
+			name = parts[0].strip()
+			sessions.append({'tmux_name': name, 'cwd': parts[1].strip() if len(parts) > 1 else '',
+			                 'windows': parts[2].strip() if len(parts) > 2 else '', 'adopted': name in adopted})
+		return sessions
+
+	def adopt_tmux_session(self, tmux_name: str, label: str = '', project_id: str = '') -> dict:
+		tmux_name = str(tmux_name or '').strip()
+		if not tmux_name:
+			raise ValueError('tmux_name is required')
+		rc, out, _err = self.runner.run(
+			['tmux', 'display-message', '-p', '-t', tmux_name, '#{pane_current_path}'])
+		cwd = out.strip() if rc == 0 and out.strip() else str(Path.home())
+		session_id = _new_id()
+		now = time.time()
+		self.logs_root.mkdir(parents=True, exist_ok=True)
+		record = {
+			'id': session_id, 'label': (label or tmux_name).strip()[:200], 'kind': 'adopted',
+			'command': [], 'resume_command': [], 'cwd': cwd, 'worktree_path': '', 'branch': '',
+			'tmux_name': tmux_name, 'cols': 120, 'rows': 36, 'project_id': project_id or '',
+			'harness_session_id': '', 'state': 'running', 'scrollback': '',
+			'events': [{'type': 'adopted', 'ts': now, 'tmux_name': tmux_name}],
+			'auto_continue': 0, 'auto_continue_text': 'continue', 'auto_resume_goal': 0,
+			'idle_seconds': 20, 'log_path': str(self.logs_root / f'{session_id}.log'),
+			'auto_resume_dead': 0, 'stalled_seconds': 180, 'max_auto_per_hour': 20,
+			'socket_name': '', 'last_output_at': now, 'created_at': now, 'updated_at': now,
+		}
+		self._insert_session(record)
+		self._start_pipe(record)
+		return self.get_session(session_id) or record
+
+	def git_status(self, session_id: str) -> dict:
+		rec = self._require(session_id)
+		cwd = rec.get('cwd') or str(Path.home())
+		_rc, branch, _e = self.runner.run(['git', '-C', cwd, 'rev-parse', '--abbrev-ref', 'HEAD'])
+		_rc, status, _e = self.runner.run(['git', '-C', cwd, 'status', '--porcelain'])
+		_rc, ahead_behind, _e = self.runner.run(
+			['git', '-C', cwd, 'rev-list', '--left-right', '--count', '@{upstream}...HEAD'])
+		_rc, diff_stat, _e = self.runner.run(['git', '-C', cwd, 'diff', '--stat'])
+		files = [ln for ln in (status or '').splitlines() if ln.strip()]
+		return {'branch': (branch or '').strip(), 'dirty': bool(files), 'changed_count': len(files),
+		        'files': files[:100], 'ahead_behind': (ahead_behind or '').strip(),
+		        'diff_stat': (diff_stat or '').strip()[:4000], 'cwd': cwd,
+		        'worktree_path': rec.get('worktree_path') or ''}
+
+	def cleanup_worktree(self, session_id: str, force: bool = False) -> dict:
+		rec = self._require(session_id)
+		wt = rec.get('worktree_path') or ''
+		if not wt:
+			raise ValueError('session has no worktree')
+		status = self.git_status(session_id)
+		if status.get('dirty') and not force:
+			raise ValueError('worktree has uncommitted changes; pass force to remove anyway')
+		args = ['git', '-C', rec['cwd'], 'worktree', 'remove']
+		if force:
+			args.append('--force')
+		args.append(wt)
+		rc, _o, err = self.runner.run(args)
+		if rc != 0:
+			raise RuntimeError(f'worktree remove failed: {err.strip()[:300]}')
+		if rec.get('branch'):
+			self.runner.run(['git', '-C', rec['cwd'], 'branch', '-D', rec['branch']])
+		with _LOCK, self._connect() as conn:
+			conn.execute('UPDATE agent_sessions SET worktree_path = "", branch = "", updated_at = ? WHERE id = ?',
+			             (time.time(), session_id))
+		self._append_event(self.get_session(session_id) or rec, {'type': 'worktree_cleaned', 'ts': time.time()})
+		return {'cleaned': wt, 'forced': bool(force)}
+
+	def share_summary(self, session_id: str) -> str:
+		rec = self.capture(session_id)
+		status = {}
+		try:
+			status = self.git_status(session_id)
+		except Exception:
+			status = {}
+		cls = rec.get('classification') or {}
+		lines = [
+			f"# Agent session: {rec.get('label') or session_id}", '',
+			f"- ID: `{session_id}`", f"- Harness: {rec.get('kind')}", f"- State: {rec.get('state')}",
+			f"- CWD: `{rec.get('cwd')}`", f"- Branch: {rec.get('branch') or '-'}",
+			f"- Log: `{rec.get('log_path')}`", f"- Git dirty: {status.get('dirty')} ({status.get('changed_count', 0)} files)",
+			f"- Classification: {json.dumps(cls, default=str)}", '',
+			'## Recent output', '', '```', self._ANSI_RE.sub('', rec.get('scrollback') or '')[-12000:], '```', '',
+			'## Events', '',
+		]
+		for ev in (rec.get('events') or [])[-50:]:
+			lines.append(f"- `{ev.get('ts')}` **{ev.get('type')}** {ev.get('preview') or ev.get('label') or ''}")
+		return '\n'.join(lines)
+
+	def export_bundle(self, session_id: str) -> bytes:
+		rec = self.capture(session_id)
+		meta = {k: v for k, v in rec.items() if k not in ('scrollback', 'events')}
+		buf = io.BytesIO()
+		with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as zf:
+			zf.writestr('summary.md', self.share_summary(session_id))
+			zf.writestr('metadata.json', json.dumps(meta, indent=2, default=str))
+			zf.writestr('events.json', json.dumps(rec.get('events') or [], indent=2, default=str))
+			zf.writestr('scrollback.txt', self._ANSI_RE.sub('', rec.get('scrollback') or ''))
+			try:
+				zf.writestr('git-status.json', json.dumps(self.git_status(session_id), indent=2, default=str))
+			except Exception:
+				zf.writestr('git-status.json', '{}')
+			log_path = Path(rec.get('log_path') or '')
+			if log_path.exists():
+				zf.write(log_path, arcname=log_path.name)
+		return buf.getvalue()
+
+	def doctor(self) -> dict:
+		import shutil
+		rc, version, _err = self._tmux('-V')
+		sessions = self.list_sessions(include_archived=True, include_deleted=True)
+		checks = []
+		counts: dict[str, int] = {}
+		for rec in sessions:
+			counts[rec.get('state') or 'unknown'] = counts.get(rec.get('state') or 'unknown', 0) + 1
+			alive = False
+			try:
+				alive = self._session_alive(rec.get('tmux_name', ''), rec.get('socket_name', _SOCKET))
+			except Exception:
+				alive = False
+			log_path = Path(rec.get('log_path') or '')
+			checks.append({
+				'id': rec['id'], 'label': rec.get('label'), 'state': rec.get('state'), 'alive': alive,
+				'log_exists': log_path.exists(), 'deleted': bool(rec.get('deleted_at')),
+				'mismatch': bool(alive and rec.get('state') in ('dead', 'killed') and not rec.get('deleted_at')),
+				'missing_pane': bool(not alive and rec.get('state') == 'running' and not rec.get('deleted_at')),
+				'last_output_at': rec.get('last_output_at') or 0,
+			})
+		return {
+			'tmux_available': rc == 0, 'tmux_version': (version or '').strip(),
+			'harnesses': self.available_harnesses(),
+			'harness_paths': {h['kind']: shutil.which(h['command']) for h in self.available_harnesses()},
+			'db_path': str(self.db_path), 'logs_root': str(self.logs_root),
+			'autopilot_paused': self.get_autopilot_paused(), 'counts': counts, 'sessions': checks,
+		}
+
+	def reconcile(self) -> dict:
+		actions: list[str] = []
+		for rec in self.list_sessions(include_archived=True, include_deleted=True):
+			try:
+				self.capture(rec['id'])
+			except Exception:
+				continue
+			log_path = Path(rec.get('log_path') or self.logs_root / f"{rec['id']}.log")
+			if not log_path.exists():
+				log_path.parent.mkdir(parents=True, exist_ok=True)
+				log_path.touch(exist_ok=True)
+				actions.append(f'created missing log for {rec["id"]}')
+		return {'reconciled': len(actions), 'actions': actions, 'doctor': self.doctor()}
 
 	# ── Watcher: classify output, alert on decisions, auto-continue ───────
 
@@ -473,6 +1003,20 @@ class AgentTerminalManager:
 		r'approve\?|allow\?',
 	]
 	_GOAL_PATTERNS = [r'/goal resume', r'goal (is )?paused', r'goal.{0,20}paused']
+	_DONE_PATTERNS = [
+		r'\b(task|work|implementation|refactor|fix) (is )?(complete|completed|done|finished)\b',
+		r'\ball (tests|checks) pass(ed)?\b',
+		r'\bdone[.!]\s*$',
+		r'finished successfully',
+	]
+	_ERROR_PATTERNS = [
+		r'traceback \(most recent call last\)',
+		r'\bfatal error\b',
+		r'command not found',
+		r'\bbuild failed\b',
+		r'\btests? failed\b',
+		r'\bpermission denied\b',
+	]
 	_ANSI_RE = re.compile(r'\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[()][0-9A-B]|\x1b.') 
 	_TAIL_LINES = 25
 	_AUTO_COOLDOWN = 20.0  # s between autopilot prompts to the same session
@@ -500,6 +1044,124 @@ class AgentTerminalManager:
 	def _matched_lines(lines: list[str], patterns: list[str]) -> list[str]:
 		return [ln.strip() for ln in lines if any(re.search(p, ln, re.I) for p in patterns)]
 
+	def classify(self, text: str, state: str = '') -> dict:
+		lines = self._plain_tail(text)
+		goal = self._matched_lines(lines, self._GOAL_PATTERNS)
+		goal = [ln for ln in goal if ln.lstrip('❯>· ').strip().lower() != '/goal resume']
+		done = self._matched_lines(lines, self._DONE_PATTERNS)
+		error = self._matched_lines(lines, self._ERROR_PATTERNS)
+		reason = ''
+		if state == 'waiting' or self._matched_lines(lines, self._WAITING_PATTERNS):
+			reason = 'waiting for a decision'
+		elif goal:
+			reason = 'goal paused'
+		elif done:
+			reason = 'completion signal in output'
+		elif error:
+			reason = 'error signal in output'
+		elif state in ('done', 'error', 'stalled', 'looping'):
+			reason = state
+		return {'waiting': self._matched_lines(lines, self._WAITING_PATTERNS), 'goal': goal,
+		        'done': done, 'error': error, 'reason': reason, 'tail_lines': lines[-8:]}
+
+	def _auto_actions_last_hour(self, rec: dict) -> int:
+		cutoff = time.time() - 3600
+		count = 0
+		for ev in (rec.get('events') or []):
+			if ev.get('type') in ('goal_resumed', 'auto_continue', 'auto_rule', 'followup_sent', 'watchdog_resumed'):
+				try:
+					if float(ev.get('ts') or 0) >= cutoff:
+						count += 1
+				except (TypeError, ValueError):
+					continue
+		return count
+
+	def _under_auto_cap(self, rec: dict) -> bool:
+		cap = rec.get('max_auto_per_hour')
+		cap = 20 if cap is None else int(cap)
+		return cap <= 0 or self._auto_actions_last_hour(rec) < cap
+
+	def _apply_rules(self, full: dict, lines: list[str], now: float, actions: list[dict], paused: bool) -> bool:
+		sid = full['id']
+		tail_text = '\n'.join(lines)
+		acted = False
+		for rule in self.list_rules(sid):
+			if not rule.get('enabled'):
+				continue
+			pattern = rule.get('pattern') or ''
+			try:
+				if not re.search(pattern, tail_text, re.I):
+					continue
+			except re.error:
+				continue
+			matched = [ln.strip() for ln in lines if re.search(pattern, ln, re.I)]
+			key = str(hash((pattern, tuple(matched))))
+			prev_key, prev_ts = self._rule_seen.get((rule['id'], sid), (None, 0.0))
+			cooldown = max(0, int(rule.get('cooldown_seconds') or 60))
+			if prev_key == key and now - prev_ts < cooldown:
+				continue
+			action = rule.get('action') or 'notify'
+			if action == 'send_text' and paused:
+				continue
+			if action == 'send_text' and not self._under_auto_cap(full):
+				continue
+			self._rule_seen[(rule['id'], sid)] = (key, now)
+			fresh = self.get_session(sid) or full
+			if action == 'notify':
+				self._notify('Terminal rule matched', f"{full.get('label') or sid}: {rule.get('name') or pattern}", sid)
+				actions.append({'session_id': sid, 'action': 'rule_notify', 'rule_id': rule['id']})
+			elif action == 'mark_waiting':
+				self._append_event(fresh, {'type': 'waiting', 'ts': now, 'label': f"rule:{rule['id']}"})
+				actions.append({'session_id': sid, 'action': 'rule_waiting', 'rule_id': rule['id']})
+			elif action == 'mark_done':
+				self._append_event(fresh, {'type': 'done', 'ts': now, 'label': f"rule:{rule['id']}"})
+				actions.append({'session_id': sid, 'action': 'rule_done', 'rule_id': rule['id']})
+			elif action == 'send_text' and rule.get('action_text'):
+				self.prompt(sid, str(rule['action_text']), enter=True)
+				self._append_event(self.get_session(sid) or fresh, {'type': 'auto_rule', 'ts': now, 'rule_id': rule['id']})
+				actions.append({'session_id': sid, 'action': 'rule_send', 'rule_id': rule['id']})
+			acted = True
+		return acted
+
+	def _run_followups(self, full: dict, state: str, lines: list[str], now: float,
+	                   actions: list[dict], triggers: set[str], paused: bool, idle_for: float = 0.0) -> bool:
+		sid = full['id']
+		if paused:
+			return False
+		acted = False
+		for fu in self.list_followups(sid):
+			if fu.get('done') or not fu.get('enabled') or fu.get('trigger') not in triggers:
+				continue
+			trigger = fu.get('trigger')
+			fire = False
+			if trigger == 'after_seconds':
+				fire = now >= float(fu.get('run_at') or 0)
+			elif trigger == 'when_idle':
+				fire = idle_for >= max(0, int(fu.get('delay_seconds') or 0))
+			elif trigger == 'when_done':
+				fire = state == 'done'
+			elif trigger == 'when_waiting':
+				fire = state == 'waiting'
+			elif trigger == 'when_contains':
+				try:
+					fire = bool(fu.get('pattern')) and re.search(fu['pattern'], '\n'.join(lines), re.I) is not None
+				except re.error:
+					fire = False
+			if not fire:
+				continue
+			with _LOCK, self._connect() as conn:
+				conn.execute('UPDATE followups SET done = 1 WHERE id = ?', (fu['id'],))
+			if fu.get('action_kind') == 'spawn':
+				self.create_from_template(fu.get('template_id') or '')
+				self._append_event(self.get_session(sid) or full, {'type': 'followup_spawn', 'ts': now, 'followup_id': fu['id']})
+				actions.append({'session_id': sid, 'action': 'followup_spawn', 'followup_id': fu['id']})
+			elif fu.get('text'):
+				self.prompt(sid, str(fu['text']), enter=True)
+				self._append_event(self.get_session(sid) or full, {'type': 'followup_sent', 'ts': now, 'followup_id': fu['id']})
+				actions.append({'session_id': sid, 'action': 'followup_sent', 'followup_id': fu['id']})
+			acted = True
+		return acted
+
 	def poll_once(self) -> list[dict]:
 		"""One watcher pass over all live sessions. Returns action records.
 
@@ -510,6 +1172,7 @@ class AgentTerminalManager:
 		"""
 		actions: list[dict] = []
 		now = time.time()
+		paused = self.get_autopilot_paused()
 		for rec in self.list_sessions():
 			sid = rec['id']
 			try:
@@ -517,6 +1180,17 @@ class AgentTerminalManager:
 			except Exception:
 				continue
 			if not full.get('alive'):
+				# Watchdog: optionally resurrect a pane that died unexpectedly.
+				if (not paused and full.get('auto_resume_dead') and full.get('state') == 'dead'
+						and (full.get('command') or full.get('resume_command'))
+						and now - self._last_auto.get(sid, 0) >= 30 and self._under_auto_cap(full)):
+					try:
+						self._last_auto[sid] = now
+						self.resume(sid)
+						self._append_event(self.get_session(sid) or full, {'type': 'watchdog_resumed', 'ts': now})
+						actions.append({'session_id': sid, 'action': 'watchdog_resume'})
+					except Exception:
+						pass
 				continue
 			text = full.get('scrollback') or ''
 			digest = str(hash(text))
@@ -534,14 +1208,19 @@ class AgentTerminalManager:
 			goal_lines = [ln for ln in goal_lines
 			              if ln.lstrip('❯>· ').strip().lower() != '/goal resume']
 			wait_lines = self._matched_lines(lines, self._WAITING_PATTERNS)
+			done_lines = self._matched_lines(lines, self._DONE_PATTERNS)
+			error_lines = self._matched_lines(lines, self._ERROR_PATTERNS)
+			nonempty_tail = [ln for ln in lines if ln.strip()]
+			looping_now = changed and len(nonempty_tail) >= 8 and len(set(nonempty_tail[-10:])) <= 4
 			goal_key = str(hash(tuple(goal_lines))) if goal_lines else None
 			wait_key = str(hash(tuple(wait_lines))) if wait_lines else 'hook'
+			idle_for_now = now - self._seen.get(sid, (digest, now))[1]
 
 			# Goal paused + auto-resume on: send /goal resume once per distinct
 			# paused text (the echo of our own prompt must not loop; cooldown
 			# also bounds retries if the resume did not take).
 			if goal_lines and full.get('auto_resume_goal'):
-				if goal_key != self._goal_handled.get(sid) and cooldown_ok:
+				if goal_key != self._goal_handled.get(sid) and cooldown_ok and not paused and self._under_auto_cap(full):
 					self._goal_handled[sid] = goal_key or ''
 					self._last_auto[sid] = now
 					self.prompt(sid, '/goal resume', enter=True)
@@ -551,6 +1230,21 @@ class AgentTerminalManager:
 					continue
 				# Already resumed for this text: fall through to the red-border
 				# branch below until the paused text leaves the tail.
+
+			# User rules and early follow-ups can answer prompts before the
+			# generic waiting branch raises the red border.
+			if self._apply_rules(full, lines, now, actions, paused):
+				continue
+			effective_state = 'waiting' if (wait_lines or state == 'waiting') else state
+			if self._run_followups(full, effective_state, lines, now, actions,
+			                       {'after_seconds', 'when_contains', 'when_waiting'}, paused, idle_for_now):
+				continue
+
+			# Terminal states clear when fresh output arrives with no signal.
+			if changed and state in ('done', 'error', 'stalled', 'looping') and not wait_lines and not goal_lines \
+					and not (state == 'done' and done_lines) and not (state == 'error' and error_lines):
+				self._append_event(full, {'type': 'output_resumed', 'ts': now})
+				state = 'running'
 
 			# Hook-set waiting clears when fresh output arrives with no prompt.
 			if state == 'waiting' and not wait_lines and not goal_lines and changed:
@@ -582,6 +1276,28 @@ class AgentTerminalManager:
 					actions.append({'session_id': sid, 'action': 'goal_paused'})
 				continue
 
+			# Settled completion/error signals (unchanged output) become states.
+			if not changed and (done_lines or error_lines):
+				category = 'done' if done_lines else 'error'
+				etype = 'detected_done' if category == 'done' else 'detected_error'
+				if state != category:
+					self._append_event(full, {'type': etype, 'ts': now,
+					                          'label': (done_lines or error_lines)[0][:200]})
+					self._notify('Terminal ' + category,
+					             f"{full.get('label') or sid}: {(done_lines or error_lines)[0][:160]}", sid)
+					actions.append({'session_id': sid, 'action': f'{category}_detected'})
+					state = category
+				if category == 'done':
+					self._run_followups(full, state, lines, now, actions, {'when_done'}, paused, idle_for_now)
+				continue
+
+			if looping_now:
+				if state != 'looping':
+					self._append_event(full, {'type': 'detected_looping', 'ts': now})
+					self._notify('Terminal may be looping', f'{full.get("label") or sid} is repeating output.', sid)
+					actions.append({'session_id': sid, 'action': 'looping_detected'})
+				continue
+
 			# Neither waiting nor goal-paused: re-arm one-shot trackers.
 			self._wait_notified.pop(sid, None)
 			self._goal_notified.pop(sid, None)
@@ -591,11 +1307,16 @@ class AgentTerminalManager:
 				self._append_event(full, {'type': 'output_resumed', 'ts': now})
 				state = 'running'
 
+			if self._run_followups(full, state, lines, now, actions,
+			                       {'when_done', 'when_idle'}, paused, idle_for_now):
+				continue
+
 			# Idle pause in a coder harness: nudge with the configured text.
 			idle_for = now - self._seen.get(sid, (digest, now))[1]
 			_idle_raw = full.get('idle_seconds')
 			idle_needed = max(0, 20 if _idle_raw is None else int(_idle_raw))
-			if (full.get('auto_continue') and cooldown_ok
+			auto_fired = False
+			if (full.get('auto_continue') and cooldown_ok and not paused and self._under_auto_cap(full)
 					and idle_for >= idle_needed
 					and (full.get('kind') or 'shell') != 'shell'):
 				self._last_auto[sid] = now
@@ -603,6 +1324,18 @@ class AgentTerminalManager:
 				self._append_event(self.get_session(sid) or full, {'type': 'auto_continue', 'ts': now})
 				self._seen[sid] = (digest, now)
 				actions.append({'session_id': sid, 'action': 'auto_continue'})
+				auto_fired = True
+
+			# Long silence from a coder harness is a stall, not just idle.
+			_stalled_raw = full.get('stalled_seconds')
+			stalled_needed = max(10, 180 if _stalled_raw is None else int(_stalled_raw))
+			if (not auto_fired and not first_seen and state == 'running'
+					and (full.get('kind') or 'shell') not in ('shell',)
+					and idle_for >= stalled_needed):
+				self._append_event(full, {'type': 'detected_stalled', 'ts': now})
+				self._notify('Terminal may be stalled',
+				             f"{full.get('label') or sid} has produced no output for {int(idle_for)}s.", sid)
+				actions.append({'session_id': sid, 'action': 'stalled_detected'})
 		return actions
 
 	def start_watcher(self) -> None:

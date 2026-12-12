@@ -3422,6 +3422,8 @@ Manage coding-agent terminal sessions on a tmux substrate (isolated `thoun-agent
 
 **Autopilot watcher:** every session's output is piped (`pipe-pane`) to a per-session log file (downloadable at `GET /api/agent-terminals/<id>/log`). A background watcher classifies the last screen lines every 2 s: a pending-decision prompt (or hook) marks the session `waiting` — red border/banner in the UI plus a notification; a `goal paused` / `/goal resume` signal auto-enters `/goal resume` when enabled (once per distinct paused text, 20 s cooldown); an idle coder session receives the configured continue text after `idle_seconds` when auto-continue is on (shells excluded). Per-session settings live at `POST /api/agent-terminals/<id>/settings` and in the page's Autopilot bar.
 
+**Mission-control surface:** the Terminals page adds waiting-first attention badges, session search/filter/pin/archive/trash (soft delete with restore/purge), inline rename, Restart/Clear actions, an inspector ("why this state" + event timeline), output search, follow-tail/font/wrap/fullscreen reading controls, clickable paths (Finder/editor reveal), a key bar plus direct-typing mode, prompt history/drafts/snippets/attachments, quick-answer chips, a compare tray with broadcast prompt and chat verdict export, launch templates and spawn matrix, and maintenance tooling (doctor/reconcile against tmux, adoption of existing default-socket tmux sessions, worktree cleanup, ZIP session-bundle export, attach-summary-to-project). The watcher also detects `done`/`error`/`stalled`/`looping` states, supports user rules (regex → notify/mark/send text) and follow-ups (when idle/done/waiting/contains/after delay → prompt or spawn a template), a watchdog that resumes unexpectedly dead panes, an hourly autopilot action cap, and a global autopilot pause (`POST /api/agent-terminals/autopilot-pause`).
+
 **Dependencies:** `ai_engine`, `search_engine` (wrapper; tmux binary required at runtime)
 
 **Parameters (spawn_session):**
@@ -3438,6 +3440,9 @@ Manage coding-agent terminal sessions on a tmux substrate (isolated `thoun-agent
 | `auto_continue_text` | str | no | `'continue'` | Text sent by auto-continue |
 | `auto_resume_goal` | bool | no | `true` | Enter `/goal resume` when a goal shows paused |
 | `idle_seconds` | number | no | `20` | Seconds of no output before auto-continue fires |
+| `auto_resume_dead` | bool | no | `false` | Watchdog: resume automatically if the pane dies unexpectedly |
+| `initial_prompt` | str (textarea) | no | `''` | Prompt sent a few seconds after spawn (via follow-up) |
+| `template_id` | str | no | `''` | Launch template to spawn from (`/api/agent-terminals/templates`) |
 
 **Output schema:** `spawn_session` → `{status, session}`; `list_sessions` → `{status, count, sessions, tmux_available}`; `send_prompt`/`tail_session` → scrollback tail + session summary; `kill_session` → `{status, session_id, state}`.
 

@@ -183,6 +183,163 @@ class TestWatcher:
 		assert 'auto_continue' not in [a['action'] for a in mgr2.poll_once()]
 
 
+class TestTemplatesRulesFollowups:
+	def test_template_crud_and_default(self, tmp_path):
+		mgr = AgentTerminalManager(tmp_path / 'db.sqlite', runner=_FakeRunner())
+		tpl = mgr.create_template('Claude work', {'kind': 'claude', 'cwd': str(tmp_path), 'auto_continue': True},
+		                          project_id='p1', is_default=True)
+		assert tpl['payload']['kind'] == 'claude'
+		assert mgr.list_templates('p1')[0]['is_default'] == 1
+		rec = mgr.create_from_template(tpl['id'], {'label': 'from tpl'})
+		assert rec['kind'] == 'claude' and rec['label'] == 'from tpl'
+		assert mgr.delete_template(tpl['id'])
+
+	def test_rule_sends_text_once_per_cooldown(self, tmp_path):
+		runner = _FakeRunner()
+		runner.pane_text = 'Proceed? [y/n]\n'
+		mgr = AgentTerminalManager(tmp_path / 'db.sqlite', runner=runner)
+		rec = mgr.create_session(kind='claude', cwd=str(tmp_path))
+		mgr.create_rule(r'\[y/n\]', action='send_text', action_text='y', scope_session_id=rec['id'])
+		actions = mgr.poll_once()
+		assert 'rule_send' in [a['action'] for a in actions]
+		assert 'rule_send' not in [a['action'] for a in mgr.poll_once()]
+
+	def test_followup_contains_and_spawn_on_done(self, tmp_path):
+		runner = _FakeRunner()
+		mgr = AgentTerminalManager(tmp_path / 'db.sqlite', runner=runner)
+		rec = mgr.create_session(kind='claude', cwd=str(tmp_path))
+		mgr.create_followup(rec['id'], 'when_contains', pattern='ready', text='go ahead')
+		runner.pane_text = 'agent ready\n'
+		assert 'followup_sent' in [a['action'] for a in mgr.poll_once()]
+
+		tpl = mgr.create_template('next', {'kind': 'shell', 'cwd': str(tmp_path)})
+		mgr.create_followup(rec['id'], 'when_done', action_kind='spawn', template_id=tpl['id'])
+		runner.pane_text = 'All tests pass.\n'
+		mgr.poll_once()
+		mgr.poll_once()
+		sessions = mgr.list_sessions()
+		assert len(sessions) == 2
+		assert {s['kind'] for s in sessions} == {'claude', 'shell'}
+
+	def test_initial_prompt_followup(self, tmp_path):
+		runner = _FakeRunner()
+		mgr = AgentTerminalManager(tmp_path / 'db.sqlite', runner=runner)
+		rec = mgr.create_session(kind='shell', cwd=str(tmp_path), initial_prompt='hello task')
+		fus = mgr.list_followups(rec['id'])
+		assert len(fus) == 1 and fus[0]['trigger'] == 'after_seconds' and fus[0]['text'] == 'hello task'
+
+
+class TestWatcherStates:
+	def test_done_and_error_detection(self, tmp_path):
+		runner = _FakeRunner()
+		mgr = AgentTerminalManager(tmp_path / 'db.sqlite', runner=runner)
+		rec = mgr.create_session(kind='claude', cwd=str(tmp_path))
+		runner.pane_text = 'All tests pass.\n'
+		assert 'done_detected' in [a['action'] for a in mgr.poll_once()]
+		assert mgr.get_session(rec['id'])['state'] == 'done'
+		runner.pane_text = 'Traceback (most recent call last):\n  File "x.py", line 1\n'
+		mgr.poll_once()  # changed output clears done -> running
+		assert 'error_detected' in [a['action'] for a in mgr.poll_once()]
+		assert mgr.get_session(rec['id'])['state'] == 'error'
+
+	def test_stalled_after_silence(self, tmp_path):
+		runner = _FakeRunner()
+		mgr = AgentTerminalManager(tmp_path / 'db.sqlite', runner=runner)
+		rec = mgr.create_session(kind='claude', cwd=str(tmp_path), stalled_seconds=180)
+		mgr.poll_once()
+		text = mgr.capture(rec['id'])['scrollback']
+		mgr._seen[rec['id']] = (str(hash(text)), time.time() - 200)
+		assert 'stalled_detected' in [a['action'] for a in mgr.poll_once()]
+
+	def test_looping_repeated_output(self, tmp_path):
+		runner = _FakeRunner()
+		mgr = AgentTerminalManager(tmp_path / 'db.sqlite', runner=runner)
+		rec = mgr.create_session(kind='claude', cwd=str(tmp_path))
+		runner.pane_text = 'a\n' * 10
+		mgr.poll_once()
+		runner.pane_text = 'same line\n' * 12
+		assert 'looping_detected' in [a['action'] for a in mgr.poll_once()]
+
+	def test_global_pause_blocks_goal_resume(self, tmp_path):
+		runner = _FakeRunner()
+		runner.pane_text = 'Goal paused. Run /goal resume to continue.\n'
+		mgr = AgentTerminalManager(tmp_path / 'db.sqlite', runner=runner)
+		rec = mgr.create_session(kind='claude', cwd=str(tmp_path))
+		mgr.set_autopilot_paused(True)
+		actions = mgr.poll_once()
+		assert 'goal_resume' not in [a['action'] for a in actions]
+		sent = ' '.join(' '.join(c) for c in runner.calls if 'send-keys' in c)
+		assert '/goal resume' not in sent
+		mgr.set_autopilot_paused(False)
+		assert 'goal_resume' in [a['action'] for a in mgr.poll_once()]
+
+	def test_watchdog_resumes_dead_pane(self, tmp_path):
+		runner = _FakeRunner()
+		mgr = AgentTerminalManager(tmp_path / 'db.sqlite', runner=runner)
+		rec = mgr.create_session(kind='claude', cwd=str(tmp_path), auto_resume_dead=True)
+		runner.sessions.pop(rec['tmux_name'], None)
+		actions = mgr.poll_once()
+		assert 'watchdog_resume' in [a['action'] for a in actions]
+		assert rec['tmux_name'] in runner.sessions
+
+
+class TestLifecycleExtras:
+	def test_meta_pin_archive_trash_restore_purge(self, tmp_path):
+		mgr = AgentTerminalManager(tmp_path / 'db.sqlite', runner=_FakeRunner())
+		rec = mgr.create_session(kind='shell', cwd=str(tmp_path))
+		assert mgr.update_session_meta(rec['id'], label='Renamed', pinned=True)['label'] == 'Renamed'
+		assert mgr.list_sessions()[0]['pinned'] == 1
+		mgr.update_session_meta(rec['id'], archived=True)
+		assert mgr.list_sessions() == []
+		assert len(mgr.list_sessions(include_archived=True)) == 1
+		mgr.update_session_meta(rec['id'], archived=False)
+		assert mgr.delete_session(rec['id'])  # soft
+		assert mgr.list_sessions() == []
+		assert len(mgr.list_sessions(include_deleted=True)) == 1
+		mgr.restore_session(rec['id'])
+		assert len(mgr.list_sessions()) == 1
+		assert mgr.delete_session(rec['id'], purge=True)
+		assert mgr.get_session(rec['id']) is None
+
+	def test_adopt_discover_export_doctor(self, tmp_path):
+		runner = _FakeRunner()
+		runner.sessions['my-claude'] = []
+		mgr = AgentTerminalManager(tmp_path / 'db.sqlite', runner=runner)
+		discovered = mgr.discover_tmux_sessions()
+		assert discovered and discovered[0]['tmux_name'] == 'my-claude'
+		rec = mgr.adopt_tmux_session('my-claude', label='Mine')
+		assert rec['kind'] == 'adopted' and rec['socket_name'] == ''
+		summary = mgr.share_summary(rec['id'])
+		assert 'Mine' in summary
+		import io, zipfile
+		bundle = mgr.export_bundle(rec['id'])
+		names = zipfile.ZipFile(io.BytesIO(bundle)).namelist()
+		assert {'summary.md', 'metadata.json', 'events.json', 'scrollback.txt'} <= set(names)
+		doc = mgr.doctor()
+		assert doc['tmux_available'] and any(h['kind'] == 'kimi' for h in doc['harnesses'])
+		assert mgr.reconcile()['doctor']['db_path']
+
+	def test_classify_and_typed_and_clear(self, tmp_path):
+		runner = _FakeRunner()
+		mgr = AgentTerminalManager(tmp_path / 'db.sqlite', runner=runner)
+		rec = mgr.create_session(kind='shell', cwd=str(tmp_path))
+		cls = mgr.classify('Do you want to proceed? [y/n]\n')
+		assert cls['waiting'] and cls['reason'] == 'waiting for a decision'
+		assert mgr.classify('/goal resume\n')['goal'] == []  # bare echo filtered
+		mgr.send_text(rec['id'], 'x')
+		assert any('send-keys' in c and 'x' in c for c in runner.calls)
+		mgr.clear_history(rec['id'])
+		assert any('clear-history' in c for c in runner.calls)
+
+	def test_cleanup_worktree_fake_git(self, tmp_path):
+		runner = _FakeRunner()
+		mgr = AgentTerminalManager(tmp_path / 'db.sqlite', runner=runner, worktrees_root=tmp_path / 'wt')
+		rec = mgr.create_session(kind='shell', cwd=str(tmp_path), worktree=True, branch='feat/clean')
+		out = mgr.cleanup_worktree(rec['id'])
+		assert out['cleaned']
+		assert mgr.get_session(rec['id'])['worktree_path'] == ''
+
+
 class TestCapabilityWrapper:
 	def test_wrapper_delegates(self, monkeypatch):
 		from capabilities.agent_terminal import AgentTerminal
@@ -325,6 +482,45 @@ class TestTerminalsPage:
 		assert 'id="termLog"' in html
 		assert '/settings' in html
 		assert '/log' in html
+		# Mission-control affordances
+		for marker in ('id="apPauseAll"', 'id="termSearch"', 'id="termKeybar"', 'id="compareTray"',
+		               'id="panelRules"', 'id="panelMaint"', 'id="doctorBtn"', 'id="tplSave"',
+		               'id="termInspector"', 'id="directToggle"', 'nf-matrix', 'data-quick',
+		               'id="termShowTrash"', 'id="termMobileSelect"', 'id="pathMenu"'):
+			assert marker in html, marker
+
+	def test_templates_rules_doctor_export_endpoints(self, tmp_path, monkeypatch):
+		monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
+		client = _create_test_app().test_client()
+		tpl = client.post('/api/agent-terminals/templates', json={
+			'name': 'EP tpl', 'project_id': 'p1', 'payload': {'kind': 'shell', 'cwd': str(tmp_path)}})
+		assert tpl.status_code == 201, tpl.get_data(as_text=True)
+		assert client.get('/api/agent-terminals/templates').get_json()['templates']
+		rule = client.post('/api/agent-terminals/rules', json={'pattern': 'ready', 'action': 'notify'})
+		assert rule.status_code == 201
+		doc = client.get('/api/agent-terminals/doctor').get_json()
+		assert any(h['kind'] == 'kimi' for h in doc['harnesses'])
+		paused = client.post('/api/agent-terminals/autopilot-pause', json={'paused': True}).get_json()
+		assert paused['autopilot_paused'] is True
+		client.post('/api/agent-terminals/autopilot-pause', json={'paused': False})
+		created = client.post('/api/agent-terminals', json={'label': 'EP2', 'kind': 'shell', 'cwd': str(tmp_path)})
+		sid = created.get_json()['id']
+		try:
+			meta = client.post(f'/api/agent-terminals/{sid}/meta', json={'pinned': True, 'label': 'Pinned EP'})
+			assert meta.get_json()['pinned'] == 1 and meta.get_json()['label'] == 'Pinned EP'
+			gs = client.get(f'/api/agent-terminals/{sid}/git-status').get_json()
+			assert 'branch' in gs and 'dirty' in gs
+			summary = client.get(f'/api/agent-terminals/{sid}/summary')
+			assert 'Pinned EP' in summary.get_data(as_text=True)
+			bundle = client.get(f'/api/agent-terminals/{sid}/export.zip')
+			assert bundle.status_code == 200 and bundle.get_data()[:2] == b'PK'
+			fu = client.post(f'/api/agent-terminals/{sid}/followups', json={
+				'trigger': 'when_contains', 'pattern': 'never-matches-xyz', 'text': 'later'})
+			assert fu.status_code == 201
+			assert client.get(f'/api/agent-terminals/{sid}/followups').get_json()['followups']
+		finally:
+			client.post(f'/api/agent-terminals/{sid}/kill', json={})
+			client.post(f'/api/agent-terminals/{sid}/delete', json={'purge': True})
 
 	def test_autopilot_endpoints_reject_unknown_session(self, tmp_path, monkeypatch):
 		monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
