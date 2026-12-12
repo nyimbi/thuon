@@ -164,6 +164,15 @@ class AgentTerminalManager:
 					enabled INTEGER NOT NULL DEFAULT 1, cooldown_seconds INTEGER NOT NULL DEFAULT 60,
 					created_at REAL NOT NULL
 				);
+				CREATE TABLE IF NOT EXISTS supervisor_log (
+					id TEXT PRIMARY KEY, ts REAL NOT NULL, session_id TEXT NOT NULL,
+					model TEXT NOT NULL DEFAULT '', action TEXT NOT NULL DEFAULT 'none',
+					outcome TEXT NOT NULL DEFAULT 'escalated', text TEXT NOT NULL DEFAULT '',
+					key TEXT NOT NULL DEFAULT '', option_indexes TEXT NOT NULL DEFAULT '[]',
+					choice_kind TEXT NOT NULL DEFAULT '', confidence REAL NOT NULL DEFAULT 0,
+					reason TEXT NOT NULL DEFAULT '', blocked INTEGER NOT NULL DEFAULT 0
+				);
+				CREATE INDEX IF NOT EXISTS idx_supervisor_log ON supervisor_log(session_id, ts DESC);
 				CREATE TABLE IF NOT EXISTS followups (
 					id TEXT PRIMARY KEY, session_id TEXT NOT NULL,
 					trigger TEXT NOT NULL DEFAULT 'after_seconds', pattern TEXT NOT NULL DEFAULT '',
@@ -462,7 +471,7 @@ class AgentTerminalManager:
 			state = 'stalled'
 		elif etype in ('looping', 'detected_looping'):
 			state = 'looping'
-		elif etype in ('session_start', 'prompt_sent', 'resumed', 'output_resumed', 'goal_resumed', 'auto_continue', 'auto_rule', 'followup_sent', 'typed', 'supervisor_sent'):
+		elif etype in ('session_start', 'prompt_sent', 'resumed', 'output_resumed', 'goal_resumed', 'auto_continue', 'auto_rule', 'followup_sent', 'typed', 'supervisor_sent', 'selection_applied'):
 			state = 'running'
 		with _LOCK, self._connect() as conn:
 			conn.execute(
@@ -966,6 +975,15 @@ class AgentTerminalManager:
 		]
 		for ev in (rec.get('events') or [])[-50:]:
 			lines.append(f"- `{ev.get('ts')}` **{ev.get('type')}** {ev.get('preview') or ev.get('label') or ''}")
+		sup_log = self.list_supervisor_log(session_id, limit=100)
+		if sup_log:
+			lines += ['', '## Supervisor decision log', '']
+			for row in sup_log:
+				what = row.get('text') or row.get('key') or ''
+				lines.append(
+					f"- `{row.get('ts')}` **{row.get('outcome')}** {row.get('action')} "
+					f"(conf {row.get('confidence')}, {row.get('model')}) sent={what!r} "
+					f"options={row.get('option_indexes')} — {row.get('reason')}")
 		return '\n'.join(lines)
 
 	def export_bundle(self, session_id: str) -> bytes:
@@ -976,6 +994,14 @@ class AgentTerminalManager:
 			zf.writestr('summary.md', self.share_summary(session_id))
 			zf.writestr('metadata.json', json.dumps(meta, indent=2, default=str))
 			zf.writestr('events.json', json.dumps(rec.get('events') or [], indent=2, default=str))
+			zf.writestr('supervisor-log.json', json.dumps(self.list_supervisor_log(session_id, limit=500), indent=2, default=str))
+			sup_lines = ['# Supervisor decision log', '']
+			for row in self.list_supervisor_log(session_id, limit=500):
+				sup_lines.append(
+					f"- {row['ts']} **{row['outcome']}** action={row['action']} "
+					f"conf={row['confidence']} model={row['model']} text={row['text']!r} "
+					f"key={row['key']!r} options={row['option_indexes']} — {row['reason']}")
+			zf.writestr('supervisor-log.md', '\n'.join(sup_lines))
 			zf.writestr('scrollback.txt', self._ANSI_RE.sub('', rec.get('scrollback') or ''))
 			try:
 				zf.writestr('git-status.json', json.dumps(self.git_status(session_id), indent=2, default=str))
@@ -1084,6 +1110,140 @@ class AgentTerminalManager:
 	def _matched_lines(lines: list[str], patterns: list[str]) -> list[str]:
 		return [ln.strip() for ln in lines if any(re.search(p, ln, re.I) for p in patterns)]
 
+	_NUM_OPT_RE = re.compile(r'^\s*([❯›▶»>]?)\s*(\d+)[.)]\s+(.+)$')
+	_CHECK_OPT_RE = re.compile(r'^\s*([❯›▶»>]?)\s*([☐☑○●〇◉◯]|\[[ xX]\])\s+(.+)$')
+	_BULLET_OPT_RE = re.compile(r'^\s*([❯›▶»>]?)\s*(?:[-•*])\s+(.+)$')
+	_HIGHLIGHT_RE = re.compile(r'^\s*([❯›▶»])\s+(\S.*)$')
+
+	def parse_options(self, lines: list[str]) -> dict:
+		"""Parse a trailing list-choice block out of plain screen lines.
+
+		Handles the three shapes coder TUIs use: numbered lists (send the
+		number), cursor menus (highlighted line + ↓/↑ + Enter), and
+		checkbox lists (☐/☑ + Space toggles). Only a contiguous block at
+		the very end of the screen counts, so numbered prose elsewhere in
+		the output is not mistaken for a choice.
+		"""
+		empty = {'options': [], 'kind': '', 'multiple': False}
+		raw = [ln.rstrip() for ln in (lines or [])]
+		while raw and not raw[-1].strip():
+			raw.pop()
+		if len(raw) < 2:
+			return empty
+		multi_hint = re.search(r'select (all|multiple|one or more)|comma-separated|you may choose', '\n'.join(raw), re.I)
+
+		def _mk(kind, items):
+			return {'options': items, 'kind': kind,
+			        'multiple': kind == 'checkbox' or bool(multi_hint) and kind == 'numbered'}
+
+		# Trailing contiguous block of numbered / checkbox / bullet lines.
+		for kind, regex in (('checkbox', self._CHECK_OPT_RE), ('numbered', self._NUM_OPT_RE), ('bullet', self._BULLET_OPT_RE)):
+			block: list[re.Match] = []
+			for ln in reversed(raw):
+				m = regex.match(ln)
+				if not m:
+					break
+				block.append(m)
+			block.reverse()
+			if len(block) >= 2:
+				items = []
+				for pos, m in enumerate(block):
+					label = m.group(3) if kind == 'checkbox' else (m.group(3) if kind == 'numbered' else m.group(2))
+					checked = False
+					if kind == 'checkbox':
+						sym = m.group(2)
+						checked = sym in ('☑', '●', '◉') or sym.lower() == '[x]'
+					items.append({
+						'index': pos, 'label': label.strip()[:200],
+						'number': int(m.group(2)) if kind == 'numbered' else None,
+						'checked': checked, 'highlighted': bool(m.group(1)),
+					})
+				if kind == 'checkbox':
+					return _mk('checkbox', items)
+				highlighted = any(i['highlighted'] for i in items)
+				return _mk('cursor' if highlighted else ('numbered' if kind == 'numbered' else 'cursor'), items)
+
+		# Highlighted plain menu: a ❯ line followed by plain option lines.
+		for start in range(len(raw) - 1, -1, -1):
+			m = self._HIGHLIGHT_RE.match(raw[start])
+			if not m:
+				continue
+			items = [{'index': 0, 'label': m.group(2).strip()[:200], 'number': None,
+			          'checked': False, 'highlighted': True}]
+			for ln in raw[start + 1:]:
+				text = ln.strip()
+				if not text or re.fullmatch(r'[─—\-=_]{3,}', text):
+					break
+				if len(items) >= 8:
+					break
+				items.append({'index': len(items), 'label': text[:200], 'number': None,
+				              'checked': False, 'highlighted': False})
+			if len(items) >= 2:
+				return _mk('cursor', items)
+			return empty
+		return empty
+
+	def apply_selection(self, session_id: str, indexes: list, source: str = 'manual',
+	                    options: list[dict] | None = None, kind: str = '') -> dict:
+		"""Apply a list-choice selection to a session (number/cursor/checkbox)."""
+		rec = self._require(session_id)
+		if options is None:
+			fresh = self.capture(session_id)
+			info = self.parse_options(self._plain_tail(fresh.get('scrollback') or '', 40))
+			options = info['options']
+			kind = kind or info['kind']
+			multiple = info['multiple']
+		else:
+			multiple = kind == 'checkbox' or len(indexes or []) > 1
+		if not options:
+			raise ValueError('no list choice detected on this screen')
+		clean: list[int] = []
+		for idx in indexes or []:
+			try:
+				pos = int(idx)
+			except (TypeError, ValueError):
+				continue
+			if 0 <= pos < len(options) and pos not in clean:
+				clean.append(pos)
+		if not clean:
+			raise ValueError('no valid option indexes given')
+		if len(clean) > 1 and kind != 'checkbox' and not multiple:
+			raise ValueError('this choice allows only one selection')
+		current = next((o['index'] for o in options if o.get('highlighted')), 0)
+		if kind == 'numbered':
+			text = ', '.join(str(options[p].get('number') or p + 1) for p in clean)
+			out = self.prompt(session_id, text, enter=True)
+		elif kind == 'checkbox':
+			desired = set(clean)
+			pos_now = current
+			for pos, opt in enumerate(options):
+				if bool(opt.get('checked')) == (pos in desired):
+					continue
+				delta = pos - pos_now
+				if delta > 0:
+					self.send_keys(session_id, ['Down'] * delta)
+				elif delta < 0:
+					self.send_keys(session_id, ['Up'] * (-delta))
+				self.send_keys(session_id, ['Space'])
+				pos_now = pos
+				out = self.capture(session_id)
+			self.send_keys(session_id, ['Enter'])
+			out = self.capture(session_id)
+		else:  # cursor menu
+			target = clean[0]
+			delta = target - current
+			if delta > 0:
+				self.send_keys(session_id, ['Down'] * delta)
+			elif delta < 0:
+				self.send_keys(session_id, ['Up'] * (-delta))
+			out = self.send_keys(session_id, ['Enter'])
+		fresh = self.get_session(session_id) or rec
+		self._append_event(fresh, {
+			'type': 'selection_applied', 'ts': time.time(), 'source': source, 'kind': kind,
+			'indexes': clean, 'labels': [options[p]['label'] for p in clean],
+		})
+		return out
+
 	def classify(self, text: str, state: str = '') -> dict:
 		lines = self._plain_tail(text)
 		goal = self._matched_lines(lines, self._GOAL_PATTERNS)
@@ -1101,8 +1261,11 @@ class AgentTerminalManager:
 			reason = 'error signal in output'
 		elif state in ('done', 'error', 'stalled', 'looping'):
 			reason = state
+		opt_info = self.parse_options(lines)
 		return {'waiting': self._matched_lines(lines, self._WAITING_PATTERNS), 'goal': goal,
-		        'done': done, 'error': error, 'reason': reason, 'tail_lines': lines[-8:]}
+		        'done': done, 'error': error, 'reason': reason, 'tail_lines': lines[-8:],
+		        'options': opt_info['options'], 'choice_kind': opt_info['kind'],
+		        'multiple': opt_info['multiple']}
 
 	def _auto_actions_last_hour(self, rec: dict) -> int:
 		cutoff = time.time() - 3600
@@ -1209,6 +1372,50 @@ class AgentTerminalManager:
 		r'rm\s+-[a-z]*r|mkfs\b|dd\s+if=|>\s*/dev/|git\s+push\b.*(--force|-f\b)|drop\s+(database|table)|'
 		r'\bshutdown\b|\breboot\b|kill\s+-9|chmod\s+-R\s+777|:\s*>\s*/', re.I)
 
+	def log_supervisor_decision(self, session_id: str, decision: dict, outcome: str) -> dict | None:
+		"""Persist one supervisor decision + outcome (the supervisor audit log)."""
+		try:
+			log_id = f'sup-{uuid.uuid4().hex[:10]}'
+			now = time.time()
+			opts = decision.get('_options') or []
+			indexes = decision.get('option_indexes') or []
+			labels = [str(opts[p].get('label') or '') for p in indexes
+			          if isinstance(p, int) and 0 <= p < len(opts)]
+			text = str(decision.get('text') or '') or ', '.join(labels)
+			with _LOCK, self._connect() as conn:
+				conn.execute(
+					'INSERT INTO supervisor_log(id, ts, session_id, model, action, outcome, text, key, '
+					'option_indexes, choice_kind, confidence, reason, blocked) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+					(log_id, float(decision.get('ts') or now), session_id,
+					 str(decision.get('model') or '')[:200], str(decision.get('action') or 'none')[:40],
+					 outcome[:40], text[:500], str(decision.get('key') or '')[:40],
+					 json.dumps(indexes), str(decision.get('choice_kind') or '')[:40],
+					 float(decision.get('confidence') or 0), str(decision.get('reason') or '')[:500],
+					 1 if decision.get('blocked') else 0))
+			return {'id': log_id, 'ts': now, 'session_id': session_id, 'outcome': outcome, **decision}
+		except Exception:
+			return None
+
+	def list_supervisor_log(self, session_id: str | None = None, limit: int = 100) -> list[dict]:
+		limit = max(1, min(500, int(limit or 100)))
+		with self._connect() as conn:
+			if session_id:
+				rows = conn.execute(
+					'SELECT * FROM supervisor_log WHERE session_id = ? ORDER BY ts DESC LIMIT ?',
+					(session_id, limit)).fetchall()
+			else:
+				rows = conn.execute(
+					'SELECT * FROM supervisor_log ORDER BY ts DESC LIMIT ?', (limit,)).fetchall()
+		out = []
+		for r in rows:
+			d = dict(r)
+			try:
+				d['option_indexes'] = json.loads(d.get('option_indexes') or '[]')
+			except Exception:
+				d['option_indexes'] = []
+			out.append(d)
+		return out
+
 	def _supervisor_model_for(self, rec: dict) -> str:
 		if rec.get('supervisor_model'):
 			return str(rec['supervisor_model'])
@@ -1235,16 +1442,19 @@ class AgentTerminalManager:
 		except Exception:
 			return None
 
-	def _validate_supervisor_decision(self, raw, rec: dict) -> dict:
+	def _validate_supervisor_decision(self, raw, rec: dict, options_info: dict | None = None) -> dict:
 		threshold = rec.get('supervisor_threshold')
 		threshold = 0.75 if threshold is None else min(1.0, max(0.0, float(threshold)))
+		options = (options_info or {}).get('options') or []
+		multiple = bool((options_info or {}).get('multiple'))
 		decision = {'action': 'none', 'text': '', 'key': '', 'confidence': 0.0,
 		            'reason': 'unparseable supervisor response', 'threshold': threshold,
-		            'blocked': False, 'model': ''}
+		            'blocked': False, 'model': '', 'option_indexes': [],
+		            'choice_kind': (options_info or {}).get('kind') or ''}
 		if not isinstance(raw, dict):
 			return decision
 		action = str(raw.get('action') or 'none').strip().lower()
-		if action not in ('send_text', 'send_key', 'none'):
+		if action not in ('send_text', 'send_key', 'select_options', 'none'):
 			action = 'none'
 		text = str(raw.get('text') or '')[:500]
 		key = str(raw.get('key') or '')
@@ -1254,52 +1464,99 @@ class AgentTerminalManager:
 			conf = min(1.0, max(0.0, float(raw.get('confidence') or 0)))
 		except (TypeError, ValueError):
 			conf = 0.0
+		indexes: list[int] = []
 		blocked = bool(self._SUPERVISOR_BLOCK_RE.search(text))
+		if action == 'select_options':
+			raw_indexes = raw.get('option_indexes') or raw.get('indexes') or raw.get('options') or []
+			if isinstance(raw_indexes, (int, str)):
+				raw_indexes = [raw_indexes]
+			for item in raw_indexes if isinstance(raw_indexes, list) else []:
+				try:
+					pos = int(item)
+				except (TypeError, ValueError):
+					continue
+				if 0 <= pos < len(options) and pos not in indexes:
+					indexes.append(pos)
+			if not indexes or not options:
+				action = 'none'
+			elif len(indexes) > 1 and not multiple:
+				action = 'none'
+			elif any(self._SUPERVISOR_BLOCK_RE.search(options[p].get('label') or '') for p in indexes):
+				action = 'none'
+				blocked = True
+			text = ', '.join(options[p].get('label') or '' for p in indexes)
 		if blocked:
 			action = 'none'
 		if action == 'send_text' and not text.strip():
 			action = 'none'
 		decision.update({'action': action, 'text': text, 'key': key, 'confidence': conf,
-		                 'reason': str(raw.get('reason') or '')[:300], 'blocked': blocked})
+		                 'reason': str(raw.get('reason') or '')[:300], 'blocked': blocked,
+		                 'option_indexes': indexes})
 		return decision
 
 	def _decide_supervisor(self, rec: dict, tail_lines: list[str]) -> dict:
+		options_info = self.parse_options(tail_lines)
 		context = {
 			'session': {k: rec.get(k) for k in ('id', 'label', 'kind', 'cwd', 'branch', 'state')},
 			'classification': self.classify('\n'.join(tail_lines), rec.get('state') or ''),
 			'tail_lines': tail_lines,
 			'screen': '\n'.join(tail_lines),
 			'events': (rec.get('events') or [])[-5:],
+			'options': options_info['options'],
+			'choice_kind': options_info['kind'],
+			'multiple': options_info['multiple'],
 		}
 		model = self._supervisor_model_for(rec)
 		if self.supervisor_fn is not None:
 			raw = self.supervisor_fn(context)
-			decision = self._validate_supervisor_decision(raw, rec)
+			decision = self._validate_supervisor_decision(raw, rec, options_info)
 			decision['model'] = model or 'injected-fn'
+			decision['_options'] = options_info['options']
 			return decision
 		if self._supervisor_llm is None or self._supervisor_llm_model != model:
 			from core.ai_engine import OllamaModel
 			self._supervisor_llm = OllamaModel(model_name=model or None)
 			self._supervisor_llm_model = model
+		options_section = ''
+		if options_info['options']:
+			lines_txt = []
+			for o in options_info['options']:
+				marks = []
+				if o.get('highlighted'):
+					marks.append('currently highlighted')
+				if options_info['kind'] == 'checkbox':
+					marks.append('checked' if o.get('checked') else 'unchecked')
+				lines_txt.append(f"  {o['index']}: {o['label']}" + (f" ({', '.join(marks)})" if marks else ''))
+			options_section = (
+				f"\nList choice detected (kind={options_info['kind']}, multiple={options_info['multiple']}):\n"
+				+ '\n'.join(lines_txt) + '\n'
+				'For a list choice use action "select_options" with option_indexes chosen from the indexes above: '
+				'exactly one index for a single choice, one or more only when multiple is true. '
+				'Never invent an index that is not listed.\n'
+			)
 		prompt = (
 			'You are the supervisory agent watching another coding agent\'s terminal in Thuon. '
 			'The agent has paused and may be waiting for a decision.\n'
 			f"Session: {context['session']}\n"
 			f"Why Thuon flagged it: {context['classification'].get('reason') or 'waiting'}\n"
 			'Recent screen (plain text):\n---\n' + context['screen'][-4000:] + '\n---\n'
+			+ options_section +
 			'Decide the SINGLE next input that safely continues the work.\n'
 			'Rules:\n'
 			'- Routine permissions (run tests, read files, edit files, proceed/continue prompts): approve '
 			'with the shortest appropriate input (usually "y", "yes", "proceed", or Enter).\n'
+			'- List choices ("select an option", numbered menus, arrow-key menus, checkbox lists): prefer '
+			'action "select_options" with the option_indexes above over arrow keys.\n'
 			'- If the agent asks a real question you cannot answer from this screen, use action "none" (escalate to the human).\n'
 			'- NEVER approve destructive or irreversible actions: deleting files/data, force-push, publishing, '
 			'sending messages or payments, rm -rf, dropping databases. For those, action "none".\n'
 			'- If a goal shows paused, you may send "/goal resume" as text.\n'
 			'- confidence is how sure you are this exact input is correct and safe; be honest.\n'
-			'Reply with ONLY JSON: {"action":"send_text"|"send_key"|"none","text":"...","key":"Enter|C-c|Tab|Up|Down","confidence":0.0,"reason":"short"}'
+			'Reply with ONLY JSON: {"action":"send_text"|"send_key"|"select_options"|"none","text":"...","key":"Enter|C-c|Tab|Up|Down","option_indexes":[0],"confidence":0.0,"reason":"short"}'
 		)
 		raw_text = self._supervisor_llm.generate_text(prompt)
-		decision = self._validate_supervisor_decision(self._parse_supervisor_json(raw_text), rec)
+		decision = self._validate_supervisor_decision(self._parse_supervisor_json(raw_text), rec, options_info)
+		decision['_options'] = options_info['options']
 		decision['model'] = model or getattr(self._supervisor_llm, 'model_name', '')
 		return decision
 
@@ -1308,6 +1565,7 @@ class AgentTerminalManager:
 		sid = full['id']
 		fresh = self.get_session(sid) or full
 		decision = self._decide_supervisor(fresh, tail_lines)
+		decision['ts'] = now
 		ev_base = {'ts': now, 'model': decision.get('model') or '', 'confidence': decision.get('confidence'),
 		           'reason': decision.get('reason') or '', 'supervisor_action': decision.get('action')}
 		self._append_event(fresh, {'type': 'supervisor_decision', **ev_base,
@@ -1318,26 +1576,34 @@ class AgentTerminalManager:
 			self._append_event(self.get_session(sid) or fresh,
 			                   {'type': 'supervisor_escalated', **ev_base,
 			            'label': 'blocked destructive action' if decision.get('blocked') else 'low confidence / no action'})
+			self.log_supervisor_decision(sid, decision, 'blocked' if decision.get('blocked') else 'escalated')
 			return 'escalate'
 		if fresh.get('supervisor_dry_run'):
 			self._append_event(self.get_session(sid) or fresh,
 			                   {'type': 'supervisor_suggestion', **ev_base,
 			            'text_preview': (decision.get('text') or '')[:120]})
+			self.log_supervisor_decision(sid, decision, 'dry_run')
 			if actions is not None:
 				actions.append({'session_id': sid, 'action': 'supervisor_dry_run'})
 			return 'escalate'
 		if not self._under_auto_cap(fresh):
 			self._append_event(self.get_session(sid) or fresh,
 			                   {'type': 'supervisor_escalated', **ev_base, 'label': 'hourly autopilot cap reached'})
+			self.log_supervisor_decision(sid, decision, 'capped')
 			return 'escalate'
 		self._last_auto[sid] = now
-		if decision['action'] == 'send_text':
+		if decision['action'] == 'select_options':
+			self.apply_selection(sid, decision.get('option_indexes') or [],
+			                     source='supervisor', options=decision.get('_options'),
+			                     kind=decision.get('choice_kind') or '')
+		elif decision['action'] == 'send_text':
 			self.prompt(sid, decision['text'], enter=True)
 		else:
 			self.send_keys(sid, [decision.get('key') or 'Enter'])
 		self._append_event(self.get_session(sid) or fresh,
 		                   {'type': 'supervisor_sent', **ev_base,
 		            'text_preview': (decision.get('text') or decision.get('key') or '')[:120]})
+		self.log_supervisor_decision(sid, decision, 'sent')
 		if actions is not None:
 			actions.append({'session_id': sid, 'action': 'supervisor_sent'})
 		return 'sent'
@@ -1352,8 +1618,12 @@ class AgentTerminalManager:
 		def _work() -> str:
 			try:
 				result = self._supervise(self.get_session(sid) or full, tail_lines, time.time(), actions)
-			except Exception:
+			except Exception as exc:
 				result = 'escalate'
+				self.log_supervisor_decision(sid, {
+					'action': 'none', 'confidence': 0, 'reason': f'supervisor error: {exc}'[:300],
+					'model': self._supervisor_model_for(full), 'ts': time.time(),
+				}, 'error')
 			finally:
 				self._supervising.discard(sid)
 			return result
@@ -1409,6 +1679,8 @@ class AgentTerminalManager:
 			goal_lines = [ln for ln in goal_lines
 			              if ln.lstrip('❯>· ').strip().lower() != '/goal resume']
 			wait_lines = self._matched_lines(lines, self._WAITING_PATTERNS)
+			opt_info = self.parse_options(lines)
+			opt_key = str(hash((opt_info['kind'], tuple(o['label'] for o in opt_info['options'])))) if opt_info['options'] else ''
 			done_lines = self._matched_lines(lines, self._DONE_PATTERNS)
 			error_lines = self._matched_lines(lines, self._ERROR_PATTERNS)
 			nonempty_tail = [ln for ln in lines if ln.strip()]
@@ -1455,13 +1727,15 @@ class AgentTerminalManager:
 				self._goal_notified.pop(sid, None)
 				self._supervisor_seen.pop(sid, None)
 
-			# Critical decision pending (pattern or hook) -> waiting/red border.
-			if wait_lines or state == 'waiting':
+			# Critical decision pending (pattern, hook, or a trailing list
+			# choice on a supervisor-enabled session) -> waiting/red border.
+			if wait_lines or state == 'waiting' or (full.get('supervisor_enabled') and opt_info['options']):
 				# AI supervisor: let the model read the pane and decide first.
+				sup_key = wait_key if wait_lines else opt_key
 				if (full.get('supervisor_enabled') and not paused and self._under_auto_cap(full)
 						and sid not in self._supervising
-						and self._supervisor_seen.get(sid) != wait_key):
-					self._supervisor_seen[sid] = wait_key
+						and self._supervisor_seen.get(sid) != sup_key):
+					self._supervisor_seen[sid] = sup_key
 					tail40 = self._plain_tail(text, 40)
 					if self._start_supervisor(full, tail40, now, actions) == 'sent':
 						continue

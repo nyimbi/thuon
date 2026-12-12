@@ -2856,6 +2856,15 @@ def create_app() -> Flask:
 		except Exception as exc:
 			return _term_error(exc)
 
+	@app.route('/api/agent-terminals/<session_id>/select-options', methods=['POST'])
+	def agent_terminal_select_options(session_id):
+		body = request.get_json(force=True, silent=True) or {}
+		try:
+			return jsonify(_term_manager().apply_selection(
+				session_id, list(body.get('indexes') or []), source='manual'))
+		except Exception as exc:
+			return _term_error(exc)
+
 	@app.route('/api/agent-terminals/<session_id>/interrupt', methods=['POST'])
 	def agent_terminal_interrupt(session_id):
 		try:
@@ -3017,6 +3026,25 @@ def create_app() -> Flask:
 		if art is None:
 			return jsonify({'error': 'Project not found'}), 404
 		return jsonify(art), 201
+
+	@app.route('/api/agent-terminals/supervisor-log', methods=['GET'])
+	def agent_supervisor_log_all():
+		try:
+			entries = _term_manager().list_supervisor_log(
+				request.args.get('session_id') or None,
+				limit=int(request.args.get('limit') or 100))
+			return jsonify({'entries': entries})
+		except Exception as exc:
+			return _term_error(exc)
+
+	@app.route('/api/agent-terminals/<session_id>/supervisor-log', methods=['GET'])
+	def agent_terminal_supervisor_log(session_id):
+		try:
+			entries = _term_manager().list_supervisor_log(
+				session_id, limit=int(request.args.get('limit') or 100))
+			return jsonify({'session_id': session_id, 'entries': entries})
+		except Exception as exc:
+			return _term_error(exc)
 
 	@app.route('/api/agent-terminals/<session_id>/attachments', methods=['POST'])
 	def agent_terminal_attachment(session_id):

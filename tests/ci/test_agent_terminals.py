@@ -422,6 +422,128 @@ class TestSupervisor:
 		assert decision['confidence'] == 0.9
 
 
+class TestListChoices:
+	CURSOR_PANE = 'Do you want to proceed?\n❯ 1. Yes, proceed\n  2. No, stop\n  3. Ask me later\n'
+	NUMBERED_PANE = 'Choose a model [y/n]?\n1. fast\n2. thorough\n'
+	CHECK_PANE = 'Select features:\n❯ ☑ alpha\n  ☐ beta\n  ☑ gamma\n'
+
+	def _keys(self, runner):
+		return [tok for c in runner.calls if 'send-keys' in c for tok in c
+		        if tok in ('Down', 'Up', 'Space', 'Enter', 'BSpace')]
+
+	def test_parse_kinds(self, tmp_path):
+		mgr = AgentTerminalManager(tmp_path / 'db.sqlite', runner=_FakeRunner())
+		cursor = mgr.parse_options(self.CURSOR_PANE.splitlines())
+		assert cursor['kind'] == 'cursor' and cursor['options'][0]['highlighted']
+		assert [o['label'] for o in cursor['options']] == ['Yes, proceed', 'No, stop', 'Ask me later']
+		numbered = mgr.parse_options(self.NUMBERED_PANE.splitlines())
+		assert numbered['kind'] == 'numbered' and numbered['options'][1]['number'] == 2
+		check = mgr.parse_options(self.CHECK_PANE.splitlines())
+		assert check['kind'] == 'checkbox' and check['multiple'] is True
+		assert [o['checked'] for o in check['options']] == [True, False, True]
+		# Numbered prose that is not a trailing choice is not a menu.
+		prose = mgr.parse_options(['Summary:', '1. did a thing', '2. did another', 'and that is all.'])
+		assert prose['options'] == []
+		cls = mgr.classify(self.CURSOR_PANE)
+		assert cls['choice_kind'] == 'cursor' and len(cls['options']) == 3
+
+	def test_apply_numbered_sends_number(self, tmp_path):
+		runner = _FakeRunner()
+		runner.pane_text = self.NUMBERED_PANE
+		mgr = AgentTerminalManager(tmp_path / 'db.sqlite', runner=runner)
+		rec = mgr.create_session(kind='shell', cwd=str(tmp_path))
+		mgr.apply_selection(rec['id'], [1])
+		sent = ' '.join(' '.join(c) for c in runner.calls if 'send-keys' in c)
+		assert "'2'" in sent or ' 2' in sent
+		assert 'Enter' in self._keys(runner)
+
+	def test_apply_cursor_moves_and_confirms(self, tmp_path):
+		runner = _FakeRunner()
+		runner.pane_text = self.CURSOR_PANE
+		mgr = AgentTerminalManager(tmp_path / 'db.sqlite', runner=runner)
+		rec = mgr.create_session(kind='shell', cwd=str(tmp_path))
+		mgr.apply_selection(rec['id'], [2])
+		assert self._keys(runner) == ['Down', 'Down', 'Enter']
+
+	def test_apply_checkbox_toggles_to_exact_set(self, tmp_path):
+		runner = _FakeRunner()
+		runner.pane_text = self.CHECK_PANE
+		mgr = AgentTerminalManager(tmp_path / 'db.sqlite', runner=runner)
+		rec = mgr.create_session(kind='shell', cwd=str(tmp_path))
+		mgr.apply_selection(rec['id'], [1])  # only beta: untick alpha+gamma, tick beta
+		assert self._keys(runner) == ['Space', 'Down', 'Space', 'Down', 'Space', 'Enter']
+
+	def test_supervisor_selects_from_cursor_menu(self, tmp_path):
+		runner = _FakeRunner()
+		runner.pane_text = self.CURSOR_PANE
+		mgr = AgentTerminalManager(tmp_path / 'db.sqlite', runner=runner)
+		rec = mgr.create_session(kind='claude', cwd=str(tmp_path), supervisor_enabled=True)
+		seen = {}
+		def fn(context):
+			seen.update(context)
+			return {'action': 'select_options', 'option_indexes': [1], 'confidence': 0.9, 'reason': 'proceed is safe'}
+		mgr.supervisor_fn = fn
+		assert 'supervisor_sent' in [a['action'] for a in mgr.poll_once()]
+		assert seen['choice_kind'] == 'cursor' and len(seen['options']) == 3
+		assert self._keys(runner) == ['Down', 'Enter']
+		log = mgr.list_supervisor_log(rec['id'])
+		assert len(log) == 1 and log[0]['outcome'] == 'sent'
+		assert log[0]['option_indexes'] == [1] and log[0]['choice_kind'] == 'cursor'
+		assert log[0]['reason'] == 'proceed is safe' and log[0]['confidence'] == 0.9
+
+	def test_supervisor_triggers_on_pure_list_choice(self, tmp_path):
+		# No [y/n] or other waiting pattern — the trailing numbered menu
+		# alone (agent blocked on read) must trigger the supervisor.
+		runner = _FakeRunner()
+		runner.pane_text = 'Choose a model:\n1. fast\n2. thorough\n'
+		mgr = AgentTerminalManager(tmp_path / 'db.sqlite', runner=runner)
+		rec = mgr.create_session(kind='shell', cwd=str(tmp_path), supervisor_enabled=True)
+		mgr.supervisor_fn = lambda ctx: {'action': 'select_options', 'option_indexes': [1],
+		                                 'confidence': 0.9, 'reason': 'thorough is safer'}
+		assert 'supervisor_sent' in [a['action'] for a in mgr.poll_once()]
+		sent = ' '.join(' '.join(c) for c in runner.calls if 'send-keys' in c)
+		assert ' 2' in sent
+		log = mgr.list_supervisor_log(rec['id'])
+		assert log[0]['outcome'] == 'sent' and log[0]['choice_kind'] == 'numbered'
+
+	def test_supervisor_out_of_range_index_escalates(self, tmp_path):
+		runner = _FakeRunner()
+		runner.pane_text = self.CURSOR_PANE
+		mgr = AgentTerminalManager(tmp_path / 'db.sqlite', runner=runner)
+		rec = mgr.create_session(kind='claude', cwd=str(tmp_path), supervisor_enabled=True)
+		mgr.supervisor_fn = lambda ctx: {'action': 'select_options', 'option_indexes': [9],
+		                                 'confidence': 0.99, 'reason': 'nope'}
+		actions = mgr.poll_once()
+		assert 'supervisor_sent' not in [a['action'] for a in actions]
+		assert mgr.get_session(rec['id'])['state'] == 'waiting'
+		assert mgr.list_supervisor_log(rec['id'])[0]['outcome'] == 'escalated'
+
+
+class TestSupervisorLog:
+	def test_sent_and_escalated_rows_persist(self, tmp_path):
+		runner = _FakeRunner()
+		runner.pane_text = 'Proceed? [y/n]\n'
+		mgr = AgentTerminalManager(tmp_path / 'db.sqlite', runner=runner)
+		rec = mgr.create_session(kind='claude', cwd=str(tmp_path), supervisor_enabled=True)
+		mgr.supervisor_fn = lambda ctx: {'action': 'send_text', 'text': 'y', 'confidence': 0.95,
+		                                 'reason': 'routine permission'}
+		mgr.poll_once()
+		log = mgr.list_supervisor_log(rec['id'])
+		assert len(log) == 1
+		assert log[0]['outcome'] == 'sent' and log[0]['action'] == 'send_text'
+		assert log[0]['text'] == 'y' and log[0]['reason'] == 'routine permission'
+
+	def test_dry_run_and_blocked_rows(self, tmp_path):
+		runner = _FakeRunner()
+		runner.pane_text = 'Proceed? [y/n]\n'
+		mgr = AgentTerminalManager(tmp_path / 'db.sqlite', runner=runner)
+		rec = mgr.create_session(kind='claude', cwd=str(tmp_path), supervisor_enabled=True,
+		                         supervisor_dry_run=True)
+		mgr.supervisor_fn = lambda ctx: {'action': 'send_text', 'text': 'y', 'confidence': 0.95, 'reason': 'ok'}
+		mgr.poll_once()
+		assert mgr.list_supervisor_log(rec['id'])[0]['outcome'] == 'dry_run'
+
+
 class TestCapabilityWrapper:
 	def test_wrapper_delegates(self, monkeypatch):
 		from capabilities.agent_terminal import AgentTerminal
@@ -570,7 +692,8 @@ class TestTerminalsPage:
 		               'id="termInspector"', 'id="directToggle"', 'nf-matrix', 'data-quick',
 		               'id="termShowTrash"', 'id="termMobileSelect"', 'id="pathMenu"',
 		               'id="snippetToggle"', 'id="snippetMenu"', 'data-snippet',
-		               'id="apSupervisor"', 'id="apSupThreshold"', 'id="apSupDry"', 'id="nfSupervisor"'):
+		               'id="apSupervisor"', 'id="apSupThreshold"', 'id="apSupDry"', 'id="nfSupervisor"',
+		               'id="supervisorLogList"', 'id="termOptionChips"', '_renderOptionChips', 'loadSupervisorLog'):
 			assert marker in html, marker
 
 	def test_templates_rules_doctor_export_endpoints(self, tmp_path, monkeypatch):

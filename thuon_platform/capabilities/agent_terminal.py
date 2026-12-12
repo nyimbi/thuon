@@ -133,6 +133,15 @@ class AgentTerminal:
 		return {'status': 'success', 'session_id': session_id,
 		        'log_tail': (self.manager.log_text(session_id) or '')[-20000:]}
 
+	def select_options(self, session_id: str, indexes: list = None) -> dict:
+		require_text(session_id=session_id)
+		rec = self.manager.apply_selection(session_id, list(indexes or []), source='capability')
+		return {'status': 'success', 'session_id': session_id, 'state': rec.get('state')}
+
+	def supervisor_log(self, session_id: str = '') -> dict:
+		entries = self.manager.list_supervisor_log(session_id or None)
+		return {'status': 'success', 'count': len(entries), 'entries': entries}
+
 	def resume_session(self, session_id: str) -> dict:
 		require_text(session_id=session_id)
 		rec = self.manager.resume(session_id)

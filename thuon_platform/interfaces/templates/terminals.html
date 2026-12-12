@@ -94,6 +94,7 @@
 .term-quick { display: none; background: rgba(229,72,77,.12); border-top-color: var(--red); }
 .term-quick.show { display: flex; }
 .term-quick .t-btn { border-color: var(--red); color: var(--red); font-weight: 650; }
+.term-quick button.sel { background: var(--red); color: #fff; }
 .term-search-results { display: none; flex-basis: 100%; max-height: 130px; overflow-y: auto; }
 .term-search-results.show { display: block; }
 .term-search-hit {
@@ -342,6 +343,8 @@
         <button type="button" class="t-btn" data-quick="proceed">Proceed</button>
         <button type="button" class="t-btn" data-quick="continue">Continue</button>
         <button type="button" class="t-btn" data-quick="/goal resume">/goal resume</button>
+        <div id="termOptionChips" style="display:flex;gap:6px;flex-wrap:wrap;flex-basis:100%;align-items:center"></div>
+        <button type="button" class="t-btn" id="termSubmitChoice" style="display:none">Submit choice</button>
       </div>
       <div class="term-alert" id="termAlert" role="alert">⚠ This agent needs a decision — answer it in the prompt box below (or wait for auto-continue / auto /goal resume).</div>
       <pre class="term-screen" id="termScreen" aria-label="Terminal output" tabindex="0"></pre>
@@ -437,6 +440,8 @@
         <div class="term-panel-body" style="margin-top:10px">
           <div class="term-inspector" id="termInspector">Select a session.</div>
           <div class="term-timeline" id="termTimeline"></div>
+          <div style="font-size:11px;font-weight:650;color:var(--text-secondary)">Supervisor decision log — every choice the AI supervisor made and why</div>
+          <div class="term-mini-list" id="supervisorLogList"><div style="color:var(--text-muted)">No supervisor decisions yet for this session.</div></div>
           <label style="font-size:11px;font-weight:650;color:var(--text-secondary)" for="termScratch">Shared scratchpad for this directory (saved locally)</label>
           <textarea class="t-input" id="termScratch" rows="2" placeholder="Notes every agent in this directory can be pointed at…" style="resize:vertical"></textarea>
         </div>
@@ -730,6 +735,8 @@ function selectSession(id) {
   _histIdx = -1;
   loadFollowups();
   loadRules();
+  _supLogLastTs = 0;
+  loadSupervisorLog();
   refreshScreen();
   startPoll();
   if (!_readonly) setTimeout(() => promptEl.focus({ preventScroll: true }), 50);
@@ -825,6 +832,10 @@ function _renderInspector(s) {
   ];
   const show = (label, arr) => { if (arr && arr.length) lines.push(label + ': ' + arr.slice(0, 3).join(' | ')); };
   show('waiting lines', c.waiting); show('goal lines', c.goal); show('done lines', c.done); show('error lines', c.error);
+  if (c.options && c.options.length) {
+    lines.push('list choice (' + (c.choice_kind || '?') + (c.multiple ? ', multiple' : ', single') + '):');
+    c.options.forEach(o => lines.push('  ' + o.index + ': ' + o.label + (o.highlighted ? ' ← highlighted' : '') + (c.choice_kind === 'checkbox' ? (o.checked ? ' [checked]' : ' [ ]') : '')));
+  }
   if (_gitFor === s.id && _gitText) lines.push('', _gitText);
   el.textContent = lines.join('\n');
   const tl = document.getElementById('termTimeline');
@@ -855,7 +866,7 @@ async function refreshScreen() {
     const attn = s.needs_attention === true || _ATTN.includes(s.state);
     screenEl.className = 'term-screen' + (s.state ? ' ' + s.state : '');
     document.getElementById('termAlert').classList.toggle('show', waiting);
-    document.getElementById('termQuick').classList.toggle('show', waiting || (s.classification && s.classification.goal && s.classification.goal.length));
+    document.getElementById('termQuick').classList.toggle('show', waiting || (s.classification && s.classification.goal && s.classification.goal.length) || (s.classification && s.classification.options && s.classification.options.length));
     if (s.state !== _lastState) {
       if (_lastState) _announce((s.label || s.kind) + ' is now ' + s.state);
       _lastState = s.state || '';
@@ -905,6 +916,9 @@ async function refreshScreen() {
       if (document.getElementById('termSearch').value.trim()) runSearch(false);
     }
     _renderInspector(s);
+    _renderOptionChips(s.classification);
+    const _supTs = Math.max(0, ...(s.events || []).filter(e => String(e.type || '').startsWith('supervisor')).map(e => e.ts || 0));
+    if (_supTs > _supLogLastTs) { _supLogLastTs = _supTs; loadSupervisorLog(); }
     if (_gitFor !== s.id || _pollCount % 10 === 0) loadGitStatus(s);
     if (_compare.size) refreshCompare();
     _updateBadges();
@@ -1645,6 +1659,71 @@ document.addEventListener('keydown', e => {
 });
 loadTemplates();
 applyPrefs();
+
+/* ── List-choice chips + supervisor decision log ───────────────────────── */
+let _optSig = '';
+let _optMultiple = false;
+let _optChosen = new Set();
+let _supLogLastTs = 0;
+function _renderOptionChips(cls) {
+  const box = document.getElementById('termOptionChips');
+  const submit = document.getElementById('termSubmitChoice');
+  if (!box) return;
+  const opts = (cls && cls.options) || [];
+  const sig = JSON.stringify([cls && cls.choice_kind, cls && cls.multiple, opts.map(o => [o.label, o.checked, o.highlighted])]);
+  if (sig === _optSig) return;
+  _optSig = sig;
+  _optMultiple = !!(cls && cls.multiple);
+  _optChosen = new Set();
+  box.innerHTML = opts.length
+    ? '<span style="font-weight:650">Choose:</span>' + opts.map(o =>
+        '<button type="button" class="t-btn" data-opt-index="' + o.index + '">' +
+        _esc((o.number != null ? o.number + '. ' : '') + o.label) +
+        (o.highlighted ? ' ←' : '') + (cls.choice_kind === 'checkbox' ? (o.checked ? ' ☑' : ' ☐') : '') + '</button>').join('')
+    : '';
+  submit.style.display = (opts.length && _optMultiple) ? '' : 'none';
+}
+async function _applySelection(indexes) {
+  try {
+    await _j('/api/agent-terminals/' + _selected + '/select-options', _post({ indexes }));
+    showToast('Selection submitted', '✓');
+    _optSig = '';
+    refreshScreen();
+  } catch (e) { showToast(e.message, '✗'); }
+}
+document.getElementById('termOptionChips').addEventListener('click', e => {
+  const btn = e.target.closest('[data-opt-index]');
+  if (!btn || !_selected) return;
+  const idx = parseInt(btn.dataset.optIndex, 10);
+  if (_optMultiple) {
+    if (_optChosen.has(idx)) { _optChosen.delete(idx); btn.classList.remove('sel'); }
+    else { _optChosen.add(idx); btn.classList.add('sel'); }
+  } else {
+    _applySelection([idx]);
+  }
+});
+document.getElementById('termSubmitChoice').addEventListener('click', () => {
+  if (_selected && _optChosen.size) _applySelection([..._optChosen]);
+});
+async function loadSupervisorLog() {
+  const box = document.getElementById('supervisorLogList');
+  if (!box) return;
+  if (!_selected) { box.innerHTML = '<div style="color:var(--text-muted)">Select a session.</div>'; return; }
+  try {
+    const d = await _j('/api/agent-terminals/' + _selected + '/supervisor-log?limit=30');
+    const entries = d.entries || [];
+    box.innerHTML = entries.length ? entries.map(en => {
+      const when = en.ts ? new Date(en.ts * 1000).toLocaleTimeString() : '';
+      const what = en.text ? ('“' + _esc(en.text) + '”') : (en.key ? 'key ' + _esc(en.key) : '');
+      const opts = (en.option_indexes && en.option_indexes.length) ? (' · options [' + en.option_indexes.join(', ') + ']') : '';
+      return '<div class="term-mini-row"><strong>' + _esc(en.action) + '</strong>' +
+        '<span style="font-weight:650;color:' + (en.outcome === 'sent' ? 'var(--green)' : en.outcome === 'blocked' ? 'var(--red)' : 'var(--amber)') + '">' + _esc(en.outcome) + '</span>' +
+        '<span>conf ' + (en.confidence != null ? en.confidence : '—') + '</span>' +
+        (what ? '<span>' + what + '</span>' : '') + _esc(opts) +
+        '<span style="flex-basis:100%;color:var(--text-muted)">' + _esc(when) + ' · ' + _esc(en.reason || '') + ' · ' + _esc(en.model || '') + '</span></div>';
+    }).join('') : '<div style="color:var(--text-muted)">No supervisor decisions yet for this session. Enable “AI supervisor on pause” in the Autopilot bar.</div>';
+  } catch (_) {}
+}
 
 /* New session */
 document.getElementById('termNewToggle').addEventListener('click', () => {
