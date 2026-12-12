@@ -3120,6 +3120,7 @@ def create_app() -> Flask:
 
 	@app.route('/settings/company')
 	def company_settings():
+		from core.company_kb_guide import KB_GUIDES, file_status
 		from core.company_profile import get_company_profile
 		profile = get_company_profile()
 		files   = profile.list_files()
@@ -3128,8 +3129,31 @@ def create_app() -> Flask:
 			# Never pass a caller-supplied path through to the filesystem.
 			selected = files[0] if files else ''
 		content  = profile.get_file(selected) if selected else ''
+		stats = {f: file_status(profile.get_file(f)) for f in files}
+		stub_count = sum(1 for s in stats.values() if s != 'filled')
 		return render_template('company_settings.html',
-		                       files=files, selected=selected, content=content)
+		                       files=files, selected=selected, content=content,
+		                       guides=KB_GUIDES, guide=KB_GUIDES.get(selected),
+		                       file_stats=stats, stub_count=stub_count)
+
+	@app.route('/api/settings/company/extract', methods=['POST'])
+	def company_extract():
+		from core.company_kb_guide import extract_company_fields, fetch_company_pages
+		body = request.get_json(force=True, silent=True) or {}
+		url = str(body.get('url') or '').strip()
+		if not url:
+			return jsonify({'error': 'url is required'}), 400
+		text, pages, warnings = fetch_company_pages(url)
+		if not text:
+			return jsonify({'error': 'Could not fetch that website', 'warnings': warnings}), 502
+		ai = _get_services().get('ai_engine')
+		fields, extract_warnings, status = extract_company_fields(text, ai)
+		return jsonify({
+			'fields': fields,
+			'pages_fetched': pages,
+			'status': status,
+			'warnings': warnings + extract_warnings,
+		})
 
 	@app.route('/api/settings/company/<filename>', methods=['POST'])
 	def save_company_file(filename):

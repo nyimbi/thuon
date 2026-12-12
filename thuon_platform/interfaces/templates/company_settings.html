@@ -27,20 +27,55 @@
 .editor-area { flex:1; padding:0; }
 .editor-area textarea { width:100%; height:600px; background:var(--bg-void); border:none; border-radius:0; color:var(--text-primary); font-family:'JetBrains Mono',monospace; font-size:12.5px; line-height:1.7; padding:20px; resize:none; outline:none; }
 .save-indicator { font-size:11.5px; color:var(--green); display:none; }
+.kb-banner {
+  display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap;
+  border:1px solid var(--accent); background:var(--accent-dim); border-radius:var(--r-md);
+  padding:12px 16px; margin-bottom:18px; font-size:13px; color:var(--text-primary);
+}
+.kb-banner a { color:var(--accent); font-weight:650; }
+.status-dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:7px; vertical-align:1px; }
+.status-dot.filled { background:var(--green); }
+.status-dot.stub { background:var(--amber); }
+.status-dot.empty { background:var(--red); }
+.guide-panel { border-bottom:1px solid var(--border); background:var(--bg-elevated); padding:14px 18px; }
+.guide-panel summary { cursor:pointer; font-size:12.5px; font-weight:650; color:var(--accent); }
+.guide-purpose { font-size:12.5px; line-height:1.6; color:var(--text-secondary); margin:10px 0; }
+.guide-includes { margin:0 0 12px; padding-left:1.3em; list-style:disc; font-size:12.5px; color:var(--text-secondary); line-height:1.6; }
+.guide-example {
+  font-family:'JetBrains Mono',monospace; font-size:11.5px; line-height:1.6; white-space:pre-wrap;
+  background:var(--bg-surface); border:1px solid var(--border); border-radius:var(--r-md);
+  padding:12px 14px; margin:0 0 10px; max-height:260px; overflow-y:auto;
+}
+.guide-insert {
+  font-size:12px; font-weight:600; color:var(--accent); background:none; cursor:pointer;
+  border:1px solid var(--border-mid); border-radius:var(--r-sm); padding:5px 12px; font-family:inherit;
+}
+.guide-insert:hover { border-color:var(--accent); }
 {% endblock %}
 
 {% block content %}
 <div class="settings-header">
   <h1>Company Knowledge Base</h1>
   <p>Edit company profile files — these power all RFP, content, and strategy capabilities</p>
+  <div style="margin-top:12px;display:flex;gap:10px;flex-wrap:wrap">
+    <a class="t-btn t-btn-primary" href="/settings/company/wizard" style="text-decoration:none">✦ Open the setup wizard</a>
+    <span style="font-size:12.5px;color:var(--text-muted);align-self:center">or start from your website — the wizard can pull it in automatically</span>
+  </div>
 </div>
+
+{% if stub_count %}
+<div class="kb-banner">
+  <span><strong>{{ stub_count }} of {{ files|length }} files are placeholders.</strong> Capabilities will quote thin/empty content until you fill them — the wizard generates all of them from a short chat interview (or your website).</span>
+  <a href="/settings/company/wizard">Open wizard →</a>
+</div>
+{% endif %}
 
 <div class="settings-layout">
   <!-- File list -->
   <div class="file-sidebar">
     <div class="file-sidebar-head">Files</div>
     {% for f in files %}
-    <a class="file-link {{ 'active' if f == selected }}" href="/settings/company?file={{ f }}">{{ f }}</a>
+    <a class="file-link {{ 'active' if f == selected }}" href="/settings/company?file={{ f }}"><span class="status-dot {{ file_stats.get(f, 'filled') }}" title="{{ file_stats.get(f, '') }}"></span>{{ f }}</a>
     {% else %}
     <div style="padding:16px;font-size:12px;color:var(--text-muted)">No files found in data/company/</div>
     {% endfor %}
@@ -56,6 +91,17 @@
         <button class="t-btn t-btn-primary" onclick="saveFile()">Save</button>
       </div>
     </div>
+    {% if guide %}
+    <details class="guide-panel" {% if file_stats.get(selected) != 'filled' %}open{% endif %}>
+      <summary>What goes in {{ selected }}? Guidance &amp; example</summary>
+      <p class="guide-purpose">{{ guide.purpose }}</p>
+      <ul class="guide-includes">
+        {% for item in guide.includes %}<li>{{ item }}</li>{% endfor %}
+      </ul>
+      <pre class="guide-example">{{ guide.example }}</pre>
+      <button type="button" class="guide-insert" onclick="insertExample()">Insert example as a starting point</button>
+    </details>
+    {% endif %}
     <div class="editor-area">
       <textarea id="editor" spellcheck="false" oninput="onEdit()">{{ content }}</textarea>
     </div>
@@ -71,6 +117,17 @@
 {% block scripts %}
 <script>
 let _dirty = false;
+const _GUIDE_EXAMPLE = {{ (guide.example if guide else '') | tojson }};
+
+function insertExample() {
+  const editor = document.getElementById('editor');
+  if (!editor || !_GUIDE_EXAMPLE) return;
+  if (editor.value.trim() && !confirm('Replace the current content with the example? (You can undo with Ctrl+Z before saving)')) return;
+  editor.value = _GUIDE_EXAMPLE;
+  onEdit();
+  editor.focus();
+  showToast('Example inserted — edit it into your own words, then Save', '✓');
+}
 
 function onEdit() { _dirty = true; }
 
