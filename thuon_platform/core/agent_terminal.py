@@ -94,7 +94,9 @@ class AgentTerminalManager:
 		self._goal_notified: dict[str, str] = {}
 		self._rule_seen: dict[tuple[str, str], tuple[str, float]] = {}
 		self._supervisor_seen: dict[str, str] = {}
+		self._proactive_seen: dict[str, str] = {}
 		self._supervising: set[str] = set()
+		self.interviewer_fn = None  # injectable interviewer for tests: fn(context)->dict
 		self.supervisor_fn = None  # injectable decision fn for tests: fn(context)->dict
 		self._supervisor_llm = None
 		self._supervisor_llm_model = ''
@@ -143,6 +145,7 @@ class AgentTerminalManager:
 				('supervisor_threshold', 'REAL NOT NULL DEFAULT 0.75'),
 				('supervisor_dry_run', 'INTEGER NOT NULL DEFAULT 0'),
 				('supervisor_model', "TEXT NOT NULL DEFAULT ''"),
+				('supervisor_proactive', 'INTEGER NOT NULL DEFAULT 1'),
 			):
 				if col not in existing:
 					conn.execute(f'ALTER TABLE agent_sessions ADD COLUMN {col} {ddl}')
@@ -173,6 +176,18 @@ class AgentTerminalManager:
 					reason TEXT NOT NULL DEFAULT '', blocked INTEGER NOT NULL DEFAULT 0
 				);
 				CREATE INDEX IF NOT EXISTS idx_supervisor_log ON supervisor_log(session_id, ts DESC);
+				CREATE TABLE IF NOT EXISTS session_intents (
+					session_id TEXT PRIMARY KEY, goal TEXT NOT NULL DEFAULT '',
+					deliverables TEXT NOT NULL DEFAULT '', constraints TEXT NOT NULL DEFAULT '',
+					success_criteria TEXT NOT NULL DEFAULT '', autonomy TEXT NOT NULL DEFAULT 'standard',
+					context TEXT NOT NULL DEFAULT '', transcript TEXT NOT NULL DEFAULT '[]',
+					created_at REAL NOT NULL, updated_at REAL NOT NULL
+				);
+				CREATE TABLE IF NOT EXISTS intent_interviews (
+					id TEXT PRIMARY KEY, session_id TEXT NOT NULL,
+					transcript TEXT NOT NULL DEFAULT '[]', current_question TEXT NOT NULL DEFAULT '',
+					done INTEGER NOT NULL DEFAULT 0, created_at REAL NOT NULL, updated_at REAL NOT NULL
+				);
 				CREATE TABLE IF NOT EXISTS followups (
 					id TEXT PRIMARY KEY, session_id TEXT NOT NULL,
 					trigger TEXT NOT NULL DEFAULT 'after_seconds', pattern TEXT NOT NULL DEFAULT '',
@@ -244,7 +259,7 @@ class AgentTerminalManager:
 		        'auto_resume_goal, idle_seconds, log_path, pinned, archived, deleted_at, last_output_at, '
 		        'auto_resume_dead, stalled_seconds, max_auto_per_hour, socket_name, '
 		        'supervisor_enabled, supervisor_threshold, supervisor_dry_run, supervisor_model, '
-		        'created_at, updated_at')
+		        'supervisor_proactive, created_at, updated_at')
 		vals = [
 			record['id'], record['label'], record['kind'], json.dumps(record.get('command') or []),
 			json.dumps(record.get('resume_command') or []), record.get('cwd', ''), record.get('worktree_path', ''),
@@ -263,6 +278,7 @@ class AgentTerminalManager:
 			int(record.get('supervisor_enabled') or 0),
 			float(record.get('supervisor_threshold') if record.get('supervisor_threshold') is not None else 0.75),
 			int(record.get('supervisor_dry_run') or 0), str(record.get('supervisor_model') or ''),
+			int(record.get('supervisor_proactive') if record.get('supervisor_proactive') is not None else 1),
 			float(record['created_at']), float(record['updated_at']),
 		]
 		ph = ', '.join('?' for _ in vals)
@@ -278,7 +294,8 @@ class AgentTerminalManager:
 	                   auto_resume_dead: bool = False, stalled_seconds: int = 180,
 	                   max_auto_per_hour: int = 20, initial_prompt: str = '',
 	                   supervisor_enabled: bool = False, supervisor_threshold: float = 0.75,
-	                   supervisor_dry_run: bool = False, supervisor_model: str = '') -> dict:
+	                   supervisor_dry_run: bool = False, supervisor_model: str = '',
+	                   supervisor_proactive: bool = True) -> dict:
 		kind = (kind or 'shell').strip().lower()
 		if isinstance(command, str) and command.strip():
 			cmd = shlex.split(command)
@@ -342,6 +359,7 @@ class AgentTerminalManager:
 			'supervisor_threshold': min(1.0, max(0.0, float(0.75 if supervisor_threshold is None else supervisor_threshold))),
 			'supervisor_dry_run': 1 if supervisor_dry_run else 0,
 			'supervisor_model': (supervisor_model or '').strip()[:200],
+			'supervisor_proactive': 1 if supervisor_proactive else 0,
 			'last_output_at': now,
 			'created_at': now, 'updated_at': now,
 		}
@@ -656,7 +674,8 @@ class AgentTerminalManager:
 	                    supervisor_enabled: bool | None = None,
 	                    supervisor_threshold: float | None = None,
 	                    supervisor_dry_run: bool | None = None,
-	                    supervisor_model: str | None = None) -> dict:
+	                    supervisor_model: str | None = None,
+	                    supervisor_proactive: bool | None = None) -> dict:
 		rec = self._require(session_id)
 		updates: dict[str, object] = {}
 		if auto_continue is not None:
@@ -681,12 +700,153 @@ class AgentTerminalManager:
 			updates['supervisor_dry_run'] = 1 if supervisor_dry_run else 0
 		if supervisor_model is not None:
 			updates['supervisor_model'] = str(supervisor_model).strip()[:200]
+		if supervisor_proactive is not None:
+			updates['supervisor_proactive'] = 1 if supervisor_proactive else 0
 		if updates:
 			assignments = ', '.join(f'{k} = ?' for k in updates)
 			with _LOCK, self._connect() as conn:
 				conn.execute(f'UPDATE agent_sessions SET {assignments}, updated_at = ? WHERE id = ?',
 				             (*updates.values(), time.time(), session_id))
 		return self.get_session(session_id) or rec
+
+	# ── Intent profiles + structured interview ──────────────────────────
+	# The supervisor optimises for the user's intent, not just the last
+	# prompt. An intent is extracted by interview (AI asks one question
+	# at a time) or filled in directly via the form.
+
+	_INTENT_FIELDS = ('goal', 'deliverables', 'constraints', 'success_criteria', 'autonomy', 'context')
+	_AUTONOMIES = ('cautious', 'standard', 'autonomous')
+	_INTERVIEW_FIRST = ('In one or two sentences, what outcome should this agent achieve? '
+	                    'Describe the goal (the end state), not the steps.')
+
+	def get_intent(self, session_id: str) -> dict | None:
+		with self._connect() as conn:
+			row = conn.execute('SELECT * FROM session_intents WHERE session_id = ?', (session_id,)).fetchone()
+		if row is None:
+			return None
+		d = dict(row)
+		try:
+			d['transcript'] = json.loads(d.get('transcript') or '[]')
+		except Exception:
+			d['transcript'] = []
+		return d
+
+	def save_intent(self, session_id: str, fields: dict, transcript: list | None = None) -> dict:
+		self._require(session_id)
+		clean = {k: str((fields or {}).get(k) or '')[:2000] for k in self._INTENT_FIELDS}
+		if clean.get('autonomy') not in self._AUTONOMIES:
+			clean['autonomy'] = 'standard'
+		now = time.time()
+		existing = self.get_intent(session_id)
+		transcript_json = json.dumps(transcript if transcript is not None else (existing or {}).get('transcript') or [], default=str)
+		with _LOCK, self._connect() as conn:
+			conn.execute(
+				"""INSERT INTO session_intents(session_id, goal, deliverables, constraints, success_criteria,
+				   autonomy, context, transcript, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+				   ON CONFLICT(session_id) DO UPDATE SET goal=excluded.goal, deliverables=excluded.deliverables,
+				   constraints=excluded.constraints, success_criteria=excluded.success_criteria,
+				   autonomy=excluded.autonomy, context=excluded.context, transcript=excluded.transcript,
+				   updated_at=excluded.updated_at""",
+				(session_id, clean['goal'], clean['deliverables'], clean['constraints'],
+				 clean['success_criteria'], clean['autonomy'], clean['context'], transcript_json,
+				 now if existing is None else existing['created_at'], now))
+		return self.get_intent(session_id) or {}
+
+	def delete_intent(self, session_id: str) -> bool:
+		with _LOCK, self._connect() as conn:
+			cur = conn.execute('DELETE FROM session_intents WHERE session_id = ?', (session_id,))
+		return cur.rowcount > 0
+
+	def _active_interview(self, session_id: str) -> dict | None:
+		with self._connect() as conn:
+			row = conn.execute(
+				'SELECT * FROM intent_interviews WHERE session_id = ? AND done = 0 ORDER BY created_at DESC LIMIT 1',
+				(session_id,)).fetchone()
+		if row is None:
+			return None
+		d = dict(row)
+		try:
+			d['transcript'] = json.loads(d.get('transcript') or '[]')
+		except Exception:
+			d['transcript'] = []
+		return d
+
+	def start_interview(self, session_id: str) -> dict:
+		self._require(session_id)
+		with _LOCK, self._connect() as conn:
+			conn.execute('UPDATE intent_interviews SET done = 1, updated_at = ? WHERE session_id = ? AND done = 0',
+			             (time.time(), session_id))
+			iid = f'iv-{uuid.uuid4().hex[:10]}'
+			now = time.time()
+			conn.execute('INSERT INTO intent_interviews(id, session_id, transcript, current_question, done, created_at, updated_at) '
+			             'VALUES (?, ?, ?, ?, 0, ?, ?)', (iid, session_id, '[]', self._INTERVIEW_FIRST, now, now))
+		return {'interview_id': iid, 'session_id': session_id, 'question': self._INTERVIEW_FIRST,
+		        'transcript': [], 'turn': 0, 'done': False}
+
+	def _next_interview_step(self, rec: dict, transcript: list) -> dict:
+		"""Ask the interviewer model for the next question, or completion."""
+		context = {
+			'session': {k: rec.get(k) for k in ('id', 'label', 'kind', 'cwd', 'branch', 'project_id')},
+			'transcript': transcript,
+			'existing_intent': self.get_intent(rec['id']),
+		}
+		if self.interviewer_fn is not None:
+			raw = self.interviewer_fn(context)
+			return raw if isinstance(raw, dict) else {}
+		model = self._supervisor_model_for(rec)
+		if self._supervisor_llm is None or self._supervisor_llm_model != model:
+			from core.ai_engine import OllamaModel
+			self._supervisor_llm = OllamaModel(model_name=model or None)
+			self._supervisor_llm_model = model
+		history = '\n'.join(f"Q: {t.get('q')}\nA: {t.get('a')}" for t in transcript)
+		prompt = (
+			'You are interviewing a user to extract the intent for a coding-agent terminal session in Thuon, '
+			'so a supervisor agent can later watch the agent and keep it progressing toward the user\'s goal.\n'
+			f"Session: {context['session']}\nInterview so far:\n{history or '(no answers yet)'}\n"
+			'Cover only what is missing: primary goal/outcome, concrete deliverables, constraints and non-goals, '
+			'how success will be recognised, and autonomy (cautious = ask before acting beyond routine approvals; '
+			'standard = routine approvals and list choices; autonomous = also propose next steps).\n'
+			'Ask exactly ONE short next question if anything important is still unclear. '
+			'When the answers are enough to act on, finish instead.\n'
+			'Reply with ONLY JSON: {"done":false,"question":"..."} or '
+			'{"done":true,"intent":{"goal":"...","deliverables":"...","constraints":"...","success_criteria":"...","autonomy":"cautious|standard|autonomous","context":"..."}}'
+		)
+		parsed = self._parse_supervisor_json(self._supervisor_llm.generate_text(prompt))
+		return parsed if isinstance(parsed, dict) else {}
+
+	def interview_answer(self, session_id: str, answer: str) -> dict:
+		rec = self._require(session_id)
+		interview = self._active_interview(session_id)
+		if interview is None:
+			interview = {'id': '', 'transcript': [], 'current_question': self._INTERVIEW_FIRST}
+			started = self.start_interview(session_id)
+			interview['id'] = started['interview_id']
+		transcript = list(interview.get('transcript') or [])
+		transcript.append({'q': interview.get('current_question') or self._INTERVIEW_FIRST,
+		                   'a': str(answer or '')[:2000], 'ts': time.time()})
+		step = {}
+		try:
+			step = self._next_interview_step(rec, transcript)
+		except Exception:
+			step = {}
+		intent_fields = step.get('intent') if isinstance(step.get('intent'), dict) else {}
+		done = bool(step.get('done')) or len(transcript) >= 8
+		now = time.time()
+		if done:
+			if not str(intent_fields.get('goal') or '').strip():
+				intent_fields = {**intent_fields, 'goal': str(transcript[0].get('a') or '')}
+			intent = self.save_intent(session_id, intent_fields, transcript=transcript)
+			if interview.get('id'):
+				with _LOCK, self._connect() as conn:
+					conn.execute('UPDATE intent_interviews SET transcript = ?, done = 1, updated_at = ? WHERE id = ?',
+					             (json.dumps(transcript, default=str), now, interview['id']))
+			return {'done': True, 'question': '', 'transcript': transcript, 'intent': intent}
+		question = str(step.get('question') or '').strip() or 'Any constraints or things the agent must not do?'
+		if interview.get('id'):
+			with _LOCK, self._connect() as conn:
+				conn.execute('UPDATE intent_interviews SET transcript = ?, current_question = ?, updated_at = ? WHERE id = ?',
+				             (json.dumps(transcript, default=str), question, now, interview['id']))
+		return {'done': False, 'question': question, 'transcript': transcript, 'intent': None}
 
 	# ── Launch templates ────────────────────────────────────────────────
 
@@ -1494,8 +1654,9 @@ class AgentTerminalManager:
 		                 'option_indexes': indexes})
 		return decision
 
-	def _decide_supervisor(self, rec: dict, tail_lines: list[str]) -> dict:
+	def _decide_supervisor(self, rec: dict, tail_lines: list[str], mode: str = 'waiting') -> dict:
 		options_info = self.parse_options(tail_lines)
+		intent = self.get_intent(rec['id']) if rec.get('id') else None
 		context = {
 			'session': {k: rec.get(k) for k in ('id', 'label', 'kind', 'cwd', 'branch', 'state')},
 			'classification': self.classify('\n'.join(tail_lines), rec.get('state') or ''),
@@ -1505,6 +1666,8 @@ class AgentTerminalManager:
 			'options': options_info['options'],
 			'choice_kind': options_info['kind'],
 			'multiple': options_info['multiple'],
+			'mode': mode,
+			'intent': ({k: intent.get(k) for k in self._INTENT_FIELDS} if intent else None),
 		}
 		model = self._supervisor_model_for(rec)
 		if self.supervisor_fn is not None:
@@ -1534,13 +1697,38 @@ class AgentTerminalManager:
 				'exactly one index for a single choice, one or more only when multiple is true. '
 				'Never invent an index that is not listed.\n'
 			)
+		intent_section = ''
+		if context['intent']:
+			it = context['intent']
+			intent_section = (
+				"\nUser intent (from the structured interview — this is what the agent is ultimately for; "
+				'optimise for it above generic continuation):\n'
+				f"Goal: {it.get('goal') or '-'}\nDeliverables: {it.get('deliverables') or '-'}\n"
+				f"Constraints/non-goals: {it.get('constraints') or '-'}\nSuccess: {it.get('success_criteria') or '-'}\n"
+				f"Context: {it.get('context') or '-'}\nAutonomy: {it.get('autonomy') or 'standard'}\n"
+			)
+		mode_section = ''
+		if mode == 'blank':
+			mode_section = (
+				'\nThis is a BLANK/FRESH screen: nobody has given this agent a task yet. '
+				'Compose the best FIRST instruction (send_text) that starts progress toward the intent goal: '
+				'state the goal, the first concrete step, and the relevant constraints. '
+				'If there is no usable intent, action "none".\n'
+			)
+		elif mode == 'idle_progress':
+			mode_section = (
+				'\nThe agent is IDLE after prior work. Propose the single next instruction (send_text) that best '
+				'advances the intent goal/deliverables from what the screen shows is already done. '
+				'If the intent\'s success criteria already look met, action "none" with reason "goal complete".\n'
+			)
 		prompt = (
 			'You are the supervisory agent watching another coding agent\'s terminal in Thuon. '
 			'The agent has paused and may be waiting for a decision.\n'
 			f"Session: {context['session']}\n"
 			f"Why Thuon flagged it: {context['classification'].get('reason') or 'waiting'}\n"
+			+ intent_section +
 			'Recent screen (plain text):\n---\n' + context['screen'][-4000:] + '\n---\n'
-			+ options_section +
+			+ options_section + mode_section +
 			'Decide the SINGLE next input that safely continues the work.\n'
 			'Rules:\n'
 			'- Routine permissions (run tests, read files, edit files, proceed/continue prompts): approve '
@@ -1560,14 +1748,17 @@ class AgentTerminalManager:
 		decision['model'] = model or getattr(self._supervisor_llm, 'model_name', '')
 		return decision
 
-	def _supervise(self, full: dict, tail_lines: list[str], now: float, actions: list[dict] | None) -> str:
+	def _supervise(self, full: dict, tail_lines: list[str], now: float,
+	               actions: list[dict] | None, mode: str = 'waiting') -> str:
 		"""Run one supervisor decision. Returns 'sent' or 'escalate'."""
 		sid = full['id']
 		fresh = self.get_session(sid) or full
-		decision = self._decide_supervisor(fresh, tail_lines)
+		decision = self._decide_supervisor(fresh, tail_lines, mode=mode)
+		decision['mode'] = mode
 		decision['ts'] = now
 		ev_base = {'ts': now, 'model': decision.get('model') or '', 'confidence': decision.get('confidence'),
-		           'reason': decision.get('reason') or '', 'supervisor_action': decision.get('action')}
+		           'reason': decision.get('reason') or '', 'supervisor_action': decision.get('action'),
+		           'mode': mode}
 		self._append_event(fresh, {'type': 'supervisor_decision', **ev_base,
 		                           'text_preview': (decision.get('text') or '')[:120]})
 		threshold = float(decision.get('threshold') or 0.75)
@@ -1609,7 +1800,7 @@ class AgentTerminalManager:
 		return 'sent'
 
 	def _start_supervisor(self, full: dict, tail_lines: list[str], now: float,
-	                      actions: list[dict] | None) -> str:
+	                      actions: list[dict] | None, mode: str = 'waiting') -> str:
 		sid = full['id']
 		if sid in self._supervising:
 			return 'started'
@@ -1617,7 +1808,7 @@ class AgentTerminalManager:
 
 		def _work() -> str:
 			try:
-				result = self._supervise(self.get_session(sid) or full, tail_lines, time.time(), actions)
+				result = self._supervise(self.get_session(sid) or full, tail_lines, time.time(), actions, mode=mode)
 			except Exception as exc:
 				result = 'escalate'
 				self.log_supervisor_decision(sid, {
@@ -1632,6 +1823,46 @@ class AgentTerminalManager:
 			return _work()  # deterministic inline path (tests)
 		threading.Thread(target=_work, daemon=True, name=f'thuon-supervisor-{sid}').start()
 		return 'started'
+
+	_PROMPT_EVENT_TYPES = frozenset({
+		'prompt_sent', 'followup_sent', 'auto_continue', 'auto_rule', 'supervisor_sent',
+		'selection_applied', 'typed', 'keys_sent', 'goal_resumed',
+	})
+
+	def _has_had_prompt(self, rec: dict) -> bool:
+		return any((ev.get('type') or '') in self._PROMPT_EVENT_TYPES for ev in (rec.get('events') or []))
+
+	def _proactive_trigger(self, full: dict, text: str, state: str, now: float,
+	                       idle_for: float, actions: list[dict], paused: bool) -> bool:
+		"""Blank-screen kickoff / idle next-step proposal via the supervisor.
+
+		Fires when the supervisor is enabled, proactive mode is on, an
+		intent exists, autonomy is not 'cautious', and the screen has been
+		quiet long enough (2s for a fresh pane, else idle_seconds).
+		Returns True when a supervisor run was started (caller skips the
+		blunter auto-continue nudge for this pass).
+		"""
+		sid = full['id']
+		if paused or not full.get('supervisor_enabled') or not full.get('supervisor_proactive'):
+			return False
+		if state in ('waiting', 'done', 'error', 'looping', 'dead', 'killed'):
+			return False
+		intent = self.get_intent(sid)
+		if not intent or (intent.get('autonomy') or 'standard') == 'cautious':
+			return False
+		if sid in self._supervising or not self._under_auto_cap(full):
+			return False
+		blank = not self._has_had_prompt(full)
+		idle_needed = 2 if blank else max(0, int(full.get('idle_seconds') if full.get('idle_seconds') is not None else 20))
+		if idle_for < idle_needed:
+			return False
+		digest = str(hash(text))
+		if self._proactive_seen.get(sid) == digest:
+			return False
+		self._proactive_seen[sid] = digest
+		mode = 'blank' if blank else 'idle_progress'
+		self._start_supervisor(full, self._plain_tail(text, 40), now, actions, mode=mode)
+		return True
 
 	def poll_once(self) -> list[dict]:
 		"""One watcher pass over all live sessions. Returns action records.
@@ -1797,6 +2028,11 @@ class AgentTerminalManager:
 
 			if self._run_followups(full, state, lines, now, actions,
 			                       {'when_done', 'when_idle'}, paused, idle_for_now):
+				continue
+
+			# Proactive supervisor: kick off a blank pane from the intent,
+			# or propose the next step when idle. Supersedes auto-continue.
+			if self._proactive_trigger(full, text, state, now, idle_for_now, actions, paused):
 				continue
 
 			# Idle pause in a coder harness: nudge with the configured text.

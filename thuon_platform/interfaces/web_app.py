@@ -2790,6 +2790,7 @@ def create_app() -> Flask:
 					supervisor_threshold=float(body.get('supervisor_threshold') if body.get('supervisor_threshold') is not None else 0.75),
 					supervisor_dry_run=_term_bool(body.get('supervisor_dry_run'), False),
 					supervisor_model=str(body.get('supervisor_model') or ''),
+					supervisor_proactive=_term_bool(body.get('supervisor_proactive'), True),
 				)
 				kind = str(body.get('kind') or 'shell')
 				if body.get('template_id'):
@@ -2952,6 +2953,7 @@ def create_app() -> Flask:
 				supervisor_threshold=body.get('supervisor_threshold'),
 				supervisor_dry_run=_term_bool(body.get('supervisor_dry_run')),
 				supervisor_model=body.get('supervisor_model'),
+				supervisor_proactive=_term_bool(body.get('supervisor_proactive')),
 			)
 			return jsonify(rec)
 		except Exception as exc:
@@ -3043,6 +3045,38 @@ def create_app() -> Flask:
 			entries = _term_manager().list_supervisor_log(
 				session_id, limit=int(request.args.get('limit') or 100))
 			return jsonify({'session_id': session_id, 'entries': entries})
+		except Exception as exc:
+			return _term_error(exc)
+
+	@app.route('/api/agent-terminals/<session_id>/intent', methods=['GET', 'POST'])
+	def agent_terminal_intent(session_id):
+		mgr = _term_manager()
+		if request.method == 'POST':
+			body = request.get_json(force=True, silent=True) or {}
+			try:
+				return jsonify(mgr.save_intent(session_id, body)), 201
+			except Exception as exc:
+				return _term_error(exc)
+		return jsonify({'intent': mgr.get_intent(session_id)})
+
+	@app.route('/api/agent-terminals/<session_id>/intent/delete', methods=['POST'])
+	def agent_terminal_intent_delete(session_id):
+		if not _term_manager().delete_intent(session_id):
+			return jsonify({'error': 'No intent for this session'}), 404
+		return jsonify({'deleted': session_id})
+
+	@app.route('/api/agent-terminals/<session_id>/intent/interview/start', methods=['POST'])
+	def agent_intent_interview_start(session_id):
+		try:
+			return jsonify(_term_manager().start_interview(session_id)), 201
+		except Exception as exc:
+			return _term_error(exc)
+
+	@app.route('/api/agent-terminals/<session_id>/intent/interview/answer', methods=['POST'])
+	def agent_intent_interview_answer(session_id):
+		body = request.get_json(force=True, silent=True) or {}
+		try:
+			return jsonify(_term_manager().interview_answer(session_id, str(body.get('answer') or '')))
 		except Exception as exc:
 			return _term_error(exc)
 

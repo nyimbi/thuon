@@ -544,6 +544,94 @@ class TestSupervisorLog:
 		assert mgr.list_supervisor_log(rec['id'])[0]['outcome'] == 'dry_run'
 
 
+class TestIntentAndProactive:
+	def test_intent_crud(self, tmp_path):
+		mgr = AgentTerminalManager(tmp_path / 'db.sqlite', runner=_FakeRunner())
+		rec = mgr.create_session(kind='shell', cwd=str(tmp_path))
+		assert mgr.get_intent(rec['id']) is None
+		saved = mgr.save_intent(rec['id'], {'goal': 'Ship it', 'autonomy': 'autonomous', 'constraints': 'no deploys'})
+		assert saved['goal'] == 'Ship it' and saved['autonomy'] == 'autonomous'
+		assert mgr.get_intent(rec['id'])['constraints'] == 'no deploys'
+		assert mgr.delete_intent(rec['id']) and mgr.get_intent(rec['id']) is None
+
+	def test_interview_flow_extracts_intent(self, tmp_path):
+		mgr = AgentTerminalManager(tmp_path / 'db.sqlite', runner=_FakeRunner())
+		rec = mgr.create_session(kind='shell', cwd=str(tmp_path))
+		steps = [
+			{'done': False, 'question': 'What does success look like?'},
+			{'done': True, 'intent': {'goal': 'Fix checkout', 'deliverables': 'green tests',
+			                          'success_criteria': 'suite passes', 'autonomy': 'standard'}},
+		]
+		mgr.interviewer_fn = lambda ctx: steps.pop(0)
+		started = mgr.start_interview(rec['id'])
+		assert started['question'] and started['turn'] == 0
+		r1 = mgr.interview_answer(rec['id'], 'Fix the checkout flow')
+		assert r1['done'] is False and r1['question'] == 'What does success look like?'
+		r2 = mgr.interview_answer(rec['id'], 'All tests green')
+		assert r2['done'] is True and r2['intent']['goal'] == 'Fix checkout'
+		saved = mgr.get_intent(rec['id'])
+		assert saved['deliverables'] == 'green tests'
+		assert len(saved['transcript']) == 2
+
+	def test_blank_screen_proactive_kickoff(self, tmp_path):
+		runner = _FakeRunner()
+		runner.pane_text = '➜  Thuon  \n'
+		mgr = AgentTerminalManager(tmp_path / 'db.sqlite', runner=runner)
+		rec = mgr.create_session(kind='shell', cwd=str(tmp_path), supervisor_enabled=True)
+		mgr.save_intent(rec['id'], {'goal': 'Verify the build', 'autonomy': 'standard'})
+		seen = {}
+		def fn(context):
+			seen.update(context)
+			return {'action': 'send_text', 'text': 'Run the test suite and report',
+			        'confidence': 0.9, 'reason': 'blank screen: start with tests'}
+		mgr.supervisor_fn = fn
+		mgr.poll_once()  # first sight: idle clock starts
+		text = mgr.capture(rec['id'])['scrollback']
+		mgr._seen[rec['id']] = (str(hash(text)), time.time() - 5)
+		actions = mgr.poll_once()
+		assert 'supervisor_sent' in [a['action'] for a in actions]
+		assert seen['mode'] == 'blank'
+		assert seen['intent']['goal'] == 'Verify the build'
+		sent = ' '.join(' '.join(c) for c in runner.calls if 'send-keys' in c)
+		assert 'Run the test suite' in sent
+		log = mgr.list_supervisor_log(rec['id'])
+		assert log and log[0]['outcome'] == 'sent'
+
+	def test_idle_progress_after_prompt(self, tmp_path):
+		runner = _FakeRunner()
+		mgr = AgentTerminalManager(tmp_path / 'db.sqlite', runner=runner)
+		rec = mgr.create_session(kind='claude', cwd=str(tmp_path), supervisor_enabled=True,
+		                         idle_seconds=0)
+		mgr.save_intent(rec['id'], {'goal': 'Ship feature X', 'autonomy': 'autonomous'})
+		mgr.prompt(rec['id'], 'start work')  # no longer blank
+		seen = {}
+		def fn(context):
+			seen.update(context)
+			return {'action': 'send_text', 'text': 'Now write the tests', 'confidence': 0.9,
+			        'reason': 'advance deliverable'}
+		mgr.supervisor_fn = fn
+		actions = mgr.poll_once()
+		assert 'supervisor_sent' in [a['action'] for a in actions]
+		assert seen['mode'] == 'idle_progress'
+
+	def test_no_intent_or_cautious_blocks_proactive(self, tmp_path):
+		runner = _FakeRunner()
+		mgr = AgentTerminalManager(tmp_path / 'db.sqlite', runner=runner)
+		rec = mgr.create_session(kind='shell', cwd=str(tmp_path), supervisor_enabled=True)
+		calls = []
+		mgr.supervisor_fn = lambda ctx: calls.append(ctx) or {'action': 'send_text', 'text': 'x', 'confidence': 0.99}
+		mgr.poll_once()
+		text = mgr.capture(rec['id'])['scrollback']
+		mgr._seen[rec['id']] = (str(hash(text)), time.time() - 30)
+		mgr.poll_once()
+		assert calls == []  # no intent -> supervisor stays out of blank/idle
+		mgr.save_intent(rec['id'], {'goal': 'G', 'autonomy': 'cautious'})
+		mgr._seen[rec['id']] = (str(hash(text)), time.time() - 30)
+		mgr._proactive_seen.pop(rec['id'], None)
+		mgr.poll_once()
+		assert calls == []  # cautious autonomy -> no proactive proposals
+
+
 class TestCapabilityWrapper:
 	def test_wrapper_delegates(self, monkeypatch):
 		from capabilities.agent_terminal import AgentTerminal
@@ -693,7 +781,8 @@ class TestTerminalsPage:
 		               'id="termShowTrash"', 'id="termMobileSelect"', 'id="pathMenu"',
 		               'id="snippetToggle"', 'id="snippetMenu"', 'data-snippet',
 		               'id="apSupervisor"', 'id="apSupThreshold"', 'id="apSupDry"', 'id="nfSupervisor"',
-		               'id="supervisorLogList"', 'id="termOptionChips"', '_renderOptionChips', 'loadSupervisorLog'):
+		               'id="supervisorLogList"', 'id="termOptionChips"', '_renderOptionChips', 'loadSupervisorLog',
+		               'id="panelIntent"', 'id="ivStart"', 'id="inGoal"', 'id="apProactive"', 'loadIntent'):
 			assert marker in html, marker
 
 	def test_templates_rules_doctor_export_endpoints(self, tmp_path, monkeypatch):

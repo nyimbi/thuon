@@ -369,6 +369,7 @@
         <label title="When this agent pauses for a decision, a supervisor model reads the pane and submits a confident, safe answer"><input type="checkbox" id="apSupervisor"> AI supervisor on pause</label>
         <label>min confidence <input class="t-input" id="apSupThreshold" type="number" min="0" max="1" step="0.05" value="0.75" style="width:70px"></label>
         <label><input type="checkbox" id="apSupDry"> Dry-run (suggest only)</label>
+        <label title="From a blank screen or when idle, the supervisor proposes the next step toward the intent"><input type="checkbox" id="apProactive" checked> Proactive next steps</label>
         <label>supervisor model <input class="t-input" id="apSupModel" type="text" placeholder="active model" style="width:170px"></label>
         <button type="button" class="t-btn t-btn-secondary" id="apSave">Save</button>
         <span id="apStatus" style="color:var(--text-muted)"></span>
@@ -444,6 +445,41 @@
           <div class="term-mini-list" id="supervisorLogList"><div style="color:var(--text-muted)">No supervisor decisions yet for this session.</div></div>
           <label style="font-size:11px;font-weight:650;color:var(--text-secondary)" for="termScratch">Shared scratchpad for this directory (saved locally)</label>
           <textarea class="t-input" id="termScratch" rows="2" placeholder="Notes every agent in this directory can be pointed at…" style="resize:vertical"></textarea>
+        </div>
+      </details>
+      <details class="term-hooks" id="panelIntent">
+        <summary style="cursor:pointer;font-weight:650;color:var(--text-secondary)">Intent — what should this agent achieve? (AI interview or form)</summary>
+        <div class="term-panel-body" style="margin-top:10px">
+          <div id="intentSummary" style="font-size:12px;color:var(--text-muted)">No intent yet. The supervisor uses intent to decide answers and to propose next steps from a blank screen.</div>
+          <div class="term-panel-grid">
+            <div style="grid-column:1/-1"><label for="inGoal">Goal — the outcome, in one or two sentences</label>
+              <textarea class="t-input" id="inGoal" rows="2" placeholder="e.g. Fix the failing checkout tests and leave the suite green"></textarea></div>
+            <div><label for="inDeliverables">Deliverables</label><input class="t-input" id="inDeliverables" type="text" placeholder="code + test report"></div>
+            <div><label for="inSuccess">Success looks like</label><input class="t-input" id="inSuccess" type="text" placeholder="all tests pass"></div>
+            <div><label for="inConstraints">Constraints / non-goals</label><input class="t-input" id="inConstraints" type="text" placeholder="no deploys, keep API stable"></div>
+            <div><label for="inContext">Context</label><input class="t-input" id="inContext" type="text" placeholder="repo, links, background"></div>
+            <div><label for="inAutonomy">Autonomy</label>
+              <select class="t-input" id="inAutonomy">
+                <option value="cautious">Cautious — ask me; routine approvals only</option>
+                <option value="standard" selected>Standard — routine + list choices</option>
+                <option value="autonomous">Autonomous — also propose next steps</option>
+              </select></div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+            <button type="button" class="t-btn t-btn-primary" id="intentSave">Save intent</button>
+            <button type="button" class="t-btn t-btn-secondary" id="intentKickoff" title="Send a kickoff instruction composed from this intent to the selected agent now">Send kickoff from intent</button>
+            <button type="button" class="t-btn t-btn-danger" id="intentDelete">Delete intent</button>
+            <span id="intentStatus" style="color:var(--text-muted);font-size:12px"></span>
+          </div>
+          <hr style="border:none;border-top:1px solid var(--border);margin:4px 0">
+          <div style="font-size:12.5px;color:var(--text-secondary)"><strong>AI interview</strong> — Thuon asks one question at a time and extracts your intent from your answers.</div>
+          <div class="term-mini-list" id="ivTranscript"></div>
+          <div id="ivQuestion" style="font-weight:650;font-size:13px;color:var(--text-primary)"></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <input class="t-input" id="ivAnswer" type="text" placeholder="Your answer…" style="flex:1;min-width:220px">
+            <button type="button" class="t-btn t-btn-primary" id="ivSend">Answer</button>
+            <button type="button" class="t-btn t-btn-secondary" id="ivStart">Start / restart interview</button>
+          </div>
         </div>
       </details>
       <details class="term-hooks" id="panelRules">
@@ -737,6 +773,7 @@ function selectSession(id) {
   loadRules();
   _supLogLastTs = 0;
   loadSupervisorLog();
+  loadIntent();
   refreshScreen();
   startPoll();
   if (!_readonly) setTimeout(() => promptEl.focus({ preventScroll: true }), 50);
@@ -836,6 +873,8 @@ function _renderInspector(s) {
     lines.push('list choice (' + (c.choice_kind || '?') + (c.multiple ? ', multiple' : ', single') + '):');
     c.options.forEach(o => lines.push('  ' + o.index + ': ' + o.label + (o.highlighted ? ' ← highlighted' : '') + (c.choice_kind === 'checkbox' ? (o.checked ? ' [checked]' : ' [ ]') : '')));
   }
+  if (_intentCache && _intentCache.goal) lines.push('intent: ' + String(_intentCache.goal).slice(0, 160) + ' · autonomy ' + (_intentCache.autonomy || 'standard'));
+  else lines.push('intent: none set (supervisor cannot optimise beyond the immediate prompt)');
   if (_gitFor === s.id && _gitText) lines.push('', _gitText);
   el.textContent = lines.join('\n');
   const tl = document.getElementById('termTimeline');
@@ -885,6 +924,7 @@ async function refreshScreen() {
       document.getElementById('apSupThreshold').value = s.supervisor_threshold != null ? s.supervisor_threshold : 0.75;
       document.getElementById('apSupDry').checked = !!s.supervisor_dry_run;
       document.getElementById('apSupModel').value = s.supervisor_model || '';
+      document.getElementById('apProactive').checked = s.supervisor_proactive !== 0 && s.supervisor_proactive !== false;
       document.getElementById('apLogPath').textContent = s.log_path || '';
       const logLink = document.getElementById('termLog');
       logLink.href = '/api/agent-terminals/' + s.id + '/log';
@@ -1166,6 +1206,7 @@ document.getElementById('apSave').addEventListener('click', async () => {
       supervisor_threshold: parseFloat(document.getElementById('apSupThreshold').value || '0.75'),
       supervisor_dry_run: document.getElementById('apSupDry').checked,
       supervisor_model: document.getElementById('apSupModel').value.trim(),
+      supervisor_proactive: document.getElementById('apProactive').checked,
     }));
     status.textContent = 'Saved ✓';
     showToast('Autopilot settings saved', '✓');
@@ -1659,6 +1700,120 @@ document.addEventListener('keydown', e => {
 });
 loadTemplates();
 applyPrefs();
+
+/* ── Intent form + AI interview ────────────────────────────────────────── */
+let _intentCache = null;
+function _intentFields() {
+  return {
+    goal: document.getElementById('inGoal').value.trim(),
+    deliverables: document.getElementById('inDeliverables').value.trim(),
+    constraints: document.getElementById('inConstraints').value.trim(),
+    success_criteria: document.getElementById('inSuccess').value.trim(),
+    context: document.getElementById('inContext').value.trim(),
+    autonomy: document.getElementById('inAutonomy').value,
+  };
+}
+function _fillIntent(it) {
+  _intentCache = it || null;
+  if (!it) return;
+  document.getElementById('inGoal').value = it.goal || '';
+  document.getElementById('inDeliverables').value = it.deliverables || '';
+  document.getElementById('inConstraints').value = it.constraints || '';
+  document.getElementById('inSuccess').value = it.success_criteria || '';
+  document.getElementById('inContext').value = it.context || '';
+  if (it.autonomy) document.getElementById('inAutonomy').value = it.autonomy;
+}
+function _intentSummary() {
+  const el = document.getElementById('intentSummary');
+  el.textContent = (_intentCache && _intentCache.goal)
+    ? ('Intent set: ' + _intentCache.goal.slice(0, 180) + ' · autonomy ' + (_intentCache.autonomy || 'standard'))
+    : 'No intent yet. The supervisor uses intent to decide answers and to propose next steps from a blank screen.';
+}
+async function loadIntent() {
+  if (!_selected) return;
+  try {
+    const d = await _j('/api/agent-terminals/' + _selected + '/intent');
+    _fillIntent(d.intent);
+    if (!d.intent) _intentCache = null;
+    _intentSummary();
+  } catch (_) {}
+}
+document.getElementById('intentSave').addEventListener('click', async () => {
+  const status = document.getElementById('intentStatus');
+  if (!_selected) return;
+  status.textContent = 'Saving…';
+  try {
+    const it = await _j('/api/agent-terminals/' + _selected + '/intent', _post(_intentFields()));
+    _fillIntent(it);
+    _intentSummary();
+    status.textContent = 'Intent saved ✓';
+    showToast('Intent saved', '✓');
+  } catch (e) { status.textContent = 'Failed: ' + e.message; }
+});
+document.getElementById('intentDelete').addEventListener('click', async () => {
+  if (!_selected || !confirm('Delete this session\'s intent? The supervisor will fall back to immediate-prompt decisions.')) return;
+  try {
+    await _j('/api/agent-terminals/' + _selected + '/intent/delete', _post({}));
+    _intentCache = null;
+    ['inGoal', 'inDeliverables', 'inConstraints', 'inSuccess', 'inContext'].forEach(id => { document.getElementById(id).value = ''; });
+    _intentSummary();
+    showToast('Intent deleted', '✓');
+  } catch (e) { showToast(e.message, '✗'); }
+});
+document.getElementById('intentKickoff').addEventListener('click', async () => {
+  if (!_selected) return;
+  const f = _intentFields();
+  if (!f.goal) { showToast('Write the goal first (or run the interview)', '✗'); return; }
+  const parts = ['Goal: ' + f.goal];
+  if (f.deliverables) parts.push('Deliverables: ' + f.deliverables);
+  if (f.constraints) parts.push('Constraints: ' + f.constraints);
+  if (f.success_criteria) parts.push('Success looks like: ' + f.success_criteria);
+  if (f.context) parts.push('Context: ' + f.context);
+  parts.push('Please start now by taking the first concrete step toward this goal.');
+  try {
+    await _j('/api/agent-terminals/' + _selected + '/prompt', _post({ text: parts.join('\n'), enter: true }));
+    showToast('Kickoff sent', '✓');
+    refreshScreen();
+  } catch (e) { showToast(e.message, '✗'); }
+});
+function _renderTranscript(transcript) {
+  const box = document.getElementById('ivTranscript');
+  box.innerHTML = (transcript || []).map(t =>
+    '<div class="term-mini-row"><span style="flex-basis:100%"><strong>Q:</strong> ' + _esc(t.q || '') +
+    '</span><span style="flex-basis:100%"><strong>A:</strong> ' + _esc(t.a || '') + '</span></div>').join('')
+    || '<div style="color:var(--text-muted)">No answers yet.</div>';
+}
+document.getElementById('ivStart').addEventListener('click', async () => {
+  if (!_selected) return;
+  try {
+    const d = await _j('/api/agent-terminals/' + _selected + '/intent/interview/start', _post({}));
+    _renderTranscript(d.transcript || []);
+    document.getElementById('ivQuestion').textContent = d.question || '';
+    document.getElementById('ivAnswer').focus();
+  } catch (e) { showToast(e.message, '✗'); }
+});
+async function _ivSend() {
+  const input = document.getElementById('ivAnswer');
+  const answer = input.value.trim();
+  if (!_selected || !answer) return;
+  input.value = '';
+  try {
+    const d = await _j('/api/agent-terminals/' + _selected + '/intent/interview/answer', _post({ answer }));
+    _renderTranscript(d.transcript || []);
+    if (d.done) {
+      document.getElementById('ivQuestion').textContent = 'Interview complete — intent saved. Review it in the form above.';
+      if (d.intent) { _fillIntent(d.intent); _intentSummary(); }
+      showToast('Intent extracted from interview', '✓');
+    } else {
+      document.getElementById('ivQuestion').textContent = d.question || '';
+      input.focus();
+    }
+  } catch (e) { showToast(e.message, '✗'); }
+}
+document.getElementById('ivSend').addEventListener('click', _ivSend);
+document.getElementById('ivAnswer').addEventListener('keydown', e => {
+  if (e.key === 'Enter') { e.preventDefault(); _ivSend(); }
+});
 
 /* ── List-choice chips + supervisor decision log ───────────────────────── */
 let _optSig = '';

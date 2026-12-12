@@ -138,6 +138,27 @@ class AgentTerminal:
 		rec = self.manager.apply_selection(session_id, list(indexes or []), source='capability')
 		return {'status': 'success', 'session_id': session_id, 'state': rec.get('state')}
 
+	def set_intent(self, session_id: str, goal: str = '', deliverables: str = '',
+	               constraints: str = '', success_criteria: str = '',
+	               autonomy: str = 'standard', context: str = '') -> dict:
+		require_text(session_id=session_id)
+		intent = self.manager.save_intent(session_id, {
+			'goal': goal, 'deliverables': deliverables, 'constraints': constraints,
+			'success_criteria': success_criteria, 'autonomy': autonomy, 'context': context})
+		return {'status': 'success', 'intent': intent}
+
+	def get_intent(self, session_id: str) -> dict:
+		require_text(session_id=session_id)
+		return {'status': 'success', 'intent': self.manager.get_intent(session_id)}
+
+	def start_intent_interview(self, session_id: str) -> dict:
+		require_text(session_id=session_id)
+		return {'status': 'success', **self.manager.start_interview(session_id)}
+
+	def answer_intent_interview(self, session_id: str, answer: str = '') -> dict:
+		require_text(session_id=session_id)
+		return {'status': 'success', **self.manager.interview_answer(session_id, answer or '')}
+
 	def supervisor_log(self, session_id: str = '') -> dict:
 		entries = self.manager.list_supervisor_log(session_id or None)
 		return {'status': 'success', 'count': len(entries), 'entries': entries}
