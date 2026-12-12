@@ -2490,6 +2490,10 @@ def create_app() -> Flask:
 	def interactions_page():
 		return render_template('interactions.html')
 
+	@app.route('/projects')
+	def projects_page():
+		return render_template('projects.html')
+
 	# ── Run history ────────────────────────────────────────────────────────
 
 	@app.route('/api/history')

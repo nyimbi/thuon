@@ -151,7 +151,8 @@ class ChatStore:
 		with self._connect() as conn:
 			rows = conn.execute(
 				"""SELECT p.*, (SELECT COUNT(*) FROM conversations c WHERE c.project_id = p.id) AS conversation_count,
-				          (SELECT COUNT(*) FROM attachments a WHERE a.project_id = p.id) AS attachment_count
+				          (SELECT COUNT(*) FROM attachments a WHERE a.project_id = p.id) AS attachment_count,
+				          (SELECT COUNT(*) FROM artifacts t WHERE t.project_id = p.id) AS artifact_count
 				   FROM projects p ORDER BY p.updated_at DESC"""
 			).fetchall()
 		return [dict(r) for r in rows]

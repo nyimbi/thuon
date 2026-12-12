@@ -1,0 +1,135 @@
+{% extends "base.html" %}
+{% block title %}Projects — Thuon{% endblock %}
+{% block breadcrumb %}<span class="tb-bc-current">Projects</span>{% endblock %}
+
+{% block extra_styles %}
+.proj-wrap { max-width: 1080px; margin: 0 auto; padding: 26px 28px 48px; }
+.proj-wrap h1 { font-family: var(--heading-font); font-size: 22px; letter-spacing: -.02em; margin-bottom: 6px; }
+.proj-sub { color: var(--text-secondary); font-size: 13.5px; margin-bottom: 22px; max-width: 640px; }
+.proj-head-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+.proj-new {
+  padding: 8px 16px; border-radius: var(--r-md); background: var(--accent); color: #fff;
+  border: 1px solid var(--accent); font-weight: 600; font-size: 13px; cursor: pointer; font-family: inherit;
+}
+.proj-new:hover { background: var(--accent-hover); }
+.proj-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
+.proj-card {
+  border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-surface);
+  padding: 16px 18px; display: flex; flex-direction: column; gap: 8px;
+}
+.proj-card h3 { font-family: var(--heading-font); font-size: 15px; margin: 0; }
+.proj-instructions { font-size: 12.5px; color: var(--text-secondary); line-height: 1.55; min-height: 2.2em;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.proj-meta { display: flex; gap: 8px; flex-wrap: wrap; }
+.proj-pill {
+  font-size: 11px; font-weight: 600; color: var(--text-secondary);
+  border: 1px solid var(--border-mid); background: var(--bg-elevated);
+  border-radius: 14px; padding: 2px 9px;
+}
+.proj-actions { display: flex; gap: 8px; margin-top: 4px; flex-wrap: wrap; }
+.proj-btn {
+  padding: 6px 14px; border-radius: var(--r-sm); font-size: 12.5px; font-weight: 600; cursor: pointer;
+  font-family: inherit; text-decoration: none; border: 1px solid var(--border-mid);
+  background: var(--bg-surface); color: var(--text-secondary);
+}
+.proj-btn:hover { border-color: var(--accent); color: var(--accent); }
+.proj-btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.proj-btn.primary:hover { background: var(--accent-hover); color: #fff; }
+.proj-btn.danger:hover { border-color: var(--red); color: var(--red); }
+.proj-editor { display: none; margin-top: 10px; border-top: 1px solid var(--border); padding-top: 12px; }
+.proj-editor.open { display: block; }
+.proj-editor label { display: block; font-size: 11px; font-weight: 650; color: var(--text-secondary); margin: 8px 0 4px; }
+.proj-editor label:first-child { margin-top: 0; }
+.proj-editor input, .proj-editor textarea {
+  width: 100%; padding: 8px 10px; border: 1px solid var(--border-mid); border-radius: var(--r-sm);
+  background: var(--bg-surface); color: var(--text-primary); font-size: 13px; font-family: inherit; resize: vertical;
+}
+.proj-empty { padding: 28px; text-align: center; color: var(--text-muted); border: 1px dashed var(--border-bright); border-radius: var(--r-lg); background: var(--bg-surface); }
+{% endblock %}
+
+{% block content %}
+<div class="proj-wrap">
+  <h1>Projects</h1>
+  <p class="proj-sub">A project groups conversations, attachments, artifacts and schedules — with standing instructions the chat always applies. Open one to continue in chat, or edit its instructions here.</p>
+  <div class="proj-head-row">
+    <div></div>
+    <button type="button" class="proj-new" onclick="createProjectUIPage()">+ New project</button>
+  </div>
+  <div id="projectsGrid"><div class="proj-empty">Loading projects…</div></div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+async function _j(url, opts) {
+  const r = await fetch(url, opts);
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
+  return d;
+}
+const _post = body => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+
+async function loadProjectsPage() {
+  const grid = document.getElementById('projectsGrid');
+  const d = await _j('/api/chat/projects');
+  const projects = d.projects || [];
+  if (!projects.length) {
+    grid.innerHTML = '<div class="proj-empty">No projects yet. Create one to group chats, files and schedules.</div>';
+    return;
+  }
+  grid.innerHTML = '';
+  const wrap = document.createElement('div');
+  wrap.className = 'proj-grid';
+  projects.forEach(p => {
+    const card = document.createElement('div');
+    card.className = 'proj-card';
+    card.innerHTML =
+      '<h3>' + _esc(p.name) + '</h3>' +
+      '<div class="proj-instructions">' + _esc(p.instructions && p.instructions.trim() ? p.instructions : 'No standing instructions yet.') + '</div>' +
+      '<div class="proj-meta">' +
+        '<span class="proj-pill">' + (p.conversation_count || 0) + ' chats</span>' +
+        '<span class="proj-pill">' + (p.attachment_count || 0) + ' files</span>' +
+        '<span class="proj-pill">' + (p.artifact_count || 0) + ' artifacts</span>' +
+      '</div>' +
+      '<div class="proj-actions">' +
+        '<a class="proj-btn primary" href="/?project=' + p.id + '">Open in chat</a>' +
+        '<button type="button" class="proj-btn" onclick="toggleEdit(\'' + p.id + '\')">Edit</button>' +
+        '<button type="button" class="proj-btn danger" onclick="deleteProjectPage(\'' + p.id + '\')">Delete</button>' +
+      '</div>' +
+      '<div class="proj-editor" id="ed-' + p.id + '">' +
+        '<label>Name</label><input type="text" id="name-' + p.id + '" value="' + _esc(p.name) + '">' +
+        '<label>Standing instructions</label><textarea id="ins-' + p.id + '" rows="4">' + _esc(p.instructions || '') + '</textarea>' +
+        '<div class="proj-actions"><button type="button" class="proj-btn primary" onclick="saveProjectPage(\'' + p.id + '\')">Save</button></div>' +
+      '</div>';
+    wrap.appendChild(card);
+  });
+  grid.appendChild(wrap);
+}
+
+function toggleEdit(projectId) {
+  document.getElementById('ed-' + projectId).classList.toggle('open');
+}
+async function saveProjectPage(projectId) {
+  await _j('/api/chat/projects/' + projectId + '/update', _post({
+    name: document.getElementById('name-' + projectId).value,
+    instructions: document.getElementById('ins-' + projectId).value,
+  }));
+  showToast('Project saved', '✓');
+  await loadProjectsPage();
+}
+async function deleteProjectPage(projectId) {
+  if (!confirm('Delete this project, its conversations, files and artifacts?')) return;
+  await _j('/api/chat/projects/' + projectId + '/delete', _post({}));
+  showToast('Project deleted', '✓');
+  await loadProjectsPage();
+}
+async function createProjectUIPage() {
+  const p = await _j('/api/chat/projects', _post({ name: 'Untitled project' }));
+  await loadProjectsPage();
+  toggleEdit(p.id);
+  const input = document.getElementById('name-' + p.id);
+  if (input) { input.focus(); input.select(); }
+}
+loadProjectsPage();
+</script>
+{% endblock %}

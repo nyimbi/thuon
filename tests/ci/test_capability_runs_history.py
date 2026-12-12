@@ -68,3 +68,17 @@ class TestRunRecordingEndpoints:
 		assert 'exportAllRuns' in cap
 		assert '_exportPayload' in cap
 		assert 'id="resultStack"' in cap
+
+	def test_projects_page_and_sidebar_link(self, tmp_path, monkeypatch):
+		monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
+		client = _create_test_app().test_client()
+		page = client.get('/projects').get_data(as_text=True)
+		assert 'id="projectsGrid"' in page
+		assert 'Open in chat' in page
+		home = client.get('/').get_data(as_text=True)
+		assert 'href="/projects"' in home
+		# artifact counts ride along on the projects list payload
+		project = client.post('/api/chat/projects', json={'name': 'Counted'}).get_json()
+		client.post(f"/api/chat/projects/{project['id']}/artifacts", json={'title': 'D', 'content': 'body'})
+		listed = client.get('/api/chat/projects').get_json()['projects']
+		assert listed[0]['artifact_count'] == 1
