@@ -735,7 +735,8 @@
     <!-- Output body (hidden initially) -->
     <div class="result-body" id="resultBody" style="display:none">
       <div class="result-meta" id="resultMeta"></div>
-      <pre id="resultPre" aria-label="Result output"></pre>
+      <div id="resultDoc" style="flex:1;overflow-y:auto;max-height:640px"></div>
+      <pre id="resultPre" aria-label="Result output (raw JSON)" style="display:none"></pre>
     </div>
 
     <!-- Token stream body (hidden initially) -->
@@ -832,11 +833,16 @@ function syntaxHighlight(json) {
 }
 
 function renderResult(data) {
+  const docEl = document.getElementById('resultDoc');
   const formatted = JSON.stringify(data, null, 2);
   if (showRaw) {
+    docEl.style.display = 'none';
+    resultPre.style.display = 'block';
     resultPre.textContent = formatted;
   } else {
-    resultPre.innerHTML = syntaxHighlight(formatted);
+    docEl.style.display = 'block';
+    resultPre.style.display = 'none';
+    docEl.innerHTML = window.ThuonUI.renderResultDoc(data);
   }
 }
 
@@ -849,7 +855,7 @@ function toggleRaw() {
 function copyResult() {
   if (lastRawData === null) return;
   navigator.clipboard.writeText(JSON.stringify(lastRawData, null, 2)).then(() => {
-    showToast('Copied to clipboard', '📋');
+    showToast('Copied to clipboard', '✓');
     const btn = document.getElementById('copyBtn');
     btn.style.color = 'var(--green)';
     setTimeout(() => { btn.style.color = ''; }, 1200);
@@ -921,7 +927,7 @@ async function runOnce(payload) {
     if (!resp.ok) {
       showPanel('error');
       setStatus('error', `${resp.status} ${resp.statusText}`);
-      errorBody.textContent = JSON.stringify(data, null, 2);
+      errorBody.textContent = (data && data.error) ? data.error : JSON.stringify(data, null, 2);
     } else {
       showPanel('body');
       setStatus('success', `Done in ${elapsed}s`);

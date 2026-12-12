@@ -1,8 +1,8 @@
 # Thuon Platform — Capability Catalog
 
-108 capabilities across 9 business categories (plus the skills meta-tools). This
+109 capabilities across 9 business categories (plus the skills meta-tools). This
 catalog gives every capability a full entry: the 36 core business capabilities
-are documented inline by category, and the remaining 72 appear under
+are documented inline by category, and the remaining 73 appear under
 [Additional capabilities](#additional-capabilities) at the end.
 `CAPABILITY_REGISTRY` in `thuon_platform/interfaces/web_app.py` is the source of
 truth for both the web UI and the pipeline runner.
@@ -2401,6 +2401,44 @@ curl -X POST http://localhost:5000/api/log_analyzer \
   -d '{"host": "ml", "source": "journald:thuon-api", "lines": 200, "question": "Why are requests timing out?"}'
 ```
 
+
+---
+
+### `lead_discovery`
+
+Prospect lead discovery implementing all 55 TTPs of Lipa's opc-lead-gen4 plan (`capabilities/_lead_ttps.py`): 19 Thompson-allocated discovery families (TTP-01..19, 34) with per-family decay (TTP-23/53); qualification via independence keys + copula discount + loss weighting (TTP-21/22/48), Bayesian posterior odds inside the prior-free ordinal fallback (TTP-24/25), winnability W(c) (TTP-26), the Tier-3 push/winnability gate (TTP-20), the two-independent-signal urgency cap (TTP-28) and the conformal gate (TTP-54); elicitation surfaces for screening menu, referral verification/rewards and peer prediction (TTP-29..33, 49..51, 55); learning via feedback capture, source kill/throttle, LR recalibration (TTP-37..40); governance — data-class tagging, no-automated-contact refusal, role-mailbox-only, rate-limit/robots helpers, k-anonymity floor, consent attestation, synthetic-signal quarantine (TTP-41..47); cognitive batching (TTP-52); reproducibility audit (TTP-27). Every signal requires a verbatim quote; previously dismissed organisations are excluded via the CRM store.
+
+**Dependencies:** `ai_engine`, `search_engine`
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `offer_description` | str | yes | — | What we sell and to whom |
+| `target_segments` | list | yes | — | Target customer segments |
+| `locations` | list | no | `['Kenya']` | Geographies to search |
+| `max_candidates` | int | no | `10` | Max ranked candidates (1-25) |
+
+**Output schema:**
+
+| Key | Type | Description |
+|---|---|---|
+| `candidates` | list | `{id, organisation, signals [{signal, force, family, evidence_quote, source_url, lineage_bucket, job_bucket, data_class, quarantined?}], score, posterior_odds, winnability, tier, has_push_signal, quarantined_signal_count}`, ranked by score |
+| `candidate_count` | int | Number of candidates returned |
+| `tier_3_count` | int | Candidates passing the push gate at Tier 3 |
+| `batches` | list | TTP-52 cognitive batches (Tier 3 first, clustered by push family) |
+| `discovery_allocation` | dict | TTP-34 Thompson allocation across discovery groups |
+| `ttp_count` | int | Registered TTP mechanisms (55) |
+| `ranking_mode` | str | `bayesian` (≥10 accepts + ≥10 dismissals) or `ordinal` fallback |
+| `summary` | str | Discovery summary |
+| `status` | str | `success` or `degraded` (raw_response preserved on degraded) |
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/lead_discovery \
+  -H "Content-Type: application/json" \
+  -d '{"offer_description": "SME invoicing software", "target_segments": ["clinics"], "locations": ["Kenya"]}'
+```
 
 ---
 

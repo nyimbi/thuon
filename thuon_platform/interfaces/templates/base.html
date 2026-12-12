@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
   <title>{% block title %}Thuon{% endblock %}</title>
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -22,6 +23,7 @@
 
     /* ── Tokens ──────────────────────────────────────────────────────── */
     :root {
+      color-scheme: light dark;
       /* Light airy backgrounds */
       --bg-void:        #f7f6f3;
       --bg-surface:     #ffffff;
@@ -48,6 +50,7 @@
       --amber:          #8a6418;
       --sb-width:       220px;
       --tb-height:      48px;
+      --topbar-bg:      rgba(247,246,243,0.92);
       --r-sm:           5px;
       --r-md:           8px;
       --r-lg:           12px;
@@ -253,7 +256,7 @@
       gap: 6px;
       padding: 0 18px;
       border-bottom: 1px solid var(--border);
-      background: rgba(247,246,243,0.92);
+      background: var(--topbar-bg, rgba(247,246,243,0.92));
       backdrop-filter: blur(16px);
       z-index: 50;
     }
@@ -557,6 +560,157 @@
       outline-offset: 2px;
     }
     :focus:not(:focus-visible) { outline: none; }
+
+    /* ── Dark mode (system preference) ─────────────────────────────── */
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg-void:        #171512;
+        --bg-surface:     #201d19;
+        --bg-elevated:    #2a2621;
+        --bg-hover:       #332e28;
+        --bg-active:      #3d372f;
+        --border:         #35302a;
+        --border-mid:     #4a443c;
+        --border-bright:  #665e52;
+        --accent:         #d08a63;
+        --accent-hover:   #dd9a76;
+        --accent-dim:     rgba(208,138,99,0.14);
+        --accent-glow:    rgba(208,138,99,0.22);
+        --teal-dim:       rgba(208,138,99,0.12);
+        --text-primary:   #ece7df;
+        --text-secondary: #b3aa9e;
+        --text-muted:     #8a8175;
+        --green:          #6fc295;
+        --red:            #e08a8a;
+        --amber:          #dbb26a;
+        --topbar-bg:      rgba(23,21,18,0.92);
+      }
+      .badge-research  { background:#2e2a4d; color:#b9aef0; }
+      .badge-content   { background:#4d2c1c; color:#f0b79c; }
+      .badge-strategy  { background:#3a2a5e; color:#cdaef5; }
+      .badge-analytics { background:#4d3a14; color:#f0cf9a; }
+      .badge-hr        { background:#1c3d33; color:#93dcc0; }
+      .badge-risk      { background:#4d2424; color:#f0a8a8; }
+      .badge-data      { background:#1e3350; color:#a5c8f5; }
+      .badge-dev       { background:#2c3542; color:#c3cede; }
+      .badge-sysadmin  { background:#173f3a; color:#8fe0d2; }
+      .flash-error { background:#3a2323; border-color:#5e3434; }
+      .flash-success { background:#1e3529; border-color:#2f5540; }
+      .flash-info { background:#3a2f1c; border-color:#5e4c2c; }
+      .notif-strip { background:#2e2a20; border-bottom-color:#4d4630; }
+      select.t-input {
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238a8175' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+      }
+    }
+
+    /* ── Prose (model answers) ───────────────────────────────────────── */
+    .prose { font-size: 14px; line-height: 1.65; color: var(--text-primary); word-break: break-word; }
+    .prose p { margin: 0 0 .7em; }
+    .prose p:last-child { margin-bottom: 0; }
+    .prose h1,.prose h2,.prose h3,.prose h4 {
+      font-family: var(--heading-font); letter-spacing: -.01em; line-height: 1.3;
+      margin: 1em 0 .45em; color: var(--text-primary);
+    }
+    .prose h1 { font-size: 1.3em; } .prose h2 { font-size: 1.18em; }
+    .prose h3 { font-size: 1.08em; } .prose h4 { font-size: 1em; }
+    .prose h1:first-child,.prose h2:first-child,.prose h3:first-child { margin-top: 0; }
+    .prose ul,.prose ol { margin: 0 0 .8em; padding-left: 1.4em; list-style: disc; }
+    .prose ol { list-style: decimal; }
+    .prose li { margin: .22em 0; }
+    .prose strong { font-weight: 650; }
+    .prose a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+    .prose code {
+      font-family: 'JetBrains Mono', monospace; font-size: .86em;
+      background: var(--bg-elevated); border: 1px solid var(--border);
+      padding: 1px 5px; border-radius: 4px;
+    }
+    .prose pre {
+      font-family: 'JetBrains Mono', monospace; font-size: 12px; line-height: 1.55;
+      background: var(--bg-elevated); border: 1px solid var(--border);
+      border-radius: var(--r-md); padding: 12px 14px; overflow-x: auto; margin: 0 0 .9em;
+      white-space: pre-wrap;
+    }
+    .prose blockquote {
+      border-left: 3px solid var(--accent); padding: .1em 0 .1em .9em;
+      margin: 0 0 .8em; color: var(--text-secondary);
+    }
+    .table-wrap { overflow-x: auto; margin: 0 0 .9em; border: 1px solid var(--border); border-radius: var(--r-md); }
+    .table-wrap:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .rtable { width: 100%; font-size: 12.5px; border-collapse: collapse; }
+    .rtable caption { text-align: left; font-weight: 600; padding: 8px 12px; color: var(--text-primary); }
+    .rtable th {
+      text-align: left; font-weight: 600; color: var(--text-secondary);
+      background: var(--bg-elevated); padding: 7px 12px; white-space: nowrap;
+      position: sticky; top: 0;
+    }
+    .rtable td { padding: 7px 12px; border-top: 1px solid var(--border); vertical-align: top; }
+    .rtable tbody tr:hover { background: var(--bg-hover); }
+
+    /* ── Readable result document ────────────────────────────────────── */
+    .resultdoc { padding: 18px 20px 22px; font-size: 13.5px; line-height: 1.6; color: var(--text-primary); }
+    .resultdoc .rd-status {
+      display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 14px;
+    }
+    .rd-pill {
+      display: inline-flex; align-items: center; gap: 5px; padding: 2px 10px;
+      border-radius: 20px; font-size: 11px; font-weight: 650; letter-spacing: .02em;
+      background: var(--bg-elevated); border: 1px solid var(--border-mid); color: var(--text-secondary);
+    }
+    .rd-pill.ok { background: var(--accent-dim); border-color: var(--accent); color: var(--accent); }
+    .rd-pill.warn { color: var(--amber); border-color: var(--amber); }
+    .rd-pill.bad { color: var(--red); border-color: var(--red); }
+    .resultdoc .rd-section { margin-bottom: 18px; }
+    .resultdoc .rd-section:last-child { margin-bottom: 0; }
+    .resultdoc .rd-h {
+      font-family: var(--heading-font); font-size: 13px; font-weight: 650; letter-spacing: .01em;
+      margin: 0 0 8px; color: var(--text-primary);
+    }
+    .resultdoc .rd-kv { display: grid; grid-template-columns: minmax(130px, 220px) 1fr; gap: 4px 16px; }
+    .resultdoc .rd-k { color: var(--text-muted); font-size: 12px; padding-top: 2px; }
+    .resultdoc .rd-v { color: var(--text-primary); word-break: break-word; }
+    @media (max-width: 640px) { .resultdoc .rd-kv { grid-template-columns: 1fr; gap: 0; } }
+    .resultdoc .rd-list { margin: 0; padding-left: 1.3em; list-style: disc; }
+    .resultdoc .rd-list li { margin: .2em 0; }
+    .resultdoc .rd-cards { display: grid; gap: 10px; }
+    .resultdoc .rd-card {
+      border: 1px solid var(--border); border-radius: var(--r-md);
+      padding: 12px 14px; background: var(--bg-surface);
+    }
+    .resultdoc .rd-card-title { font-weight: 650; font-size: 13.5px; margin-bottom: 4px; }
+    .resultdoc .rd-warn {
+      border: 1px solid var(--border-mid); background: var(--bg-elevated);
+      border-radius: var(--r-sm); padding: 8px 12px; font-size: 12px; color: var(--text-secondary);
+      margin-bottom: 14px;
+    }
+    .resultdoc .rd-conf { margin-top: 16px; font-size: 11.5px; color: var(--text-muted); }
+    .resultdoc details.rd-raw { margin-top: 14px; }
+    .resultdoc details.rd-raw summary { cursor: pointer; font-size: 12px; color: var(--accent); font-weight: 600; }
+    .resultdoc pre.rd-json {
+      font-family: 'JetBrains Mono', monospace; font-size: 11.5px; line-height: 1.55;
+      background: var(--bg-elevated); border: 1px solid var(--border); border-radius: var(--r-md);
+      padding: 12px 14px; overflow: auto; max-height: 420px; margin-top: 8px; white-space: pre-wrap; word-break: break-word;
+    }
+    .resultdoc .rd-more { font-size: 12px; color: var(--text-muted); margin-top: 6px; }
+
+    /* ── Tool-call chips (chat) ──────────────────────────────────────── */
+    .tool-chip {
+      display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+      border: 1px solid var(--border-mid); background: var(--bg-elevated);
+      border-radius: 20px; padding: 5px 12px 5px 10px; font-size: 12px;
+      color: var(--text-secondary); margin: 6px 0; width: fit-content; max-width: 100%;
+    }
+    .tool-chip .tc-name { font-weight: 650; color: var(--text-primary); }
+    .tool-chip .tc-spin {
+      width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0;
+      border: 2px solid var(--border-bright); border-top-color: var(--accent);
+      animation: spin .7s linear infinite;
+    }
+    .tool-chip .tc-ok { color: var(--green); font-weight: 700; }
+    .tool-chip .tc-err { color: var(--red); font-weight: 700; }
+    .tool-chip details summary { cursor: pointer; color: var(--accent); font-weight: 600; }
+    .tool-chip .tc-result {
+      width: 100%; margin-top: 8px; border-top: 1px solid var(--border); padding-top: 10px;
+    }
 
     {% block extra_styles %}{% endblock %}
   </style>
@@ -902,6 +1056,191 @@ async function markAllRead() {
       active.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     }
   }, 60);
+})();
+</script>
+
+<script>
+/* ── ThuonUI: shared readable rendering ─────────────────────────────── */
+window.ThuonUI = (function () {
+  function esc(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+  function humanize(key) {
+    return String(key).replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+  }
+  function linkify(escaped) {
+    return escaped.replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener noreferrer">$1</a>');
+  }
+  function inlineMd(escaped) {
+    return linkify(escaped)
+      .replace(/`([^`]+)`/g, '<code>$1</code>')
+      .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+      .replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>')
+      .replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+  }
+  function isTableSep(line) { return /^\s*\|?[\s:|-]+\|?\s*$/.test(line) && line.includes('-'); }
+  function tableHtml(headerLine, rows) {
+    const cells = l => l.trim().replace(/^\||\|$/g, '').split('|').map(c => inlineMd(c.trim()));
+    const head = cells(headerLine);
+    let h = '<div class="table-wrap" tabindex="0" role="region" aria-label="Table"><table class="rtable"><thead><tr>';
+    head.forEach(c => { h += '<th>' + c + '</th>'; });
+    h += '</tr></thead><tbody>';
+    rows.forEach(r => {
+      h += '<tr>' + cells(r).map(c => '<td>' + c + '</td>').join('') + '</tr>';
+    });
+    return h + '</tbody></table></div>';
+  }
+  /* Markdown-lite → safe HTML. Escapes first, then applies structure. */
+  function renderMarkdown(raw) {
+    const fences = [];
+    let src = String(raw == null ? '' : raw).replace(/```[a-zA-Z0-9_-]*\n?([\s\S]*?)```/g, (m, code) => {
+      fences.push(code.replace(/\s+$/, ''));
+      return '\u0001FENCE' + (fences.length - 1) + '\u0001';
+    });
+    const lines = src.split('\n');
+    let html = '', para = [], list = null;
+    const flushPara = () => { if (para.length) { html += '<p>' + inlineMd(esc(para.join('\n'))).replace(/\n/g, '<br>') + '</p>'; para = []; } };
+    const flushList = () => { if (list) { html += list.tag === 'ul' ? '<ul>' + list.items.map(i => '<li>' + inlineMd(esc(i)) + '</li>').join('') + '</ul>' : '<ol>' + list.items.map(i => '<li>' + inlineMd(esc(i)) + '</li>').join('') + '</ol>'; list = null; } };
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      const fence = line.match(/^\u0001FENCE(\d+)\u0001$/);
+      if (fence) { flushPara(); flushList(); html += '<pre><code>' + esc(fences[+fence[1]]) + '</code></pre>'; continue; }
+      if (/^\s*\|/.test(line) && i + 1 < lines.length && isTableSep(lines[i + 1])) {
+        flushPara(); flushList();
+        const rows = [];
+        i += 2;
+        while (i < lines.length && /^\s*\|/.test(lines[i])) { rows.push(lines[i]); i++; }
+        i--;
+        html += tableHtml(line, rows);
+        continue;
+      }
+      const h = line.match(/^(#{1,4})\s+(.+)$/);
+      if (h) { flushPara(); flushList(); html += '<h' + h[1].length + '>' + inlineMd(esc(h[2])) + '</h' + h[1].length + '>'; continue; }
+      const ul = line.match(/^\s*[-*]\s+(.+)$/);
+      const ol = line.match(/^\s*\d+[.)]\s+(.+)$/);
+      if (ul || ol) {
+        flushPara();
+        const tag = ul ? 'ul' : 'ol';
+        if (!list || list.tag !== tag) { flushList(); list = { tag, items: [] }; }
+        list.items.push((ul || ol)[1]);
+        continue;
+      }
+      if (!line.trim()) { flushPara(); flushList(); continue; }
+      flushList();
+      para.push(line);
+    }
+    flushPara(); flushList();
+    return html;
+  }
+  function scalarHtml(v) {
+    if (v === null || v === undefined) return '<span style="color:var(--text-muted)">—</span>';
+    if (typeof v === 'boolean') return v ? '<strong>Yes</strong>' : '<strong>No</strong>';
+    if (typeof v === 'number') return '<strong>' + esc(Number.isInteger(v) ? v.toLocaleString() : v) + '</strong>';
+    const s = String(v);
+    if (/^https?:\/\//.test(s)) return '<a href="' + esc(s) + '" target="_blank" rel="noopener noreferrer" style="color:var(--accent)">' + esc(s) + '</a>';
+    if (s.length > 240) return '<div class="prose">' + renderMarkdown(s) + '</div>';
+    return esc(s).replace(/\n/g, '<br>');
+  }
+  function shortJson(v) {
+    let t = '';
+    try { t = JSON.stringify(v); } catch (e) { t = String(v); }
+    return esc(t.length > 160 ? t.slice(0, 160) + '…' : t);
+  }
+  function cellHtml(v) {
+    if (v === null || v === undefined) return '—';
+    if (typeof v === 'object') return shortJson(v);
+    const s = String(v);
+    return esc(s.length > 220 ? s.slice(0, 220) + '…' : s);
+  }
+  function objectTable(items) {
+    const keys = [];
+    items.forEach(it => Object.keys(it).forEach(k => { if (!keys.includes(k)) keys.push(k); }));
+    const cols = keys.slice(0, 6);
+    let h = '<div class="table-wrap" tabindex="0" role="region" aria-label="Results table"><table class="rtable"><thead><tr>';
+    cols.forEach(k => { h += '<th>' + esc(humanize(k)) + '</th>'; });
+    h += '</tr></thead><tbody>';
+    items.slice(0, 50).forEach(it => {
+      h += '<tr>' + cols.map(k => '<td>' + cellHtml(it[k]) + '</td>').join('') + '</tr>';
+    });
+    h += '</tbody></table></div>';
+    if (items.length > 50) h += '<p class="rd-more">Showing 50 of ' + items.length + ' rows — see raw JSON below.</p>';
+    return h;
+  }
+  function objectCards(items) {
+    const titleKeys = ['organisation', 'organization', 'name', 'title', 'id', 'candidate'];
+    let h = '<div class="rd-cards">';
+    items.slice(0, 25).forEach((it, idx) => {
+      const tk = titleKeys.find(k => typeof it[k] === 'string' && it[k]) || Object.keys(it)[0];
+      h += '<div class="rd-card"><div class="rd-card-title">' + esc(tk ? it[tk] : 'Item ' + (idx + 1)) + '</div>';
+      h += '<div class="rd-kv">';
+      Object.entries(it).forEach(([k, v]) => {
+        if (k === tk) return;
+        h += '<span class="rd-k">' + esc(humanize(k)) + '</span><span class="rd-v">' + (typeof v === 'object' && v !== null ? shortJson(v) : scalarHtml(v)) + '</span>';
+      });
+      h += '</div></div>';
+    });
+    h += '</div>';
+    if (items.length > 25) h += '<p class="rd-more">Showing 25 of ' + items.length + ' — see raw JSON below.</p>';
+    return h;
+  }
+  function valueHtml(key, v, depth) {
+    if (v === null || v === undefined || typeof v !== 'object') return scalarHtml(v);
+    if (depth > 3) return '<pre class="rd-json">' + esc(JSON.stringify(v, null, 1).slice(0, 2000)) + '</pre>';
+    if (Array.isArray(v)) {
+      if (!v.length) return '<span style="color:var(--text-muted)">None</span>';
+      const objects = v.filter(x => x && typeof x === 'object' && !Array.isArray(x));
+      if (objects.length && objects.length === v.length) {
+        const width = Math.max.apply(null, objects.map(o => Object.keys(o).length));
+        return width <= 6 ? objectTable(v) : objectCards(v);
+      }
+      if (v.every(x => x === null || typeof x !== 'object')) {
+        return '<ul class="rd-list">' + v.slice(0, 30).map(x => '<li>' + scalarHtml(x) + '</li>').join('') + '</ul>' +
+          (v.length > 30 ? '<p class="rd-more">…and ' + (v.length - 30) + ' more</p>' : '');
+      }
+      return '<ul class="rd-list">' + v.slice(0, 20).map(x => '<li>' + (x && typeof x === 'object' ? shortJson(x) : scalarHtml(x)) + '</li>').join('') + '</ul>';
+    }
+    return '<div class="rd-kv">' + Object.entries(v).map(([k2, v2]) =>
+      '<span class="rd-k">' + esc(humanize(k2)) + '</span><span class="rd-v">' +
+      (v2 && typeof v2 === 'object' ? valueHtml(k2, v2, depth + 1) : scalarHtml(v2)) + '</span>').join('') + '</div>';
+  }
+  const SKIP = new Set(['_confidence']);
+  function renderResultDoc(data) {
+    if (data === null || data === undefined) return '<div class="resultdoc"><p style="color:var(--text-muted)">No result.</p></div>';
+    if (typeof data !== 'object') return '<div class="resultdoc"><div class="prose">' + renderMarkdown(String(data)) + '</div></div>';
+    let h = '<div class="resultdoc">';
+    const status = data.status;
+    h += '<div class="rd-status">';
+    if (status) {
+      const cls = status === 'success' ? 'ok' : (status === 'degraded' ? 'warn' : 'bad');
+      h += '<span class="rd-pill ' + cls + '">' + esc(String(status)) + '</span>';
+    }
+    ['candidate_count', 'tier_3_count', 'count', 'total'].forEach(k => {
+      if (typeof data[k] === 'number') h += '<span class="rd-pill">' + esc(humanize(k) + ': ' + data[k]) + '</span>';
+    });
+    h += '</div>';
+    if (Array.isArray(data.warnings) && data.warnings.length) {
+      h += '<div class="rd-warn"><strong>Notes</strong><ul class="rd-list">' +
+        data.warnings.map(w => '<li>' + esc(typeof w === 'string' ? w : JSON.stringify(w)) + '</li>').join('') + '</ul></div>';
+    }
+    Object.entries(data).forEach(([k, v]) => {
+      if (SKIP.has(k) || k === 'status' || k === 'warnings') return;
+      h += '<section class="rd-section"><h3 class="rd-h">' + esc(humanize(k)) + '</h3>' + valueHtml(k, v, 0) + '</section>';
+    });
+    if (data._confidence) {
+      const c = data._confidence;
+      const bits = [];
+      if (c.score != null) bits.push('score ' + c.score);
+      if (c.level) bits.push(String(c.level));
+      if (c.label) bits.push(String(c.label));
+      h += '<p class="rd-conf">Confidence' + (bits.length ? ': ' + esc(bits.join(' · ')) : '') + '</p>';
+    }
+    h += '<details class="rd-raw"><summary>Raw JSON</summary><pre class="rd-json">' +
+      esc(JSON.stringify(data, null, 2)) + '</pre></details>';
+    return h + '</div>';
+  }
+  return { esc, humanize, renderMarkdown, renderResultDoc };
 })();
 </script>
 

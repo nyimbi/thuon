@@ -27,8 +27,8 @@ def test_get_setting_missing_returns_default():
 
 def test_get_setting_ollama_model():
 	s = get_settings()
-	model = s.get_setting('ollama.model', 'qwen3.5:4b')
-	assert model == 'qwen3.5:4b'
+	model = s.get_setting('ollama.model', 'deepseek-v4.1-flash:cloud')
+	assert model == 'deepseek-v4.1-flash:cloud'
 
 
 def test_set_and_get_setting():

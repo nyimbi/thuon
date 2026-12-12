@@ -102,6 +102,15 @@ _REGISTRY: dict[str, dict] = {
 		'keywords': ['corporate strategy', 'swot', 'porter', 'competitive positioning', 'strategic analysis'],
 		'example': 't.corporate_strategy(company_context="...", framework="porter")',
 	},
+	'lead_discovery': {
+		'module': 'capabilities.lead_discovery',
+		'class': 'LeadDiscovery',
+		'deps': ['ai_engine', 'search_engine'],
+		'method': 'discover',
+		'description': 'Prospect lead discovery: customer-forces signal extraction with quoted evidence and Tier-3 push-gated ranking',
+		'keywords': ['lead generation', 'prospects', 'find customers', 'lead discovery', 'prospecting'],
+		'example': 't.lead_discovery(offer_description="SME invoicing software", target_segments=["clinics"], locations=["Kenya"])',
+	},
 	'market_entry': {
 		'module': 'capabilities.market_entry',
 		'class': 'MarketEntryAnalyst',

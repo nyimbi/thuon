@@ -1,6 +1,6 @@
 # Thuon
 
-Thuon is a locally-run AI business automation platform. It chains 108 atomic capabilities — each producing structured JSON — into YAML pipelines that cover the full business development cycle: RFP response, content creation, company knowledge management, competitive intelligence, and more.
+Thuon is a locally-run AI business automation platform. It chains 109 atomic capabilities — each producing structured JSON — into YAML pipelines that cover the full business development cycle: lead discovery, RFP response, content creation, company knowledge management, competitive intelligence, and more.
 
 All inference runs through a local **Ollama** server. No external LLM API keys required. Runs as a macOS menu-bar app, a web server, or a CLI.
 
@@ -60,11 +60,11 @@ ollama pull qwen2.5       # tool-calling agent loop
 └──────────────────────────┬──────────────────────────────────────┘
                            │
 ┌──────────────────────────▼──────────────────────────────────────┐
-│                   Capability Layer  (108 capabilities)           │
+│                   Capability Layer  (109 capabilities)           │
 │  RFP: ingester · bid_evaluator · section_writer · assembler      │
 │  Content: blog_researcher · blog_writer · seo_optimizer          │
 │  Intel: deep_researcher · competitive_intel · niche_finder       │
-│  Strategy: proposal · rfp_win_strategy · website_refresh         │
+│  Strategy: proposal · rfp_win_strategy · lead_discovery · website_refresh │
 └──────┬─────────────┬──────────────┬─────────────┬───────────────┘
        │             │              │             │
 ┌──────▼──────┐ ┌────▼────┐ ┌──────▼──────┐ ┌───▼──────────────┐
@@ -349,6 +349,10 @@ Edit files in-browser at `/settings/company` or directly on disk. The knowledge 
 | Module | Description |
 |---|---|
 | `negotiation_strategy_builder` | BATNA and negotiation tactics |
+| `corporate_strategy` | Framework-grounded strategy analysis (110-framework catalog) |
+| `market_entry` | Market entry analysis |
+| `strategic_planning` | Long-range strategic planning |
+| `lead_discovery` | Prospect lead discovery — all 55 TTPs (see below) |
 | `supply_chain_resilience_planner` | Supply chain risk and mitigation |
 | `crisis_simulation_response_architect` | Crisis simulation and response playbooks |
 | `cultural_transformation_designer` | Culture change roadmap |
@@ -374,6 +378,34 @@ Edit files in-browser at `/settings/company` or directly on disk. The knowledge 
 | `LegalComplianceOfficer` | Contract review and compliance gaps |
 | `accessibility_compliance_verifier` | WCAG / ADA compliance checklist |
 | `regulatory_change_manager` | Regulatory monitoring and impact assessment |
+
+---
+
+## Lead discovery — all 55 TTPs
+
+`lead_discovery` implements the full opc-lead-gen4 model (from Lipa): a winnable lead needs a buying window open (**push**), a weakening incumbent (**inertia** falling), and a credible claim — pure "pull" signals are context, never sufficient alone. Every score point must be backed by a verbatim quote from the source page.
+
+```bash
+curl -X POST http://localhost:5000/api/lead_discovery \
+  -H "Content-Type: application/json" \
+  -d '{"offer_description": "SME invoicing software", "target_segments": ["clinics"], "locations": ["Kenya"]}'
+```
+
+| Category | TTPs | Mechanism |
+|---|---|---|
+| A. Discovery | 01–19 | 19 signal families (finance hires, incumbent failure, procurement awards, licence grants, incorporations, …) with per-family half-lives; TTP-01 job postings classified build/buy/mixed |
+| B. Qualification | 20–28, 48, 53 | Tier-3 push/winnability gate, lineage independence keys, copula discount, loss-relevance weighting, Bayesian posterior odds inside the prior-free ordinal fallback, W(c) winnability, 8000 bp urgency cap, phase-transition decay, reproducibility audit |
+| C. Elicitation | 29–36, 49–51, 55 | Screening menu, referral verification + hybrid/liquidity-adjusted rewards, entropy-gated peer prediction, dismiss taxonomy, Thompson sampling, cold-start priors, CFR menu optimisation, buy-or-build aid |
+| D. Learning | 37–40, 54 | Feedback capture, source kill/throttle criteria, likelihood-ratio recalibration with rollback flag, conformal uncertainty gate |
+| E. Governance | 41–47 | Data-class tagging, no-automated-contact enforcement, role-mailbox-only, rate-limit + robots.txt checks, k-anonymity floor (k ≥ 10), consent attestation, synthetic-signal quarantine |
+| F. Presentation | 52 | Decision-topology batching — Tier 3 first, clustered by push-signal family |
+
+Design notes:
+
+- **Precision at the top of the queue, not volume** — the scarce resource is founder attention. Candidates are Tier-3-gated (independent push signal + `W(c) ≥ floor` + conformal width within ε) and ranked by posterior odds only once ≥10 accepts and ≥10 dismissals exist (TTP-24/35); before that, prior-free ordinal ranking (TTP-25).
+- **No outbound, by construction** — the capability has no send path; contact-shaped actions are refused (TTP-42), personal addresses are dropped (TTP-43, role mailboxes only), previously dismissed organisations are excluded, and low-entropy synthetic signals are quarantined at LR = 1.0 (TTP-47).
+- **Deterministic core** — scoring, decay, bandit allocation, peer prediction, CFR weights and recalibration live in `thuon_platform/capabilities/_lead_ttps.py` as pure, unit-tested functions; the LLM is used only for signal extraction from search results. Discovery families run as search-query adapters over the existing search engine (dedicated feeds — PPIP awards, passive DNS, M-Pesa directories — can slot in behind the same registry).
+- **Tests:** `uv run pytest tests/ci/test_lead_discovery.py -q` (24 tests, including a registry check that all of TTP-01…55 is present). Output schema: see `docs/CAPABILITY_CATALOG.md`.
 
 ---
 

@@ -27,6 +27,9 @@ failed_repos.txt
 
 # Databases and generated data
 *.db
+*.db-shm
+*.db-wal
+thuon_platform/data/chat_attachments/
 thuon_platform/data/website_output/
 thuon_platform/data/memory/
 thuon_platform/data/long_documents/

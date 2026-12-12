@@ -15,8 +15,8 @@ search:
   firecrawl_url: 'http://84.247.181.100:3002'
 ollama:
   endpoint: 'http://localhost:11434'
-  model: 'qwen3.5:4b'
-  chat_model: 'qwen3.5:4b'
+  model: 'deepseek-v4.1-flash:cloud'
+  chat_model: 'deepseek-v4.1-flash:cloud'
   vision_model: 'minicpm-v:4.5'
 vector_store:
   backend: 'chroma'           # chroma | weaviate | none

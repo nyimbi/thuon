@@ -6,7 +6,7 @@ import json
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
-from flask import Flask, request, jsonify, render_template, flash, abort, redirect, session, url_for
+from flask import Flask, Response, request, jsonify, render_template, flash, abort, redirect, session, url_for
 from flask_cors import CORS
 
 import collections
@@ -1206,6 +1206,19 @@ CAPABILITY_REGISTRY = {
 		'module': 'capabilities.corporate_strategy',
 		'class': 'CorporateStrategyAnalyst',
 	},
+	'lead_discovery': {
+		'description': 'Prospect lead discovery from Lipa opc-lead-gen4 (55 TTPs): search-driven signal extraction classified by customer forces (push/pull/inertia/friction), quote-grounded evidence, deterministic scoring with the Tier-3 push gate.',
+		'method': 'discover',
+		'params': [
+			{'name': 'offer_description', 'type': 'str',  'required': True,  'description': 'What we sell and to whom'},
+			{'name': 'target_segments',   'type': 'list', 'required': True,  'description': 'Target customer segments'},
+			{'name': 'locations',         'type': 'list', 'required': False, 'default': ['Kenya'], 'description': 'Geographies to search'},
+			{'name': 'max_candidates',    'type': 'int',  'required': False, 'default': 10, 'description': 'Max ranked candidates (1-25)'},
+		],
+		'deps': ['ai_engine', 'search_engine'],
+		'module': 'capabilities.lead_discovery',
+		'class': 'LeadDiscovery',
+	},
 	'market_entry': {
 		'description': 'Market-entry assessment grounded in a named framework from the strategy catalog (Ansoff, CAGE distance, Blue Ocean, coopetition, diversification). Entry modes scored and ranked.',
 		'method': 'assess',
@@ -1484,6 +1497,7 @@ _CATEGORY_MAP = {
 	'crisis_simulation_response_architect': 'risk',
 	'negotiation_strategy_builder': 'strategy',
 	'corporate_strategy':       'strategy',
+	'lead_discovery':           'strategy',
 	'market_entry':             'strategy',
 	'strategic_planning':       'strategy',
 	'brand_sentiment_orchestrator': 'strategy',
@@ -1800,6 +1814,21 @@ def create_app() -> Flask:
 		}
 		return cls(**kwargs)
 
+	def _execute_tool(cap_name: str, args: dict):
+		"""Execute one capability by name with the same semantics as POST /api/<cap>."""
+		cfg = CAPABILITY_REGISTRY[cap_name]
+		params = dict(args or {})
+		for p in cfg['params']:
+			if params.get(p['name']) is None and not p.get('required') and 'default' in p:
+				params[p['name']] = p['default']
+		instance = _build_instance(cap_name)
+		method = getattr(instance, cfg['method'])
+		import inspect as _inspect
+		sig = _inspect.signature(method)
+		call_kwargs = {k: v for k, v in params.items() if k in sig.parameters}
+		result = method(**call_kwargs)
+		return result if isinstance(result, dict) else {'result': result}
+
 	class _PlatformShim:
 		"""
 		Thin shim so PipelineRunner can call capabilities via _build_instance.
@@ -2028,6 +2057,46 @@ def create_app() -> Flask:
 				'ts': time.time(),
 			})
 			return jsonify({'error': str(exc), 'capability': cap_name}), 500
+
+	# ── Model tool-calling chat ────────────────────────────────────────────
+	# The model (not the platform router) chooses tools and arguments;
+	# stream_chat yields tool_start/tool_end/done events as it works.
+
+	def _chat_events(body: dict):
+		from core.chat_tools import stream_chat
+		settings = get_settings()
+		endpoint = str(settings.get_setting('ollama.endpoint', 'http://localhost:11434'))
+		model = str(settings.get_setting('ollama.model', 'deepseek-r1'))
+		yield from stream_chat(
+			body.get('messages') or [],
+			CAPABILITY_REGISTRY,
+			_execute_tool,
+			endpoint,
+			model,
+		)
+
+	@app.route('/api/chat', methods=['POST'])
+	def chat_tool_calling():
+		body = request.get_json(force=True, silent=True) or {}
+		try:
+			events = list(_chat_events(body))
+		except Exception as exc:
+			return jsonify({'error': f'Chat model call failed: {exc}'}), 502
+		done = next((e for e in reversed(events) if e.get('type') == 'done'), None)
+		return jsonify(done or {'error': 'Chat produced no result'}), 200 if done else 502
+
+	@app.route('/api/chat/stream', methods=['POST'])
+	def chat_tool_calling_stream():
+		body = request.get_json(force=True, silent=True) or {}
+
+		def _gen():
+			try:
+				for event in _chat_events(body):
+					yield 'data: ' + json.dumps(event, default=str) + '\n\n'
+			except Exception as exc:
+				yield 'data: ' + json.dumps({'type': 'error', 'message': f'Chat model call failed: {exc}'}) + '\n\n'
+
+		return Response(_gen(), mimetype='text/event-stream')
 
 	# ── Run history ────────────────────────────────────────────────────────
 

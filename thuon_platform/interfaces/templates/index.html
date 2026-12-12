@@ -107,8 +107,8 @@
   flex-direction: row-reverse;
 }
 .msg-user .msg-bubble {
-  background: #fde8dc;
-  border: 1px solid #f0c8b0;
+  background: var(--accent-dim);
+  border: 1px solid var(--border-mid);
   color: var(--text-primary);
   border-radius: 16px 4px 16px 16px;
   max-width: 560px;
@@ -216,8 +216,8 @@
 .msg-footer-link:hover { opacity: .8; }
 
 .msg-error .msg-bubble {
-  background: #fdf0f0;
-  border: 1px solid #f0c8c8;
+  background: rgba(185,64,64,0.07);
+  border: 1px solid rgba(185,64,64,0.35);
   border-radius: 4px 16px 16px 16px;
   padding: 10px 14px;
   color: var(--red);
@@ -301,25 +301,25 @@
     <!-- Welcome (hidden once messages exist) -->
     <div class="chat-welcome" id="chatWelcome">
       <div class="cw-mark">T</div>
-      <div class="cw-heading">What can I help you with today?</div>
-      <div class="cw-sub">Research, write, analyze, or run any capability — just ask.</div>
+      <div class="cw-heading" id="cwHeading">What can I help you with today?</div>
+      <div class="cw-sub">Ask in plain words — the model picks and runs the right capabilities, then explains the results.</div>
       <div class="cw-pills">
-        <span class="cw-pill" onclick="prefill('Research the competitive landscape for AI coding assistants')">
+        <span class="cw-pill" onclick="sendNow('Find prospect clinics in Kenya that look like they are in a buying window for our SME invoicing software')">
+          <span class="cw-pill-dot" style="background:#7a5a10"></span>Find leads
+        </span>
+        <span class="cw-pill" onclick="sendNow('Research the competitive landscape for AI coding assistants')">
           <span class="cw-pill-dot" style="background:#5c4db0"></span>Research a topic
         </span>
-        <span class="cw-pill" onclick="prefill('Get my daily brief')">
+        <span class="cw-pill" onclick="sendNow('Get my daily brief')">
           <span class="cw-pill-dot" style="background:#1e6845"></span>Daily brief
         </span>
-        <span class="cw-pill" onclick="prefill('Help me evaluate and respond to an RFP')">
+        <span class="cw-pill" onclick="sendNow('Find retail prospects in Kenya, then draft a short outreach email for the best one')">
+          <span class="cw-pill-dot" style="background:#9a3e1e"></span>Find + draft outreach
+        </span>
+        <span class="cw-pill" onclick="sendNow('Help me evaluate and respond to an RFP')">
           <span class="cw-pill-dot" style="background:#7a5a10"></span>RFP pipeline
         </span>
-        <span class="cw-pill" onclick="prefill('Write a blog post about AI in professional services')">
-          <span class="cw-pill-dot" style="background:#9a3e1e"></span>Write a blog post
-        </span>
-        <span class="cw-pill" onclick="prefill('Analyze market opportunities in healthcare AI')">
-          <span class="cw-pill-dot" style="background:#1a4e88"></span>Market analysis
-        </span>
-        <span class="cw-pill" onclick="prefill('Generate a weekly business review')">
+        <span class="cw-pill" onclick="sendNow('Generate a weekly business review')">
           <span class="cw-pill-dot" style="background:#1e6845"></span>Weekly review
         </span>
       </div>
@@ -378,7 +378,11 @@ _input.addEventListener('input', () => {
   _send.disabled = !_input.value.trim();
 });
 _input.addEventListener('keydown', e => {
-  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+  // IME-safe Enter-to-submit (never submit mid-composition)
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) {
+    e.preventDefault();
+    sendMessage();
+  }
 });
 document.addEventListener('keydown', e => {
   if ((e.metaKey || e.ctrlKey) && e.key === 'k') { e.preventDefault(); _input.focus(); }
@@ -391,6 +395,19 @@ function prefill(text) {
   _send.disabled = false;
   _input.focus();
 }
+
+function sendNow(text) {
+  _input.value = text;
+  _send.disabled = false;
+  sendMessage();
+}
+
+/* Time-aware greeting */
+(function () {
+  const h = new Date().getHours();
+  const el = document.getElementById('cwHeading');
+  if (el) el.textContent = h < 12 ? 'Good morning. What can I do for you?' : h < 18 ? 'Good afternoon. What can I do for you?' : 'Good evening. What can I do for you?';
+})();
 
 /* ── Message rendering ───────────────────────────────────────────────── */
 let _msgCount = 0;
@@ -414,38 +431,79 @@ function addThinkingMsg() {
   div.id = id;
   div.innerHTML = `
     <div class="msg-avatar">T</div>
-    <div class="msg-bubble msg-thinking">
-      <div class="think-dot"></div>
-      <div class="think-dot"></div>
-      <div class="think-dot"></div>
+    <div class="msg-bubble">
+      <div class="msg-thinking">
+        <div class="think-dot"></div>
+        <div class="think-dot"></div>
+        <div class="think-dot"></div>
+        <span class="think-label">Thinking…</span>
+      </div>
+      <div class="tool-chips"></div>
     </div>`;
   _thread.appendChild(div);
   scrollToBottom();
   return id;
 }
 
-function resolveMsg(id, cap, result, elapsed) {
+function _thinkLabel(id, text) {
+  const el = document.getElementById(id);
+  const label = el && el.querySelector('.think-label');
+  if (label) label.textContent = text;
+}
+
+function _addToolChip(id, event) {
+  const el = document.getElementById(id);
+  if (!el) return null;
+  const name = String(event.name || '').replace(/^thuon__/, '');
+  const label = name === 'thuon_search_tools' ? 'Searching the capability catalog' : name.replace(/_/g, ' ');
+  const chip = document.createElement('div');
+  chip.className = 'tool-chip';
+  chip.dataset.tool = name;
+  chip.innerHTML = '<span class="tc-spin"></span><span class="tc-name">' + _esc(label) + '</span>' +
+    '<span class="tc-state">running…</span>';
+  el.querySelector('.tool-chips').appendChild(chip);
+  scrollToBottom();
+  return chip;
+}
+
+function _finishToolChip(chip, event) {
+  if (!chip) return;
+  const ok = event.status !== 'error';
+  const spin = chip.querySelector('.tc-spin');
+  if (spin) spin.remove();
+  const state = chip.querySelector('.tc-state');
+  if (state) {
+    state.className = ok ? 'tc-ok' : 'tc-err';
+    state.textContent = (ok ? '✓ done' : '✗ failed') + (event.elapsed != null ? ' · ' + event.elapsed + 's' : '');
+  }
+  if (!event.meta && event.result !== undefined && event.result !== null) {
+    const details = document.createElement('details');
+    details.className = 'tc-result-details';
+    details.innerHTML = '<summary>View ' + _esc(String(event.name || '').replace(/_/g, ' ')) + ' result</summary>' +
+      '<div class="tc-result">' + window.ThuonUI.renderResultDoc(event.result) + '</div>';
+    chip.appendChild(details);
+  }
+  scrollToBottom();
+}
+
+function resolveChatMsg(id, done) {
   const el = document.getElementById(id);
   if (!el) return;
-  const cat = (_CAP_IDX[cap] || {}).cat || 'other';
-  const clr = _CAT_CLR[cat] || '#6e6762';
-  const capLabel = cap.replace(/_/g,' ').replace(/\b\w/g,c=>c.toUpperCase());
-  const elapsed_s = elapsed != null ? (elapsed >= 60 ? (elapsed/60).toFixed(1)+'m' : elapsed.toFixed(1)+'s') : '';
-  const text = extractText(result);
-
-  let body = `<div class="msg-cap-badge">✦ ${_esc(capLabel)}</div>`;
-  if (text) {
-    body += `<div class="msg-text">${renderMd(text)}</div>`;
-  } else {
-    body += `<div class="msg-json">${_esc(JSON.stringify(result, null, 2))}</div>`;
+  const bubble = el.querySelector('.msg-bubble');
+  const chips = bubble.querySelector('.tool-chips');
+  const calls = (done.calls || []).filter(c => !c.meta);
+  const firstCap = calls.length ? calls[0].name : null;
+  let body = '';
+  if (chips && chips.children.length) body += '<div class="tool-chips-done">' + chips.innerHTML + '</div>';
+  body += '<div class="prose">' + renderMd(done.reply || '') + '</div>';
+  body += '<div class="msg-footer">';
+  if (done.model) body += '<span>' + _esc(done.model) + '</span>';
+  if (calls.length) body += '<span>' + calls.length + ' tool call' + (calls.length === 1 ? '' : 's') + '</span>';
+  for (const c of calls) {
+    body += '<a class="msg-footer-link" href="/capability/' + _esc(c.name) + '">' + _esc(c.name.replace(/_/g, ' ')) + ' →</a>';
   }
-  body += `<div class="msg-footer">
-    ${elapsed_s ? `<span>${elapsed_s}</span>` : ''}
-    <a class="msg-footer-link" href="/capability/${_esc(cap)}">Full result →</a>
-  </div>`;
-
-  el.querySelector('.msg-bubble').className = 'msg-bubble';
-  el.querySelector('.msg-bubble').innerHTML = body;
+  body += '</div>';
+  bubble.innerHTML = body;
   scrollToBottom();
 }
 
@@ -464,49 +522,18 @@ function scrollToBottom() {
   requestAnimationFrame(() => { _area.scrollTop = _area.scrollHeight; });
 }
 
-/* ── Text extraction from structured results ─────────────────────────── */
-const _TEXT_KEYS = ['summary','content','text','output','brief','analysis',
-                    'response','message','description','report','result',
-                    'blog_content','optimized_content','document_content',
-                    'post_text','strategy','plan','overview'];
-
-function extractText(result) {
-  if (typeof result === 'string') return result.length > 5 ? result : null;
-  if (!result || typeof result !== 'object') return null;
-  for (const k of _TEXT_KEYS) {
-    const v = result[k];
-    if (typeof v === 'string' && v.length > 20) return v;
-  }
-  // Try first string value > 50 chars
-  for (const v of Object.values(result)) {
-    if (typeof v === 'string' && v.length > 50) return v;
-  }
-  return null;
-}
-
-/* ── Minimal markdown renderer ───────────────────────────────────────── */
+/* ── Markdown rendering (shared with capability pages) ───────────────── */
 function renderMd(raw) {
-  let s = raw
-    .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
-    .replace(/^#{3} (.+)$/gm,'<strong>$1</strong>')
-    .replace(/^#{2} (.+)$/gm,'<strong style="font-size:1.05em">$1</strong>')
-    .replace(/^#{1} (.+)$/gm,'<strong style="font-size:1.1em;display:block;margin-top:.4em">$1</strong>')
-    .replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>')
-    .replace(/\*(.+?)\*/g,'<em>$1</em>')
-    .replace(/`([^`]+)`/g,'<code>$1</code>')
-    .replace(/\n/g,'<br>');
-  // Truncate very long responses
-  if (s.length > 4000) {
-    s = s.slice(0,4000) + '<br><span style="color:var(--text-muted);font-size:12px">… truncated — click Full result for complete output</span>';
-  }
-  return s;
+  return window.ThuonUI.renderMarkdown(raw);
 }
 
 function _esc(s) {
   return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 }
 
-/* ── Send ────────────────────────────────────────────────────────────── */
+/* ── Send: model tool-calling chat (streamed) ─────────────────────────── */
+const _history = [];
+
 async function sendMessage() {
   const text = _input.value.trim();
   if (!text) return;
@@ -515,25 +542,48 @@ async function sendMessage() {
   _send.disabled = true;
 
   addUserMsg(text);
+  _history.push({ role: 'user', content: text });
   const thinkId = addThinkingMsg();
+  let chip = null;
 
   try {
-    const r = await fetch('/api/do', {
+    const r = await fetch('/api/chat/stream', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({instruction: text}),
+      body: JSON.stringify({ messages: _history }),
     });
-    if (!r.ok) {
-      const err = await r.text();
+    if (!r.ok || !r.body) {
       errorMsg(thinkId, 'Server error: ' + r.status);
       return;
     }
-    const d = await r.json();
-    if (d.error) { errorMsg(thinkId, d.error); return; }
-    if (d.capability) {
-      resolveMsg(thinkId, d.capability, d.result, d.elapsed);
-    } else {
-      errorMsg(thinkId, 'No capability matched. Try rephrasing or pick one from the sidebar.');
+    const reader = r.body.getReader();
+    const decoder = new TextDecoder();
+    let buf = '';
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, { stream: true });
+      const lines = buf.split('\n');
+      buf = lines.pop();
+      for (const line of lines) {
+        if (!line.startsWith('data: ')) continue;
+        let event;
+        try { event = JSON.parse(line.slice(6)); } catch { continue; }
+        if (event.type === 'tool_start') {
+          chip = _addToolChip(thinkId, event);
+          const nm = String(event.name || '').replace(/^thuon__/, '');
+          _thinkLabel(thinkId, nm === 'thuon_search_tools' ? 'Searching capabilities…' : 'Calling ' + nm.replace(/_/g, ' ') + '…');
+        } else if (event.type === 'tool_end') {
+          _finishToolChip(chip, event);
+          chip = null;
+          _thinkLabel(thinkId, 'Writing answer…');
+        } else if (event.type === 'done') {
+          _history.push({ role: 'assistant', content: event.reply || '' });
+          resolveChatMsg(thinkId, event);
+        } else if (event.type === 'error') {
+          errorMsg(thinkId, event.message || 'Chat failed.');
+        }
+      }
     }
   } catch(e) {
     errorMsg(thinkId, 'Request failed: ' + e.message);
