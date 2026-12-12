@@ -118,6 +118,12 @@ class ChatStore:
 					extracted INTEGER NOT NULL DEFAULT 0, created_at REAL NOT NULL
 				);
 				CREATE INDEX IF NOT EXISTS idx_att_project ON attachments(project_id, created_at);
+				CREATE TABLE IF NOT EXISTS artifacts (
+					id TEXT PRIMARY KEY, project_id TEXT NOT NULL, kind TEXT NOT NULL DEFAULT 'document',
+					title TEXT NOT NULL, content TEXT NOT NULL DEFAULT '',
+					metadata TEXT NOT NULL DEFAULT '{}', created_at REAL NOT NULL
+				);
+				CREATE INDEX IF NOT EXISTS idx_art_project ON artifacts(project_id, created_at DESC);
 				"""
 			)
 
@@ -165,6 +171,7 @@ class ChatStore:
 		with _LOCK, self._connect() as conn:
 			conn.execute('DELETE FROM conversations WHERE project_id = ?', (project_id,))
 			conn.execute('DELETE FROM attachments WHERE project_id = ?', (project_id,))
+			conn.execute('DELETE FROM artifacts WHERE project_id = ?', (project_id,))
 			cur = conn.execute('DELETE FROM projects WHERE id = ?', (project_id,))
 			deleted = cur.rowcount > 0
 		for f in files:
@@ -337,6 +344,61 @@ class ChatStore:
 			cur = conn.execute('DELETE FROM attachments WHERE id = ?', (attachment_id,))
 		if cur.rowcount:
 			Path(att['stored_path']).unlink(missing_ok=True)
+		return cur.rowcount > 0
+
+
+	# ── Artifacts (documents, pipeline output, saved answers) ─────────────
+
+	def add_artifact(self, project_id: str, kind: str, title: str, content: str, metadata: dict | None = None) -> dict | None:
+		if self.get_project(project_id) is None:
+			return None
+		art_id = _new_id('art')
+		with _LOCK, self._connect() as conn:
+			conn.execute(
+				'INSERT INTO artifacts (id, project_id, kind, title, content, metadata, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+				(
+					art_id, project_id, (kind or 'document')[:40],
+					(title or 'Untitled').strip()[:200],
+					(content or '')[:1_000_000],
+					json.dumps(metadata or {}, default=str), time.time(),
+				),
+			)
+		return self.get_artifact(art_id)
+
+	def list_artifacts(self, project_id: str) -> list[dict]:
+		with self._connect() as conn:
+			rows = conn.execute(
+				'SELECT * FROM artifacts WHERE project_id = ? ORDER BY created_at DESC',
+				(project_id,),
+			).fetchall()
+		out = []
+		for r in rows:
+			d = dict(r)
+			content = d.pop('content', '') or ''
+			d['content_length'] = len(content)
+			d['preview'] = content[:300]
+			try:
+				d['metadata'] = json.loads(d.get('metadata') or '{}')
+			except Exception:
+				d['metadata'] = {}
+			out.append(d)
+		return out
+
+	def get_artifact(self, artifact_id: str) -> dict | None:
+		with self._connect() as conn:
+			row = conn.execute('SELECT * FROM artifacts WHERE id = ?', (artifact_id,)).fetchone()
+		if row is None:
+			return None
+		d = dict(row)
+		try:
+			d['metadata'] = json.loads(d.get('metadata') or '{}')
+		except Exception:
+			d['metadata'] = {}
+		return d
+
+	def delete_artifact(self, artifact_id: str) -> bool:
+		with _LOCK, self._connect() as conn:
+			cur = conn.execute('DELETE FROM artifacts WHERE id = ?', (artifact_id,))
 		return cur.rowcount > 0
 
 

@@ -334,7 +334,7 @@ function syntaxHL(json) {
 function copyPipeResult() {
   if (!lastResult) return;
   navigator.clipboard.writeText(JSON.stringify(lastResult, null, 2)).then(() => {
-    showToast('Copied to clipboard', '📋');
+    showToast('Copied to clipboard', '✓');
   });
 }
 
@@ -343,6 +343,10 @@ document.getElementById('pipeForm').addEventListener('submit', async function(e)
 
   const fd      = new FormData(this);
   const payload = Object.fromEntries(fd.entries());
+  try {
+    const pid = localStorage.getItem('thuon_project_id');
+    if (pid) payload._project_id = pid;
+  } catch (_) {}
 
   // Reset step states
   STEPS.forEach((_, i) => setStepState(i, '', 'pending'));
@@ -384,10 +388,11 @@ document.getElementById('pipeForm').addEventListener('submit', async function(e)
     } else {
       // Mark all steps done
       STEPS.forEach((s, i) => setStepState(i, 'done', '✓'));
+      const savedNote = data.artifact_id ? '<p style="color:var(--green);font-size:12.5px;margin:0 0 10px">✓ Saved to your current project artifacts.</p>' : '';
       setPipeStatus('done', `Done in ${elapsed}s`);
       document.getElementById('pipeCopyBtn').style.display = 'flex';
       document.getElementById('pipeResultBody').innerHTML =
-        `<pre class="pipe-result-body">${syntaxHL(JSON.stringify(data, null, 2))}</pre>`;
+        savedNote + (window.ThuonUI ? window.ThuonUI.renderResultDoc(data) : `<pre class="pipe-result-body">${syntaxHL(JSON.stringify(data, null, 2))}</pre>`);
     }
   } catch (err) {
     STEPS.forEach((_, i) => setStepState(i, 'error', 'error'));

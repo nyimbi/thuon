@@ -12,6 +12,7 @@ from flask_cors import CORS
 import collections
 import hmac
 import logging
+import re
 import secrets
 import time
 from typing import Any
@@ -1854,6 +1855,64 @@ def create_app() -> Flask:
 		from core.pipeline_runner import PipelineRunner
 		return PipelineRunner(_PlatformShim())  # type: ignore[arg-type]
 
+	def _execute_scheduled_job(job: dict) -> dict:
+		"""Run one scheduled job and store its output as a project artifact."""
+		from core.chat_store import get_chat_store
+		kind = str(job.get('kind') or '')
+		target = str(job.get('target') or '')
+		params = job.get('params') or {}
+		if not isinstance(params, dict):
+			params = {}
+		metadata: dict = {'job_id': job.get('id'), 'job_name': job.get('name'), 'kind': kind, 'target': target, 'params': params}
+		if kind == 'pipeline':
+			import yaml as _yaml
+			pipelines_dir = os.path.join(os.path.dirname(__file__), '..', 'data', 'pipelines')
+			spec = None
+			for ext in ('.yaml', '.yml'):
+				path = os.path.join(pipelines_dir, os.path.basename(target) + ext)
+				if os.path.exists(path):
+					with open(path) as f:
+						spec = _yaml.safe_load(f)
+					break
+			if spec is None:
+				raise ValueError(f'Pipeline {target!r} not found')
+			result = _make_pipeline_runner().run(spec, params)
+			if hasattr(result, 'to_dict'):
+				result = result.to_dict()
+			content = json.dumps(result if isinstance(result, dict) else {'result': result}, indent=2, default=str)
+		elif kind == 'capability':
+			result = _execute_tool(target, params)
+			content = json.dumps(result, indent=2, default=str)
+		elif kind == 'chat_query':
+			prompt = str(params.get('prompt') or target or '').strip()
+			if not prompt:
+				raise ValueError('chat_query job needs a prompt (target or params.prompt)')
+			events = list(_chat_events({'messages': [{'role': 'user', 'content': prompt}]}))
+			done = next((e for e in reversed(events) if e.get('type') == 'done'), None)
+			if done is None:
+				raise RuntimeError('chat query produced no result')
+			content = done.get('reply') or ''
+			metadata['calls'] = [c.get('name') for c in done.get('calls') or []]
+			metadata['model'] = done.get('model')
+		else:
+			raise ValueError(f'Unknown job kind {kind!r}')
+		artifact_id = None
+		if job.get('project_id'):
+			art = get_chat_store().add_artifact(
+				job['project_id'], 'scheduled_run', f"{job.get('name') or target} — run", content, metadata=metadata,
+			)
+			artifact_id = art['id'] if art else None
+		return {'artifact_id': artifact_id, 'kind': kind, 'target': target}
+
+	# Register and start the user-schedule runner (idempotent per process)
+	try:
+		from core.job_scheduler import get_job_runner
+		_runner = get_job_runner()
+		_runner.register_executor(_execute_scheduled_job)
+		_runner.start()
+	except Exception:
+		pass
+
 	# Register MCP blueprint — exposes all capabilities as MCP tools at POST /mcp
 	from core.mcp_server import build_mcp_blueprint
 	app.register_blueprint(build_mcp_blueprint(_build_instance))
@@ -2071,13 +2130,15 @@ def create_app() -> Flask:
 		conversation_id = str(body.get('conversation_id') or '')
 		system_extra = str(body.get('system_extra') or '')
 		store = None
+		project_id = ''
 		if conversation_id:
 			try:
 				from core.chat_store import get_chat_store
 				store = get_chat_store()
 				conv = store.get_conversation(conversation_id)
 				if conv:
-					project = store.get_project(conv['project_id'])
+					project_id = conv['project_id']
+					project = store.get_project(project_id)
 					parts: list[str] = []
 					if project and (project.get('instructions') or '').strip():
 						parts.append('Project instructions:\n' + project['instructions'].strip())
@@ -2102,6 +2163,20 @@ def create_app() -> Flask:
 						store.append_message(conversation_id, 'user', last_user)
 					calls = [c for c in event.get('calls') or [] if not c.get('meta')]
 					store.append_message(conversation_id, 'assistant', event.get('reply') or '', tool_calls=calls)
+					# Substantive tool results become project artifacts (documents).
+					for call in calls:
+						encoded = json.dumps(call.get('result'), default=str)
+						if project_id and len(encoded) > 800:
+							store.add_artifact(
+								project_id, 'tool_result',
+								f"{str(call.get('name') or 'tool').replace('_', ' ').title()} result",
+								encoded,
+								metadata={
+									'capability': call.get('name'), 'status': call.get('status'),
+									'elapsed': call.get('elapsed'), 'arguments': call.get('arguments'),
+									'conversation_id': conversation_id,
+								},
+							)
 				except Exception:
 					pass
 			yield event
@@ -2230,6 +2305,132 @@ def create_app() -> Flask:
 		if att is None:
 			return jsonify({'error': 'Attachment not found'}), 404
 		return send_file(att['stored_path'], download_name=att['filename'])
+
+	# ── Project artifacts: documents, pipeline output, saved answers ──────
+
+	def _artifact_markdown(art: dict) -> str:
+		content = art.get('content') or ''
+		lines = [f"# {art.get('title') or 'Artifact'}", '']
+		try:
+			data = json.loads(content)
+		except Exception:
+			return '\n'.join(lines) + content
+		if isinstance(data, dict):
+			used = False
+			for key, value in data.items():
+				if isinstance(value, str) and len(value) > 40:
+					lines += [f'## {str(key).replace("_", " ").title()}', '', value, '']
+					used = True
+			if not used:
+				lines += ['```json', json.dumps(data, indent=2, default=str)[:20000], '```']
+		else:
+			lines.append(content[:20000])
+		return '\n'.join(lines)
+
+	@app.route('/api/chat/projects/<project_id>/artifacts', methods=['GET', 'POST'])
+	def chat_project_artifacts(project_id):
+		from core.chat_store import get_chat_store
+		store = get_chat_store()
+		if request.method == 'POST':
+			body = request.get_json(force=True, silent=True) or {}
+			content = body.get('content')
+			if not isinstance(content, str):
+				content = json.dumps(content, indent=2, default=str) if content is not None else ''
+			art = store.add_artifact(
+				project_id,
+				str(body.get('kind') or 'document'),
+				str(body.get('title') or 'Untitled document'),
+				content,
+				metadata=body.get('metadata') if isinstance(body.get('metadata'), dict) else {},
+			)
+			if art is None:
+				return jsonify({'error': 'Project not found'}), 404
+			return jsonify(art), 201
+		if store.get_project(project_id) is None:
+			return jsonify({'error': 'Project not found'}), 404
+		return jsonify({'artifacts': store.list_artifacts(project_id)})
+
+	@app.route('/api/chat/artifacts/<artifact_id>', methods=['GET'])
+	def chat_artifact_detail(artifact_id):
+		from core.chat_store import get_chat_store
+		art = get_chat_store().get_artifact(artifact_id)
+		if art is None:
+			return jsonify({'error': 'Artifact not found'}), 404
+		return jsonify(art)
+
+	@app.route('/api/chat/artifacts/<artifact_id>/download', methods=['GET'])
+	def chat_artifact_download(artifact_id):
+		from core.chat_store import get_chat_store
+		art = get_chat_store().get_artifact(artifact_id)
+		if art is None:
+			return jsonify({'error': 'Artifact not found'}), 404
+		fmt = (request.args.get('format') or 'md').lower()
+		stem = re.sub(r'[^A-Za-z0-9._-]+', '-', str(art.get('title') or 'artifact')).strip('-')[:60] or 'artifact'
+		if fmt == 'json':
+			payload, mime, ext = art.get('content') or '{}', 'application/json', 'json'
+		elif fmt == 'txt':
+			payload, mime, ext = art.get('content') or '', 'text/plain', 'txt'
+		else:
+			payload, mime, ext = _artifact_markdown(art), 'text/markdown', 'md'
+		return Response(payload, mimetype=mime, headers={'Content-Disposition': f'attachment; filename="{stem}.{ext}"'})
+
+	@app.route('/api/chat/artifacts/<artifact_id>/delete', methods=['POST'])
+	def chat_artifact_delete(artifact_id):
+		from core.chat_store import get_chat_store
+		if not get_chat_store().delete_artifact(artifact_id):
+			return jsonify({'error': 'Artifact not found'}), 404
+		return jsonify({'deleted': artifact_id})
+
+	# ── User schedules: pipelines, capabilities, chat queries ─────────────
+
+	@app.route('/api/chat/schedules', methods=['GET', 'POST'])
+	def chat_schedules():
+		from core.job_scheduler import get_job_store
+		store = get_job_store()
+		if request.method == 'POST':
+			body = request.get_json(force=True, silent=True) or {}
+			kind = str(body.get('kind') or '')
+			if kind not in ('pipeline', 'capability', 'chat_query'):
+				return jsonify({'error': "kind must be 'pipeline', 'capability' or 'chat_query'"}), 400
+			params = body.get('params') if isinstance(body.get('params'), dict) else {}
+			job = store.create(
+				str(body.get('project_id') or ''), str(body.get('name') or 'Untitled schedule'),
+				kind, str(body.get('target') or ''), params,
+				str(body.get('schedule') or ''), enabled=bool(body.get('enabled', True)),
+			)
+			if job is None:
+				return jsonify({'error': 'Invalid schedule spec (use every:30m, every:6h, daily:08:00, weekly:monday:09:00 or cron:m h dom mon dow)'}), 400
+			return jsonify(job), 201
+		return jsonify({'schedules': store.list(request.args.get('project_id') or None)})
+
+	@app.route('/api/chat/schedules/<job_id>/update', methods=['POST'])
+	def chat_schedule_update(job_id):
+		from core.job_scheduler import get_job_store
+		body = request.get_json(force=True, silent=True) or {}
+		fields = {}
+		for key in ('name', 'kind', 'target', 'params', 'schedule', 'enabled'):
+			if key in body:
+				fields[key] = body[key]
+		job = get_job_store().update(job_id, **fields)
+		if job is None:
+			return jsonify({'error': 'Schedule not found or invalid spec'}), 404
+		return jsonify(job)
+
+	@app.route('/api/chat/schedules/<job_id>/run', methods=['POST'])
+	def chat_schedule_run_now(job_id):
+		from core.job_scheduler import get_job_runner, get_job_store
+		job = get_job_store().get(job_id)
+		if job is None:
+			return jsonify({'error': 'Schedule not found'}), 404
+		outcome = get_job_runner().run_job(job, scheduled=False)
+		return jsonify({'outcome': outcome, 'schedule': get_job_store().get(job_id)})
+
+	@app.route('/api/chat/schedules/<job_id>/delete', methods=['POST'])
+	def chat_schedule_delete(job_id):
+		from core.job_scheduler import get_job_store
+		if not get_job_store().delete(job_id):
+			return jsonify({'error': 'Schedule not found'}), 404
+		return jsonify({'deleted': job_id})
 
 	# ── Run history ────────────────────────────────────────────────────────
 
@@ -2397,6 +2598,7 @@ def create_app() -> Flask:
 		import yaml as _yaml
 		pipe_name = os.path.basename(pipe_name)
 		body = request.get_json(force=True, silent=True) or {}
+		project_id = str(body.pop('_project_id', '') or body.pop('project_id', '') or '')
 		pipelines_dir = os.path.join(os.path.dirname(__file__), '..', 'data', 'pipelines')
 		spec = None
 		for ext in ('.yaml', '.yml'):
@@ -2413,7 +2615,22 @@ def create_app() -> Flask:
 			t0 = time.time()
 			step_results = runner.run(spec, body)
 			elapsed = round(time.time() - t0, 2)
-			return jsonify({'pipeline': pipe_name, 'steps': step_results, 'elapsed': elapsed})
+			out = {'pipeline': pipe_name, 'steps': step_results, 'elapsed': elapsed}
+			artifact_id = None
+			if project_id:
+				try:
+					from core.chat_store import get_chat_store
+					art = get_chat_store().add_artifact(
+						project_id, 'pipeline_output', f'{pipe_name} run',
+						json.dumps(out, indent=2, default=str),
+						metadata={'pipeline': pipe_name, 'inputs': body, 'elapsed': elapsed},
+					)
+					artifact_id = art['id'] if art else None
+				except Exception:
+					artifact_id = None
+			if artifact_id:
+				out['artifact_id'] = artifact_id
+			return jsonify(out)
 		except Exception as exc:
 			return jsonify({'error': str(exc), 'pipeline': pipe_name}), 500
 

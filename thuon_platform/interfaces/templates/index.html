@@ -388,8 +388,53 @@
         <div id="attachmentList"><div class="rail-empty">No files in this project</div></div>
         <input type="file" id="fileInput" multiple hidden onchange="uploadFilesUI(this.files); this.value='';">
       </div>
+      <div class="rail-sec">
+        <div class="rail-head"><span>Artifacts</span></div>
+        <div id="artifactList"><div class="rail-empty">Pipeline runs, documents and saved answers land here</div></div>
+      </div>
+      <div class="rail-sec">
+        <div class="rail-head"><span>Scheduled</span><button type="button" class="rail-add" onclick="toggleScheduleEditorUI()">+ New</button></div>
+        <div id="scheduleList"><div class="rail-empty">No schedules in this project</div></div>
+        <div class="rail-editor" id="scheduleEditor" style="display:none">
+          <label for="schedName">Name</label>
+          <input id="schedName" type="text" placeholder="e.g. Morning lead scan">
+          <label for="schedKind">Run</label>
+          <select id="schedKind" class="t-input" style="width:100%">
+            <option value="pipeline">Pipeline</option>
+            <option value="capability">Capability</option>
+            <option value="chat_query">Chat query (prompt)</option>
+          </select>
+          <label for="schedTarget">Pipeline / capability / prompt</label>
+          <input id="schedTarget" type="text" placeholder="research_brief · lead_discovery · Find new tenders…">
+          <label for="schedParams">Parameters (JSON, optional)</label>
+          <textarea id="schedParams" rows="3" placeholder='{"offer_description": "…", "target_segments": ["clinics"]}'></textarea>
+          <label>When</label>
+          <div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:6px">
+            <button type="button" class="rail-add" onclick="setScheduleSpecUI('every:6h')">Every 6h</button>
+            <button type="button" class="rail-add" onclick="setScheduleSpecUI('every:1h')">Hourly</button>
+            <button type="button" class="rail-add" onclick="setScheduleSpecUI('daily:08:00')">Daily 08:00</button>
+            <button type="button" class="rail-add" onclick="setScheduleSpecUI('weekly:monday:09:00')">Weekly Mon 09:00</button>
+          </div>
+          <input id="schedSpec" type="text" placeholder="every:6h · daily:08:00 · weekly:monday:09:00 · cron:0 9 * * 1">
+          <button type="button" class="rail-save" onclick="saveScheduleUI()">Save schedule</button>
+        </div>
+      </div>
     </div>
   </aside>
+
+  <!-- Artifact viewer -->
+  <div id="artifactViewer" style="display:none;position:fixed;inset:0;background:rgba(20,16,12,0.45);z-index:900;align-items:center;justify-content:center;padding:24px" role="dialog" aria-modal="true" aria-label="Artifact viewer">
+    <div style="background:var(--bg-surface);border:1px solid var(--border-mid);border-radius:14px;max-width:860px;width:100%;max-height:88vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 24px 64px rgba(0,0,0,.28)">
+      <div style="display:flex;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid var(--border)">
+        <strong id="artifactTitle" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px"></strong>
+        <span id="artifactMeta" style="font-size:11.5px;color:var(--text-muted)"></span>
+        <button type="button" class="rail-add" id="artifactDlMd">↓ .md</button>
+        <button type="button" class="rail-add" id="artifactDlJson">↓ .json</button>
+        <button type="button" class="rail-add" onclick="closeArtifactUI()">✕</button>
+      </div>
+      <div id="artifactBody" style="overflow-y:auto"></div>
+    </div>
+  </div>
 
   <div class="chat-main">
   <!-- Thread area -->
@@ -591,6 +636,7 @@ function _finishToolChip(chip, event) {
 function resolveChatMsg(id, done) {
   const el = document.getElementById(id);
   if (!el) return;
+  _msgReplies[id] = { reply: done.reply || '', calls: done.calls || [] };
   const bubble = el.querySelector('.msg-bubble');
   const chips = bubble.querySelector('.tool-chips');
   const calls = (done.calls || []).filter(c => !c.meta);
@@ -604,6 +650,7 @@ function resolveChatMsg(id, done) {
   for (const c of calls) {
     body += '<a class="msg-footer-link" href="/capability/' + _esc(c.name) + '">' + _esc(c.name.replace(/_/g, ' ')) + ' →</a>';
   }
+  body += '<button type="button" class="msg-footer-link" style="background:none;border:none;cursor:pointer;font:inherit;padding:0" onclick="saveAnswerArtifactUI(\'' + id + '\')">Save to project</button>';
   body += '</div>';
   bubble.innerHTML = body;
   scrollToBottom();
@@ -713,6 +760,7 @@ async function deleteProjectUI(projectId) {
 
 async function selectProjectUI(projectId) {
   _projectId = projectId;
+  try { localStorage.setItem('thuon_project_id', projectId); } catch (_) {}
   _conversationId = null;
   _history.length = 0;
   _thread.innerHTML = '';
@@ -721,6 +769,8 @@ async function selectProjectUI(projectId) {
   await loadProjectsUI().catch(() => {});
   await loadConversationsUI();
   await loadAttachmentsUI();
+  await loadArtifactsUI().catch(() => {});
+  await loadSchedulesUI().catch(() => {});
   _apiJson('/api/chat/projects/' + projectId).then(p => {
     document.getElementById('projName').value = p.name || '';
     document.getElementById('projInstructions').value = p.instructions || '';
@@ -826,6 +876,140 @@ async function deleteAttachmentUI(attachmentId) {
   await _apiJson('/api/chat/attachments/' + attachmentId + '/delete', _jsonPost({}));
   await loadAttachmentsUI();
   await loadProjectsUI();
+}
+
+/* ── Artifacts ─────────────────────────────────────────────────────────── */
+const _ART_ICONS = { pipeline_output: '⎘', tool_result: '✦', document: '▤', saved_answer: '✎' };
+
+async function loadArtifactsUI() {
+  const list = document.getElementById('artifactList');
+  if (!_projectId) { list.innerHTML = '<div class="rail-empty">Select a project first</div>'; return; }
+  const d = await _apiJson('/api/chat/projects/' + _projectId + '/artifacts');
+  list.innerHTML = '';
+  if (!d.artifacts.length) { list.innerHTML = '<div class="rail-empty">Pipeline runs, documents and saved answers land here</div>'; return; }
+  d.artifacts.forEach(a => {
+    const row = document.createElement('div');
+    row.className = 'rail-item';
+    const when = a.created_at ? new Date(a.created_at * 1000).toLocaleDateString() : '';
+    row.innerHTML = '<span aria-hidden="true">' + (_ART_ICONS[a.kind] || '▤') + '</span>' +
+      '<span class="rail-item-name" title="' + _esc(a.title) + '">' + _esc(a.title) + '</span>' +
+      '<span class="rail-item-meta">' + _esc(when) + '</span>' +
+      '<button type="button" class="rail-del" title="Delete artifact" onclick="event.stopPropagation(); deleteArtifactUI(\'' + a.id + '\')">×</button>';
+    row.onclick = () => openArtifactUI(a.id);
+    list.appendChild(row);
+  });
+}
+
+async function openArtifactUI(artifactId) {
+  const a = await _apiJson('/api/chat/artifacts/' + artifactId);
+  document.getElementById('artifactTitle').textContent = a.title || 'Artifact';
+  document.getElementById('artifactMeta').textContent = (a.kind || '') + (a.created_at ? ' · ' + new Date(a.created_at * 1000).toLocaleString() : '');
+  document.getElementById('artifactDlMd').onclick = () => window.open('/api/chat/artifacts/' + a.id + '/download?format=md', '_blank');
+  document.getElementById('artifactDlJson').onclick = () => window.open('/api/chat/artifacts/' + a.id + '/download?format=json', '_blank');
+  let data = null;
+  try { data = JSON.parse(a.content || 'null'); } catch (_) { data = null; }
+  document.getElementById('artifactBody').innerHTML = data !== null && typeof data === 'object'
+    ? window.ThuonUI.renderResultDoc(data)
+    : '<div class="resultdoc"><div class="prose">' + window.ThuonUI.renderMarkdown(a.content || '') + '</div></div>';
+  const viewer = document.getElementById('artifactViewer');
+  viewer.style.display = 'flex';
+}
+
+function closeArtifactUI() {
+  document.getElementById('artifactViewer').style.display = 'none';
+}
+document.getElementById('artifactViewer').addEventListener('click', e => {
+  if (e.target.id === 'artifactViewer') closeArtifactUI();
+});
+
+async function deleteArtifactUI(artifactId) {
+  if (!confirm('Delete this artifact?')) return;
+  await _apiJson('/api/chat/artifacts/' + artifactId + '/delete', _jsonPost({}));
+  await loadArtifactsUI();
+}
+
+const _msgReplies = {};
+async function saveAnswerArtifactUI(msgId) {
+  const entry = _msgReplies[msgId];
+  if (!entry) return;
+  if (!_projectId) { showToast('Select a project first', '✗'); return; }
+  await _apiJson('/api/chat/projects/' + _projectId + '/artifacts', _jsonPost({
+    kind: 'saved_answer',
+    title: 'Answer: ' + entry.reply.slice(0, 60).replace(/\s+/g, ' '),
+    content: entry.reply,
+    metadata: { calls: (entry.calls || []).map(c => c.name) },
+  }));
+  showToast('Saved to project artifacts', '✓');
+  await loadArtifactsUI();
+}
+
+/* ── Schedules ─────────────────────────────────────────────────────────── */
+function toggleScheduleEditorUI() {
+  const ed = document.getElementById('scheduleEditor');
+  ed.style.display = ed.style.display === 'none' ? 'block' : 'none';
+  if (ed.style.display === 'block') document.getElementById('schedName').focus();
+}
+function setScheduleSpecUI(spec) { document.getElementById('schedSpec').value = spec; }
+
+async function loadSchedulesUI() {
+  const list = document.getElementById('scheduleList');
+  if (!_projectId) { list.innerHTML = '<div class="rail-empty">Select a project first</div>'; return; }
+  const d = await _apiJson('/api/chat/schedules?project_id=' + encodeURIComponent(_projectId));
+  list.innerHTML = '';
+  if (!d.schedules.length) { list.innerHTML = '<div class="rail-empty">No schedules in this project</div>'; return; }
+  d.schedules.forEach(j => {
+    const row = document.createElement('div');
+    row.className = 'rail-item' + (j.enabled ? '' : ' sched-off');
+    const next = j.next_run_at ? new Date(j.next_run_at * 1000).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
+    const kindLabel = j.kind === 'pipeline' ? 'Pipeline' : j.kind === 'capability' ? 'Capability' : 'Query';
+    row.innerHTML = '<span class="rail-item-name" title="' + _esc(j.schedule + ' · ' + j.target) + '">' +
+      _esc(j.name) + '<br><span style="font-size:10.5px;color:var(--text-muted)">' + kindLabel + ' · ' + _esc(j.schedule) + ' · next ' + next + (j.last_status ? ' · ' + _esc(j.last_status) : '') + '</span></span>' +
+      '<button type="button" class="rail-del" title="Run now" onclick="event.stopPropagation(); runScheduleUI(\'' + j.id + '\')">▶</button>' +
+      '<button type="button" class="rail-del" title="Pause/resume" onclick="event.stopPropagation(); toggleScheduleUI(\'' + j.id + '\',' + (j.enabled ? 'false' : 'true') + ')">' + (j.enabled ? '⏸' : '▶︎') + '</button>' +
+      '<button type="button" class="rail-del" title="Delete schedule" onclick="event.stopPropagation(); deleteScheduleUI(\'' + j.id + '\')">×</button>';
+    list.appendChild(row);
+  });
+}
+
+async function saveScheduleUI() {
+  let params = {};
+  const raw = document.getElementById('schedParams').value.trim();
+  if (raw) {
+    try { params = JSON.parse(raw); } catch (e) { showToast('Parameters must be valid JSON', '✗'); return; }
+  }
+  try {
+    await _apiJson('/api/chat/schedules', _jsonPost({
+      project_id: _projectId,
+      name: document.getElementById('schedName').value || 'Untitled schedule',
+      kind: document.getElementById('schedKind').value,
+      target: document.getElementById('schedTarget').value,
+      params,
+      schedule: document.getElementById('schedSpec').value.trim(),
+      enabled: true,
+    }));
+    document.getElementById('scheduleEditor').style.display = 'none';
+    showToast('Schedule saved', '✓');
+    await loadSchedulesUI();
+  } catch (e) { showToast(e.message, '✗'); }
+}
+
+async function runScheduleUI(jobId) {
+  showToast('Running schedule…', '●');
+  const d = await _apiJson('/api/chat/schedules/' + jobId + '/run', _jsonPost({}));
+  showToast(d.outcome && d.outcome.status === 'success' ? 'Run complete — saved to artifacts' : 'Run failed: ' + ((d.outcome || {}).error || ''), d.outcome && d.outcome.status === 'success' ? '✓' : '✗');
+  await loadSchedulesUI();
+  await loadArtifactsUI().catch(() => {});
+}
+
+async function toggleScheduleUI(jobId, enabled) {
+  await _apiJson('/api/chat/schedules/' + jobId + '/update', _jsonPost({ enabled }));
+  await loadSchedulesUI();
+}
+
+async function deleteScheduleUI(jobId) {
+  if (!confirm('Delete this schedule?')) return;
+  await _apiJson('/api/chat/schedules/' + jobId + '/delete', _jsonPost({}));
+  await loadSchedulesUI();
 }
 loadProjectsUI();
 
