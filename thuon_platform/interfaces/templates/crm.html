@@ -46,7 +46,7 @@
 <div class="crm-grid" id="crmGrid">
 {% for c in contacts %}
   <div class="crm-card" data-contact-id="{{ c.id }}" data-name="{{ c.name|lower }}" data-email="{{ c.email|lower }}" data-org="{{ (c.org_name or '')|lower }}" data-role="{{ (c.role or '')|lower }}" data-phone="{{ (c.phone or '')|lower }}" style="cursor:pointer" title="Open contact details">
-    <div class="crm-card-name">{{ c.name }}</div>
+    <div class="crm-card-name">{{ c.name }} <span class="crm-new" data-created="{{ c.created_at or '' }}" style="display:none;font-size:9.5px;font-weight:700;background:var(--accent);color:#fff;border-radius:8px;padding:1px 7px;vertical-align:2px">NEW</span></div>
     <div class="crm-card-role">{{ c.role or '—' }}</div>
     {% if c.org_name %}<div class="crm-card-org">{{ c.org_name }}</div>{% endif %}
     {% if c.email %}<div class="crm-card-email">{{ c.email }}</div>{% endif %}
@@ -67,6 +67,15 @@
   <div class="modal">
     <h2 id="dName">Contact</h2>
     <div id="dBody" style="font-size:13px;color:var(--text-secondary);line-height:1.7;margin-bottom:16px">Loading…</div>
+    <h3 style="font-size:13px;margin:14px 0 8px">Edit contact</h3>
+    <label>Email</label><input id="dEmail" type="email">
+    <label>Phone</label><input id="dPhone" type="text">
+    <label>Role</label><input id="dRole" type="text">
+    <label>Organisation</label><input id="dOrg" type="text">
+    <label>Notes</label><textarea id="dEditNotes" rows="2"></textarea>
+    <div class="modal-actions" style="justify-content:flex-start;margin:4px 0 14px">
+      <button class="cancel-btn" id="dSaveBtn">Save changes</button>
+    </div>
     <h3 style="font-size:13px;margin:0 0 8px">Log interaction</h3>
     <label>Type</label>
     <select id="dType"><option value="note">Note</option><option value="call">Call</option><option value="email">Email</option><option value="meeting">Meeting</option></select>
@@ -133,6 +142,13 @@ let _crmAsc = true;
   wrap.appendChild(mk('All organisations', ''));
   orgs.forEach(o => wrap.appendChild(mk(o, o)));
 })();
+document.querySelectorAll('.crm-new').forEach(el => {
+  const created = parseFloat(el.dataset.created || '0');
+  const byDate = isNaN(created) ? NaN : (Date.now() / 1000 - created);
+  const byStr = el.dataset.created ? (Date.now() - new Date(el.dataset.created).getTime()) / 1000 : NaN;
+  const age = !isNaN(byDate) && byDate > 0 ? byDate : byStr;
+  if (!isNaN(age) && age < 7 * 86400) el.style.display = '';
+});
 let _detailId = null;
 document.getElementById('crmGrid')?.addEventListener('click', async e => {
   if (e.target.closest('button') || e.target.closest('a')) return;
@@ -148,7 +164,28 @@ document.getElementById('crmGrid')?.addEventListener('click', async e => {
     const rows = [['Email', c.email], ['Phone', c.phone], ['Organisation', c.org_name || c.org], ['Role', c.role], ['Notes', c.notes]]
       .filter(([, v]) => v).map(([k, v]) => '<div><strong>' + k + ':</strong> ' + _esc(String(v)) + '</div>').join('');
     document.getElementById('dBody').innerHTML = rows || '<div>No details recorded yet.</div>';
+    document.getElementById('dEmail').value = c.email || '';
+    document.getElementById('dPhone').value = c.phone || '';
+    document.getElementById('dRole').value = c.role || '';
+    document.getElementById('dOrg').value = c.org_name || c.organization || c.org || '';
+    document.getElementById('dEditNotes').value = c.notes || '';
+    document.getElementById('dName').dataset.fullname = c.name || '';
   } catch (err) { document.getElementById('dBody').textContent = 'Could not load contact.'; }
+});
+document.getElementById('dSaveBtn')?.addEventListener('click', async () => {
+  if (!_detailId) return;
+  const nameEl = document.getElementById('dName');
+  const body = {
+    name: nameEl.dataset.fullname || nameEl.textContent.trim(),
+    email: document.getElementById('dEmail').value.trim(),
+    phone: document.getElementById('dPhone').value.trim(),
+    role: document.getElementById('dRole').value.trim(),
+    org_name: document.getElementById('dOrg').value.trim(),
+    notes: document.getElementById('dEditNotes').value.trim(),
+  };
+  const r = await fetch('/api/crm/contacts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  if (r.ok) { showToast('Contact updated', '✓'); setTimeout(() => location.reload(), 400); }
+  else showToast('Update failed', '✗');
 });
 document.getElementById('dLogBtn')?.addEventListener('click', async () => {
   if (!_detailId) return;

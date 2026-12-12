@@ -136,7 +136,7 @@ function renderPost(platform, d, color) {
       <div class="post-platform" style="color:${color}">${platform}</div>
       <div class="post-text">${text.replace(/</g,'&lt;').replace(/>/g,'&gt;')}</div>
       ${tags ? `<div style="margin-top:8px;font-size:11.5px;color:var(--text-muted)">${tags}</div>` : ''}
-      <div class="post-char">${chars} chars</div>
+      <div class="post-char">${chars} chars${platform === 'Twitter / X' ? ' / 280 free (25,000 Premium)' : ' / 3,000 max'}${(platform === 'Twitter / X' && chars > 280) ? ' — over the free limit' : ''}</div>
       <button onclick="navigator.clipboard.writeText(${JSON.stringify(text)}).then(()=>showToast('Copied','📋'))"
         class="t-btn t-btn-ghost" style="margin-top:8px;font-size:11px;padding:4px 10px">Copy</button>
     </div>`;

@@ -3405,10 +3405,23 @@ def create_app() -> Flask:
 	@app.route('/api/capability-runs', methods=['GET'])
 	def capability_runs_list():
 		from core.chat_store import get_chat_store
+		limit = int(request.args.get('limit') or 50)
+		q = (request.args.get('q') or '').strip().lower()
 		runs = get_chat_store().list_capability_runs(
 			request.args.get('capability') or None,
-			limit=int(request.args.get('limit') or 50),
+			limit=min(limit * 4, 500) if q else limit,
 		)
+		if q:
+			import json as _json
+
+			def _hay(run) -> str:
+				return (
+					str(run.get('capability') or '') + ' '
+					+ _json.dumps(run.get('params') or {}, default=str) + ' '
+					+ _json.dumps(run.get('result') or '', default=str)[:20000]
+				).lower()
+
+			runs = [r for r in runs if q in _hay(r)][:limit]
 		return jsonify({'runs': runs})
 
 	@app.route('/api/capability-runs/<run_id>', methods=['GET'])
@@ -3925,11 +3938,16 @@ def create_app() -> Flask:
 		record  = tracker.get(rfp_id)
 		if record is None:
 			return jsonify({'error': 'RFP not found'}), 404
-		if phase not in ('bid', 'strategy', 'review'):
-			return jsonify({'error': f'Unknown phase {phase!r}. Use: bid, strategy, review'}), 400
+		if phase not in ('bid', 'strategy', 'review', 'outcome'):
+			return jsonify({'error': f'Unknown phase {phase!r}. Use: bid, strategy, review, outcome'}), 400
 		try:
+			if phase == 'outcome':
+				outcome = str(body.get('outcome') or '')
+				if outcome not in ('won', 'lost'):
+					return jsonify({'error': "outcome must be 'won' or 'lost'"}), 400
+				updated = tracker.advance_status(rfp_id, outcome)
 			# 'bid' requires two FSM hops: discovered→evaluating→awaiting_strategy
-			if phase == 'bid':
+			elif phase == 'bid':
 				if record.status.value == 'discovered':
 					tracker.advance_status(rfp_id, 'evaluating')
 				updated = tracker.advance_status(rfp_id, 'awaiting_strategy')

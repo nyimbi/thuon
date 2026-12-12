@@ -274,6 +274,21 @@ function renderFacts() {
     div.style.cssText = 'display:flex;gap:10px;align-items:center;font-size:12.5px;border:1px solid var(--border);border-radius:6px;padding:7px 10px';
     div.innerHTML = '<span style="color:var(--text-muted);flex-shrink:0">' + r.src + '</span><span style="flex:1;min-width:0;word-break:break-word"></span>';
     div.querySelector('span:nth-child(2)').textContent = r.line;
+    const pinBtn = document.createElement('button');
+    pinBtn.type = 'button'; pinBtn.className = 't-btn t-btn-ghost';
+    pinBtn.style.color = (window._coreFacts || []).includes(r.line) ? 'var(--accent)' : '';
+    pinBtn.textContent = (window._coreFacts || []).includes(r.line) ? '📌' : '📍';
+    pinBtn.title = 'Pin as core fact (auto-restored after consolidation)';
+    pinBtn.addEventListener('click', () => {
+      window._coreFacts = window._coreFacts || [];
+      const has = window._coreFacts.includes(r.line);
+      window._coreFacts = has ? window._coreFacts.filter(x => x !== r.line) : [...window._coreFacts, r.line];
+      try { localStorage.setItem('thuon_core_facts', JSON.stringify(window._coreFacts)); } catch (e) {}
+      pinBtn.textContent = has ? '📍' : '📌';
+      pinBtn.style.color = has ? '' : 'var(--accent)';
+      showToast(has ? 'Core pin removed' : 'Pinned as core fact', '📌');
+    });
+    div.appendChild(pinBtn);
     const del = document.createElement('button');
     del.type = 'button'; del.className = 't-btn t-btn-ghost'; del.textContent = '✕';
     del.title = 'Delete this fact';
@@ -295,6 +310,18 @@ document.getElementById('factSortBtn')?.addEventListener('click', e => {
   e.currentTarget.style.color = window._factSortAZ ? 'var(--accent)' : '';
   renderFacts();
 });
+try { window._coreFacts = JSON.parse(localStorage.getItem('thuon_core_facts') || '[]'); } catch (e) { window._coreFacts = []; }
+(async function _restoreCoreFacts() {
+  if (!window._coreFacts || !window._coreFacts.length) return;
+  const mem = document.getElementById('mem-editor');
+  if (!mem) return;
+  const missing = window._coreFacts.filter(f => !mem.value.includes(f));
+  if (!missing.length) return;
+  mem.value = mem.value.replace(/\s*$/, '') + '\n' + missing.join('\n') + '\n';
+  await saveMemory('memory');
+  showToast('Restored ' + missing.length + ' core fact(s) after consolidation', '📌');
+  _updChars();
+})();
 document.getElementById('fact-filter')?.addEventListener('input', renderFacts);
 document.getElementById('ask-memory')?.addEventListener('input', renderFacts);
 renderFacts();

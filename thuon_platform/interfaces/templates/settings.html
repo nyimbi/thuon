@@ -117,6 +117,7 @@
   <section class="set-sec" id="account">
     <h2>Account &amp; sign-in</h2>
     <p class="sec-note" id="authStatus">Checking sign-in status…</p>
+    <div id="sessionInfo" style="font-size:12.5px;color:var(--text-secondary);line-height:1.7;margin-bottom:12px">Session info loading…</div>
     <div class="set-row">
       <a class="t-btn t-btn-secondary" href="/health" style="text-decoration:none">System health</a>
       <a class="t-btn t-btn-secondary" href="/settings/company" style="text-decoration:none">Company KB</a>
@@ -240,6 +241,20 @@ document.getElementById('pingModelBtn')?.addEventListener('click', async () => {
     showToast('Model server: ' + d.ollama + ' (' + ms + 'ms) · ' + (d.model || 'no model'), d.ollama === 'connected' ? '✓' : '✗');
   } catch (e) { showToast('Ping failed: ' + e.message, '✗'); }
 });
+(async function sessionInfo() {
+  const el = document.getElementById('sessionInfo');
+  if (!el) return;
+  let health = {};
+  try { health = await (await fetch('/health', { headers: { Accept: 'application/json' } })).json(); } catch (e) {}
+  const ua = navigator.userAgent || 'unknown browser';
+  const shortUa = /Edg\//.test(ua) ? 'Edge' : /Chrome\//.test(ua) ? 'Chrome' : /Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : 'Browser';
+  const from = document.referrer ? (() => { try { return new URL(document.referrer).pathname; } catch (e) { return 'elsewhere'; } })() : 'direct / bookmark';
+  el.innerHTML = '<strong>This session:</strong> ' + shortUa + ' · arrived from ' + _esc(from) +
+    ' · model ' + _esc(health.model || '—') + (health.model_cloud ? ' (cloud)' : '') +
+    ' · ' + (health.capabilities_registered ?? '?') + ' capabilities registered' +
+    '<br><span style="color:var(--text-muted);word-break:break-all">' + _esc(ua) + '</span>';
+})();
+
 document.getElementById('signOutBtn').addEventListener('click', () => { location.href = '/logout'; });
 
 /* ── Feedback ──────────────────────────────────────────────────────────── */

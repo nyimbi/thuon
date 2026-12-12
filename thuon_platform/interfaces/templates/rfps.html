@@ -57,6 +57,7 @@
   <div style="display:flex;gap:8px;align-items:center">
     <input class="t-input" id="rfpSearch" type="search" placeholder="Filter pursuits…  ( / )" aria-label="Filter RFPs" style="width:210px" />
     <button class="t-btn t-btn-secondary" id="rfpViewToggle" aria-pressed="false" title="Toggle board / stacked list view">☰ List</button>
+    <button class="t-btn t-btn-secondary" id="rfpSortDeadline" title="Sort each column by nearest deadline">⇅ Deadline</button>
     <button class="t-btn t-btn-primary" onclick="document.getElementById('add-rfp').scrollIntoView({behavior:'smooth'})">
       + Add RFP
     </button>
@@ -153,8 +154,25 @@ document.getElementById('rfp-source')?.addEventListener('keydown', e => {
   if (e.key === 'Enter') discoverRFP();
 });
 
+document.getElementById('rfpSortDeadline')?.addEventListener('click', () => {
+  document.querySelectorAll('.rfp-col-body').forEach(col => {
+    const cards = [...col.querySelectorAll('.rfp-card')];
+    const dl = c => { const s = c.querySelector('[data-deadline]'); return s ? s.dataset.deadline : '9999-99-99'; };
+    cards.sort((a, b) => dl(a).localeCompare(dl(b)));
+    cards.forEach(c => col.appendChild(c));
+  });
+  showToast('Columns sorted by nearest deadline', '⇅');
+});
+
 async function discoverRFP() {
   const src = document.getElementById('rfp-source').value.trim();
+  if (src) {
+    try {
+      const existing = await (await fetch('/api/rfps')).json();
+      const dupe = (Array.isArray(existing) ? existing : []).find(r => (r.source_url || '') === src);
+      if (dupe && !confirm('This source is already tracked as "' + (dupe.title || 'an RFP') + '". Ingest it again as a new record?')) return;
+    } catch (e) {}
+  }
   if (!src) { showToast('Enter an RFP source URL or path', '⚠️'); return; }
   const btn = document.getElementById('discover-btn');
   const status = document.getElementById('discover-status');

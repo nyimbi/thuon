@@ -61,6 +61,11 @@
   </a>
 </div>
 
+<div class="recent-section" id="hubRunsSection" style="display:none;margin-top:28px">
+  <h2>Recent Content Runs</h2>
+  <div class="recent-list" id="hubRunsList"></div>
+</div>
+
 {% if posts %}
 <div class="recent-section">
   <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px">
@@ -103,5 +108,23 @@
   document.getElementById('hubClear').addEventListener('click', () => { input.value = ''; apply(); input.focus(); });
   apply();
 })();
+fetch('/api/capability-runs?limit=100').then(r => r.json()).then(d => {
+  const contentCaps = /blog|social|website|content|seo|outliner|section_writer/;
+  const runs = (d.runs || []).filter(r => contentCaps.test(r.capability)).slice(0, 6);
+  if (!runs.length) return;
+  const list = document.getElementById('hubRunsList');
+  runs.forEach(r => {
+    const a = document.createElement('a');
+    a.className = 'recent-item';
+    a.href = '/capability/' + encodeURIComponent(r.capability) + '?run=' + encodeURIComponent(r.id);
+    a.style.textDecoration = 'none';
+    const when = r.created_at ? new Date(r.created_at * 1000).toLocaleDateString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+    a.innerHTML = '<span class="recent-item-name"></span><span style="font-size:11.5px;color:var(--text-muted)"></span>';
+    a.children[0].textContent = r.capability.replace(/_/g, ' ');
+    a.children[1].textContent = when + ' · ' + (r.status || '');
+    list.appendChild(a);
+  });
+  document.getElementById('hubRunsSection').style.display = '';
+}).catch(() => {});
 </script>
 {% endblock %}

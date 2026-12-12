@@ -161,6 +161,11 @@
     <button type="button" class="wf-btn" id="wfValidate" title="List missing required params and unwired nodes">Validate</button>
     <button type="button" class="wf-btn" id="wfExplain" title="Ask chat to explain this workflow">✦ Explain</button>
     <button type="button" class="wf-btn" id="wfTemplate" title="Reset canvas to the lead-generation starter template">Lead funnel template</button>
+    <select id="wfTemplateSelect" class="wf-btn" title="Load a starter template chain" aria-label="Starter templates" style="cursor:pointer">
+      <option value="">Templates…</option>
+      <option value="blog">Blog chain (research → outline → write)</option>
+      <option value="research">Research pack (deep research → assistant)</option>
+    </select>
     <button type="button" class="wf-btn" id="wfRestoreDraft" style="display:none" title="Restore the autosaved draft from this browser">Restore draft</button>
     <button type="button" class="wf-btn" id="wfDry" title="Validate and show the execution plan without running any capability (no AI calls)">▷ Dry run</button>
     <button type="button" class="wf-btn" id="wfZoomOut" title="Zoom out">−</button>
@@ -425,6 +430,19 @@ function renderInspector() {
     });
   });
   document.getElementById('inspDelNode').addEventListener('click', () => deleteNode(node.id));
+  const _noteWrap = document.createElement('div');
+  _noteWrap.style.marginTop = '10px';
+  _noteWrap.innerHTML = '<label style="font-size:11px;font-weight:650;color:var(--text-secondary)">Node note</label>' +
+    '<textarea id="nodeNote" rows="2" style="width:100%" placeholder="Why is this step here?"></textarea>' +
+    '<div id="nodeLastRun" style="font-size:11px;color:var(--text-muted);margin-top:6px"></div>';
+  host.appendChild(_noteWrap);
+  const _noteEl = _noteWrap.querySelector('#nodeNote');
+  _noteEl.value = node.note || '';
+  _noteEl.addEventListener('change', () => { node.note = _noteEl.value; showToast('Note saved on node', '✓'); });
+  if (window._capLastRun && window._capLastRun[node.capability]) {
+    _noteWrap.querySelector('#nodeLastRun').textContent =
+      'Last run globally: ' + new Date(window._capLastRun[node.capability] * 1000).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  }
 }
 
 function collectFormParams(node) {
@@ -798,6 +816,28 @@ document.addEventListener('keydown', e => {
   if (e.key === 'ArrowDown') n.y += step;
   renderNodes();
 });
+function _applyChain(chain, name) {
+  nodes = []; edges = []; selectedNode = null; selectedEdge = -1; nodeSeq = 0;
+  let prev = null;
+  chain.forEach(([cap, label], i) => {
+    const n = addNode(cap, { label, x: 90 + i * 320, y: 110 });
+    if (prev) edges.push({ from: prev.id, to: n.id });
+    prev = n;
+  });
+  selectedNode = null;
+  renderNodes(); renderInspector(); fitView();
+  showToast('Template loaded: ' + name, '✓');
+}
+document.getElementById('wfTemplateSelect')?.addEventListener('change', e => {
+  if (e.target.value === 'blog') _applyChain([['blog_topic_researcher', 'Research topics'], ['blog_outliner', 'Outline'], ['blog_section_writer', 'Write sections']], 'Blog chain');
+  else if (e.target.value === 'research') _applyChain([['deep_researcher', 'Deep research'], ['research_assistant', 'Synthesize']], 'Research pack');
+  e.target.value = '';
+});
+fetch('/api/capability-runs?limit=100').then(r => r.json()).then(d => {
+  window._capLastRun = {};
+  (d.runs || []).forEach(r => { if (!window._capLastRun[r.capability]) window._capLastRun[r.capability] = r.created_at; });
+}).catch(() => {});
+
 document.getElementById('wfTemplate')?.addEventListener('click', () => {
   nodes = []; edges = []; selectedNode = null; selectedEdge = -1; nodeSeq = 0;
   const a = addNode('lead_discovery', { label: 'Find leads', x: 90, y: 110 });
@@ -868,12 +908,12 @@ document.getElementById('wfAutoLayout')?.addEventListener('click', () => {
 });
 let _wfHist = [], _wfRedo = [], _wfSig = '', _wfRestoring = false;
 function _wfSignature() {
-  return JSON.stringify({ n: nodes.map(n => [n.id, n.label, n.capability, n.x, n.y, n.params]), e: edges });
+  return JSON.stringify({ n: nodes.map(n => [n.id, n.label, n.capability, n.x, n.y, n.params, n.note || '']), e: edges });
 }
 function _wfRestore(sig) {
   const d = JSON.parse(sig);
   _wfRestoring = true;
-  nodes = d.n.map(([id, label, capability, x, y, params]) => ({ id, label, capability, x, y, params, output: '', outputOk: false }));
+  nodes = d.n.map(([id, label, capability, x, y, params, note]) => ({ id, label, capability, x, y, params, note: note || '', output: '', outputOk: false }));
   edges = d.e; selectedNode = null; selectedEdge = -1;
   renderNodes(); renderInspector();
   _wfSig = _wfSignature(); _wfRestoring = false;

@@ -48,6 +48,16 @@
     {% if record.source_url %}<a href="{{ record.source_url }}" target="_blank" style="font-size:12px;color:var(--accent)">Source ↗</a>{% endif %}
     {% if record.deadline %}<button type="button" class="t-btn t-btn-secondary" id="rfpCalBtn" style="font-size:11.5px;padding:4px 10px">+ Add deadline to calendar</button>{% endif %}
     <button type="button" class="t-btn t-btn-secondary" id="rfpExportBtn" style="font-size:11.5px;padding:4px 10px">⬇ Export pack (.md)</button>
+    {% if record.status.value == 'submitted' %}
+    <span style="display:inline-flex;gap:6px;align-items:center">
+      <select id="rfpOutcomeSel" class="t-input" style="width:auto;padding:4px 8px;font-size:12px" aria-label="Submission outcome">
+        <option value="won">Won</option><option value="lost">Lost</option>
+      </select>
+      <button type="button" class="t-btn t-btn-primary" id="rfpOutcomeBtn" style="font-size:11.5px;padding:4px 10px">Record outcome</button>
+    </span>
+    {% elif record.status.value in ['won', 'lost'] %}
+    <span style="font-size:12px;color:var(--text-muted)">Outcome recorded: <strong>{{ record.status.value }}</strong></span>
+    {% endif %}
     <button type="button" class="t-btn t-btn-secondary" onclick="window.print()" style="font-size:11.5px;padding:4px 10px">Print</button>
   </div>
 </div>
@@ -196,6 +206,17 @@ async function noBid() {
   setTimeout(() => window.location.href = '/rfps', 1000);
 }
 
+document.getElementById('rfpOutcomeBtn')?.addEventListener('click', async () => {
+  const outcome = document.getElementById('rfpOutcomeSel').value;
+  if (!confirm('Record outcome "' + outcome + '" for this pursuit? This feeds win/loss learning.')) return;
+  const r = await fetch('/api/rfp/{{ record.id }}/approve', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phase: 'outcome', outcome }),
+  });
+  const d = await r.json().catch(() => ({}));
+  if (r.ok && !d.error) { showToast('Outcome recorded: ' + outcome, '✓'); setTimeout(() => location.reload(), 600); }
+  else showToast(d.error || 'Could not record outcome', '✗');
+});
 document.getElementById('rfpCalBtn')?.addEventListener('click', async () => {
   const deadline = {{ (record.deadline | string)[:10] | tojson }};
   const title = {{ record.title | tojson }};

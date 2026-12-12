@@ -433,6 +433,7 @@
       <div style="display:flex;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid var(--border)">
         <strong id="artifactTitle" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px"></strong>
         <span id="artifactMeta" style="font-size:11.5px;color:var(--text-muted)"></span>
+        <button type="button" class="rail-add" id="artifactScheduleBtn" title="Schedule a recurring chat prompt about this artifact">◷ Schedule re-ask</button>
         <button type="button" class="rail-add" id="artifactDlMd">↓ .md</button>
         <button type="button" class="rail-add" id="artifactDlJson">↓ .json</button>
         <button type="button" class="rail-add" onclick="closeArtifactUI()">✕</button>
@@ -471,6 +472,12 @@
         </span>
       </div>
     </div>
+
+    <div id="activitySummary" style="display:none;margin:10px 20px 0;border:1px solid var(--border-mid);border-radius:8px;padding:9px 13px;font-size:12.5px;background:var(--bg-surface);align-items:center;gap:10px">
+      <span id="activitySummaryText" style="flex:1"></span>
+      <button type="button" class="rail-add" onclick="document.getElementById('activitySummary').style.display='none'">Dismiss</button>
+    </div>
+    <div id="dropOverlay" style="display:none;position:fixed;inset:14px;border:2px dashed var(--accent);border-radius:14px;background:rgba(184,106,72,0.08);z-index:950;align-items:center;justify-content:center;font-size:17px;font-weight:650;color:var(--accent);pointer-events:none">Drop files to attach to this project</div>
 
     <!-- Messages -->
     <div id="chatMessages"></div>
@@ -953,8 +960,30 @@ async function loadArtifactsUI() {
   });
 }
 
+async function scheduleArtifactUI() {
+  const a = window._curArtifact;
+  if (!a) return;
+  const spec = prompt('Schedule spec (every:30m, every:6h, daily:08:00, weekly:monday:09:00):', 'daily:09:00');
+  if (!spec) return;
+  const name = prompt('Schedule name:', 'Re-ask: ' + (a.title || 'artifact'));
+  if (name === null) return;
+  try {
+    await _apiJson('/api/chat/schedules', _jsonPost({
+      project_id: _projectId || '', name: name || 'Untitled schedule', kind: 'chat_query',
+      target: 'Summarize updates relevant to artifact "' + (a.title || '') + '" and flag anything that changed.',
+      params: { artifact_id: a.id, prompt: 'Summarize updates relevant to artifact "' + (a.title || '') + '" and flag anything that changed.' },
+      schedule: spec.trim(), enabled: true,
+    }));
+    showToast('Schedule created: ' + spec.trim(), '✓');
+    if (typeof loadSchedulesUI === 'function') loadSchedulesUI();
+  } catch (e) { showToast('Schedule failed: ' + e.message, '✗'); }
+}
+document.addEventListener('DOMContentLoaded', () => {
+  document.getElementById('artifactScheduleBtn')?.addEventListener('click', scheduleArtifactUI);
+});
 async function openArtifactUI(artifactId) {
   const a = await _apiJson('/api/chat/artifacts/' + artifactId);
+  window._curArtifact = a;
   document.getElementById('artifactTitle').textContent = a.title || 'Artifact';
   document.getElementById('artifactMeta').textContent = (a.kind || '') + (a.created_at ? ' · ' + new Date(a.created_at * 1000).toLocaleString() : '');
   document.getElementById('artifactDlMd').onclick = () => window.open('/api/chat/artifacts/' + a.id + '/download?format=md', '_blank');
@@ -1086,6 +1115,48 @@ async function openDeepLinksUI() {
 }
 openDeepLinksUI();
 loadProjectsUI();
+/* Drag-and-drop attachments anywhere on the page */
+(function () {
+  const overlay = document.getElementById('dropOverlay');
+  let dragDepth = 0;
+  document.addEventListener('dragenter', e => {
+    if (!e.dataTransfer || ![...(e.dataTransfer.types || [])].includes('Files')) return;
+    dragDepth++; overlay.style.display = 'flex';
+  });
+  document.addEventListener('dragleave', () => {
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (!dragDepth) overlay.style.display = 'none';
+  });
+  document.addEventListener('dragover', e => { if (e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files')) e.preventDefault(); });
+  document.addEventListener('drop', e => {
+    if (!e.dataTransfer || !e.dataTransfer.files || !e.dataTransfer.files.length) return;
+    e.preventDefault(); dragDepth = 0; overlay.style.display = 'none';
+    if (!_projectId) { showToast('Select a project first, then drop files', '⚠️'); return; }
+    uploadFilesUI(e.dataTransfer.files);
+  });
+})();
+/* Activity since your last visit */
+(async function activitySummary() {
+  let lastSeen = 0;
+  try { lastSeen = parseInt(localStorage.getItem('thuon_last_seen') || '0', 10); } catch (e) {}
+  try { localStorage.setItem('thuon_last_seen', String(Date.now())); } catch (e) {}
+  if (!lastSeen) return;
+  try {
+    const [runs, convs] = await Promise.all([
+      _apiJson('/api/capability-runs?limit=50').catch(() => ({ runs: [] })),
+      _apiJson('/api/chat/conversations?limit=50').catch(() => ({ conversations: [] })),
+    ]);
+    const since = lastSeen / 1000;
+    const newRuns = (runs.runs || []).filter(r => (r.created_at || 0) > since).length;
+    const newConvs = (convs.conversations || []).filter(c => (c.updated_at || 0) > since).length;
+    if (newRuns || newConvs) {
+      const el = document.getElementById('activitySummary');
+      document.getElementById('activitySummaryText').textContent =
+        'Since your last visit: ' + newRuns + ' capability run(s), ' + newConvs + ' conversation(s) updated.';
+      el.style.display = 'flex';
+    }
+  } catch (e) {}
+})();
 
 /* ── Send: model tool-calling chat (streamed) ─────────────────────────── */
 const _history = [];

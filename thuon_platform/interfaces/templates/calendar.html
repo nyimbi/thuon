@@ -220,7 +220,23 @@ function renderCalendar(year, month) {
     d.innerHTML = inner;
     if (evs.length) d.title = evs.map(e=>e.title).join(', ');
     d.style.cursor = 'pointer';
+    d.tabIndex = 0;
+    d.setAttribute('role', 'button');
+    d.setAttribute('aria-label', dateStr);
     d.addEventListener('click', () => pickDay(dateStr));
+    d.addEventListener('keydown', e => {
+      const cells = [...grid.querySelectorAll('.cal-day:not(.other-month)')];
+      const i = cells.indexOf(d);
+      let j = i;
+      if (e.key === 'ArrowRight') j = i + 1;
+      else if (e.key === 'ArrowLeft') j = i - 1;
+      else if (e.key === 'ArrowDown') j = i + 7;
+      else if (e.key === 'ArrowUp') j = i - 7;
+      else if (e.key === 'Enter') { pickDay(dateStr); return; }
+      else return;
+      e.preventDefault();
+      if (cells[j]) cells[j].focus();
+    });
     d.addEventListener('dragover', e => { e.preventDefault(); d.classList.add('drop-target'); });
     d.addEventListener('dragleave', () => d.classList.remove('drop-target'));
     d.addEventListener('drop', async e => {

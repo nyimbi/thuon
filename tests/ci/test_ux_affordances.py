@@ -327,6 +327,49 @@ def test_eighth_tranche_affordances():
     assert '@media print' in health and 'affects DB-backed' in health
 
 
+def test_ninth_tranche_affordances():
+    home = _tpl('index.html')
+    for marker in ('dropOverlay', 'activitySummary', 'artifactScheduleBtn', 'scheduleArtifactUI'):
+        assert marker in home, marker
+    cap = _tpl('capability.html')
+    for marker in ('cap-required-dot', 'capRecentParams', 'copied (formatted)'):
+        assert marker in cap, marker
+    wf = _tpl('workflow.html')
+    for marker in ('wfTemplateSelect', 'nodeNote', '_capLastRun', '_applyChain'):
+        assert marker in wf, marker
+    pipe = _tpl('pipeline_run.html')
+    for marker in ('pipeShareBtn', 'in_'):
+        assert marker in pipe, marker
+    inter = _tpl('interactions.html')
+    assert 'q=' in inter and '_qServerTimer' in inter
+    tasks = _tpl('tasks.html')
+    for marker in ('taskProjectList', 'commentTask', 'recurTask', 'recur:'):
+        assert marker in tasks, marker
+    cal = _tpl('calendar.html')
+    assert 'aria-label\', dateStr' in cal or 'setAttribute(\'aria-label\', dateStr)' in cal
+    crm = _tpl('crm.html')
+    for marker in ('dSaveBtn', 'crm-new', 'dEditNotes'):
+        assert marker in crm, marker
+    mem = _tpl('memory.html')
+    for marker in ('thuon_core_facts', '_restoreCoreFacts'):
+        assert marker in mem, marker
+    rfp = _tpl('rfp_detail.html')
+    for marker in ('rfpOutcomeBtn', "phase: 'outcome'"):
+        assert marker in rfp, marker
+    rfps = _tpl('rfps.html')
+    for marker in ('rfpSortDeadline', 'already tracked as'):
+        assert marker in rfps, marker
+    hub = _tpl('content_hub.html')
+    assert 'hubRunsList' in hub
+    social = _tpl('content_social.html')
+    assert '280 free' in social
+    settings = _tpl('settings.html')
+    assert 'sessionInfo' in settings
+    login = _tpl('login.html')
+    for marker in ('pasteTokenBtn', 'loginError', 'min-height: 44px', 'prefers-color-scheme: light'):
+        assert marker in login, marker
+
+
 def test_audit_lists_at_least_20_affordances_per_screen():
     doc = (ROOT / 'docs' / 'plans' / 'ux-affordances.md').read_text()
     sections = re.split(r'\n## ', doc)[1:]

@@ -229,7 +229,8 @@ function _paramsPreview(params) {
 
 async function loadRuns() {
   const wrap = document.getElementById('runsWrap');
-  const r = await fetch('/api/capability-runs?limit=100');
+  const _q = (document.getElementById('interSearch')?.value || '').trim();
+  const r = await fetch('/api/capability-runs?limit=100' + (_q.length >= 3 ? '&q=' + encodeURIComponent(_q) : ''));
   const d = await r.json();
   const runs = d.runs || [];
   document.getElementById('runCount').textContent = runs.length + ' runs';
@@ -316,6 +317,8 @@ if (_q0) document.getElementById('interSearch').value = _q0;
 let _qTimer = null;
 document.getElementById('interSearch').addEventListener('input', e => {
   applyInterFilter();
+  clearTimeout(window._qServerTimer);
+  window._qServerTimer = setTimeout(() => { if (e.target.value.trim().length >= 3) loadRuns(); }, 500);
   clearTimeout(_qTimer);
   _qTimer = setTimeout(() => {
     const v = e.target.value.trim();

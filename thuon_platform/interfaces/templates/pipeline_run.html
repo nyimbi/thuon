@@ -250,6 +250,7 @@
           </svg>
           <span id="pipeLabel">Run Pipeline</span>
         </button>
+        <button type="button" class="pipe-run-btn" id="pipeShareBtn" style="background:var(--bg-surface);color:var(--accent);margin-left:8px" title="Copy a link encoding the current inputs">🔗 Copy inputs link</button>
         <button type="button" class="pipe-run-btn" id="pipePrintBtn" style="background:var(--bg-surface);color:var(--accent);margin-left:8px" title="Print this run report">Print</button>
         <button type="button" class="pipe-run-btn" id="pipeCancelBtn" style="display:none;background:var(--red);border-color:var(--red);margin-left:8px" title="Abort the in-flight request (steps already finished keep their state)">Cancel run</button>
         <span id="pipePresetNote" style="font-size:11.5px;color:var(--text-muted);margin-left:10px"></span>
@@ -272,6 +273,7 @@
             <div class="pipe-step-cap"><a href="/capability/{{ step.capability }}" style="color:var(--accent);text-decoration:none;font-weight:600">{{ step.capability }}</a></div>
           </div>
           <div class="pipe-step-status" id="step-status-{{ loop.index0 }}">pending</div>
+          <a class="pipe-step-cap" style="font-size:11px;color:var(--accent);text-decoration:none;font-weight:600" title="Ask chat about this step" href="/?q={{ ('Explain pipeline step ' + step.name + ' (' + step.capability + ') in the ' + spec.name.replace('_', ' ') + ' pipeline: what it does, its inputs and outputs, and how it can fail.') | urlencode }}">✦ Ask</a>
         </div>
         {% endfor %}
       </div>
@@ -358,6 +360,24 @@ document.addEventListener('keydown', e => {
     if (f) { e.preventDefault(); f.requestSubmit(); }
   }
 });
+document.getElementById('pipeShareBtn')?.addEventListener('click', async () => {
+  const form0 = document.getElementById('pipeForm');
+  const params = new URLSearchParams();
+  new FormData(form0).forEach((v, k) => { if (v) params.set('in_' + k, String(v)); });
+  const url = location.pathname + '?' + params.toString();
+  history.replaceState(null, '', url);
+  try { await navigator.clipboard.writeText(location.origin + url); showToast('Inputs link copied', '✓'); }
+  catch (e) { showToast('Link in address bar — copy it there', '⚠️'); }
+});
+try {
+  const _urlInputs = new URLSearchParams(location.search);
+  const _f0 = document.getElementById('pipeForm');
+  if (_f0) _urlInputs.forEach((v, k) => {
+    if (!k.startsWith('in_')) return;
+    const el = _f0.querySelector('[name="' + k.slice(3) + '"]');
+    if (el) el.value = v;
+  });
+} catch (e) {}
 const _pipePresetKey = 'thuon_pipe_inputs_{{ spec.name }}';
 try {
   const saved = JSON.parse(localStorage.getItem(_pipePresetKey) || 'null');

@@ -42,15 +42,15 @@ User job: ask anything, get tool-backed answers, resume work.
 8. **[now]** ⌘K palette reaches any conversation surface/capability without opening menus.
 9. **[now]** `?` shortcuts + interface scale make long sessions comfortable.
 10. **[now]** Conversation search across titles/messages (⌘K does pages+caps today).
-11. **[next]** Drag-and-drop attachments anywhere on the page (files panel exists).
+11. **[now]** Drag-and-drop attachments anywhere on the page (files panel exists).
 12. **[now]** Voice input affordance on the composer (TTS endpoint exists).
 13. **[now]** Duplicate conversation; fork from a message.
 14. **[now]** Export conversation as .md from the conversation menu.
-15. **[next]** Unread/activity summary ("since you were away") on load.
+15. **[now]** Unread/activity summary ("since you were away") on load.
 16. **[next]** Inline artifact preview instead of navigation.
 17. **[now]** Rename conversation inline (double-click title).
 18. **[now]** Pin conversations; archive finished ones.
-19. **[next]** Schedule quick-add from any artifact/run ("remind me / re-run daily").
+19. **[now]** Schedule quick-add from any artifact/run ("remind me / re-run daily").
 20. **[now]** Keyboard: ↑ in empty composer recalls last prompt.
 21. **[now]** Focus composer on `/` when not typing.
 
@@ -67,14 +67,14 @@ User job: run one capability well, read the result, iterate.
 8. **[now]** ⌘K to jump between capabilities mid-task; `?` help; scale for dense forms.
 9. **[now]** "Run again with same params" one-click on history entries.
 10. **[now]** Param presets: save named parameter sets (localStorage).
-11. **[next]** Form validation inline (required/type) before submit, not after a round-trip.
+11. **[now]** Form validation inline (required/type) before submit, not after a round-trip.
 12. **[next]** Estimate-before-run hint (model tier, slow/fast) from skill frontmatter.
-13. **[next]** Recent params autocomplete on text inputs.
+13. **[now]** Recent params autocomplete on text inputs.
 14. **[now]** Compare two runs side-by-side (diff view).
 15. **[next]** Schedule this capability from the run toolbar.
 16. **[now]** Copy-as-curl / copy-as-Python snippet of the exact call.
 17. **[now]** Keyboard: ⌘Enter submits the form.
-18. **[next]** Output copy buttons never lose formatting (markdown preserved).
+18. **[now]** Output copy buttons never lose formatting (markdown preserved).
 19. **[now]** Error panel with retry + "ask chat why this failed".
 20. **[next]** Full-length result panel mode for long outputs.
 21. **[next]** Related capabilities strip ("often used with").
@@ -116,7 +116,7 @@ User job: compose and run multi-capability pipelines visually.
 8. **[now]** Undo/redo (Ctrl+Z) for node edits.
 9. **[now]** Duplicate node; copy/paste subgraph.
 10. **[now]** Validation panel listing unwired inputs before run.
-11. **[next]** Saved templates gallery with preview.
+11. **[now]** Saved templates gallery with preview.
 12. **[now]** Run-from-node (execute downstream only).
 13. **[now]** Export canvas as PNG and YAML from the toolbar.
 14. **[now]** Keyboard: Delete removes selected node; arrows nudge.
@@ -163,13 +163,13 @@ User job: supply inputs, watch steps, resume failures.
 6. **[now]** Retry-from-step button on failure.
 7. **[next]** Progress persistence note ("safe to close; resume below").
 8. **[now]** Download full run bundle (.zip/.md).
-9. **[next]** Ask-chat-about-this-step on each output.
+9. **[now]** Ask-chat-about-this-step on each output.
 10. **[next]** Estimated remaining time per step.
 11. **[now]** Cancel run with confirm; partial results kept.
 12. **[now]** Parameter presets / reuse last inputs (localStorage).
 13. **[next]** Inline validation before run.
 14. **[next]** Step output rendered readably, raw JSON behind toggle.
-15. **[next]** Share deep link to this exact run state.
+15. **[now]** Share deep link to this exact run state.
 16. **[next]** Notification when a long pipeline finishes (bell exists).
 17. **[now]** Restart with edited inputs prefilled.
 18. **[next]** Step timing breakdown (slowest step highlighted).
@@ -244,7 +244,7 @@ User job: find and resume anything I've ever run or written.
 13. **[now]** Bulk delete runs (multi-select).
 14. **[now]** Export filtered set as .md/.json.
 15. **[now]** Date-range filter (Today / This week / All).
-16. **[next]** Full-text search inside run params/results.
+16. **[now]** Full-text search inside run params/results.
 17. **[now]** Sort columns (when/capability).
 18. **[now]** "Re-run" button that deep-links with params prefilled.
 19. **[now]** Show-more pagination instead of hard slice(0,50) with no affordance.
@@ -262,12 +262,12 @@ User job: capture and work a personal task list.
 6. **[next]** Enter submits the add form; Esc clears.
 7. **[now]** Drag between status columns (or keyboard move).
 8. **[now]** Edit title/due inline.
-9. **[next]** Comment/notes per task.
+9. **[now]** Comment/notes per task.
 10. **[now]** Convert task → chat intent / terminal session.
-11. **[next]** Recurring tasks (daily/weekly).
+11. **[now]** Recurring tasks (daily/weekly).
 12. **[now]** Sort by due/priority/created.
 13. **[next]** Counts header (open/overdue/done this week).
-14. **[next]** Attach task to a project (picker, not free text).
+14. **[now]** Attach task to a project (picker, not free text).
 15. **[now]** Undo delete toast.
 16. **[now]** "Focus mode": only today's tasks.
 17. **[next]** Reminder via notifications at due time.
@@ -294,7 +294,7 @@ User job: see time commitments and deadlines at a glance.
 14. **[next]** Time-of-day blocks in day popover.
 15. **[now]** Export .ics.
 16. **[next]** Recurring events support.
-17. **[next]** Keyboard grid navigation with Enter to open day.
+17. **[now]** Keyboard grid navigation with Enter to open day.
 18. **[now]** Sync status line ("RFP deadlines synced just now").
 19. **[now]** Filter chips: mine / RFP / all.
 20. **[now]** Relative "in 3 days" labels on upcoming list.
@@ -307,7 +307,7 @@ User job: keep contacts straight and log touches.
 3. **[now]** Sort by name/org/recently touched.
 4. **[now]** Click contact → detail drawer with interactions timeline.
 5. **[now]** Log interaction (call/email/meeting) from the drawer.
-6. **[next]** Edit contact inline; required-field hints.
+6. **[now]** Edit contact inline; required-field hints.
 7. **[now]** Dedupe hint when email already exists.
 8. **[now]** Org grouping/filter; org page rollup.
 9. **[next]** "No touches in 30 days" follow-up list.
@@ -316,7 +316,7 @@ User job: keep contacts straight and log touches.
 12. **[now]** mailto: from the card.
 13. **[now]** Keyboard: `/` search, `n` new contact.
 14. **[next]** Empty state with "add your first contact" + import hint.
-15. **[next]** Recently added section.
+15. **[now]** Recently added section.
 16. **[next]** Attach contact to a project.
 17. **[now]** Notes field visible on card preview.
 18. **[next]** Bulk actions (tag, export selection).
@@ -337,7 +337,7 @@ User job: inspect and curate what Thuon remembers.
 9. **[next]** Consolidation preview: what will merge/disappear, confirm step.
 10. **[now]** Undo last consolidation (snapshot restore).
 11. **[now]** Export memory as .md/printable.
-12. **[next]** Pin "core facts" that consolidation must never drop.
+12. **[now]** Pin "core facts" that consolidation must never drop.
 13. **[next]** Empty states with examples ("try: 'Prefers metric units'").
 14. **[now]** Keyboard: Enter adds fact in the fact inputs.
 15. **[now]** Duplicate detection hint on add.
@@ -358,13 +358,13 @@ User job: track pursuits from intake to submission.
 6. **[now]** Kanban-ish status columns option.
 7. **[now]** One-click "add deadline to calendar" (sync endpoint exists).
 8. **[next]** Attach pursuit team/notes; activity timeline.
-9. **[next]** Win/loss outcome capture feeding learned gates.
+9. **[now]** Win/loss outcome capture feeding learned gates.
 10. **[next]** Parse-failure panel with retry + raw-source view.
 11. **[now]** Export pursuit pack (.zip/.md).
-12. **[next]** Duplicate detection on ingest (same URL twice).
+12. **[now]** Duplicate detection on ingest (same URL twice).
 13. **[now]** Checklist of submission requirements with checkboxes.
 14. **[next]** Progress bar: parsed → qualified → drafting → submitted.
-15. **[next]** "Draft response" deep-link to the right capability.
+15. **[now]** "Draft response" deep-link to the right capability.
 16. **[next]** Empty state explaining ingest options (URL/file/note).
 17. **[next]** Recent-first ordering with relative times.
 18. **[next]** Bulk archive dead pursuits.
@@ -381,7 +381,7 @@ User job: plan and produce blog/social/website content.
 5. **[now]** Hub: quick-create row (New blog post / New social / Refresh site).
 6. **[now]** Hub: recent-posts filter + count; no-match state.
 7. **[now]** Shared layer everywhere (`?`, ⌘K, scale).
-8. **[next]** Hub shows recent social/website runs too, not only blog.
+8. **[now]** Hub shows recent social/website runs too, not only blog.
 9. **[next]** Draft autosave with "saved just now" line.
 10. **[next]** Copy-post / download-.md per draft.
 11. **[next]** Tone/brand picker wired to company KB status dot.
@@ -390,7 +390,7 @@ User job: plan and produce blog/social/website content.
 14. **[next]** Regenerate-section buttons (intro/body/conclusion).
 15. **[next]** History of generations per post (undo last rewrite).
 16. **[next]** Ideas inbox → promote to draft (ideas API exists).
-17. **[next]** Social: character counts + preview card per platform.
+17. **[now]** Social: character counts + preview card per platform.
 18. **[next]** Social: schedule-time hint per platform.
 19. **[next]** Website: diff preview before push.
 20. **[next]** Keyboard: ⌘S saves draft (preventDefault).
@@ -438,7 +438,7 @@ User job: configure model, see cost, get access, give feedback.
 14. **[next]** Theme override (system/light/dark) persisted per device.
 15. **[now]** Interface-scale control duplicated here for discoverability.
 16. **[now]** Danger zone: clear local drafts/history with confirm + consequence text.
-17. **[next]** Session info card (device, landed-from, version).
+17. **[now]** Session info card (device, landed-from, version).
 18. **[now]** "Test current model" ping button with latency readout.
 19. **[now]** Keyboard: ⌘Enter submits feedback.
 20. **[now]** Unsaved-feedback guard on navigate-away.
@@ -477,16 +477,16 @@ User job: get in securely without friction or typos.
 5. **[now]** `:focus-visible` ring on input/button.
 6. **[next]** SSO/OIDC button when configured (instance-dependent).
 7. **[next]** "Show token" also via holding Space on a press-and-hold button.
-8. **[next]** Paste-from-clipboard hint when clipboard holds a token-shaped string.
+8. **[now]** Paste-from-clipboard hint when clipboard holds a token-shaped string.
 9. **[next]** Failed-attempt backoff message with countdown (server-side).
 10. **[next]** Remember-device option (long-lived cookie) where policy allows.
-11. **[next]** Help link: "where is my token?" → settings docs.
+11. **[now]** Help link: "where is my token?" → settings docs.
 12. **[next]** Reduced-motion-safe entrance; no layout shift on error.
-13. **[next]** Large tap targets (44px) for touch sign-in.
+13. **[now]** Large tap targets (44px) for touch sign-in.
 14. **[next]** `aria-describedby` wired error text to the input.
 15. **[now]** After unlock, return-to deep link preserved (`next=` param).
 16. **[next]** Session-expiry warning page variant ("signed out — your draft is kept").
 17. **[next]** Passkey button when WebAuthn is configured.
 18. **[next]** Locale-aware copy from the same i18n table as Settings.
-19. **[next]** Dark/light follows `prefers-color-scheme` (currently forced dark).
-20. **[next]** Security note line: token never leaves this device except as the auth header.
+19. **[now]** Dark/light follows `prefers-color-scheme` (currently forced dark).
+20. **[now]** Security note line: token never leaves this device except as the auth header.

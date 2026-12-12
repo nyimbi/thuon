@@ -85,7 +85,8 @@
       <option value="2" selected>Medium</option>
       <option value="3">Low</option>
     </select>
-    <input class="t-input" id="task-project" placeholder="Project (optional)" />
+    <input class="t-input" id="task-project" placeholder="Project (optional)" list="taskProjectList" />
+    <datalist id="taskProjectList"></datalist>
     <button class="t-btn t-btn-primary" onclick="addTask()">Add</button>
   </div>
   <div style="margin-top:8px">
@@ -143,6 +144,8 @@
           {% endif %}
           {% if task.due_date and status != 'completed' %}<button class="task-action" title="Add due date to calendar" onclick="addTaskToCalendar('{{ task.title | e }}', '{{ task.due_date }}')">+ Cal</button>{% endif %}
           <a class="task-action" style="text-decoration:none" title="Open this task in chat" href="/?q={{ ('Help me work on this task: ' + task.title + ((' (due ' + task.due_date + ')') if task.due_date else '') + ((' — project: ' + task.project) if task.project else '')) | urlencode }}">✦ Chat</a>
+          <button class="task-action" title="Add a comment (appended to notes)" onclick="commentTask('{{ task.id }}', this)">Note</button>
+          <button class="task-action" title="Mark recurring (daily/weekly) — completing spawns the next occurrence" onclick="recurTask('{{ task.id }}', this)">↻</button>
           <button class="task-action" onclick="deleteTask('{{ task.id }}')" style="color:var(--red);margin-left:auto">✕</button>
         </div>
       </div>
@@ -184,6 +187,29 @@ async function addTask() {
   setTimeout(() => location.reload(), 400);
 }
 
+async function _getTask(id) {
+  try {
+    const all = await (await fetch('/api/tasks?all=1')).json();
+    return (Array.isArray(all) ? all : []).find(t => String(t.id) === String(id));
+  } catch (e) { return null; }
+}
+async function commentTask(id, btn) {
+  const text = prompt('Comment (appended to the task notes with a timestamp):');
+  if (!text || !text.trim()) return;
+  const task = await _getTask(id);
+  const notes = ((task && task.notes) || '') + '\n[' + new Date().toLocaleDateString([], { month: 'short', day: 'numeric' }) + '] ' + text.trim();
+  const r = await fetch('/api/tasks/' + id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ notes }) });
+  if (r.ok) showToast('Comment added', '✓'); else showToast('Comment failed', '✗');
+}
+async function recurTask(id, btn) {
+  const freq = prompt('Recurring frequency: daily or weekly?', 'weekly');
+  if (!freq) return;
+  const f = freq.trim().toLowerCase();
+  if (!['daily', 'weekly'].includes(f)) { showToast('Use daily or weekly', '⚠️'); return; }
+  const r = await fetch('/api/tasks/' + id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tags: 'recur:' + f }) });
+  if (r.ok) showToast('Task repeats ' + f + ' — completing it spawns the next one', '↻');
+  else showToast('Could not set recurrence', '✗');
+}
 async function updateStatus(id, status) {
   const r = await fetch('/api/tasks/' + id, {
     method: 'PATCH',
@@ -192,8 +218,27 @@ async function updateStatus(id, status) {
   });
   const d = await r.json();
   if (d.error) { showToast(d.error, '✕'); return; }
+  if (status === 'completed') {
+    const task = await _getTask(id);
+    const m = task && /recur:(daily|weekly)/.exec(task.tags || '');
+    if (task && m) {
+      const base = task.due_date ? new Date(task.due_date + 'T00:00:00') : new Date();
+      base.setDate(base.getDate() + (m[1] === 'daily' ? 1 : 7));
+      const iso = base.getFullYear() + '-' + String(base.getMonth() + 1).padStart(2, '0') + '-' + String(base.getDate()).padStart(2, '0');
+      await fetch('/api/tasks', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: task.title, notes: task.notes || '', priority: task.priority || 2, due_date: iso, project: task.project || '', tags: task.tags }),
+      });
+      showToast('Completed — next occurrence created for ' + iso, '↻');
+    }
+  }
   setTimeout(() => location.reload(), 200);
 }
+/* Project datalist from real projects */
+fetch('/api/chat/projects').then(r => r.json()).then(d => {
+  const dl = document.getElementById('taskProjectList');
+  if (dl) dl.innerHTML = (d.projects || []).map(p => '<option value="' + p.name.replace(/"/g, '&quot;') + '"></option>').join('');
+}).catch(() => {});
 
 async function addTaskToCalendar(title, date) {
   const r = await fetch('/api/events', {

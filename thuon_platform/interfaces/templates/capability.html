@@ -1048,7 +1048,8 @@ function appendRun(data, elapsed, httpStatus, payload, opts) {
     ev.currentTarget.textContent = rawPre.hidden ? 'Raw' : 'Formatted';
   });
   block.querySelector('.run-copy').addEventListener('click', () => {
-    navigator.clipboard.writeText(JSON.stringify(data, null, 2)).then(() => showToast('Run ' + n + ' copied', '✓'));
+    const formatted = (block.querySelector('.run-doc')?.innerText || '').trim();
+    navigator.clipboard.writeText(formatted || JSON.stringify(data, null, 2)).then(() => showToast('Run ' + n + ' copied (formatted)', '✓'));
   });
   const _rerunBtn = block.querySelector('.run-rerun');
   if (_rerunBtn) _rerunBtn.addEventListener('click', () => {
@@ -1179,6 +1180,23 @@ document.getElementById('presetSaveBtn')?.addEventListener('click', () => {
   presets[name] = payload;
   localStorage.setItem(_presetKey(), JSON.stringify(presets));
   _renderPresets();
+/* Recent-params autocomplete (datalist from presets + last run) */
+(function () {
+  const dl = document.createElement('datalist');
+  dl.id = 'capRecentParams';
+  document.body.appendChild(dl);
+  const values = new Set();
+  try {
+    const last = JSON.parse(localStorage.getItem('thuon_last_params_' + CAP_NAME) || 'null');
+    if (last) Object.values(last).forEach(v => { if (typeof v === 'string' && v) values.add(v); if (Array.isArray(v)) v.forEach(x => values.add(String(x))); });
+  } catch (e) {}
+  try {
+    Object.values(_loadPresets()).forEach(p => Object.values(p || {}).forEach(v => { if (typeof v === 'string' && v) values.add(v); }));
+  } catch (e) {}
+  if (!values.size) return;
+  dl.innerHTML = [...values].slice(0, 60).map(v => '<option value="' + _esc(v) + '"></option>').join('');
+  form.querySelectorAll('input[type="text"], textarea[data-ptype="str"], textarea[data-ptype="list"]').forEach(el => el.setAttribute('list', 'capRecentParams'));
+})();
 function _renderPinnedStrip() {
   const strip = document.getElementById('capPinnedStrip');
   if (!strip || !window.ThuonPins) return;
@@ -1228,7 +1246,31 @@ document.addEventListener('keydown', e => {
 /* ── Form submit ─────────────────────────────────────────────────────── */
 form.addEventListener('submit', async function(e) {
   e.preventDefault();
+  const missing = [];
+  form.querySelectorAll('.cap-field').forEach(field => {
+    const el = field.querySelector('[name]');
+    const req = field.querySelector('.cap-required-dot');
+    if (!el) return;
+    el.style.borderColor = '';
+    if (!req) return;
+    let empty = false;
+    if (el.type === 'checkbox') empty = false;
+    else if (el.tagName === 'SELECT') empty = !el.value;
+    else empty = !String(el.value || '').trim();
+    if (empty) {
+      missing.push(el.getAttribute('name') || 'field');
+      el.style.borderColor = 'var(--red)';
+      el.setAttribute('aria-invalid', 'true');
+    }
+  });
+  if (missing.length) {
+    showToast('Missing required: ' + missing.join(', '), '⚠️');
+    const first = form.querySelector('[style*="--red"]');
+    if (first) first.focus();
+    return;
+  }
   const payload = buildPayload();
+  try { localStorage.setItem('thuon_last_params_' + CAP_NAME, JSON.stringify(payload)); } catch (err) {}
 
   setRunning(true);
   showPanel('loading');
