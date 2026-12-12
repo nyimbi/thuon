@@ -41,8 +41,13 @@
 <div class="caps-wrap">
   <h1>Capabilities</h1>
   <p class="caps-sub">Every registered capability — open one to run it with a form, stack its results, and chat about them.</p>
-  <div class="caps-search">
-    <input class="t-input" id="capsSearch" type="search" placeholder="Search capabilities…" aria-label="Search capabilities">
+  <div class="caps-search" style="display:flex;gap:8px;align-items:center">
+    <input class="t-input" id="capsSearch" type="search" placeholder="Search capabilities…  ( / )" aria-label="Search capabilities" style="flex:1">
+    <button type="button" class="t-btn t-btn-secondary" id="capsClear" style="display:none">Clear</button>
+  </div>
+  <p id="capsMatch" style="font-size:12.5px;color:var(--text-muted);margin-bottom:12px" aria-live="polite"></p>
+  <div id="capsNoMatch" style="display:none;padding:28px;text-align:center;color:var(--text-muted);border:1px dashed var(--border-bright);border-radius:var(--r-lg);margin-bottom:24px">
+    No capabilities match — <button type="button" class="inter-link" id="capsNoMatchClear" style="background:none;border:none;cursor:pointer;font:inherit;color:var(--accent);font-weight:600">clear the search</button>
   </div>
   <p class="caps-filter-note" id="capsFilterNote"></p>
   <section class="caps-sec" id="pinnedSec" style="display:none">
@@ -85,14 +90,25 @@
 const _search = document.getElementById('capsSearch');
 function applyCapFilter(q) {
   q = (q || '').trim().toLowerCase();
-  document.querySelectorAll('.cap-card').forEach(card => {
-    card.style.display = !q || card.dataset.search.includes(q) ? '' : 'none';
+  let shown = 0, total = 0;
+  document.querySelectorAll('#capsGroups .cap-card').forEach(card => {
+    total++;
+    const vis = !q || card.dataset.search.includes(q);
+    card.style.display = vis ? '' : 'none';
+    if (vis) shown++;
   });
   document.querySelectorAll('.caps-sec').forEach(sec => {
     const any = sec.querySelector('.cap-card:not([style*="none"])');
     sec.style.display = any ? '' : 'none';
   });
+  document.getElementById('capsMatch').textContent = total ? (shown + ' of ' + total + ' capabilities') : '';
+  document.getElementById('capsClear').style.display = q ? '' : 'none';
+  document.getElementById('capsNoMatch').style.display = total && !shown ? '' : 'none';
 }
+function _clearCapsSearch() { _search.value = ''; applyCapFilter(''); _search.focus(); }
+document.getElementById('capsClear').addEventListener('click', _clearCapsSearch);
+document.getElementById('capsNoMatchClear').addEventListener('click', _clearCapsSearch);
+_search.addEventListener('keydown', e => { if (e.key === 'Escape') { _search.value = ''; applyCapFilter(''); } });
 _search.addEventListener('input', () => applyCapFilter(_search.value));
 /* ?q= deep link from the sidebar capability search */
 (function () {
@@ -128,6 +144,7 @@ document.addEventListener('click', e => {
 window.addEventListener('thuon:pins-changed', () => { _syncPinButtons(); _renderPinned(); });
 _syncPinButtons();
 _renderPinned();
+applyCapFilter(_search.value);
 
 /* ?cat= deep link from the sidebar groups: show only that category */
 (function () {

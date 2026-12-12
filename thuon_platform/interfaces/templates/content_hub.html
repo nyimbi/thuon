@@ -34,6 +34,12 @@
   <p>Blog posts, social media, and website refresh — all in one place</p>
 </div>
 
+<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:20px">
+  <a class="hub-card-cta" href="/pipeline/blog_post" style="border:1px solid var(--border-mid);border-radius:8px;padding:7px 14px;text-decoration:none">✎ New blog post</a>
+  <a class="hub-card-cta" href="/content/social" style="border:1px solid var(--border-mid);border-radius:8px;padding:7px 14px;text-decoration:none">✎ New social post</a>
+  <a class="hub-card-cta" href="/content/website" style="border:1px solid var(--border-mid);border-radius:8px;padding:7px 14px;text-decoration:none">✎ Refresh website copy</a>
+</div>
+
 <div class="hub-grid">
   <a class="hub-card" href="/content/blog">
     <div class="hub-card-icon">📝</div>
@@ -57,7 +63,12 @@
 
 {% if posts %}
 <div class="recent-section">
-  <h2>Recent Blog Posts</h2>
+  <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px">
+    <h2 style="margin:0">Recent Blog Posts</h2>
+    <input class="t-input" id="hubSearch" type="search" placeholder="Filter recent posts…  ( / )" aria-label="Filter recent posts" style="max-width:260px">
+    <span id="hubMatch" style="font-size:12px;color:var(--text-muted)" aria-live="polite"></span>
+  </div>
+  <div id="hubNoMatch" style="display:none;font-size:12.5px;color:var(--text-muted);margin-bottom:10px">No recent posts match — <button type="button" id="hubClear" style="background:none;border:none;cursor:pointer;font:inherit;color:var(--accent);font-weight:600">clear filter</button></div>
   <div class="recent-list">
     {% for post in posts %}
     <div class="recent-item">
@@ -68,4 +79,29 @@
   </div>
 </div>
 {% endif %}
+
+<script>
+(function () {
+  const input = document.getElementById('hubSearch');
+  if (!input) return;
+  const items = [...document.querySelectorAll('.recent-item')];
+  const match = document.getElementById('hubMatch');
+  const noMatch = document.getElementById('hubNoMatch');
+  function apply() {
+    const q = input.value.trim().toLowerCase();
+    let shown = 0;
+    items.forEach(it => {
+      const vis = !q || it.textContent.toLowerCase().includes(q);
+      it.style.display = vis ? '' : 'none';
+      if (vis) shown++;
+    });
+    match.textContent = items.length ? (shown + ' of ' + items.length) : '';
+    noMatch.style.display = items.length && !shown ? '' : 'none';
+  }
+  input.addEventListener('input', apply);
+  input.addEventListener('keydown', e => { if (e.key === 'Escape') { input.value = ''; apply(); } });
+  document.getElementById('hubClear').addEventListener('click', () => { input.value = ''; apply(); input.focus(); });
+  apply();
+})();
+</script>
 {% endblock %}

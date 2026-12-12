@@ -162,16 +162,27 @@
     <h1>Pipelines</h1>
     <p class="pipe-subtitle">Multi-step YAML workflows chaining capabilities together</p>
   </div>
+  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+    <input class="t-input" id="pipeSearch" type="search" placeholder="Search pipelines…  ( / )" aria-label="Search pipelines" style="max-width:260px">
+    <a class="pipe-run-btn" style="background:var(--bg-surface);color:var(--accent)" href="/workflow">Build your own in Workflow IDE →</a>
+  </div>
+</div>
+<p id="pipeMatch" style="font-size:12.5px;color:var(--text-muted);margin:-14px 0 16px" aria-live="polite"></p>
+<div id="pipeNoMatch" class="pipe-empty" style="display:none">
+  <div class="pipe-empty-icon">⌕</div>
+  <div>No pipelines match that filter</div>
+  <button type="button" class="pipe-run-btn" id="pipeClear" style="align-self:center">Clear search</button>
 </div>
 
 <div class="pipe-grid">
 {% if pipelines %}
 {% for pipe in pipelines %}
-<div class="pipe-card">
+<div class="pipe-card" data-search="{{ (pipe.name ~ ' ' ~ (pipe.description or '') ~ ' ' ~ (pipe.steps | map(attribute='name') | join(' '))) | lower | e }}">
   <div class="pipe-card-top">
     <div class="pipe-icon">⚡</div>
     <div>
       <h3 class="pipe-name">{{ pipe.name | replace('_', ' ') | title }}</h3>
+      <span class="pipe-step-chip">{{ pipe.steps | length }} step{{ 's' if pipe.steps | length != 1 }}</span>
       <p class="pipe-desc">{{ pipe.description or 'No description.' }}</p>
     </div>
   </div>
@@ -204,4 +215,28 @@
 </div>
 {% endif %}
 </div>
+
+<script>
+(function () {
+  const input = document.getElementById('pipeSearch');
+  const match = document.getElementById('pipeMatch');
+  const noMatch = document.getElementById('pipeNoMatch');
+  const cards = [...document.querySelectorAll('.pipe-card[data-search]')];
+  function apply() {
+    const q = input.value.trim().toLowerCase();
+    let shown = 0;
+    cards.forEach(c => {
+      const vis = !q || c.dataset.search.includes(q);
+      c.style.display = vis ? '' : 'none';
+      if (vis) shown++;
+    });
+    match.textContent = cards.length ? (shown + ' of ' + cards.length + ' pipelines') : '';
+    noMatch.style.display = cards.length && !shown ? '' : 'none';
+  }
+  input.addEventListener('input', apply);
+  input.addEventListener('keydown', e => { if (e.key === 'Escape') { input.value = ''; apply(); } });
+  document.getElementById('pipeClear').addEventListener('click', () => { input.value = ''; apply(); input.focus(); });
+  apply();
+})();
+</script>
 {% endblock %}

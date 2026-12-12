@@ -52,7 +52,15 @@
   <h1>Projects</h1>
   <p class="proj-sub">A project groups conversations, attachments, artifacts and schedules — with standing instructions the chat always applies. Open one to continue in chat, or edit its instructions here.</p>
   <div class="proj-head-row">
-    <div></div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <input class="t-input" id="projSearch" type="search" placeholder="Search projects…  ( / )" aria-label="Search projects" style="max-width:280px">
+      <select class="t-input" id="projSort" aria-label="Sort projects" style="width:auto">
+        <option value="recent">Recently active</option>
+        <option value="name">Name A–Z</option>
+        <option value="chats">Most chats</option>
+      </select>
+      <span id="projMatch" style="font-size:12px;color:var(--text-muted)" aria-live="polite"></span>
+    </div>
     <button type="button" class="proj-new" onclick="createProjectUIPage()">+ New project</button>
   </div>
   <div id="projectsGrid"><div class="proj-empty">Loading projects…</div></div>
@@ -104,11 +112,51 @@ async function loadProjectsPage() {
     wrap.appendChild(card);
   });
   grid.appendChild(wrap);
+  applyProjFilter();
+}
+
+function applyProjFilter() {
+  const q = (document.getElementById('projSearch').value || '').trim().toLowerCase();
+  const grid = document.querySelector('#projectsGrid .proj-grid');
+  if (!grid) return;
+  const cards = [...grid.querySelectorAll('.proj-card')];
+  const sort = document.getElementById('projSort').value;
+  cards.sort((a, b) => {
+    if (sort === 'name') return a.querySelector('h3').textContent.localeCompare(b.querySelector('h3').textContent);
+    if (sort === 'chats') {
+      const n = c => parseInt((c.querySelector('.proj-pill') || {}).textContent || '0', 10) || 0;
+      return n(b) - n(a);
+    }
+    return 0;
+  });
+  cards.forEach(c => grid.appendChild(c));
+  let shown = 0;
+  cards.forEach(c => {
+    const vis = !q || c.textContent.toLowerCase().includes(q);
+    c.style.display = vis ? '' : 'none';
+    if (vis) shown++;
+  });
+  document.getElementById('projMatch').textContent = cards.length ? (shown + ' of ' + cards.length + ' projects') : '';
 }
 
 function toggleEdit(projectId) {
-  document.getElementById('ed-' + projectId).classList.toggle('open');
+  const ed = document.getElementById('ed-' + projectId);
+  ed.classList.toggle('open');
+  if (ed.classList.contains('open')) {
+    const input = document.getElementById('name-' + projectId);
+    if (input) { input.focus(); input.select(); }
+  }
 }
+document.getElementById('projSearch').addEventListener('input', applyProjFilter);
+document.getElementById('projSearch').addEventListener('keydown', e => { if (e.key === 'Escape') { e.target.value = ''; applyProjFilter(); } });
+document.getElementById('projSort').addEventListener('change', applyProjFilter);
+document.getElementById('projectsGrid').addEventListener('keydown', e => {
+  const ed = e.target.closest('.proj-editor');
+  if (!ed) return;
+  const pid = ed.id.replace('ed-', '');
+  if (e.key === 'Escape') { ed.classList.remove('open'); }
+  else if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); saveProjectPage(pid); }
+});
 async function saveProjectPage(projectId) {
   await _j('/api/chat/projects/' + projectId + '/update', _post({
     name: document.getElementById('name-' + projectId).value,

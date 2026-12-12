@@ -6,7 +6,7 @@
 .set-wrap { max-width: 920px; margin: 0 auto; padding: 26px 28px 48px; }
 .set-wrap h1 { font-family: var(--heading-font); font-size: 22px; letter-spacing: -.02em; margin-bottom: 6px; }
 .set-sub { color: var(--text-secondary); font-size: 13.5px; margin-bottom: 24px; max-width: 640px; }
-.set-sec { border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-surface); padding: 20px 22px; margin-bottom: 18px; }
+.set-sec { scroll-margin-top: 64px; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-surface); padding: 20px 22px; margin-bottom: 18px; }
 .set-sec h2 { font-family: var(--heading-font); font-size: 15px; margin-bottom: 4px; }
 .set-sec .sec-note { font-size: 12.5px; color: var(--text-muted); line-height: 1.6; margin-bottom: 14px; }
 .set-sec code { font-family: 'JetBrains Mono', monospace; font-size: 11.5px; background: var(--bg-elevated); padding: 1px 6px; border-radius: 4px; }
@@ -27,6 +27,15 @@
 <div class="set-wrap">
   <h1>Settings</h1>
   <p class="set-sub">Local workspace configuration — model, usage, mobile access and sign-in. Everything stays on this machine unless you point a model at the cloud.</p>
+
+  <nav aria-label="Settings sections" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px">
+    <a class="t-btn t-btn-secondary" href="#model">Active model</a>
+    <a class="t-btn t-btn-secondary" href="#usage">Usage + billing</a>
+    <a class="t-btn t-btn-secondary" href="#mobile">Mobile app</a>
+    <a class="t-btn t-btn-secondary" href="#guide">User guide</a>
+    <a class="t-btn t-btn-secondary" href="#feedback">Feedback</a>
+    <a class="t-btn t-btn-secondary" href="#account">Account</a>
+  </nav>
 
   <section class="set-sec" id="model">
     <h2>Active model</h2>

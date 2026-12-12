@@ -34,20 +34,32 @@
   <h1>Interactions</h1>
   <p class="inter-sub">Everything you have run or written, kept so you can come back to it. Open any item to resume exactly where you left off — capability runs restore their full result stack, chats reopen, artifacts download.</p>
 
+  <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:22px">
+    <input class="t-input" id="interSearch" type="search" placeholder="Filter everything below…  ( / )" aria-label="Filter interactions" style="max-width:360px">
+    <span role="group" aria-label="Run status filter">
+      <button type="button" class="inter-btn" data-run-filter="all" style="border-color:var(--accent);color:var(--accent)">All runs</button>
+      <button type="button" class="inter-btn" data-run-filter="success">Success</button>
+      <button type="button" class="inter-btn" data-run-filter="error">Error</button>
+    </span>
+    <button type="button" class="inter-btn" id="interRefresh">↻ Refresh</button>
+    <button type="button" class="inter-btn" id="interClear" style="display:none">Clear filter</button>
+    <span id="interMatch" style="font-size:12px;color:var(--text-muted)" aria-live="polite"></span>
+  </div>
+
   <section class="inter-sec">
-    <h2>Capability runs</h2>
+    <h2>Capability runs <span class="inter-status" id="runCount"></span></h2>
     <p class="inter-note">Every run from every capability page, newest first. Opening one restores it (with the runs around it) on its capability page.</p>
     <div id="runsWrap"><div class="inter-empty">Loading runs…</div></div>
   </section>
 
   <section class="inter-sec">
-    <h2>Conversations</h2>
+    <h2>Conversations <span class="inter-status" id="convCount"></span></h2>
     <p class="inter-note">Chat threads across all projects.</p>
     <div id="convsWrap"><div class="inter-empty">Loading conversations…</div></div>
   </section>
 
   <section class="inter-sec">
-    <h2>Artifacts</h2>
+    <h2>Artifacts <span class="inter-status" id="artCount"></span></h2>
     <p class="inter-note">Documents, pipeline output and saved answers across all projects.</p>
     <div id="artsWrap"><div class="inter-empty">Loading artifacts…</div></div>
   </section>
@@ -59,6 +71,38 @@
 function _fmtWhen(ts) {
   return ts ? new Date(ts * 1000).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
 }
+function _rel(ts) {
+  if (!ts) return '—';
+  const s = Math.max(0, Math.floor(Date.now() / 1000 - ts));
+  if (s < 60) return 'just now';
+  if (s < 3600) return Math.floor(s / 60) + 'm ago';
+  if (s < 86400) return Math.floor(s / 3600) + 'h ago';
+  if (s < 86400 * 30) return Math.floor(s / 86400) + 'd ago';
+  return _fmtWhen(ts);
+}
+function _whenCell(ts) {
+  return '<span title="' + _esc(_fmtWhen(ts)) + '">' + _rel(ts) + '</span>';
+}
+let _runStatusFilter = 'all';
+function applyInterFilter() {
+  const q = (document.getElementById('interSearch').value || '').trim().toLowerCase();
+  let shown = 0, total = 0;
+  document.querySelectorAll('.inter-table tbody tr').forEach(tr => {
+    total++;
+    const stOk = !_runStatusFilter || _runStatusFilter === 'all' || tr.dataset.status === _runStatusFilter || !tr.dataset.status;
+    const qOk = !q || tr.textContent.toLowerCase().includes(q);
+    const vis = stOk && qOk;
+    tr.style.display = vis ? '' : 'none';
+    if (vis) shown++;
+  });
+  document.getElementById('interClear').style.display = (q || _runStatusFilter !== 'all') ? '' : 'none';
+  document.getElementById('interMatch').textContent = total ? (shown + ' of ' + total + ' shown') : '';
+}
+function _failState(wrapId) {
+  const wrap = document.getElementById(wrapId);
+  wrap.innerHTML = '<div class="inter-empty">Could not load — <button type="button" class="inter-btn" onclick="loadAll()">Retry</button></div>';
+}
+function loadAll() { loadRuns().catch(() => _failState('runsWrap')); loadConvs().catch(() => _failState('convsWrap')); loadArts().catch(() => _failState('artsWrap')); }
 function _paramsPreview(params) {
   try {
     const s = Object.entries(params || {}).slice(0, 3).map(([k, v]) => k + ': ' + (Array.isArray(v) ? v.join(', ') : String(v))).join(' · ');
@@ -71,10 +115,11 @@ async function loadRuns() {
   const r = await fetch('/api/capability-runs?limit=100');
   const d = await r.json();
   const runs = d.runs || [];
-  if (!runs.length) { wrap.innerHTML = '<div class="inter-empty">No capability runs yet — run something from a capability page and it will appear here.</div>'; return; }
+  document.getElementById('runCount').textContent = runs.length + ' runs';
+  if (!runs.length) { wrap.innerHTML = '<div class="inter-empty">No capability runs yet — <a class="inter-link" href="/capabilities">run something from a capability page</a> and it will appear here.</div>'; return; }
   let h = '<div class="inter-table"><table><thead><tr><th>When</th><th>Capability</th><th>Status</th><th>Parameters</th><th></th></tr></thead><tbody>';
   runs.forEach(run => {
-    h += '<tr><td style="white-space:nowrap;color:var(--text-secondary)">' + _fmtWhen(run.created_at) + '</td>' +
+    h += '<tr data-status="' + _esc(run.status || '') + '"><td style="white-space:nowrap;color:var(--text-secondary)">' + _whenCell(run.created_at) + '</td>' +
       '<td><a class="inter-link" href="/capability/' + _esc(run.capability) + '?run=' + run.id + '">' + _esc(run.capability.replace(/_/g, ' ')) + '</a></td>' +
       '<td><span class="inter-status ' + (run.status === 'success' ? 'ok' : 'err') + '">' + _esc(run.status || '') + '</span></td>' +
       '<td style="color:var(--text-muted)">' + _paramsPreview(run.params) + '</td>' +
@@ -84,6 +129,7 @@ async function loadRuns() {
       '<button type="button" class="inter-btn danger" onclick="deleteRun(\'' + run.id + '\')">Delete</button></td></tr>';
   });
   wrap.innerHTML = h + '</tbody></table></div>';
+  applyInterFilter();
 }
 async function deleteRun(runId) {
   if (!confirm('Delete this run from history?')) return;
@@ -99,15 +145,17 @@ async function loadConvs() {
   projects.forEach(p => { byId[p.id] = p.name; });
   const c = await (await fetch('/api/chat/conversations?limit=100')).json();
   const convs = c.conversations || [];
-  if (!convs.length) { wrap.innerHTML = '<div class="inter-empty">No conversations yet — start one from the home chat.</div>'; return; }
+  document.getElementById('convCount').textContent = convs.length + ' chats';
+  if (!convs.length) { wrap.innerHTML = '<div class="inter-empty">No conversations yet — <a class="inter-link" href="/">start one from the home chat</a>.</div>'; return; }
   let h = '<div class="inter-table"><table><thead><tr><th>Updated</th><th>Conversation</th><th>Project</th><th></th></tr></thead><tbody>';
   convs.slice(0, 50).forEach(cv => {
-    h += '<tr><td style="white-space:nowrap;color:var(--text-secondary)">' + _fmtWhen(cv.updated_at) + '</td>' +
+    h += '<tr><td style="white-space:nowrap;color:var(--text-secondary)">' + _whenCell(cv.updated_at) + '</td>' +
       '<td><a class="inter-link" href="/?conversation=' + cv.id + '">' + _esc(cv.title || 'New conversation') + '</a></td>' +
       '<td style="color:var(--text-muted)">' + _esc(byId[cv.project_id] || '') + '</td>' +
       '<td style="text-align:right"><a class="inter-btn" href="/?conversation=' + cv.id + '">Resume</a></td></tr>';
   });
   wrap.innerHTML = h + '</tbody></table></div>';
+  applyInterFilter();
 }
 
 async function loadArts() {
@@ -122,7 +170,7 @@ async function loadArts() {
   if (!all.length) { wrap.innerHTML = '<div class="inter-empty">No artifacts yet — pipeline runs, long tool results and saved answers will appear here.</div>'; return; }
   let h = '<div class="inter-table"><table><thead><tr><th>When</th><th>Artifact</th><th>Kind</th><th>Project</th><th></th></tr></thead><tbody>';
   all.slice(0, 50).forEach(a => {
-    h += '<tr><td style="white-space:nowrap;color:var(--text-secondary)">' + _fmtWhen(a.created_at) + '</td>' +
+    h += '<tr><td style="white-space:nowrap;color:var(--text-secondary)">' + _whenCell(a.created_at) + '</td>' +
       '<td>' + _esc(a.title) + '</td>' +
       '<td style="color:var(--text-muted)">' + _esc(a.kind || '') + '</td>' +
       '<td style="color:var(--text-muted)">' + _esc(a._project_name || '') + '</td>' +
@@ -131,8 +179,25 @@ async function loadArts() {
       '<a class="inter-btn" href="/api/chat/artifacts/' + a.id + '/download?format=md">.md</a></td></tr>';
   });
   wrap.innerHTML = h + '</tbody></table></div>';
+  document.getElementById('artCount').textContent = all.length + ' artifacts';
+  applyInterFilter();
 }
 
-loadRuns(); loadConvs(); loadArts();
+document.getElementById('interSearch').addEventListener('input', applyInterFilter);
+document.getElementById('interSearch').addEventListener('keydown', e => { if (e.key === 'Escape') { e.target.value = ''; applyInterFilter(); } });
+document.getElementById('interRefresh').addEventListener('click', loadAll);
+document.getElementById('interClear').addEventListener('click', () => {
+  document.getElementById('interSearch').value = ''; _runStatusFilter = 'all';
+  document.querySelectorAll('[data-run-filter]').forEach(b => { b.style.borderColor = b.dataset.runFilter === 'all' ? 'var(--accent)' : ''; b.style.color = b.dataset.runFilter === 'all' ? 'var(--accent)' : ''; });
+  applyInterFilter();
+});
+document.querySelectorAll('[data-run-filter]').forEach(btn => btn.addEventListener('click', () => {
+  _runStatusFilter = btn.dataset.runFilter;
+  document.querySelectorAll('[data-run-filter]').forEach(b => { const on = b === btn; b.style.borderColor = on ? 'var(--accent)' : ''; b.style.color = on ? 'var(--accent)' : ''; });
+  applyInterFilter();
+}));
+loadRuns().catch(() => _failState('runsWrap'));
+loadConvs().catch(() => _failState('convsWrap'));
+loadArts().catch(() => _failState('artsWrap'));
 </script>
 {% endblock %}

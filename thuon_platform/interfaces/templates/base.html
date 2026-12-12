@@ -873,11 +873,54 @@
       width: 100%; margin-top: 8px; border-top: 1px solid var(--border); padding-top: 10px;
     }
 
+    /* ── Shared affordance layer ─────────────────────────────────────── */
+    .skip-link {
+      position: fixed; left: 12px; top: -48px; z-index: 999;
+      background: var(--accent); color: #fff; padding: 8px 14px; border-radius: var(--r-md);
+      font-size: 13px; font-weight: 600; transition: top .15s;
+    }
+    .skip-link:focus { top: 10px; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+    .cmdk-backdrop {
+      position: fixed; inset: 0; z-index: 900; background: rgba(20,16,12,.45);
+      display: none; align-items: flex-start; justify-content: center; padding: 12vh 16px 16px;
+    }
+    .cmdk-backdrop.open { display: flex; }
+    .cmdk-panel {
+      width: min(620px, 100%); background: var(--bg-surface); border: 1px solid var(--border-mid);
+      border-radius: var(--r-lg); box-shadow: 0 24px 64px rgba(0,0,0,.28); overflow: hidden;
+    }
+    .cmdk-input {
+      width: 100%; border: none; border-bottom: 1px solid var(--border); background: none;
+      color: var(--text-primary); padding: 15px 18px; font-size: 15px; font-family: inherit;
+    }
+    .cmdk-input:focus { outline: none; }
+    .cmdk-list { max-height: 46vh; overflow-y: auto; padding: 6px; }
+    .cmdk-item {
+      display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: var(--r-md);
+      cursor: pointer; font-size: 13.5px; color: var(--text-primary);
+    }
+    .cmdk-item .cmdk-kind { margin-left: auto; font-size: 10.5px; font-weight: 650; color: var(--text-muted); text-transform: uppercase; letter-spacing: .06em; flex-shrink: 0; }
+    .cmdk-item.sel { background: var(--accent-dim); }
+    .cmdk-empty { padding: 18px; text-align: center; color: var(--text-muted); font-size: 13px; }
+    .cmdk-foot { padding: 8px 14px; border-top: 1px solid var(--border); font-size: 11.5px; color: var(--text-muted); display: flex; gap: 14px; flex-wrap: wrap; }
+    kbd {
+      font-family: 'JetBrains Mono', monospace; font-size: 11px; background: var(--bg-elevated);
+      border: 1px solid var(--border-mid); border-bottom-width: 2px; border-radius: 4px; padding: 1px 6px;
+    }
+    .keys-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .keys-table td { padding: 7px 10px; border-bottom: 1px solid var(--border); color: var(--text-secondary); }
+    .keys-table td:first-child { white-space: nowrap; color: var(--text-primary); font-weight: 600; }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+    }
+
     {% block extra_styles %}{% endblock %}
   </style>
   <script>try{if(localStorage.getItem('thuon_sb_collapsed')==='1')document.documentElement.classList.add('sb-collapsed');}catch(e){}</script>
 </head>
 <body>
+<a class="skip-link" href="#mainContent">Skip to content</a>
 
 {% set _cat_labels = {
   'research': 'Research', 'content': 'Content', 'strategy': 'Strategy',
@@ -1086,6 +1129,9 @@
       <div class="tb-spacer"></div>
 
       <div class="tb-right">
+        <button type="button" class="health-pill" id="cmdkBtn" title="Quick jump — pages, capabilities, actions (⌘K)" aria-label="Open quick jump (Command K)">
+          <span aria-hidden="true">⌘K</span><span style="font-size:11.5px;font-weight:600">Jump</span>
+        </button>
         <!-- Active model pill: click to switch models -->
         <div style="position:relative">
           <button type="button" class="health-pill" id="modelPill" title="Active model — click to switch" aria-haspopup="true" aria-expanded="false">
@@ -1880,6 +1926,153 @@ window.ThuonShare = (function () {
         }
       } catch (err) { showToast('Share failed: ' + err.message, '✗'); }
     });
+  });
+})();
+</script>
+
+<!-- Command palette (⌘K) -->
+<div class="cmdk-backdrop" id="cmdkBackdrop" role="dialog" aria-modal="true" aria-label="Quick jump">
+  <div class="cmdk-panel">
+    <input class="cmdk-input" id="cmdkInput" type="text" placeholder="Jump to a page, capability or action…" aria-label="Quick jump search" autocomplete="off">
+    <div class="cmdk-list" id="cmdkList" role="listbox"></div>
+    <div class="cmdk-foot"><span><kbd>↑↓</kbd> navigate</span><span><kbd>↵</kbd> open</span><span><kbd>esc</kbd> close</span><span><kbd>?</kbd> all shortcuts</span></div>
+  </div>
+</div>
+
+<!-- Keyboard shortcuts (?) -->
+<div class="cmdk-backdrop" id="keysBackdrop" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts">
+  <div class="cmdk-panel" style="width:min(520px,100%)">
+    <div style="padding:16px 18px 6px;font-weight:700;font-size:15px;color:var(--text-primary)">Keyboard shortcuts</div>
+    <div style="padding:6px 12px 12px">
+      <table class="keys-table">
+        <tr><td><kbd>⌘K</kbd> / <kbd>Ctrl+K</kbd></td><td>Quick jump — pages, capabilities, actions</td></tr>
+        <tr><td><kbd>?</kbd></td><td>This shortcuts reference</td></tr>
+        <tr><td><kbd>/</kbd></td><td>Focus the page search box (where available)</td></tr>
+        <tr><td><kbd>Esc</kbd></td><td>Close palette / clear search / cancel edit</td></tr>
+        <tr><td><kbd>↑</kbd> <kbd>↓</kbd> + <kbd>↵</kbd></td><td>Navigate and open in the palette</td></tr>
+        <tr><td><kbd>⌘.</kbd></td><td>Cycle interface scale (90 → 100 → 110%)</td></tr>
+      </table>
+      <p style="padding:10px 6px 2px;font-size:12px;color:var(--text-muted)">Interface scale persists on this device. Press <kbd>?</kbd> anywhere to reopen this.</p>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ── Shared affordances: scale, palette, shortcuts, aria-current ─────── */
+(function () {
+  const SCALES = ['0.9', '1', '1.1'];
+  function applyScale(v) {
+    const app = document.querySelector('.app');
+    if (app) app.style.zoom = v;
+    try { localStorage.setItem('thuon_ui_scale', v); } catch (e) {}
+  }
+  let scale = '1';
+  try { scale = localStorage.getItem('thuon_ui_scale') || '1'; } catch (e) {}
+  if (!SCALES.includes(scale)) scale = '1';
+  applyScale(scale);
+  function cycleScale() {
+    scale = SCALES[(SCALES.indexOf(scale) + 1) % SCALES.length];
+    applyScale(scale);
+    showToast('Interface scale ' + Math.round(parseFloat(scale) * 100) + '%', '✓');
+  }
+  window.thuonCycleScale = cycleScale;
+
+  /* aria-current on the sidebar link for this route */
+  document.querySelectorAll('.sb-link[href]').forEach(a => {
+    try {
+      const p = new URL(a.getAttribute('href'), location.origin).pathname;
+      if (p === location.pathname) a.setAttribute('aria-current', 'page');
+    } catch (e) {}
+  });
+
+  const PAGES = [
+    ['Workspace chat', '/', 'chat home ask'], ['Capabilities', '/capabilities', 'tools catalog all'],
+    ['Workflow IDE', '/workflow', 'visual pipeline builder canvas'], ['Pipelines', '/pipelines', 'yaml flows run'],
+    ['Agent terminals', '/terminals', 'tmux agents autopilot supervisor'], ['Projects', '/projects', 'contexts chats files'],
+    ['Interactions', '/interactions', 'history runs conversations artifacts'], ['Tasks', '/tasks', 'todo work'],
+    ['Calendar', '/calendar', 'events deadlines schedule'], ['CRM', '/crm', 'contacts people orgs'],
+    ['Memory', '/memory', 'facts episodes remember'], ['RFP tracker', '/rfps', 'proposals pursuits bids'],
+    ['Content hub', '/content', 'blog social website'], ['Company knowledge', '/settings/company', 'kb profile brand'],
+    ['Settings', '/settings', 'model usage account mobile feedback guide'], ['System health', '/health', 'status ollama postgres'],
+  ];
+  const ACTIONS = [
+    ['Copy link to this page', () => navigator.clipboard.writeText(location.href).then(() => showToast('Link copied', '✓'))],
+    ['Scroll to top', () => window.scrollTo({ top: 0, behavior: 'smooth' })],
+    ['Scroll to latest', () => window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' })],
+    ['Cycle interface scale', () => cycleScale()],
+    ['Show keyboard shortcuts', () => openKeys()],
+    ['Toggle sidebar', () => { const b = document.getElementById('sbToggleBtn'); if (b) b.click(); }],
+  ];
+  let items = [], sel = 0, caps = null;
+  const backdrop = document.getElementById('cmdkBackdrop');
+  const input = document.getElementById('cmdkInput');
+  const list = document.getElementById('cmdkList');
+  const keysBackdrop = document.getElementById('keysBackdrop');
+
+  function recent() {
+    try { return JSON.parse(localStorage.getItem('thuon_recent_pages') || '[]'); } catch (e) { return []; }
+  }
+  function remember(url, label) {
+    try {
+      const r = recent().filter(x => x.url !== url);
+      r.unshift({ url, label }); localStorage.setItem('thuon_recent_pages', JSON.stringify(r.slice(0, 6)));
+    } catch (e) {}
+  }
+  function build(q) {
+    q = (q || '').trim().toLowerCase();
+    const out = [];
+    const match = s => !q || s.toLowerCase().includes(q);
+    if (!q) recent().forEach(r => out.push({ label: r.label, kind: 'recent', run: () => { location.href = r.url; } }));
+    PAGES.forEach(([label, url, kw]) => { if (match(label + ' ' + kw + ' ' + url)) out.push({ label, kind: 'page', run: () => { remember(url, label); location.href = url; } }); });
+    if (caps) Object.keys(caps).forEach(name => {
+      const info = caps[name] || {};
+      if (match(name.replace(/_/g, ' ') + ' ' + (info.description || ''))) out.push({ label: name.replace(/_/g, ' '), kind: 'capability', run: () => { location.href = '/capability/' + name; } });
+    });
+    ACTIONS.forEach(([label, fn]) => { if (match(label)) out.push({ label, kind: 'action', run: fn }); });
+    return out.slice(0, 40);
+  }
+  function render() {
+    items = build(input.value); sel = Math.min(sel, Math.max(0, items.length - 1));
+    list.innerHTML = items.length ? '' : '<div class="cmdk-empty">No matches — try fewer letters.</div>';
+    items.forEach((it, i) => {
+      const d = document.createElement('div');
+      d.className = 'cmdk-item' + (i === sel ? ' sel' : ''); d.setAttribute('role', 'option');
+      d.innerHTML = '<span>' + _esc(it.label) + '</span><span class="cmdk-kind">' + it.kind + '</span>';
+      d.addEventListener('mousemove', () => { sel = i; render(); });
+      d.addEventListener('click', () => { closePalette(); it.run(); });
+      list.appendChild(d);
+    });
+  }
+  function openPalette() {
+    backdrop.classList.add('open'); input.value = ''; sel = 0; render();
+    if (!caps) fetch('/api/capabilities').then(r => r.json()).then(d => { caps = d; if (backdrop.classList.contains('open')) render(); }).catch(() => { caps = {}; });
+    setTimeout(() => input.focus(), 0);
+  }
+  function closePalette() { backdrop.classList.remove('open'); }
+  function openKeys() { keysBackdrop.classList.add('open'); }
+  function closeKeys() { keysBackdrop.classList.remove('open'); }
+  document.getElementById('cmdkBtn').addEventListener('click', openPalette);
+  input.addEventListener('input', () => { sel = 0; render(); });
+  backdrop.addEventListener('click', e => { if (e.target === backdrop) closePalette(); });
+  keysBackdrop.addEventListener('click', e => { if (e.target === keysBackdrop) closeKeys(); });
+
+  document.addEventListener('keydown', e => {
+    const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement && document.activeElement.tagName || '');
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); backdrop.classList.contains('open') ? closePalette() : openPalette(); return; }
+    if (e.metaKey && e.key === '.') { e.preventDefault(); cycleScale(); return; }
+    if (backdrop.classList.contains('open')) {
+      if (e.key === 'ArrowDown') { e.preventDefault(); sel = Math.min(sel + 1, items.length - 1); render(); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); sel = Math.max(sel - 1, 0); render(); }
+      else if (e.key === 'Enter') { e.preventDefault(); const it = items[sel]; if (it) { closePalette(); it.run(); } }
+      else if (e.key === 'Escape') closePalette();
+      return;
+    }
+    if (keysBackdrop.classList.contains('open')) { if (e.key === 'Escape') closeKeys(); return; }
+    if (!typing && e.key === '?') { e.preventDefault(); openKeys(); }
+    if (!typing && e.key === '/') {
+      const s = document.querySelector('#capsSearch, input[type="search"], .caps-search input, #pipeSearch, #projSearch, #interSearch');
+      if (s) { e.preventDefault(); s.focus(); }
+    }
   });
 })();
 </script>

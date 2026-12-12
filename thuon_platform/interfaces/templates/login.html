@@ -28,15 +28,31 @@
 			font: inherit; font-weight: 600;
 		}
 		.error { margin-top: 12px; color: #f87171; font-size: 13px; }
+		.hint { margin-top: 8px; color: #f5c451; font-size: 12px; min-height: 1.2em; }
+		.show-row { display:flex; align-items:center; gap:6px; margin-top:8px; font-size:12px; color:#9a9a9a; }
+		.show-row input { width:auto; accent-color:#7c6af7; }
+		input:focus-visible, button:focus-visible { outline:2px solid #7c6af7; outline-offset:2px; }
 	</style>
 </head>
 <body>
 	<form method="post">
 		<h1>Thuon</h1>
 		<p>This instance requires an access token.</p>
-		<input type="password" name="token" placeholder="Access token" autofocus required>
+		<label for="token" style="position:absolute;left:-9999px">Access token</label>
+		<input type="password" id="token" name="token" placeholder="Access token" autocomplete="current-password" aria-describedby="capsHint" autofocus required>
+		<div class="show-row"><input type="checkbox" id="showToken"><label for="showToken">Show token</label></div>
+		<div class="hint" id="capsHint" aria-live="polite"></div>
 		<button type="submit">Unlock</button>
-		{% if error %}<div class="error">{{ error }}</div>{% endif %}
+		{% if error %}<div class="error" role="alert">{{ error }}</div>{% endif %}
 	</form>
+	<script>
+		document.getElementById('showToken').addEventListener('change', e => {
+			document.getElementById('token').type = e.target.checked ? 'text' : 'password';
+			e.target.closest('form').querySelector('input[type="text"],input[type="password"]').focus();
+		});
+		document.getElementById('token').addEventListener('keydown', e => {
+			document.getElementById('capsHint').textContent = e.getModifierState && e.getModifierState('CapsLock') ? 'Caps Lock is on' : '';
+		});
+	</script>
 </body>
 </html>
