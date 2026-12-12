@@ -2075,7 +2075,7 @@ window.ThuonShare = (function () {
     if (keysBackdrop.classList.contains('open')) { if (e.key === 'Escape') closeKeys(); return; }
     if (!typing && e.key === '?') { e.preventDefault(); openKeys(); }
     if (!typing && e.key === '/') {
-      const s = document.querySelector('#capsSearch, input[type="search"], .caps-search input, #pipeSearch, #projSearch, #interSearch');
+      const s = document.querySelector('#chatInput, #capsSearch, #pipeSearch, #projSearch, #interSearch, #taskSearch, input[type="search"]');
       if (s) { e.preventDefault(); s.focus(); }
     }
   });

@@ -194,6 +194,12 @@ async function searchEpisodes() {
 }
 
 async function consolidate() {
+  try {
+    localStorage.setItem('thuon_mem_snapshot', JSON.stringify({
+      user: document.getElementById('user-editor').value,
+      memory: document.getElementById('mem-editor').value,
+    }));
+  } catch (e) {}
   const btn = document.getElementById('consolidate-btn');
   btn.disabled = true; btn.textContent = 'Consolidating…';
   const res = document.getElementById('consolidate-result');
@@ -224,6 +230,21 @@ function _updChars() {
   const u = document.getElementById('user-editor'), m = document.getElementById('mem-editor');
   if (u) document.getElementById('user-chars').textContent = u.value.length + ' chars';
   if (m) document.getElementById('mem-chars').textContent = m.value.length + ' chars';
+}
+document.getElementById('consolidate-btn')?.insertAdjacentHTML('afterend',
+  ' <button type="button" class="t-btn t-btn-secondary" id="mem-undo-btn" onclick="undoConsolidate()">↶ Undo last consolidation</button>');
+async function undoConsolidate() {
+  let snap = null;
+  try { snap = JSON.parse(localStorage.getItem('thuon_mem_snapshot') || 'null'); } catch (e) {}
+  if (!snap) { showToast('No snapshot saved yet — run a consolidation first', '⚠️'); return; }
+  if (!confirm('Restore USER.md and MEMORY.md to before the last consolidation?')) return;
+  document.getElementById('user-editor').value = snap.user;
+  document.getElementById('mem-editor').value = snap.memory;
+  await saveMemory('user');
+  await saveMemory('memory');
+  try { localStorage.removeItem('thuon_mem_snapshot'); } catch (e) {}
+  showToast('Memory restored to pre-consolidation snapshot', '✓');
+  _updChars();
 }
 document.getElementById('user-editor')?.addEventListener('input', _updChars);
 document.getElementById('mem-editor')?.addEventListener('input', _updChars);

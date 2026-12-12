@@ -52,7 +52,7 @@ User job: ask anything, get tool-backed answers, resume work.
 18. **[next]** Pin conversations; archive finished ones.
 19. **[next]** Schedule quick-add from any artifact/run ("remind me / re-run daily").
 20. **[next]** Keyboard: ↑ in empty composer recalls last prompt.
-21. **[next]** Focus composer on `/` when not typing.
+21. **[now]** Focus composer on `/` when not typing.
 
 ## Capability page (`capability.html`)
 
@@ -66,7 +66,7 @@ User job: run one capability well, read the result, iterate.
 7. **[x]** Skill guidance/examples per capability.
 8. **[now]** ⌘K to jump between capabilities mid-task; `?` help; scale for dense forms.
 9. **[next]** "Run again with same params" one-click on history entries.
-10. **[next]** Param presets: save named parameter sets (localStorage).
+10. **[now]** Param presets: save named parameter sets (localStorage).
 11. **[next]** Form validation inline (required/type) before submit, not after a round-trip.
 12. **[next]** Estimate-before-run hint (model tier, slow/fast) from skill frontmatter.
 13. **[next]** Recent params autocomplete on text inputs.
@@ -111,9 +111,9 @@ User job: compose and run multi-capability pipelines visually.
 3. **[x]** Save/load YAML pipelines; `{steps.<label>.<key>}` templating.
 4. **[x]** Topological execution with per-node status.
 5. **[now]** ⌘K jumps to pipelines/capabilities; scale helps dense canvases.
-6. **[next]** Auto-layout button for messy graphs.
+6. **[now]** Auto-layout button for messy graphs.
 7. **[next]** Mini-map for large canvases.
-8. **[next]** Undo/redo (Ctrl+Z) for node edits.
+8. **[now]** Undo/redo (Ctrl+Z) for node edits.
 9. **[next]** Duplicate node; copy/paste subgraph.
 10. **[next]** Validation panel listing unwired inputs before run.
 11. **[next]** Saved templates gallery with preview.
@@ -247,7 +247,7 @@ User job: find and resume anything I've ever run or written.
 16. **[next]** Full-text search inside run params/results.
 17. **[next]** Sort columns (when/capability).
 18. **[now]** "Re-run" button that deep-links with params prefilled.
-19. **[next]** Show-more pagination instead of hard slice(0,50) with no affordance.
+19. **[now]** Show-more pagination instead of hard slice(0,50) with no affordance.
 20. **[next]** Keyboard: `/` focuses filter (pattern shipped on catalog pages).
 21. **[now]** Recent-filters persisted in URL (`?q=`) for shareability.
 
@@ -305,8 +305,8 @@ User job: keep contacts straight and log touches.
 1. **[x]** Contact search (live filter); add-contact modal; save/cancel.
 2. **[now]** Shared layer (⌘K, `?`, scale, focus-visible in modal).
 3. **[now]** Sort by name/org/recently touched.
-4. **[next]** Click contact → detail drawer with interactions timeline.
-5. **[next]** Log interaction (call/email/meeting) from the drawer.
+4. **[now]** Click contact → detail drawer with interactions timeline.
+5. **[now]** Log interaction (call/email/meeting) from the drawer.
 6. **[next]** Edit contact inline; required-field hints.
 7. **[next]** Dedupe hint when email already exists.
 8. **[next]** Org grouping/filter; org page rollup.
@@ -335,7 +335,7 @@ User job: inspect and curate what Thuon remembers.
 7. **[next]** Search across facts too, not only episodes.
 8. **[next]** Group episodes by day with counts.
 9. **[next]** Consolidation preview: what will merge/disappear, confirm step.
-10. **[next]** Undo last consolidation (snapshot restore).
+10. **[now]** Undo last consolidation (snapshot restore).
 11. **[next]** Export memory as .md/printable.
 12. **[next]** Pin "core facts" that consolidation must never drop.
 13. **[next]** Empty states with examples ("try: 'Prefers metric units'").
@@ -355,14 +355,14 @@ User job: track pursuits from intake to submission.
 3. **[now]** Shared layer (⌘K jump list↔detail↔calendar).
 4. **[now]** Search/filter by status, due-soon sorting.
 5. **[now]** Deadline countdown badges ("due in 4d", red when overdue).
-6. **[next]** Kanban-ish status columns option.
+6. **[now]** Kanban-ish status columns option.
 7. **[next]** One-click "add deadline to calendar" (sync endpoint exists).
 8. **[next]** Attach pursuit team/notes; activity timeline.
 9. **[next]** Win/loss outcome capture feeding learned gates.
 10. **[next]** Parse-failure panel with retry + raw-source view.
 11. **[next]** Export pursuit pack (.zip/.md).
 12. **[next]** Duplicate detection on ingest (same URL twice).
-13. **[next]** Checklist of submission requirements with checkboxes.
+13. **[now]** Checklist of submission requirements with checkboxes.
 14. **[next]** Progress bar: parsed → qualified → drafting → submitted.
 15. **[next]** "Draft response" deep-link to the right capability.
 16. **[next]** Empty state explaining ingest options (URL/file/note).
@@ -403,7 +403,7 @@ User job: teach Thuon about the company, correctly.
 3. **[x]** Clickable-to-edit answers; per-file save to KB.
 4. **[x]** KB contribute form (propose facts/snippets).
 5. **[now]** Shared layer: ⌘K to KB from anywhere, `?` shortcuts, scale for long forms.
-6. **[next]** Progress ring: "7 of 9 files complete" with next-file shortcut.
+6. **[now]** Progress ring: "7 of 9 files complete" with next-file shortcut.
 7. **[next]** Per-file "why we ask" hint + example answer inline (guidance exists; surface first).
 8. **[next]** Import-URL prefill from wizard with fetch-status per source tried.
 9. **[next]** "Skip for now" per section with explicit incomplete badge (not silent gaps).

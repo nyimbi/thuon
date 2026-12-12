@@ -54,6 +54,7 @@
     <div class="stat-grid" id="usageStats"><div class="stat-card"><div class="stat-val">…</div><div class="stat-lbl">Loading</div></div></div>
     <h3 style="font-size:13px;margin-bottom:6px">Most-run capabilities</h3>
     <div id="usageTop"><p style="color:var(--text-muted);font-size:12.5px">Loading…</p></div>
+    <button type="button" class="t-btn t-btn-secondary" id="usageCsvBtn" style="float:right">Export usage CSV</button>
     <h3 style="font-size:13px;margin:14px 0 6px">Ollama token usage <span id="usageOllamaNote" style="font-weight:400;color:var(--text-muted);font-size:12px"></span></h3>
     <div id="usageModels"><p style="color:var(--text-muted);font-size:12.5px">No Ollama usage recorded yet — make a chat or capability call.</p></div>
   </section>
@@ -203,6 +204,16 @@
     note.textContent = 'Could not check sign-in status.';
   }
 })();
+document.getElementById('usageCsvBtn')?.addEventListener('click', () => {
+  const rows = [...document.querySelectorAll('#usageModels table tr')];
+  if (!rows.length) { showToast('No usage table to export yet', '⚠️'); return; }
+  const csv = rows.map(r => [...r.children].map(c => '"' + c.textContent.trim().replace(/"/g, '""') + '"').join(',')).join('\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+  a.download = 'thuon-ollama-usage.csv'; a.click();
+  URL.revokeObjectURL(a.href);
+  showToast('Usage CSV exported', '✓');
+});
 document.getElementById('pingModelBtn')?.addEventListener('click', async () => {
   const t0 = performance.now();
   try {

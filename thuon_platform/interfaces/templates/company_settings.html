@@ -65,7 +65,11 @@
 
 {% if stub_count %}
 <div class="kb-banner">
-  <span><strong>{{ stub_count }} of {{ files|length }} files are placeholders.</strong> Capabilities will quote thin/empty content until you fill them — the wizard generates all of them from a short chat interview (or your website).</span>
+  {% if files|length %}{% set _filled_pct = ((files|length - stub_count) * 100 // files|length) %}
+    <div style="height:8px;border-radius:4px;background:var(--bg-elevated);border:1px solid var(--border);margin:0 0 10px;overflow:hidden" role="progressbar" aria-valuenow="{{ _filled_pct }}" aria-valuemin="0" aria-valuemax="100" aria-label="Knowledge base completeness"><div style="height:100%;width:{{ _filled_pct }}%;background:var(--accent)"></div></div>
+    <div style="font-size:12px;color:var(--text-muted);margin-bottom:8px">{{ _filled_pct }}% complete — {{ (files|length - stub_count) }} of {{ files|length }} files filled</div>
+    {% endif %}
+    <span><strong>{{ stub_count }} of {{ files|length }} files are placeholders.</strong> Capabilities will quote thin/empty content until you fill them — the wizard generates all of them from a short chat interview (or your website).</span>
   <a href="/settings/company/wizard">Open wizard →</a>
 </div>
 {% endif %}

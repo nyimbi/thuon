@@ -48,6 +48,22 @@
   </div>
 </div>
 
+{% set _steps = [('discovered', 'Parsed'), ('evaluating', 'Bid decision'), ('awaiting_strategy', 'Strategy approved'), ('responding', 'Drafting'), ('in_review', 'In review'), ('submitted', 'Submitted')] %}
+{% set _order = ['discovered', 'evaluating', 'awaiting_strategy', 'responding', 'in_review', 'submitted'] %}
+{% set _cur = _order.index(record.status.value) if record.status.value in _order else -1 %}
+<div class="rfp-card" style="margin-bottom:16px">
+  <div class="rfp-card-head">Submission progress</div>
+  <div class="rfp-card-body" style="display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px">
+    {% for key, label in _steps %}
+      {% set idx = loop.index0 %}
+      <span style="{% if idx < _cur %}color:var(--green){% elif idx == _cur %}color:var(--accent);font-weight:700{% else %}color:var(--text-muted){% endif %}">
+        {% if idx < _cur %}✓{% elif idx == _cur %}●{% else %}○{% endif %} {{ label }}
+      </span>
+    {% endfor %}
+    {% if record.status.value in ['won', 'lost', 'no_bid'] %}<span style="color:var(--text-secondary);font-weight:700">Closed: {{ record.status.value.replace('_', ' ') }}</span>{% endif %}
+  </div>
+</div>
+
 <!-- Human checkpoint boxes -->
 {% if record.status.value == 'evaluating' %}
 <div class="checkpoint-box">

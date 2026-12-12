@@ -43,6 +43,9 @@
 .status-color-won           { border-left:2px solid var(--green); }
 .status-color-lost          { border-left:2px solid var(--red); }
 .status-color-no_bid        { border-left:2px solid var(--border-bright); }
+.rfp-kanban.list-mode { display:block; }
+.rfp-kanban.list-mode .rfp-col { margin-bottom:14px; }
+.rfp-kanban.list-mode .rfp-col-body { display:block; }
 {% endblock %}
 
 {% block content %}
@@ -53,6 +56,7 @@
   </div>
   <div style="display:flex;gap:8px;align-items:center">
     <input class="t-input" id="rfpSearch" type="search" placeholder="Filter pursuits…  ( / )" aria-label="Filter RFPs" style="width:210px" />
+    <button class="t-btn t-btn-secondary" id="rfpViewToggle" aria-pressed="false" title="Toggle board / stacked list view">☰ List</button>
     <button class="t-btn t-btn-primary" onclick="document.getElementById('add-rfp').scrollIntoView({behavior:'smooth'})">
       + Add RFP
     </button>
@@ -71,7 +75,7 @@
 </div>
 
 <!-- Kanban -->
-<div class="rfp-kanban">
+<div class="rfp-kanban" id="rfpBoard">
 {% set col_defs = [
   ('discovered',        'Discovered',      '#525878'),
   ('evaluating',        'Evaluating',      '#fbbf24'),
@@ -136,6 +140,15 @@ function applyRfpFilter() {
 }
 _rs?.addEventListener('input', applyRfpFilter);
 _rs?.addEventListener('keydown', e => { if (e.key === 'Escape') { _rs.value = ''; applyRfpFilter(); } });
+const _vt = document.getElementById('rfpViewToggle');
+function _applyRfpView(list) {
+  document.getElementById('rfpBoard').classList.toggle('list-mode', list);
+  _vt.textContent = list ? '▦ Board' : '☰ List';
+  _vt.setAttribute('aria-pressed', list ? 'true' : 'false');
+  localStorage.setItem('thuon_rfp_view', list ? 'list' : 'board');
+}
+_vt?.addEventListener('click', () => _applyRfpView(!document.getElementById('rfpBoard').classList.contains('list-mode')));
+try { if (localStorage.getItem('thuon_rfp_view') === 'list') _applyRfpView(true); } catch (e) {}
 document.getElementById('rfp-source')?.addEventListener('keydown', e => {
   if (e.key === 'Enter') discoverRFP();
 });

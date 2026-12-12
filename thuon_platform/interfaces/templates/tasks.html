@@ -132,6 +132,7 @@
           {% elif status == 'completed' %}
             <button class="task-action" onclick="updateStatus('{{ task.id }}','pending')">↩ Reopen</button>
           {% endif %}
+          {% if task.due_date and status != 'completed' %}<button class="task-action" title="Add due date to calendar" onclick="addTaskToCalendar('{{ task.title | e }}', '{{ task.due_date }}')">+ Cal</button>{% endif %}
           <button class="task-action" onclick="deleteTask('{{ task.id }}')" style="color:var(--red);margin-left:auto">✕</button>
         </div>
       </div>
@@ -182,6 +183,16 @@ async function updateStatus(id, status) {
   const d = await r.json();
   if (d.error) { showToast(d.error, '✕'); return; }
   setTimeout(() => location.reload(), 200);
+}
+
+async function addTaskToCalendar(title, date) {
+  const r = await fetch('/api/events', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Task: ' + title, date, event_type: 'milestone', notes: '' }),
+  });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || d.error) { showToast(d.error || 'Could not add to calendar', '✕'); return; }
+  showToast('Added to calendar: ' + date, '✓');
 }
 
 async function deleteTask(id) {

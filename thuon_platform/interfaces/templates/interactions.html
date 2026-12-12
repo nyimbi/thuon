@@ -164,13 +164,21 @@ async function loadConvs() {
   document.getElementById('convCount').textContent = convs.length + ' chats';
   if (!convs.length) { wrap.innerHTML = '<div class="inter-empty">No conversations yet — <a class="inter-link" href="/">start one from the home chat</a>.</div>'; return; }
   let h = '<div class="inter-table"><table><thead><tr><th>Updated</th><th>Conversation</th><th>Project</th><th></th></tr></thead><tbody>';
-  convs.slice(0, 50).forEach(cv => {
-    h += '<tr data-ts="' + (cv.updated_at || 0) + '"><td style="white-space:nowrap;color:var(--text-secondary)">' + _whenCell(cv.updated_at) + '</td>' +
+  convs.forEach((cv, _i) => {
+    h += '<tr data-ts="' + (cv.updated_at || 0) + '"' + (_i >= 20 ? ' class="inter-extra" style="display:none"' : '') + '><td style="white-space:nowrap;color:var(--text-secondary)">' + _whenCell(cv.updated_at) + '</td>' +
       '<td><a class="inter-link" href="/?conversation=' + cv.id + '">' + _esc(cv.title || 'New conversation') + '</a></td>' +
       '<td style="color:var(--text-muted)">' + _esc(byId[cv.project_id] || '') + '</td>' +
       '<td style="text-align:right"><a class="inter-btn" href="/?conversation=' + cv.id + '">Resume</a></td></tr>';
   });
   wrap.innerHTML = h + '</tbody></table></div>';
+  if (convs.length > 20) wrap.insertAdjacentHTML('beforeend', '<button type="button" class="inter-btn" style="margin-top:8px" onclick="showAllInter(this)">Show all ' + convs.length + ' conversations</button>');
+  applyInterFilter();
+}
+
+function showAllInter(btn) {
+  const wrap = btn.closest('.inter-sec');
+  wrap.querySelectorAll('.inter-extra').forEach(r => { r.style.display = ''; });
+  btn.remove();
   applyInterFilter();
 }
 
@@ -185,8 +193,8 @@ async function loadArts() {
   all.sort((x, y) => (y.created_at || 0) - (x.created_at || 0));
   if (!all.length) { wrap.innerHTML = '<div class="inter-empty">No artifacts yet — pipeline runs, long tool results and saved answers will appear here.</div>'; return; }
   let h = '<div class="inter-table"><table><thead><tr><th>When</th><th>Artifact</th><th>Kind</th><th>Project</th><th></th></tr></thead><tbody>';
-  all.slice(0, 50).forEach(a => {
-    h += '<tr data-ts="' + (a.created_at || 0) + '"><td style="white-space:nowrap;color:var(--text-secondary)">' + _whenCell(a.created_at) + '</td>' +
+  all.forEach((a, _i) => {
+    h += '<tr data-ts="' + (a.created_at || 0) + '"' + (_i >= 20 ? ' class="inter-extra" style="display:none"' : '') + '><td style="white-space:nowrap;color:var(--text-secondary)">' + _whenCell(a.created_at) + '</td>' +
       '<td>' + _esc(a.title) + '</td>' +
       '<td style="color:var(--text-muted)">' + _esc(a.kind || '') + '</td>' +
       '<td style="color:var(--text-muted)">' + _esc(a._project_name || '') + '</td>' +
@@ -195,6 +203,7 @@ async function loadArts() {
       '<a class="inter-btn" href="/api/chat/artifacts/' + a.id + '/download?format=md">.md</a></td></tr>';
   });
   wrap.innerHTML = h + '</tbody></table></div>';
+  if (all.length > 20) (function () { const w = document.getElementById('artsWrap'); const b = document.createElement('button'); b.type = 'button'; b.className = 'inter-btn'; b.style.marginTop = '8px'; b.textContent = 'Show all ' + all.length + ' artifacts'; b.addEventListener('click', () => showAllInter(b)); w.appendChild(b); })();
   document.getElementById('artCount').textContent = all.length + ' artifacts';
   applyInterFilter();
 }

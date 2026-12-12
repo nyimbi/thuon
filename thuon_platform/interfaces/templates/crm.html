@@ -43,7 +43,7 @@
 
 <div class="crm-grid" id="crmGrid">
 {% for c in contacts %}
-  <div class="crm-card" data-name="{{ c.name|lower }}" data-email="{{ c.email|lower }}" data-org="{{ (c.org_name or '')|lower }}" data-role="{{ (c.role or '')|lower }}" data-phone="{{ (c.phone or '')|lower }}">
+  <div class="crm-card" data-contact-id="{{ c.id }}" data-name="{{ c.name|lower }}" data-email="{{ c.email|lower }}" data-org="{{ (c.org_name or '')|lower }}" data-role="{{ (c.role or '')|lower }}" data-phone="{{ (c.phone or '')|lower }}" style="cursor:pointer" title="Open contact details">
     <div class="crm-card-name">{{ c.name }}</div>
     <div class="crm-card-role">{{ c.role or '—' }}</div>
     {% if c.org_name %}<div class="crm-card-org">{{ c.org_name }}</div>{% endif %}
@@ -58,6 +58,22 @@
 {% else %}
   <p style="color:var(--text-muted);font-size:13px;">No contacts yet. Add your first contact.</p>
 {% endfor %}
+</div>
+
+<div class="modal-overlay" id="detailModal">
+  <div class="modal">
+    <h2 id="dName">Contact</h2>
+    <div id="dBody" style="font-size:13px;color:var(--text-secondary);line-height:1.7;margin-bottom:16px">Loading…</div>
+    <h3 style="font-size:13px;margin:0 0 8px">Log interaction</h3>
+    <label>Type</label>
+    <select id="dType"><option value="note">Note</option><option value="call">Call</option><option value="email">Email</option><option value="meeting">Meeting</option></select>
+    <label>Subject</label><input id="dSubject" type="text" placeholder="Subject">
+    <label>Notes</label><textarea id="dNotes" rows="3" placeholder="What was discussed?"></textarea>
+    <div class="modal-actions">
+      <button class="cancel-btn" onclick="document.getElementById('detailModal').classList.remove('open')">Close</button>
+      <button class="add-btn" id="dLogBtn">Log it</button>
+    </div>
+  </div>
 </div>
 
 <div class="modal-overlay" id="addModal">
@@ -94,6 +110,33 @@ document.addEventListener('click', async e => {
   catch (err) { showToast('Copy failed', '✗'); }
 });
 let _crmAsc = true;
+let _detailId = null;
+document.getElementById('crmGrid')?.addEventListener('click', async e => {
+  if (e.target.closest('button') || e.target.closest('a')) return;
+  const card = e.target.closest('.crm-card');
+  if (!card || !card.dataset.contactId) return;
+  _detailId = card.dataset.contactId;
+  const modal = document.getElementById('detailModal');
+  document.getElementById('dName').textContent = card.dataset.name;
+  document.getElementById('dBody').textContent = 'Loading…';
+  modal.classList.add('open');
+  try {
+    const c = await (await fetch('/api/crm/contacts/' + _detailId)).json();
+    const rows = [['Email', c.email], ['Phone', c.phone], ['Organisation', c.org_name || c.org], ['Role', c.role], ['Notes', c.notes]]
+      .filter(([, v]) => v).map(([k, v]) => '<div><strong>' + k + ':</strong> ' + _esc(String(v)) + '</div>').join('');
+    document.getElementById('dBody').innerHTML = rows || '<div>No details recorded yet.</div>';
+  } catch (err) { document.getElementById('dBody').textContent = 'Could not load contact.'; }
+});
+document.getElementById('dLogBtn')?.addEventListener('click', async () => {
+  if (!_detailId) return;
+  const r = await fetch('/api/crm/contacts/' + _detailId + '/interactions', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ type: document.getElementById('dType').value, subject: document.getElementById('dSubject').value.trim(), notes: document.getElementById('dNotes').value.trim() }),
+  });
+  if (r.ok) { showToast('Interaction logged', '✓'); document.getElementById('detailModal').classList.remove('open'); }
+  else showToast('Could not log interaction', '✗');
+});
+
 document.getElementById('crmSortBtn')?.addEventListener('click', () => {
   _crmAsc = !_crmAsc;
   const grid = document.getElementById('crmGrid');

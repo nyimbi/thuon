@@ -161,6 +161,9 @@
     <span class="wf-zoom-label" id="wfZoomLabel">100%</span>
     <button type="button" class="wf-btn" id="wfZoomIn" title="Zoom in">+</button>
     <button type="button" class="wf-btn" id="wfFit" title="Fit all nodes">Fit</button>
+    <button type="button" class="wf-btn" id="wfAutoLayout" title="Arrange nodes by dependency depth">Auto-layout</button>
+    <button type="button" class="wf-btn" id="wfUndo" title="Undo (Ctrl+Z)">↶ Undo</button>
+    <button type="button" class="wf-btn" id="wfRedo" title="Redo (Ctrl+Shift+Z)">↷ Redo</button>
   </div>
 
   <div class="wf-body">
@@ -747,6 +750,58 @@ const _second = addNode('draft_outreach', { label: 'Draft outreach', x: 480, y: 
 if (nodes.length === 2) edges.push({ from: nodes[0].id, to: _second.id });
 selectedNode = null;
 renderNodes(); renderInspector(); loadWorkflowList(); applyView(); fitView();
+/* Auto-layout by dependency depth + undo/redo via signature snapshots */
+document.getElementById('wfAutoLayout')?.addEventListener('click', () => {
+  const depth = {};
+  const sorted = [...nodes];
+  for (let iter = 0; iter < sorted.length + 1; iter++) {
+    sorted.forEach(n => {
+      if (depth[n.id] == null) depth[n.id] = 0;
+      edges.filter(e => e.from === n.id).forEach(e => {
+        depth[e.to] = Math.max(depth[e.to] || 0, depth[n.id] + 1);
+      });
+    });
+  }
+  const byDepth = {};
+  nodes.forEach(n => { (byDepth[depth[n.id] || 0] = byDepth[depth[n.id] || 0] || []).push(n); });
+  Object.entries(byDepth).forEach(([d, ns]) => ns.forEach((n, i) => {
+    n.x = 90 + parseInt(d, 10) * 300; n.y = 90 + i * 170;
+  }));
+  renderNodes(); fitView();
+  showToast('Auto-layout applied', '✓');
+});
+let _wfHist = [], _wfRedo = [], _wfSig = '', _wfRestoring = false;
+function _wfSignature() {
+  return JSON.stringify({ n: nodes.map(n => [n.id, n.label, n.capability, n.x, n.y, n.params]), e: edges });
+}
+function _wfRestore(sig) {
+  const d = JSON.parse(sig);
+  _wfRestoring = true;
+  nodes = d.n.map(([id, label, capability, x, y, params]) => ({ id, label, capability, x, y, params, output: '', outputOk: false }));
+  edges = d.e; selectedNode = null; selectedEdge = -1;
+  renderNodes(); renderInspector();
+  _wfSig = _wfSignature(); _wfRestoring = false;
+}
+setInterval(() => {
+  if (_wfRestoring) return;
+  const sig = _wfSignature();
+  if (_wfSig && sig !== _wfSig) {
+    _wfHist.push(_wfSig);
+    if (_wfHist.length > 50) _wfHist.shift();
+    _wfRedo = [];
+  }
+  _wfSig = sig;
+}, 1000);
+function _wfUndo() { const s = _wfHist.pop(); if (!s) { showToast('Nothing to undo', '↶'); return; } _wfRedo.push(_wfSig); _wfRestore(s); }
+function _wfRedoFn() { const s = _wfRedo.pop(); if (!s) { showToast('Nothing to redo', '↷'); return; } _wfHist.push(_wfSig); _wfRestore(s); }
+document.getElementById('wfUndo')?.addEventListener('click', _wfUndo);
+document.getElementById('wfRedo')?.addEventListener('click', _wfRedoFn);
+document.addEventListener('keydown', e => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
+    if (e.shiftKey) { e.preventDefault(); _wfRedoFn(); } else { e.preventDefault(); _wfUndo(); }
+  }
+});
+
 const _wfLoad = new URLSearchParams(location.search).get('load');
 if (_wfLoad) loadNamedWorkflow(_wfLoad);
 </script>

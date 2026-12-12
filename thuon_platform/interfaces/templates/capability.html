@@ -807,6 +807,8 @@
           Stream
         </button>
         <button type="button" class="stream-toggle" id="copyCurlBtn" title="Copy this run as a curl command (⌘↵ also runs the form)">Copy as curl</button>
+        <button type="button" class="stream-toggle" id="presetSaveBtn" title="Save current parameters as a named preset on this device">Save preset</button>
+        <select id="presetSelect" class="stream-toggle" title="Apply a saved parameter preset" aria-label="Saved parameter presets" style="max-width:170px"></select>
         <button type="button" class="tool-btn" id="resetBtn" title="Clear form" aria-label="Reset form">
           <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-3.47"/>
@@ -1108,6 +1110,42 @@ function setRunning(yes) {
   if (yes) runLabel.textContent = 'Running…';
   else runLabel.textContent = streamMode ? 'Run + Stream' : 'Run Capability';
 }
+
+function _presetKey() { return 'thuon_presets_' + CAP_NAME; }
+function _loadPresets() {
+  try { return JSON.parse(localStorage.getItem(_presetKey()) || '{}'); } catch (e) { return {}; }
+}
+function _renderPresets() {
+  const sel = document.getElementById('presetSelect');
+  const presets = _loadPresets();
+  const names = Object.keys(presets);
+  sel.innerHTML = '<option value="">Presets…</option>' + names.map(n => '<option value="' + _esc(n) + '">' + _esc(n) + '</option>').join('');
+  sel.style.display = names.length ? '' : 'none';
+}
+document.getElementById('presetSaveBtn')?.addEventListener('click', () => {
+  const name = prompt('Preset name:');
+  if (!name) return;
+  const presets = _loadPresets();
+  const payload = buildPayload();
+  delete payload._project_id;
+  presets[name] = payload;
+  localStorage.setItem(_presetKey(), JSON.stringify(presets));
+  _renderPresets();
+  showToast('Preset "' + name + '" saved', '✓');
+});
+document.getElementById('presetSelect')?.addEventListener('change', e => {
+  const payload = (_loadPresets())[e.target.value];
+  if (!payload) return;
+  Object.entries(payload).forEach(([k, v]) => {
+    const el = form.querySelector('[name="' + CSS.escape(k) + '"]');
+    if (!el) return;
+    if (el.type === 'checkbox') el.checked = !!v;
+    else if (el.tagName === 'TEXTAREA') el.value = Array.isArray(v) ? v.join('\n') : (typeof v === 'object' ? JSON.stringify(v) : String(v ?? ''));
+    else el.value = v ?? '';
+  });
+  showToast('Preset applied: ' + e.target.value, '✓');
+});
+_renderPresets();
 
 document.getElementById('copyCurlBtn')?.addEventListener('click', async () => {
   try {

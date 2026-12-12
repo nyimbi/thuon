@@ -138,6 +138,35 @@ def test_third_tranche_affordances():
         assert marker in rfps, marker
 
 
+def test_fourth_tranche_affordances():
+    cap = _tpl('capability.html')
+    for marker in ('presetSaveBtn', 'presetSelect', '_loadPresets'):
+        assert marker in cap, marker
+    wf = _tpl('workflow.html')
+    for marker in ('wfAutoLayout', 'wfUndo', '_wfSignature'):
+        assert marker in wf, marker
+    crm = _tpl('crm.html')
+    for marker in ('detailModal', 'data-contact-id', 'dLogBtn'):
+        assert marker in crm, marker
+    rfps = _tpl('rfps.html')
+    assert 'rfpViewToggle' in rfps and 'list-mode' in rfps
+    detail = _tpl('rfp_detail.html')
+    assert 'Submission progress' in detail and '_steps' in detail
+    company = _tpl('company_settings.html')
+    assert 'progressbar' in company and '_filled_pct' in company
+    inter = _tpl('interactions.html')
+    assert 'showAllInter' in inter and 'inter-extra' in inter
+    tasks = _tpl('tasks.html')
+    assert 'addTaskToCalendar' in tasks
+    mem = _tpl('memory.html')
+    for marker in ('thuon_mem_snapshot', 'undoConsolidate'):
+        assert marker in mem, marker
+    settings = _tpl('settings.html')
+    assert 'usageCsvBtn' in settings
+    base = _tpl('base.html')
+    assert '#chatInput' in base
+
+
 def test_audit_lists_at_least_20_affordances_per_screen():
     doc = (ROOT / 'docs' / 'plans' / 'ux-affordances.md').read_text()
     sections = re.split(r'\n## ', doc)[1:]
