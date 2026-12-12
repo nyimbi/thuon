@@ -124,6 +124,14 @@ class ChatStore:
 					metadata TEXT NOT NULL DEFAULT '{}', created_at REAL NOT NULL
 				);
 				CREATE INDEX IF NOT EXISTS idx_art_project ON artifacts(project_id, created_at DESC);
+				CREATE TABLE IF NOT EXISTS capability_runs (
+					id TEXT PRIMARY KEY, capability TEXT NOT NULL,
+					params TEXT NOT NULL DEFAULT '{}', result TEXT NOT NULL DEFAULT '{}',
+					status TEXT NOT NULL DEFAULT 'success', elapsed REAL,
+					http_status INTEGER, project_id TEXT NOT NULL DEFAULT '',
+					created_at REAL NOT NULL
+				);
+				CREATE INDEX IF NOT EXISTS idx_capruns ON capability_runs(capability, created_at DESC);
 				"""
 			)
 
@@ -399,6 +407,67 @@ class ChatStore:
 	def delete_artifact(self, artifact_id: str) -> bool:
 		with _LOCK, self._connect() as conn:
 			cur = conn.execute('DELETE FROM artifacts WHERE id = ?', (artifact_id,))
+		return cur.rowcount > 0
+
+
+	# ── Capability run history (restore stacks, export all) ───────────────
+
+	def record_capability_run(self, capability: str, params: dict, result, status: str = 'success',
+	                          elapsed: float | None = None, http_status: int | None = None,
+	                          project_id: str = '') -> dict | None:
+		run_id = _new_id('run')
+		result_json = json.dumps(result, default=str)
+		if len(result_json) > 1_000_000:
+			result_json = json.dumps({'_truncated': True, 'preview': result_json[:5000]})
+		with _LOCK, self._connect() as conn:
+			conn.execute(
+				"""INSERT INTO capability_runs (id, capability, params, result, status, elapsed, http_status, project_id, created_at)
+				   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+				(run_id, capability, json.dumps(params or {}, default=str), result_json,
+				 status, elapsed, http_status, project_id or '', time.time()),
+			)
+		return self.get_capability_run(run_id)
+
+	def list_capability_runs(self, capability: str | None = None, limit: int = 50) -> list[dict]:
+		limit = max(1, min(200, int(limit or 50)))
+		with self._connect() as conn:
+			if capability:
+				rows = conn.execute(
+					'SELECT * FROM capability_runs WHERE capability = ? ORDER BY created_at DESC LIMIT ?',
+					(capability, limit),
+				).fetchall()
+			else:
+				rows = conn.execute(
+					'SELECT * FROM capability_runs ORDER BY created_at DESC LIMIT ?', (limit,),
+				).fetchall()
+		out = []
+		for r in rows:
+			d = dict(r)
+			result_text = d.pop('result', '') or ''
+			d['result_length'] = len(result_text)
+			try:
+				d['params'] = json.loads(d.get('params') or '{}')
+			except Exception:
+				d['params'] = {}
+			out.append(d)
+		return out
+
+	def get_capability_run(self, run_id: str) -> dict | None:
+		with self._connect() as conn:
+			row = conn.execute('SELECT * FROM capability_runs WHERE id = ?', (run_id,)).fetchone()
+		if row is None:
+			return None
+		d = dict(row)
+		for key in ('params', 'result'):
+			try:
+				d[key] = json.loads(d.get(key) or '{}')
+			except Exception:
+				pass
+		return d
+
+	def delete_capability_run(self, run_id: str) -> bool:
+		with _LOCK, self._connect() as conn:
+			cur = conn.execute('DELETE FROM capability_runs WHERE id = ?', (run_id,))
 		return cur.rowcount > 0
 
 

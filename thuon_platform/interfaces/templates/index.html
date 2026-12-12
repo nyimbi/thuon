@@ -1011,6 +1011,25 @@ async function deleteScheduleUI(jobId) {
   await _apiJson('/api/chat/schedules/' + jobId + '/delete', _jsonPost({}));
   await loadSchedulesUI();
 }
+
+/* Deep links from the Interactions page: /?conversation=<id> or /?project=<id>&artifact=<id> */
+async function openDeepLinksUI() {
+  const q = new URLSearchParams(location.search);
+  const convId = q.get('conversation');
+  const artId = q.get('artifact');
+  const projId = q.get('project');
+  try {
+    if (convId) {
+      const c = await _apiJson('/api/chat/conversations/' + convId);
+      await selectProjectUI(c.project_id);
+      await loadConversationUI(convId);
+      return;
+    }
+    if (projId) await selectProjectUI(projId);
+    if (artId) await openArtifactUI(artId);
+  } catch (_) {}
+}
+openDeepLinksUI();
 loadProjectsUI();
 
 /* ── Send: model tool-calling chat (streamed) ─────────────────────────── */

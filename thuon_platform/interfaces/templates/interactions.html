@@ -1,0 +1,138 @@
+{% extends "base.html" %}
+{% block title %}Interactions — Thuon{% endblock %}
+{% block breadcrumb %}<span class="tb-bc-current">Interactions</span>{% endblock %}
+
+{% block extra_styles %}
+.inter-wrap { max-width: 1080px; margin: 0 auto; padding: 26px 28px 48px; }
+.inter-wrap h1 { font-family: var(--heading-font); font-size: 22px; letter-spacing: -.02em; margin-bottom: 6px; }
+.inter-sub { color: var(--text-secondary); font-size: 13.5px; margin-bottom: 26px; max-width: 640px; }
+.inter-sec { margin-bottom: 34px; }
+.inter-sec h2 { font-family: var(--heading-font); font-size: 15px; margin-bottom: 4px; }
+.inter-sec .inter-note { font-size: 12px; color: var(--text-muted); margin-bottom: 12px; }
+.inter-table { width: 100%; border: 1px solid var(--border); border-radius: var(--r-md); overflow: hidden; }
+.inter-table table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.inter-table th { text-align: left; padding: 9px 14px; background: var(--bg-elevated); color: var(--text-secondary); font-weight: 650; font-size: 12px; }
+.inter-table td { padding: 9px 14px; border-top: 1px solid var(--border); vertical-align: middle; }
+.inter-table tbody tr:hover { background: var(--bg-hover); }
+.inter-link { color: var(--accent); font-weight: 600; text-decoration: none; }
+.inter-link:hover { text-decoration: underline; }
+.inter-btn {
+  display: inline-flex; padding: 3px 10px; border-radius: 16px; font-size: 11.5px; font-weight: 600;
+  border: 1px solid var(--border-mid); background: var(--bg-surface); color: var(--text-secondary);
+  cursor: pointer; font-family: inherit; text-decoration: none; margin-right: 6px;
+}
+.inter-btn:hover { border-color: var(--accent); color: var(--accent); }
+.inter-btn.danger:hover { border-color: var(--red); color: var(--red); }
+.inter-empty { padding: 18px; text-align: center; color: var(--text-muted); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--bg-surface); }
+.inter-status { font-size: 11px; font-weight: 650; padding: 1px 8px; border-radius: 12px; border: 1px solid var(--border-mid); }
+.inter-status.ok { color: var(--accent); border-color: var(--accent); }
+.inter-status.err { color: var(--red); border-color: var(--red); }
+{% endblock %}
+
+{% block content %}
+<div class="inter-wrap">
+  <h1>Interactions</h1>
+  <p class="inter-sub">Everything you have run or written, kept so you can come back to it. Open any item to resume exactly where you left off — capability runs restore their full result stack, chats reopen, artifacts download.</p>
+
+  <section class="inter-sec">
+    <h2>Capability runs</h2>
+    <p class="inter-note">Every run from every capability page, newest first. Opening one restores it (with the runs around it) on its capability page.</p>
+    <div id="runsWrap"><div class="inter-empty">Loading runs…</div></div>
+  </section>
+
+  <section class="inter-sec">
+    <h2>Conversations</h2>
+    <p class="inter-note">Chat threads across all projects.</p>
+    <div id="convsWrap"><div class="inter-empty">Loading conversations…</div></div>
+  </section>
+
+  <section class="inter-sec">
+    <h2>Artifacts</h2>
+    <p class="inter-note">Documents, pipeline output and saved answers across all projects.</p>
+    <div id="artsWrap"><div class="inter-empty">Loading artifacts…</div></div>
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function _fmtWhen(ts) {
+  return ts ? new Date(ts * 1000).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
+}
+function _paramsPreview(params) {
+  try {
+    const s = Object.entries(params || {}).slice(0, 3).map(([k, v]) => k + ': ' + (Array.isArray(v) ? v.join(', ') : String(v))).join(' · ');
+    return _esc(s.length > 90 ? s.slice(0, 90) + '…' : s);
+  } catch (_) { return ''; }
+}
+
+async function loadRuns() {
+  const wrap = document.getElementById('runsWrap');
+  const r = await fetch('/api/capability-runs?limit=100');
+  const d = await r.json();
+  const runs = d.runs || [];
+  if (!runs.length) { wrap.innerHTML = '<div class="inter-empty">No capability runs yet — run something from a capability page and it will appear here.</div>'; return; }
+  let h = '<div class="inter-table"><table><thead><tr><th>When</th><th>Capability</th><th>Status</th><th>Parameters</th><th></th></tr></thead><tbody>';
+  runs.forEach(run => {
+    h += '<tr><td style="white-space:nowrap;color:var(--text-secondary)">' + _fmtWhen(run.created_at) + '</td>' +
+      '<td><a class="inter-link" href="/capability/' + _esc(run.capability) + '?run=' + run.id + '">' + _esc(run.capability.replace(/_/g, ' ')) + '</a></td>' +
+      '<td><span class="inter-status ' + (run.status === 'success' ? 'ok' : 'err') + '">' + _esc(run.status || '') + '</span></td>' +
+      '<td style="color:var(--text-muted)">' + _paramsPreview(run.params) + '</td>' +
+      '<td style="white-space:nowrap;text-align:right">' +
+      '<a class="inter-btn" href="/capability/' + _esc(run.capability) + '?run=' + run.id + '">Open</a>' +
+      '<a class="inter-btn" href="/api/capability-runs/' + run.id + '/download">JSON</a>' +
+      '<button type="button" class="inter-btn danger" onclick="deleteRun(\'' + run.id + '\')">Delete</button></td></tr>';
+  });
+  wrap.innerHTML = h + '</tbody></table></div>';
+}
+async function deleteRun(runId) {
+  if (!confirm('Delete this run from history?')) return;
+  await fetch('/api/capability-runs/' + runId + '/delete', { method: 'POST' });
+  loadRuns();
+}
+
+async function loadConvs() {
+  const wrap = document.getElementById('convsWrap');
+  const r = await fetch('/api/chat/projects');
+  const projects = ((await r.json()).projects || []);
+  const byId = {};
+  projects.forEach(p => { byId[p.id] = p.name; });
+  const c = await (await fetch('/api/chat/conversations?limit=100')).json();
+  const convs = c.conversations || [];
+  if (!convs.length) { wrap.innerHTML = '<div class="inter-empty">No conversations yet — start one from the home chat.</div>'; return; }
+  let h = '<div class="inter-table"><table><thead><tr><th>Updated</th><th>Conversation</th><th>Project</th><th></th></tr></thead><tbody>';
+  convs.slice(0, 50).forEach(cv => {
+    h += '<tr><td style="white-space:nowrap;color:var(--text-secondary)">' + _fmtWhen(cv.updated_at) + '</td>' +
+      '<td><a class="inter-link" href="/?conversation=' + cv.id + '">' + _esc(cv.title || 'New conversation') + '</a></td>' +
+      '<td style="color:var(--text-muted)">' + _esc(byId[cv.project_id] || '') + '</td>' +
+      '<td style="text-align:right"><a class="inter-btn" href="/?conversation=' + cv.id + '">Resume</a></td></tr>';
+  });
+  wrap.innerHTML = h + '</tbody></table></div>';
+}
+
+async function loadArts() {
+  const wrap = document.getElementById('artsWrap');
+  const projects = ((await (await fetch('/api/chat/projects')).json()).projects || []);
+  let all = [];
+  for (const p of projects) {
+    const d = await (await fetch('/api/chat/projects/' + p.id + '/artifacts')).json();
+    (d.artifacts || []).forEach(a => { a._project_name = p.name; a._project_id = p.id; all.push(a); });
+  }
+  all.sort((x, y) => (y.created_at || 0) - (x.created_at || 0));
+  if (!all.length) { wrap.innerHTML = '<div class="inter-empty">No artifacts yet — pipeline runs, long tool results and saved answers will appear here.</div>'; return; }
+  let h = '<div class="inter-table"><table><thead><tr><th>When</th><th>Artifact</th><th>Kind</th><th>Project</th><th></th></tr></thead><tbody>';
+  all.slice(0, 50).forEach(a => {
+    h += '<tr><td style="white-space:nowrap;color:var(--text-secondary)">' + _fmtWhen(a.created_at) + '</td>' +
+      '<td>' + _esc(a.title) + '</td>' +
+      '<td style="color:var(--text-muted)">' + _esc(a.kind || '') + '</td>' +
+      '<td style="color:var(--text-muted)">' + _esc(a._project_name || '') + '</td>' +
+      '<td style="white-space:nowrap;text-align:right">' +
+      '<a class="inter-btn" href="/?project=' + a._project_id + '&artifact=' + a.id + '">Open</a>' +
+      '<a class="inter-btn" href="/api/chat/artifacts/' + a.id + '/download?format=md">.md</a></td></tr>';
+  });
+  wrap.innerHTML = h + '</tbody></table></div>';
+}
+
+loadRuns(); loadConvs(); loadArts();
+</script>
+{% endblock %}

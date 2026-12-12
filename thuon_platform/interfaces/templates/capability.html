@@ -770,6 +770,12 @@
           </svg>
           Raw
         </button>
+        <button class="tool-btn" id="exportAllBtn" onclick="exportAllRuns()" title="Download every stacked run as one JSON file" aria-label="Export all runs">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
+          </svg>
+          <span id="exportAllLabel">Export all runs</span>
+        </button>
         <div class="export-group" id="exportGroup">
           <button class="export-btn docx" onclick="exportResult('docx')">DOCX</button>
           <button class="export-btn pdf"  onclick="exportResult('pdf')">PDF</button>
@@ -911,16 +917,18 @@ function _runParamsLine(payload) {
     .join(' · ');
 }
 
-function _runHead(n, elapsed, httpStatus, buttonsHtml) {
-  const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+function _runHead(n, elapsed, httpStatus, buttonsHtml, timeStr) {
+  const ts = timeStr || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
   return '<div class="run-head"><span class="run-title">Run ' + n + '</span>' +
-    '<span class="run-meta">' + timeStr + (elapsed != null ? ' · ' + elapsed + 's' : '') + (httpStatus ? ' · HTTP ' + httpStatus : '') + '</span>' +
+    '<span class="run-meta">' + _esc(ts) + (elapsed != null ? ' · ' + elapsed + 's' : '') + (httpStatus ? ' · HTTP ' + httpStatus : '') + '</span>' +
     (buttonsHtml || '') + '</div>';
 }
 
-function appendRun(data, elapsed, httpStatus, payload) {
+function appendRun(data, elapsed, httpStatus, payload, opts) {
+  opts = opts || {};
   runSeq++;
   const n = runSeq;
+  const timeStr = opts.timeStr || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
   const block = document.createElement('article');
   block.className = 'run-block';
   block.id = 'run-' + n;
@@ -928,7 +936,7 @@ function appendRun(data, elapsed, httpStatus, payload) {
   block.innerHTML = _runHead(n, elapsed, httpStatus,
     '<button type="button" class="tool-btn run-ask">✦ Chat about this run</button>' +
     '<button type="button" class="tool-btn run-raw">Raw</button>' +
-    '<button type="button" class="tool-btn run-copy">Copy</button>') +
+    '<button type="button" class="tool-btn run-copy">Copy</button>', timeStr) +
     (paramsLine ? '<div class="run-params">' + _esc(paramsLine) + '</div>' : '') +
     '<div class="run-doc">' + window.ThuonUI.renderResultDoc(data) + '</div>' +
     '<pre class="rd-json" hidden>' + escapeHTML(JSON.stringify(data, null, 2)) + '</pre>';
@@ -947,10 +955,13 @@ function appendRun(data, elapsed, httpStatus, payload) {
     if (ci) ci.focus();
   });
   resultStack.appendChild(block);
-  runs.push({ n, data });
+  runs.push({ n, data, elapsed, httpStatus, params: payload || {}, timeStr });
   lastRawData = data;
-  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  requestAnimationFrame(() => block.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' }));
+  if (typeof updateExportAllBtn === 'function') updateExportAllBtn();
+  if (!opts.noScroll) {
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    requestAnimationFrame(() => block.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' }));
+  }
   return block;
 }
 
@@ -1005,6 +1016,10 @@ function buildPayload() {
       payload[key] = val;
     }
   }
+  try {
+    const pid = localStorage.getItem('thuon_project_id');
+    if (pid) payload._project_id = pid;
+  } catch (_) {}
   return payload;
 }
 
@@ -1152,7 +1167,40 @@ function metaHTML(elapsed, data, status) {
     <span class="result-meta-item" style="margin-left:10px;color:var(--green)">HTTP ${status}</span>`;
 }
 
-/* ── Export ──────────────────────────────────────────────────────────── */
+/* ── Export (all stacked runs when there are several, else latest) ───── */
+function _exportPayload() {
+  if (runs.length > 1) {
+    return {
+      capability: CAP_NAME,
+      exported_at: new Date().toISOString(),
+      run_count: runs.length,
+      runs: runs.map(r => ({
+        run: r.n, at: r.timeStr, elapsed: r.elapsed,
+        http_status: r.httpStatus, params: r.params, result: r.data,
+      })),
+    };
+  }
+  return lastRawData;
+}
+
+function updateExportAllBtn() {
+  const label = document.getElementById('exportAllLabel');
+  if (label) label.textContent = runs.length > 1 ? ('Export all ' + runs.length + ' runs') : 'Export all runs';
+}
+
+function exportAllRuns() {
+  if (!runs.length) return;
+  const payload = _exportPayload();
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'thuon_' + CAP_NAME + '_all_runs.json';
+  a.click();
+  URL.revokeObjectURL(url);
+  showToast('Exported ' + runs.length + ' run(s) as JSON', '✓');
+}
+
 async function exportResult(fmt) {
   if (!lastRawData) return;
   const btn = document.querySelector(`.export-btn.${fmt}`);
@@ -1161,7 +1209,7 @@ async function exportResult(fmt) {
     const resp = await fetch('/api/export', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ data: lastRawData, format: fmt, title: '{{ cap_name | replace("_", " ") | title }}' }),
+      body: JSON.stringify({ data: _exportPayload(), format: fmt, title: '{{ cap_name | replace("_", " ") | title }}' }),
     });
     if (!resp.ok) { showToast('Export failed', '✗'); return; }
     const blob = await resp.blob();
@@ -1187,6 +1235,7 @@ document.getElementById('resetBtn').addEventListener('click', () => {
   runSeq = 0;
   runs.length = 0;
   if (resultStack) resultStack.innerHTML = '';
+  if (typeof updateExportAllBtn === 'function') updateExportAllBtn();
   _capContext = null;
   _capItem = null;
   _capHistory.length = 0;
@@ -1345,6 +1394,35 @@ async function sendCapChat() {
     statusEl.innerHTML = '<span class="cc-error">Request failed: ' + _esc(e.message) + '</span>';
   }
 }
+
+/* ── Restore previous runs (persisted server-side) ────────────────────── */
+async function restoreRuns() {
+  try {
+    const q = new URLSearchParams(location.search);
+    const single = q.get('run');
+    let list = [];
+    if (single) {
+      const r = await fetch('/api/capability-runs/' + encodeURIComponent(single));
+      if (r.ok) list = [await r.json()];
+    } else {
+      const r = await fetch('/api/capability-runs?capability=' + encodeURIComponent(CAP_NAME) + '&limit=20');
+      if (r.ok) list = ((await r.json()).runs || []);
+    }
+    if (!list.length) return;
+    list.reverse().forEach(run => {
+      appendRun(run.result, run.elapsed, run.http_status, run.params || {}, {
+        noScroll: true,
+        timeStr: run.created_at ? new Date(run.created_at * 1000).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : undefined,
+      });
+    });
+    showPanel('body');
+    resultToolbar.style.display = 'flex';
+    const last = list[list.length - 1];
+    resetCapChat(last.result, last.params || {});
+    _capSysMsg('Restored ' + list.length + ' previous run(s) from history — stacked above. Ask about any of them, or use ✦ Ask on a specific result.');
+  } catch (_) {}
+}
+restoreRuns();
 
 /* ── Keyboard: Enter in text inputs submits ──────────────────────────── */
 form.querySelectorAll('input').forEach(inp => {

@@ -1855,6 +1855,19 @@ def create_app() -> Flask:
 		from core.pipeline_runner import PipelineRunner
 		return PipelineRunner(_PlatformShim())  # type: ignore[arg-type]
 
+	def _record_run(cap_name: str, params: dict, result, status: str, elapsed, http_status):
+		"""Persist a capability run so it can be restored/exported later."""
+		try:
+			from core.chat_store import get_chat_store
+			clean_params = {k: v for k, v in (params or {}).items() if not str(k).startswith('_')}
+			return get_chat_store().record_capability_run(
+				cap_name, clean_params, result, status=status,
+				elapsed=elapsed, http_status=http_status,
+				project_id=str((params or {}).get('_project_id') or ''),
+			)
+		except Exception:
+			return None
+
 	def _execute_scheduled_job(job: dict) -> dict:
 		"""Run one scheduled job and store its output as a project artifact."""
 		from core.chat_store import get_chat_store
@@ -2001,6 +2014,9 @@ def create_app() -> Flask:
 				'status': 'success', 'elapsed': elapsed,
 				'ts': time.time(),
 			})
+			run_rec = _record_run(cap_name, body, result, 'success', elapsed, 200)
+			if isinstance(result, dict) and run_rec:
+				result = {**result, '_run_id': run_rec['id']}
 			return jsonify(result)
 		except Exception as exc:
 			elapsed = round(time.time() - t0, 2)
@@ -2009,6 +2025,7 @@ def create_app() -> Flask:
 				'status': 'error', 'elapsed': elapsed,
 				'ts': time.time(),
 			})
+			_record_run(cap_name, body, {'error': str(exc)}, 'error', elapsed, 500)
 			return jsonify({'error': str(exc), 'capability': cap_name}), 500
 
 	@app.route('/health')
@@ -2433,6 +2450,46 @@ def create_app() -> Flask:
 			return jsonify({'error': 'Schedule not found'}), 404
 		return jsonify({'deleted': job_id})
 
+	# ── Capability run history (restore + export all) ─────────────────────
+
+	@app.route('/api/capability-runs', methods=['GET'])
+	def capability_runs_list():
+		from core.chat_store import get_chat_store
+		runs = get_chat_store().list_capability_runs(
+			request.args.get('capability') or None,
+			limit=int(request.args.get('limit') or 50),
+		)
+		return jsonify({'runs': runs})
+
+	@app.route('/api/capability-runs/<run_id>', methods=['GET'])
+	def capability_run_detail(run_id):
+		from core.chat_store import get_chat_store
+		run = get_chat_store().get_capability_run(run_id)
+		if run is None:
+			return jsonify({'error': 'Run not found'}), 404
+		return jsonify(run)
+
+	@app.route('/api/capability-runs/<run_id>/delete', methods=['POST'])
+	def capability_run_delete(run_id):
+		from core.chat_store import get_chat_store
+		if not get_chat_store().delete_capability_run(run_id):
+			return jsonify({'error': 'Run not found'}), 404
+		return jsonify({'deleted': run_id})
+
+	@app.route('/api/capability-runs/<run_id>/download', methods=['GET'])
+	def capability_run_download(run_id):
+		from core.chat_store import get_chat_store
+		run = get_chat_store().get_capability_run(run_id)
+		if run is None:
+			return jsonify({'error': 'Run not found'}), 404
+		payload = json.dumps(run.get('result'), indent=2, default=str)
+		return Response(payload, mimetype='application/json',
+		                headers={'Content-Disposition': f'attachment; filename="{run["capability"]}-{run_id}.json"'})
+
+	@app.route('/interactions')
+	def interactions_page():
+		return render_template('interactions.html')
+
 	# ── Run history ────────────────────────────────────────────────────────
 
 	@app.route('/api/history')
@@ -2492,6 +2549,7 @@ def create_app() -> Flask:
 					'status': 'success', 'elapsed': elapsed,
 					'ts': time.time(),
 				})
+				_record_run(cap_name, body, result, 'success', elapsed, 200)
 				# Emit tokens collected during generation (live if model streamed, post-hoc otherwise)
 				if token_buf:
 					for tok in token_buf:
