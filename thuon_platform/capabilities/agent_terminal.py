@@ -92,7 +92,8 @@ class AgentTerminal:
 	                     spec_first: bool | str | None = None,
 	                     spec_max_rounds: int | str | None = None,
 	                     spec_ready_threshold: float | str | None = None,
-	                     competitive_research_level: str | None = None) -> dict:
+	                     competitive_research_level: str | None = None,
+	                     domain_research_level: str | None = None) -> dict:
 		require_text(session_id=session_id)
 		rec = self.manager.update_settings(
 			session_id,
@@ -115,6 +116,7 @@ class AgentTerminal:
 			spec_max_rounds=None if spec_max_rounds is None else int(spec_max_rounds),
 			spec_ready_threshold=None if spec_ready_threshold is None else float(spec_ready_threshold),
 			competitive_research_level=competitive_research_level,
+			domain_research_level=domain_research_level,
 		)
 		return {'status': 'success', 'session': _summary(rec)}
 
@@ -182,6 +184,15 @@ class AgentTerminal:
 	def answer_intent_interview(self, session_id: str, answer: str = '') -> dict:
 		require_text(session_id=session_id)
 		return {'status': 'success', **self.manager.interview_answer(session_id, answer or '')}
+
+	def run_domain_research(self, session_id: str, level: str = '', force: bool = False) -> dict:
+		require_text(session_id=session_id)
+		rec = self.manager.run_domain_research(session_id, level=level or None, force=bool(force))
+		return {'status': 'success', 'research': rec}
+
+	def get_domain_research(self, session_id: str) -> dict:
+		require_text(session_id=session_id)
+		return {'status': 'success', 'research': self.manager.get_domain_research(session_id)}
 
 	def run_competitive_research(self, session_id: str, level: str = '', force: bool = False) -> dict:
 		require_text(session_id=session_id)

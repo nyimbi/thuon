@@ -385,6 +385,13 @@
             <option value="deep" selected>deep (~3m)</option>
             <option value="comprehensive">comprehensive (~5m)</option>
           </select></label>
+        <label>domain research
+          <select class="t-input" id="apDomainLevel" style="width:130px;padding:4px 6px;font-size:12px">
+            <option value="shallow">shallow (~10s)</option>
+            <option value="medium">medium (~1m)</option>
+            <option value="deep" selected>deep (~3m)</option>
+            <option value="comprehensive">comprehensive (~5m)</option>
+          </select></label>
         <label>supervisor model <input class="t-input" id="apSupModel" type="text" placeholder="active model" style="width:170px"></label>
         <button type="button" class="t-btn t-btn-secondary" id="apSave">Save</button>
         <span id="apStatus" style="color:var(--text-muted)"></span>
@@ -469,6 +476,7 @@
           <div class="term-panel-grid">
             <div style="grid-column:1/-1"><label for="inPhilosophy">Product philosophy — the category-defining belief &amp; design axioms (first, before features)</label>
               <textarea class="t-input" id="inPhilosophy" rows="2" placeholder="e.g. Event stream, not ledger: every fact is an immutable event; humans are exception handlers"></textarea></div>
+            <div><label for="inCustomers">Target customers — segments; buyer vs user vs payer</label><input class="t-input" id="inCustomers" type="text" placeholder="e.g. mid-size PSCs in Kenya; ops managers buy, guards use"></div>
             <div style="grid-column:1/-1"><label for="inGoal">Goal — the outcome, in one or two sentences</label>
               <textarea class="t-input" id="inGoal" rows="2" placeholder="e.g. Fix the failing checkout tests and leave the suite green"></textarea></div>
             <div><label for="inDeliverables">Deliverables</label><input class="t-input" id="inDeliverables" type="text" placeholder="code + test report"></div>
@@ -503,8 +511,10 @@
         <summary style="cursor:pointer;font-weight:650;color:var(--text-secondary)">Specification — iterative PRD until complete, then planning</summary>
         <div class="term-panel-body" style="margin-top:10px">
           <div id="specStatus" style="font-size:12.5px;color:var(--text-secondary)">No PRD yet. Ask the agent for a PRD (intent required); the supervisor critiques completeness each round (philosophy, competitive research, feature parity vs best-in-class, JTBD, pain points, TRIZ, innovation and a moat code alone cannot bridge) and every draft/critique is written to <code>docs/specs/</code> in the repo. Only a complete PRD proceeds to planning.</div>
+          <div id="domainResearchStatus" style="font-size:12px;color:var(--text-muted)">Domain research: not run yet — deep research (first principles, theory, customers) precedes everything.</div>
           <div id="specResearchStatus" style="font-size:12px;color:var(--text-muted)">Competitive research: not run yet — Thuon's deep-research capability runs it automatically before the PRD is drafted.</div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+            <button type="button" class="t-btn t-btn-secondary" id="domainResearchBtn" title="Run (or re-run) first-principles domain deep research now; spec requests reuse the cached report">Run domain research</button>
             <button type="button" class="t-btn t-btn-secondary" id="specResearchBtn" title="Run (or re-run) deep competitive research now; spec requests reuse the cached report">Run competitive research</button>
             <button type="button" class="t-btn t-btn-secondary" id="specRequest">Ask agent for a PRD</button>
             <button type="button" class="t-btn t-btn-primary" id="specApprove">Approve PRD &amp; develop plan</button>
@@ -928,7 +938,7 @@ function _renderInspector(s) {
     c.options.forEach(o => lines.push('  ' + o.index + ': ' + o.label + (o.highlighted ? ' ← highlighted' : '') + (c.choice_kind === 'checkbox' ? (o.checked ? ' [checked]' : ' [ ]') : '')));
   }
   if (_specCache) lines.push('PRD: ' + (_specCache.status || 'none') + ' · round ' + (_specCache.rounds || 0) + ' · score ' + (_specCache.last_score || 0) + (_specCache.spec_path ? ' · ' + _specCache.spec_path : ''));
-  if (_intentCache && _intentCache.goal) lines.push('intent: ' + String(_intentCache.goal).slice(0, 160) + ' · autonomy ' + (_intentCache.autonomy || 'standard'));
+  if (_intentCache && _intentCache.goal) lines.push('intent: ' + String(_intentCache.goal).slice(0, 160) + ' · autonomy ' + (_intentCache.autonomy || 'standard') + (_intentCache.customers ? ' · customers: ' + String(_intentCache.customers).slice(0, 80) : ''));
   else lines.push('intent: none set (supervisor cannot optimise beyond the immediate prompt)');
   if (_gitFor === s.id && _gitText) lines.push('', _gitText);
   el.textContent = lines.join('\n');
@@ -987,6 +997,7 @@ async function refreshScreen() {
       document.getElementById('apSpecRounds').value = s.spec_max_rounds != null ? s.spec_max_rounds : 4;
       document.getElementById('apSpecThreshold').value = s.spec_ready_threshold != null ? s.spec_ready_threshold : 0.8;
       if (s.competitive_research_level) document.getElementById('apCompLevel').value = s.competitive_research_level;
+      if (s.domain_research_level) document.getElementById('apDomainLevel').value = s.domain_research_level;
       document.getElementById('apLogPath').textContent = s.log_path || '';
       const logLink = document.getElementById('termLog');
       logLink.href = '/api/agent-terminals/' + s.id + '/log';
@@ -1023,7 +1034,7 @@ async function refreshScreen() {
     if (_supTs > _supLogLastTs) { _supLogLastTs = _supTs; loadSupervisorLog(); }
     const _planTs = Math.max(0, ...(s.events || []).filter(e => String(e.type || '').startsWith('plan')).map(e => e.ts || 0));
     if (_planTs > _planLastTs) { _planLastTs = _planTs; loadPlan(); }
-    const _specTs = Math.max(0, ...(s.events || []).filter(e => String(e.type || '').startsWith('spec') || String(e.type || '').startsWith('competitive')).map(e => e.ts || 0));
+    const _specTs = Math.max(0, ...(s.events || []).filter(e => String(e.type || '').startsWith('spec') || String(e.type || '').startsWith('competitive') || String(e.type || '').startsWith('domain')).map(e => e.ts || 0));
     if (_specTs > _specLastTs) { _specLastTs = _specTs; loadSpec(); }
     if (_gitFor !== s.id || _pollCount % 10 === 0) loadGitStatus(s);
     if (_compare.size) refreshCompare();
@@ -1280,6 +1291,7 @@ document.getElementById('apSave').addEventListener('click', async () => {
       spec_max_rounds: parseInt(document.getElementById('apSpecRounds').value || '4', 10),
       spec_ready_threshold: parseFloat(document.getElementById('apSpecThreshold').value || '0.8'),
       competitive_research_level: document.getElementById('apCompLevel').value,
+      domain_research_level: document.getElementById('apDomainLevel').value,
     }));
     status.textContent = 'Saved ✓';
     showToast('Autopilot settings saved', '✓');
@@ -1779,6 +1791,7 @@ let _intentCache = null;
 function _intentFields() {
   return {
     philosophy: document.getElementById('inPhilosophy').value.trim(),
+    customers: document.getElementById('inCustomers').value.trim(),
     goal: document.getElementById('inGoal').value.trim(),
     deliverables: document.getElementById('inDeliverables').value.trim(),
     constraints: document.getElementById('inConstraints').value.trim(),
@@ -1791,6 +1804,7 @@ function _fillIntent(it) {
   _intentCache = it || null;
   if (!it) return;
   document.getElementById('inPhilosophy').value = it.philosophy || '';
+  document.getElementById('inCustomers').value = it.customers || '';
   document.getElementById('inGoal').value = it.goal || '';
   document.getElementById('inDeliverables').value = it.deliverables || '';
   document.getElementById('inConstraints').value = it.constraints || '';
@@ -1830,7 +1844,7 @@ document.getElementById('intentDelete').addEventListener('click', async () => {
   try {
     await _j('/api/agent-terminals/' + _selected + '/intent/delete', _post({}));
     _intentCache = null;
-    ['inPhilosophy', 'inGoal', 'inDeliverables', 'inConstraints', 'inSuccess', 'inContext'].forEach(id => { document.getElementById(id).value = ''; });
+    ['inPhilosophy', 'inCustomers', 'inGoal', 'inDeliverables', 'inConstraints', 'inSuccess', 'inContext'].forEach(id => { document.getElementById(id).value = ''; });
     _intentSummary();
     showToast('Intent deleted', '✓');
   } catch (e) { showToast(e.message, '✗'); }
@@ -1841,6 +1855,7 @@ document.getElementById('intentKickoff').addEventListener('click', async () => {
   if (!f.goal) { showToast('Write the goal first (or run the interview)', '✗'); return; }
   const parts = [];
   if (f.philosophy) parts.push('Product philosophy: ' + f.philosophy);
+  if (f.customers) parts.push('Target customers: ' + f.customers);
   parts.push('Goal: ' + f.goal);
   if (f.deliverables) parts.push('Deliverables: ' + f.deliverables);
   if (f.constraints) parts.push('Constraints: ' + f.constraints);
@@ -2075,8 +2090,27 @@ async function loadSpec() {
            ((r.sources || []).length) + ' source(s)' + (r.path ? ' · ' + r.path : ''))
         : 'Competitive research: not run yet — Thuon deep research runs it automatically before drafting the PRD.';
     } catch (_) {}
+    try {
+      const dd = await _j('/api/agent-terminals/' + _selected + '/spec/domain-research');
+      const dr = dd.research;
+      document.getElementById('domainResearchStatus').textContent = dr
+        ? ('Domain research: ' + (dr.level || '') + ' · ' + (dr.status || '') + ' · ' +
+           ((dr.sources || []).length) + ' source(s)' + (dr.path ? ' · ' + dr.path : ''))
+        : 'Domain research: not run yet — deep research (first principles, theory, customers) precedes everything.';
+    } catch (_) {}
   } catch (_) {}
 }
+document.getElementById('domainResearchBtn').addEventListener('click', async () => {
+  if (!_selected) return;
+  const el = document.getElementById('domainResearchStatus');
+  el.textContent = 'Domain research running (deep-research capability)…';
+  try {
+    await _j('/api/agent-terminals/' + _selected + '/spec/domain-research', _post({
+      force: true, level: document.getElementById('apDomainLevel').value }));
+    showToast('Domain research started — status updates in this panel', '✓');
+    loadSpec();
+  } catch (e) { el.textContent = 'Domain research failed: ' + e.message; }
+});
 document.getElementById('specResearchBtn').addEventListener('click', async () => {
   if (!_selected) return;
   const el = document.getElementById('specResearchStatus');

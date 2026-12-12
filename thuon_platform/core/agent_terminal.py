@@ -105,6 +105,7 @@ class AgentTerminalManager:
 		self.spec_reviewer_fn = None  # injectable PRD reviewer for tests: fn(context)->dict
 		self._spec_reviewing: set[str] = set()
 		self.competitive_research_fn = None  # injectable: fn(rec, intent, level)->dict
+		self.domain_research_fn = None  # injectable: fn(rec, intent, level)->dict
 		self._comp_researching: set[str] = set()
 		self._supervisor_llm = None
 		self._supervisor_llm_model = ''
@@ -161,6 +162,7 @@ class AgentTerminalManager:
 				('spec_max_rounds', 'INTEGER NOT NULL DEFAULT 4'),
 				('spec_ready_threshold', 'REAL NOT NULL DEFAULT 0.8'),
 				('competitive_research_level', "TEXT NOT NULL DEFAULT 'deep'"),
+				('domain_research_level', "TEXT NOT NULL DEFAULT 'deep'"),
 			):
 				if col not in existing:
 					conn.execute(f'ALTER TABLE agent_sessions ADD COLUMN {col} {ddl}')
@@ -193,7 +195,7 @@ class AgentTerminalManager:
 				CREATE INDEX IF NOT EXISTS idx_supervisor_log ON supervisor_log(session_id, ts DESC);
 				CREATE TABLE IF NOT EXISTS session_intents (
 					session_id TEXT PRIMARY KEY, philosophy TEXT NOT NULL DEFAULT '',
-					goal TEXT NOT NULL DEFAULT '',
+					customers TEXT NOT NULL DEFAULT '', goal TEXT NOT NULL DEFAULT '',
 					deliverables TEXT NOT NULL DEFAULT '', constraints TEXT NOT NULL DEFAULT '',
 					success_criteria TEXT NOT NULL DEFAULT '', autonomy TEXT NOT NULL DEFAULT 'standard',
 					context TEXT NOT NULL DEFAULT '', transcript TEXT NOT NULL DEFAULT '[]',
@@ -220,6 +222,12 @@ class AgentTerminalManager:
 					spec_path TEXT NOT NULL DEFAULT '',
 					created_at REAL NOT NULL, updated_at REAL NOT NULL
 				);
+				CREATE TABLE IF NOT EXISTS domain_research (
+					session_id TEXT PRIMARY KEY, query TEXT NOT NULL DEFAULT '',
+					level TEXT NOT NULL DEFAULT 'deep', report TEXT NOT NULL DEFAULT '',
+					sources TEXT NOT NULL DEFAULT '[]', status TEXT NOT NULL DEFAULT '',
+					path TEXT NOT NULL DEFAULT '', created_at REAL NOT NULL, updated_at REAL NOT NULL
+				);
 				CREATE TABLE IF NOT EXISTS competitive_research (
 					session_id TEXT PRIMARY KEY, query TEXT NOT NULL DEFAULT '',
 					level TEXT NOT NULL DEFAULT 'deep', report TEXT NOT NULL DEFAULT '',
@@ -245,6 +253,8 @@ class AgentTerminalManager:
 			intent_cols = {r[1] for r in conn.execute("PRAGMA table_info(session_intents)").fetchall()}
 			if 'philosophy' not in intent_cols:
 				conn.execute("ALTER TABLE session_intents ADD COLUMN philosophy TEXT NOT NULL DEFAULT ''")
+			if 'customers' not in intent_cols:
+				conn.execute("ALTER TABLE session_intents ADD COLUMN customers TEXT NOT NULL DEFAULT ''")
 
 	# ── tmux primitive ────────────────────────────────────────────────────
 
@@ -308,7 +318,7 @@ class AgentTerminalManager:
 		        'supervisor_enabled, supervisor_threshold, supervisor_dry_run, supervisor_model, '
 		        'supervisor_proactive, plan_first, plan_max_rounds, plan_ready_threshold, '
 		        'spec_first, spec_max_rounds, spec_ready_threshold, competitive_research_level, '
-		        'created_at, updated_at')
+		        'domain_research_level, created_at, updated_at')
 		vals = [
 			record['id'], record['label'], record['kind'], json.dumps(record.get('command') or []),
 			json.dumps(record.get('resume_command') or []), record.get('cwd', ''), record.get('worktree_path', ''),
@@ -335,6 +345,7 @@ class AgentTerminalManager:
 			int(record.get('spec_max_rounds') if record.get('spec_max_rounds') is not None else 4),
 			float(record.get('spec_ready_threshold') if record.get('spec_ready_threshold') is not None else 0.8),
 			str(record.get('competitive_research_level') or 'deep'),
+			str(record.get('domain_research_level') or 'deep'),
 			float(record['created_at']), float(record['updated_at']),
 		]
 		ph = ', '.join('?' for _ in vals)
@@ -355,7 +366,8 @@ class AgentTerminalManager:
 	                   plan_max_rounds: int = 3, plan_ready_threshold: float = 0.75,
 	                   spec_first: bool = False, spec_max_rounds: int = 4,
 	                   spec_ready_threshold: float = 0.8,
-	                   competitive_research_level: str = 'deep') -> dict:
+	                   competitive_research_level: str = 'deep',
+	                   domain_research_level: str = 'deep') -> dict:
 		kind = (kind or 'shell').strip().lower()
 		if isinstance(command, str) and command.strip():
 			cmd = shlex.split(command)
@@ -427,6 +439,7 @@ class AgentTerminalManager:
 			'spec_max_rounds': max(1, int(4 if spec_max_rounds is None else spec_max_rounds)),
 			'spec_ready_threshold': min(1.0, max(0.0, float(0.8 if spec_ready_threshold is None else spec_ready_threshold))),
 			'competitive_research_level': (competitive_research_level or 'deep').strip().lower() or 'deep',
+			'domain_research_level': (domain_research_level or 'deep').strip().lower() or 'deep',
 			'last_output_at': now,
 			'created_at': now, 'updated_at': now,
 		}
@@ -749,7 +762,8 @@ class AgentTerminalManager:
 	                    spec_first: bool | None = None,
 	                    spec_max_rounds: int | None = None,
 	                    spec_ready_threshold: float | None = None,
-	                    competitive_research_level: str | None = None) -> dict:
+	                    competitive_research_level: str | None = None,
+	                    domain_research_level: str | None = None) -> dict:
 		rec = self._require(session_id)
 		updates: dict[str, object] = {}
 		if auto_continue is not None:
@@ -790,6 +804,8 @@ class AgentTerminalManager:
 			updates['spec_ready_threshold'] = min(1.0, max(0.0, float(spec_ready_threshold)))
 		if competitive_research_level is not None:
 			updates['competitive_research_level'] = str(competitive_research_level).strip().lower() or 'deep'
+		if domain_research_level is not None:
+			updates['domain_research_level'] = str(domain_research_level).strip().lower() or 'deep'
 		if updates:
 			assignments = ', '.join(f'{k} = ?' for k in updates)
 			with _LOCK, self._connect() as conn:
@@ -802,7 +818,7 @@ class AgentTerminalManager:
 	# prompt. An intent is extracted by interview (AI asks one question
 	# at a time) or filled in directly via the form.
 
-	_INTENT_FIELDS = ('philosophy', 'goal', 'deliverables', 'constraints', 'success_criteria', 'autonomy', 'context')
+	_INTENT_FIELDS = ('philosophy', 'customers', 'goal', 'deliverables', 'constraints', 'success_criteria', 'autonomy', 'context')
 	_AUTONOMIES = ('cautious', 'standard', 'autonomous')
 	_INTERVIEW_FIRST = ('In one or two sentences, what outcome should this agent achieve? '
 	                    'Describe the goal (the end state), not the steps.')
@@ -829,14 +845,15 @@ class AgentTerminalManager:
 		transcript_json = json.dumps(transcript if transcript is not None else (existing or {}).get('transcript') or [], default=str)
 		with _LOCK, self._connect() as conn:
 			conn.execute(
-				"""INSERT INTO session_intents(session_id, philosophy, goal, deliverables, constraints, success_criteria,
-				   autonomy, context, transcript, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-				   ON CONFLICT(session_id) DO UPDATE SET philosophy=excluded.philosophy, goal=excluded.goal,
+				"""INSERT INTO session_intents(session_id, philosophy, customers, goal, deliverables, constraints, success_criteria,
+				   autonomy, context, transcript, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+				   ON CONFLICT(session_id) DO UPDATE SET philosophy=excluded.philosophy, customers=excluded.customers,
+				   goal=excluded.goal,
 				   deliverables=excluded.deliverables,
 				   constraints=excluded.constraints, success_criteria=excluded.success_criteria,
 				   autonomy=excluded.autonomy, context=excluded.context, transcript=excluded.transcript,
 				   updated_at=excluded.updated_at""",
-				(session_id, clean['philosophy'], clean['goal'], clean['deliverables'], clean['constraints'],
+				(session_id, clean['philosophy'], clean['customers'], clean['goal'], clean['deliverables'], clean['constraints'],
 				 clean['success_criteria'], clean['autonomy'], clean['context'], transcript_json,
 				 now if existing is None else existing['created_at'], now))
 		return self.get_intent(session_id) or {}
@@ -893,13 +910,14 @@ class AgentTerminalManager:
 			'so a supervisor agent can later watch the agent and keep it progressing toward the user\'s goal.\n'
 			f"Session: {context['session']}\nInterview so far:\n{history or '(no answers yet)'}\n"
 			'Cover only what is missing, in this order: product philosophy (the category-defining belief and design '
-			'axioms — what this product refuses to be), primary goal/outcome, concrete deliverables, constraints and '
+			'axioms — what this product refuses to be), who exactly the customers are (segments; buyer vs user vs payer), '
+			'primary goal/outcome, concrete deliverables, constraints and '
 			'non-goals, how success will be recognised, and autonomy (cautious = ask before acting beyond routine '
 			'approvals; standard = routine approvals and list choices; autonomous = also propose next steps).\n'
 			'Ask exactly ONE short next question if anything important is still unclear. '
 			'When the answers are enough to act on, finish instead.\n'
 			'Reply with ONLY JSON: {"done":false,"question":"..."} or '
-			'{"done":true,"intent":{"philosophy":"...","goal":"...","deliverables":"...","constraints":"...","success_criteria":"...","autonomy":"cautious|standard|autonomous","context":"..."}}'
+			'{"done":true,"intent":{"philosophy":"...","customers":"...","goal":"...","deliverables":"...","constraints":"...","success_criteria":"...","autonomy":"cautious|standard|autonomous","context":"..."}}'
 		)
 		parsed = self._parse_supervisor_json(self._supervisor_llm.generate_text(prompt))
 		return parsed if isinstance(parsed, dict) else {}
@@ -944,43 +962,54 @@ class AgentTerminalManager:
 
 	_SPEC_MARKER = 'PRD_READY_FOR_REVIEW'
 	_SPEC_SECTIONS = (
-		'0) Product philosophy — FIRST, before features: the category-defining belief/inversion this product is built on, '
+		'0) Research foundation — from the domain deep-research report (docs/specs/, conducted before this PRD): '
+		'(a) the core problem from FIRST PRINCIPLES — what workers in this domain are fundamentally trying to achieve, '
+		'the inputs/constraints/physics/economics/incentives shaping it; (b) evidenced pain points with root causes; '
+		'(c) what has been tried, what worked, what failed and why, and what has NOT been tried; '
+		'(d) the THEORETICAL UNDERPINNINGS explicated — the relevant theory/science/principles and models, their '
+		'assumptions and limits, stated clearly enough that design choices can be derived from them; '
+		'(e) WHO THE CUSTOMERS ARE — segments, buyer vs user vs payer, scale and constraints. '
+		'Trace every claim in this section to the research report; do not invent evidence.\n'
+		'1) Product philosophy — FIRST, before features: the category-defining belief/inversion this product is built on, '
 		'numbered design axioms (falsifiable principles, e.g. "every fact is an immutable event"), and what this product '
 		'refuses to be. A reader must be able to state the philosophy back nontrivially and see its consequences.\n'
-		'1) Market context and DEEP COMPETITIVE RESEARCH — direct competitors, indirect alternatives, and the status quo '
+		'2) Market context and DEEP COMPETITIVE RESEARCH — direct competitors, indirect alternatives, and the status quo '
 		'(paper/Excel/manual). Include a feature-by-feature comparison, competitor intelligence (scale, pricing, known '
 		'weaknesses), and the gaps nobody serves. Identify the best-in-class leaders (top 2-3 per segment) and build a '
 		'FEATURE PARITY MATRIX against them: every material capability they offer must be listed and marked Adopt, Exceed, '
 		'or Waive (with a one-line rationale) — a silent omission is a completeness defect; parity-or-better with the best '
 		'in the business is the floor, not the goal. Cite sources with URLs; never invent statistics — mark unknowns as unknown.\n'
-		'2) Jobs to be done — per user segment: functional, emotional, and social jobs; the job map (trigger -> define -> '
+		'3) Jobs to be done — per user segment: functional, emotional, and social jobs; the job map (trigger -> define -> '
 		'locate -> execute -> evaluate); switching forces (push from the old way, pull toward this, anxiety, habit); '
 		'what "progress" means in the customer\'s own terms.\n'
-		'3) Pain points, evidenced — each pain with root cause, severity/frequency, and evidence (source or user signal); '
+		'4) Pain points, evidenced — each pain with root cause, severity/frequency, and evidence (source or user signal); '
 		'finish with a pain-point -> design-response traceability list so every pain maps to a requirement.\n'
-		'4) TRIZ analysis of the core problem — state the central contradiction (improving X worsens Y), the Ideal Final '
+		'5) TRIZ analysis of the core problem — state the central contradiction (improving X worsens Y), the Ideal Final '
 		'Result, resources already available in the system/environment, and 3-5 candidate inventive principles applied '
 		'(separation in time/space/condition, universality, dynamism, feedback, prior action, ...), ending with the '
 		'concrete design moves the contradiction resolution dictates.\n'
-		'5) Innovation and differentiation — what is genuinely novel versus table stakes, which competitive gaps and TRIZ '
+		'6) Innovation and differentiation — what is genuinely novel versus table stakes, which competitive gaps and TRIZ '
 		'results it exploits, candidate moats, and how each novelty claim will be validated. '
 		'The MOAT must be deep and wide and must NOT be bridgeable with just code: name each moat mechanism '
 		'(proprietary data/feedback loops, network effects, distribution partnerships, regulatory licences/accreditation, '
 		'exclusive integrations or data rights, brand/trust, workflow embedding and switching costs, operational know-how, '
 		'capital/complexity barriers), explain why a well-funded competitor copying the features still cannot close it, '
 		'estimate time/cost-to-bridge, and show how the moat compounds with usage. A feature list or "better AI" is not a moat.\n'
-		'6) Clear-eyed goals — goals and non-goals, tradeoffs consciously accepted, and what failure looks like '
+		'7) Clear-eyed goals — goals and non-goals, tradeoffs consciously accepted, and what failure looks like '
 		'(kill criteria: evidence that would prove the thesis wrong).\n'
-		'7) Users and actors, and what each needs\n'
-		'8) Functional requirements — numbered, testable statements (FR-1, FR-2, ...), each traceable to a job/pain above\n'
-		'9) Non-functional requirements (performance, security, reliability, UX)\n'
-		'10) Constraints and assumptions\n'
-		'11) Open questions — surface unknowns explicitly as TBD; do not hide them\n'
-		'12) Success metrics and acceptance criteria (how we will know it is done)\n'
-		'13) Scope boundaries, dependencies, and risks'
+		'8) Users and actors, and what each needs\n'
+		'9) Functional requirements — numbered, testable statements (FR-1, FR-2, ...), each traceable to a job/pain above\n'
+		'10) Non-functional requirements (performance, security, reliability, UX)\n'
+		'11) Constraints and assumptions\n'
+		'12) Open questions — surface unknowns explicitly as TBD; do not hide them\n'
+		'13) Success metrics and acceptance criteria (how we will know it is done)\n'
+		'14) Scope boundaries, dependencies, and risks'
 	)
 	# Sections the completeness gate requires (keyword evidence in the text).
 	_SPEC_REQUIRED = (
+		('first-principles domain research', ('first-principles', 'first principles')),
+		('theoretical underpinnings', ('theoretical underpinning', 'theoretical foundation', 'theory of')),
+		('target customers', ('target customer', 'customer segment', 'who the customer')),
 		('product philosophy', ('philosoph',)),
 		('competitive research', ('competitive', 'competitor')),
 		('best-in-class feature parity', ('feature parity', 'parity matrix', 'best-in-class', 'best in class')),
@@ -1006,6 +1035,92 @@ class AgentTerminalManager:
 
 	# ── Competitive deep research (Thuon capability, cached per session) ──
 
+	def get_domain_research(self, session_id: str) -> dict | None:
+		with self._connect() as conn:
+			row = conn.execute('SELECT * FROM domain_research WHERE session_id = ?',
+			                   (session_id,)).fetchone()
+		if row is None:
+			return None
+		d = dict(row)
+		try:
+			d['sources'] = json.loads(d.get('sources') or '[]')
+		except Exception:
+			d['sources'] = []
+		return d
+
+	def _domain_query(self, intent: dict) -> str:
+		return (
+			'Deep domain research to precede a product specification. Investigate from FIRST PRINCIPLES:\n'
+			f'Intent:\n{self._intent_text(intent)}\n'
+			'Answer, with cited sources for every factual claim (mark unknowns as unknown):\n'
+			'1) WHO are the workers/customers in this domain — segments, buyer vs user vs payer, scale, '
+			'constraints, and current working reality?\n'
+			'2) From first principles: what fundamental problem are these workers trying to solve? '
+			'Decompose to primitives: the outcome wanted, inputs, physical/economic/informational '
+			'constraints, incentives, and failure modes. Why is it hard?\n'
+			'3) Pain points with evidence: severity, frequency, cost, root causes, and who bears them.\n'
+			'4) What has been TRIED to solve this (products, features, processes, workarounds — including '
+			'failed or abandoned attempts), what worked, what did not and why, and what has NOT been tried.\n'
+			'5) THEORETICAL UNDERPINNINGS: the relevant theory/science/models/principles (domain science, '
+			'operations, economics, psychology, engineering) explicated clearly — assumptions, limits, and '
+			'what design choices they dictate.\n'
+			'6) Competitive landscape summary (direct, indirect, status quo) as input to a later deep-dive.'
+		)
+
+	def run_domain_research(self, session_id: str, level: str | None = None,
+	                        force: bool = False) -> dict:
+		rec = self._require(session_id)
+		intent = self.get_intent(session_id)
+		if not intent or not (intent.get('goal') or '').strip():
+			raise ValueError('record an intent first (Intent panel or interview)')
+		cached = self.get_domain_research(session_id)
+		if cached and not force:
+			return cached
+		lvl = str(level or rec.get('domain_research_level') or 'deep').strip().lower()
+		if lvl not in ('shallow', 'medium', 'deep', 'comprehensive', 'academic', 'phd', 'quick'):
+			lvl = 'deep'
+		query = self._domain_query(intent)
+		if self.domain_research_fn is not None:
+			result = self.domain_research_fn(rec, intent, lvl)
+		else:
+			from capabilities.deep_researcher import DeepResearcher
+			from core.ai_engine import OllamaModel
+			from core.search_engine import DuckDuckGoSearch
+			model = self._supervisor_model_for(rec)
+			researcher = DeepResearcher(OllamaModel(model_name=model or None), DuckDuckGoSearch())
+			result = researcher.research(query, level=lvl)
+		report, sources = self._format_competitive_report(
+			result if isinstance(result, dict) else {}, query, lvl,
+			title='Domain research (first principles)')
+		status = str((result or {}).get('status') or 'success') if isinstance(result, dict) else 'error'
+		path = ''
+		try:
+			path = self._write_spec_file(
+				rec, f'{self._plan_slug(rec)}-domain-research.md',
+				self._plan_file_header(rec, 'Domain research (first principles)',
+				                       [f'level: {lvl}', f'status: {status}']) + report + '\n')
+		except Exception:
+			path = ''
+		now = time.time()
+		with _LOCK, self._connect() as conn:
+			conn.execute(
+				"""INSERT INTO domain_research(session_id, query, level, report, sources, status,
+				   path, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+				   ON CONFLICT(session_id) DO UPDATE SET query=excluded.query, level=excluded.level,
+				   report=excluded.report, sources=excluded.sources, status=excluded.status,
+				   path=excluded.path, updated_at=excluded.updated_at""",
+				(session_id, query[:2000], lvl, report, json.dumps(sources, default=str), status,
+				 path, now if cached is None else cached['created_at'], now))
+		self._append_event(self.get_session(session_id) or rec, {
+			'type': 'domain_research_done', 'ts': now, 'level': lvl,
+			'path': path, 'sources': len(sources), 'status': status})
+		self.log_supervisor_decision(session_id, {
+			'action': 'domain_research', 'text': path, 'confidence': 1.0,
+			'reason': f'domain deep research ({lvl}) preceding specification',
+			'model': self._supervisor_model_for(rec), 'ts': now},
+			'sent' if status in ('success', 'degraded') else 'error')
+		return self.get_domain_research(session_id) or {}
+
 	def get_competitive_research(self, session_id: str) -> dict | None:
 		with self._connect() as conn:
 			row = conn.execute('SELECT * FROM competitive_research WHERE session_id = ?',
@@ -1019,8 +1134,11 @@ class AgentTerminalManager:
 			d['sources'] = []
 		return d
 
-	def _competitive_query(self, intent: dict) -> str:
+	def _competitive_query(self, intent: dict, domain_report: str = '') -> str:
 		parts = [f"Competitive landscape research for a product with this intent:\n{self._intent_text(intent)}"]
+		if domain_report:
+			parts.append('Domain research already conducted (build on it, do not redo domain basics):\n'
+			             + domain_report[:3000])
 		parts.append(
 			'Research direct competitors, indirect alternatives, and the status quo (manual/paper/Excel/spreadsheets). '
 			'For each: what it does, pricing if public, scale/reach, known weaknesses, and gaps nobody serves. '
@@ -1028,7 +1146,8 @@ class AgentTerminalManager:
 			'Cite every factual claim with a source URL; mark unknowns as unknown instead of guessing.')
 		return '\n'.join(parts)
 
-	def _format_competitive_report(self, result: dict, query: str, level: str) -> tuple[str, list]:
+	def _format_competitive_report(self, result: dict, query: str, level: str,
+	                               title: str = 'Competitive research') -> tuple[str, list]:
 		result = result if isinstance(result, dict) else {}
 		answer = str(result.get('answer') or result.get('summary') or result.get('report') or '')
 		sources_raw = result.get('sources') or []
@@ -1044,7 +1163,7 @@ class AgentTerminalManager:
 			for url in dict.fromkeys(re.findall(r'https?://[^\s)\]]+', answer)):
 				sources.append({'title': '', 'url': url.rstrip('.,')})
 		lines = [
-			f'# Competitive research (Thuon deep-research capability)', '',
+			f'# {title} (Thuon deep-research capability)', '',
 			f'- Level: {level} · Status: {result.get("status") or "success"}'
 			f' · Elapsed: {result.get("elapsed_seconds") or "?"}s',
 			f'- Query: {query}', '',
@@ -1074,7 +1193,8 @@ class AgentTerminalManager:
 		lvl = str(level or rec.get('competitive_research_level') or 'deep').strip().lower()
 		if lvl not in ('shallow', 'medium', 'deep', 'comprehensive', 'academic', 'phd', 'quick'):
 			lvl = 'deep'
-		query = self._competitive_query(intent)
+		_domain = self.get_domain_research(session_id)
+		query = self._competitive_query(intent, (_domain or {}).get('report') or '')
 		if self.competitive_research_fn is not None:
 			result = self.competitive_research_fn(rec, intent, lvl)
 		else:
@@ -1129,11 +1249,14 @@ class AgentTerminalManager:
 
 		def _work():
 			try:
+				# Domain research precedes competitive research.
+				if not self.get_domain_research(sid):
+					self.run_domain_research(sid)
 				self.run_competitive_research(sid)
 			except Exception as exc:
 				self.log_supervisor_decision(sid, {
 					'action': 'competitive_research', 'confidence': 0,
-					'reason': f'competitive research error: {exc}'[:300],
+					'reason': f'research error: {exc}'[:300],
 					'model': self._supervisor_model_for(rec), 'ts': time.time()}, 'error')
 			finally:
 				self._comp_researching.discard(sid)
@@ -1141,10 +1264,13 @@ class AgentTerminalManager:
 			try:
 				spec = self.get_spec(sid)
 				research = self.get_competitive_research(sid)
+				domain = self.get_domain_research(sid)
 				if spec and spec.get('status') == 'researching' and research:
 					intent = self.get_intent(sid)
 					self._dispatch_spec_request(self.get_session(sid) or rec, intent,
-					                            research.get('report') or '', source='after_competitive_research')
+					                            research.get('report') or '',
+					                            domain_report=(domain or {}).get('report') or '',
+					                            source='after_research')
 			except Exception:
 				pass
 
@@ -1199,7 +1325,16 @@ class AgentTerminalManager:
 		dest.write_text(content, encoding='utf-8')
 		return str(dest)
 
-	def _compose_spec_request(self, intent: dict | None, research_report: str = '') -> str:
+	def _compose_spec_request(self, intent: dict | None, research_report: str = '',
+	                          domain_report: str = '') -> str:
+		domain_section = ''
+		if domain_report:
+			domain_section = (
+				'\nDomain research ALREADY CONDUCTED for you by Thuon\'s deep-research capability '
+				'(full report in docs/specs/): ground the PRD\'s research-foundation, JTBD, pain-point, '
+				'and theory sections in it; do not invent worker problems or evidence not in it:\n'
+				+ domain_report[:6000] + '\n'
+			)
 		research_section = ''
 		if research_report:
 			research_section = (
@@ -1212,7 +1347,7 @@ class AgentTerminalManager:
 			'Write a PRD (product requirements document) for the work below. '
 			'Write the specification ONLY — do not implement anything yet.\n'
 			f'Intent:\n{self._intent_text(intent)}\n'
-			+ research_section +
+			+ domain_section + research_section +
 			'The PRD must contain these sections:\n'
 			+ self._SPEC_SECTIONS + '\n'
 			'Requirements must be testable statements an implementer could verify one by one. '
@@ -1221,7 +1356,7 @@ class AgentTerminalManager:
 		)
 
 	def _dispatch_spec_request(self, rec: dict, intent: dict, research_report: str = '',
-	                           source: str = 'manual') -> dict:
+	                           domain_report: str = '', source: str = 'manual') -> dict:
 		session_id = rec['id']
 		self._save_spec(session_id, status='drafting', rounds=0, critiques=[],
 		                current_spec='', last_score=0, last_verdict='', last_digest='')
@@ -1230,11 +1365,11 @@ class AgentTerminalManager:
 				rec, f'{self._plan_slug(rec)}-prd-request.md',
 				self._plan_file_header(rec, 'PRD request', [f'source: {source}'])
 				+ self._intent_text(intent) + '\n\n## Request sent to agent\n\n'
-				+ self._compose_spec_request(intent, research_report) + '\n')
+				+ self._compose_spec_request(intent, research_report, domain_report) + '\n')
 			self._save_spec(session_id, spec_path=path)
 		except Exception:
 			pass
-		out = self.prompt(session_id, self._compose_spec_request(intent, research_report), enter=True)
+		out = self.prompt(session_id, self._compose_spec_request(intent, research_report, domain_report), enter=True)
 		try:
 			digest = str(hash('\n'.join(self._plain_tail(out.get('scrollback') or '', 120))))
 			self._save_spec(session_id, last_digest=digest)
@@ -1242,7 +1377,7 @@ class AgentTerminalManager:
 			pass
 		self._append_event(self.get_session(session_id) or rec, {
 			'type': 'spec_requested', 'ts': time.time(), 'source': source,
-			'competitive_research': bool(research_report)})
+			'competitive_research': bool(research_report), 'domain_research': bool(domain_report)})
 		return self.get_spec(session_id) or {}
 
 	def request_spec(self, session_id: str, source: str = 'manual') -> dict:
@@ -1250,14 +1385,23 @@ class AgentTerminalManager:
 		intent = self.get_intent(session_id)
 		if not intent or not (intent.get('goal') or '').strip():
 			raise ValueError('record an intent first (Intent panel or interview)')
-		# Competitive analysis comes from Thuon's deep-research capability,
-		# run (once, cached) BEFORE the agent drafts the PRD.
+		# Deep research precedes everything: domain research first
+		# (first-principles, theory, customers), then competitive
+		# research — both cached, both written to docs/specs/.
+		domain = self.get_domain_research(session_id)
 		research = self.get_competitive_research(session_id)
-		if research:
-			return self._dispatch_spec_request(rec, intent, research.get('report') or '', source)
-		if self.competitive_research_fn is not None:
-			research = self.run_competitive_research(session_id)
-			return self._dispatch_spec_request(rec, intent, research.get('report') or '', source)
+		if domain and research:
+			return self._dispatch_spec_request(rec, intent, research.get('report') or '',
+			                                   domain_report=domain.get('report') or '', source=source)
+		if self.domain_research_fn is not None or self.competitive_research_fn is not None:
+			if not domain and self.domain_research_fn is not None:
+				domain = self.run_domain_research(session_id)
+			if not research and self.competitive_research_fn is not None:
+				research = self.run_competitive_research(session_id)
+			if domain or research:
+				return self._dispatch_spec_request(
+					rec, intent, (research or {}).get('report') or '',
+					domain_report=(domain or {}).get('report') or '', source=source)
 		self._save_spec(session_id, status='researching', rounds=0, critiques=[],
 		                current_spec='', last_score=0, last_verdict='', last_digest='')
 		self._append_event(self.get_session(session_id) or rec, {
@@ -1353,12 +1497,14 @@ class AgentTerminalManager:
 	def _decide_spec_review(self, rec: dict, spec_text: str, tail_lines: list[str]) -> dict:
 		intent = self.get_intent(rec['id'])
 		research = self.get_competitive_research(rec['id']) if rec.get('id') else None
+		domain = self.get_domain_research(rec['id']) if rec.get('id') else None
 		context = {
 			'session': {k: rec.get(k) for k in ('id', 'label', 'kind', 'cwd', 'branch', 'state')},
 			'intent': ({k: intent.get(k) for k in self._INTENT_FIELDS} if intent else None),
 			'spec': spec_text,
 			'round': int((self.get_spec(rec['id']) or {}).get('rounds') or 0) + 1,
 			'competitive_research': (research or {}).get('report') or '',
+			'domain_research': (domain or {}).get('report') or '',
 		}
 		if self.spec_reviewer_fn is not None:
 			return self._validate_spec_review(self.spec_reviewer_fn(context), rec, spec_text)
@@ -1372,6 +1518,9 @@ class AgentTerminalManager:
 			'Judge COMPLETENESS only; do not implement or rewrite it.\n'
 			f"Session: {context['session']}\nIntent:\n{self._intent_text(intent)}\n"
 			f'PRD (round {context["round"]}):\n---\n{spec_text[-8000:]}\n---\n'
+			+ (f'Domain deep-research report (Thuon capability — cross-check the PRD\'s first-principles problem, '
+			   f'worker pain points, prior attempts, theory, and customer claims against it; invented evidence is blocking):\n'
+			   f'---\n{context["domain_research"][:4000]}\n---\n' if context['domain_research'] else '')
 			+ (f'Deep-research competitive report (Thuon capability — cross-check the PRD\'s competitive claims '
 			   f'against it; invented competitors/prices or missing citations are blocking issues):\n'
 			   f'---\n{context["competitive_research"][:4000]}\n---\n' if context['competitive_research'] else '')
@@ -1570,7 +1719,7 @@ class AgentTerminalManager:
 		if not intent:
 			return '(no intent recorded)'
 		parts = []
-		for label, key in (('Product philosophy', 'philosophy'), ('Goal', 'goal'), ('Deliverables', 'deliverables'),
+		for label, key in (('Product philosophy', 'philosophy'), ('Target customers', 'customers'), ('Goal', 'goal'), ('Deliverables', 'deliverables'),
 		                   ('Constraints/non-goals', 'constraints'), ('Success', 'success_criteria'),
 		                   ('Context', 'context')):
 			if intent.get(key):
@@ -1910,7 +2059,8 @@ class AgentTerminalManager:
 	                  'max_auto_per_hour', 'initial_prompt', 'supervisor_enabled',
 	                  'supervisor_threshold', 'supervisor_dry_run', 'supervisor_model',
 	                  'supervisor_proactive', 'plan_first', 'plan_max_rounds', 'plan_ready_threshold',
-	                  'spec_first', 'spec_max_rounds', 'spec_ready_threshold', 'competitive_research_level')
+	                  'spec_first', 'spec_max_rounds', 'spec_ready_threshold', 'competitive_research_level',
+	                  'domain_research_level')
 
 	def sanitize_template_payload(self, payload: dict | None) -> dict:
 		out: dict[str, object] = {}

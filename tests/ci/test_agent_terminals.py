@@ -561,9 +561,11 @@ class TestIntentAndProactive:
 		rec = mgr.create_session(kind='shell', cwd=str(tmp_path))
 		assert mgr.get_intent(rec['id']) is None
 		saved = mgr.save_intent(rec['id'], {'goal': 'Ship it', 'autonomy': 'autonomous', 'constraints': 'no deploys',
-		                                   'philosophy': 'Verification is a computation, not a manual step'})
+		                                   'philosophy': 'Verification is a computation, not a manual step',
+		                                   'customers': 'release operators'})
 		assert saved['goal'] == 'Ship it' and saved['autonomy'] == 'autonomous'
 		assert saved['philosophy'].startswith('Verification is a computation')
+		assert saved['customers'] == 'release operators'
 		assert mgr.get_intent(rec['id'])['constraints'] == 'no deploys'
 		assert mgr.delete_intent(rec['id']) and mgr.get_intent(rec['id']) is None
 
@@ -754,6 +756,8 @@ class TestPlanLoop:
 class TestSpecLoop:
 	PRD_V1 = '## PRD\nProblem: checkout is broken.\nFR-1: The system shall echo hello.\nPRD_READY_FOR_REVIEW\n'
 	PRD_V2 = ('## PRD\n'
+	          '## Research foundation\nFirst-principles domain research: queued work waits on a single operator; constraints are time and attention.\n'
+	          'Theoretical underpinnings: queueing theory of the theory of constraints bottlenecks throughput. Target customers: release operators at mid-size firms.\n'
 	          '## Philosophy\nCategory-defining belief: verification is a computation, not a manual step. Axiom: every claim is checked.\n'
 	          '## Competitive research\nCompetitors: Alpha ($10/mo, https://alpha.example.com) and Beta (https://beta.example.com). Gap: no cited verification.\n'
 	          'Feature parity matrix: vs Alpha/Beta best-in-class leaders — every material feature marked Adopt/Exceed/Waive with rationale.\n'
@@ -776,6 +780,9 @@ class TestSpecLoop:
 		mgr.competitive_research_fn = lambda rec_, intent, lvl: {
 			'answer': 'Alpha lacks automated verification.', 'status': 'success',
 			'sources': [{'title': 'Alpha', 'url': 'https://alpha.example.com'}]}
+		mgr.domain_research_fn = lambda rec_, intent, lvl: {
+			'answer': 'Workers verify releases manually; queueing constraints dominate.',
+			'status': 'success', 'sources': [{'title': 'Domain paper', 'url': 'https://domain.example.com'}]}
 		mgr.spec_reviewer_fn = lambda ctx: decisions.pop(0)
 		mgr.plan_reviewer_fn = lambda ctx: {'verdict': 'ready', 'score': 0.95, 'issues': [], 'summary': 'ok'}
 		return mgr, runner, rec
@@ -821,7 +828,7 @@ class TestSpecLoop:
 		assert spec['status'] == 'drafting'  # revised, not approved
 		issues = ' '.join(spec['critiques'][-1]['issues'])
 		for needle in ('philosophy', 'TRIZ', 'jobs to be done', 'pain points', 'cited competitor',
-		               'feature parity', 'moat'):
+		               'feature parity', 'moat', 'first-principles', 'theoretical', 'target customers'):
 			assert needle.lower() in issues.lower(), needle
 		assert mgr.get_plan(rec['id']) is None
 
@@ -873,6 +880,9 @@ class TestSpecLoop:
 		mgr.competitive_research_fn = lambda rec_, intent, lvl: {
 			'answer': 'Alpha lacks automated verification.', 'status': 'success',
 			'sources': [{'title': 'Alpha', 'url': 'https://alpha.example.com'}]}
+		mgr.domain_research_fn = lambda rec_, intent, lvl: {
+			'answer': 'Workers verify releases manually; queueing constraints dominate.',
+			'status': 'success', 'sources': [{'title': 'Domain paper', 'url': 'https://domain.example.com'}]}
 		calls = []
 		mgr.supervisor_fn = lambda ctx: calls.append(ctx) or {'action': 'send_text', 'text': 'x', 'confidence': 0.99}
 		mgr.poll_once()
@@ -929,6 +939,68 @@ class TestCompetitiveResearch:
 		runner.pane_text = TestSpecLoop.PRD_V2
 		mgr.poll_once()
 		assert 'Alpha lacks' in seen.get('competitive_research', '')
+
+
+class TestDomainResearch:
+	def test_run_domain_research_caches_and_writes_file(self, tmp_path):
+		runner = _FakeRunner()
+		mgr = AgentTerminalManager(tmp_path / 'db.sqlite', runner=runner)
+		rec = mgr.create_session(kind='shell', cwd=str(tmp_path))
+		mgr.save_intent(rec['id'], {'goal': 'Verify releases', 'customers': 'operators'})
+		calls = []
+		def fn(rec_, intent, lvl):
+			calls.append(lvl)
+			return {'answer': 'From first principles, verification is a queueing problem.',
+			        'status': 'success',
+			        'sources': [{'title': 'Queueing paper', 'url': 'https://domain.example.com/q'}]}
+		mgr.domain_research_fn = fn
+		out = mgr.run_domain_research(rec['id'], level='shallow')
+		assert out['level'] == 'shallow' and len(out['sources']) == 1
+		assert 'first principles' in out['report'].lower()
+		assert out['path'].startswith(str(tmp_path / 'docs' / 'specs'))
+		assert 'queueing' in open(out['path']).read()
+		again = mgr.run_domain_research(rec['id'])
+		assert again['report'] == out['report'] and calls == ['shallow']
+		mgr.run_domain_research(rec['id'], force=True)
+		assert len(calls) == 2
+
+	def test_request_spec_runs_domain_before_competitive(self, tmp_path):
+		runner = _FakeRunner()
+		mgr = AgentTerminalManager(tmp_path / 'db.sqlite', runner=runner)
+		rec = mgr.create_session(kind='shell', cwd=str(tmp_path), supervisor_enabled=True, spec_first=True)
+		mgr.save_intent(rec['id'], {'goal': 'Verify releases', 'customers': 'operators'})
+		order = []
+		mgr.domain_research_fn = lambda r, i, l: (order.append('domain'),
+			{'answer': 'Domain: queueing dominates.', 'status': 'success',
+			 'sources': [{'title': 'D', 'url': 'https://domain.example.com'}]})[1]
+		mgr.competitive_research_fn = lambda r, i, l: (order.append('competitive'),
+			{'answer': 'Alpha lacks verification.', 'status': 'success',
+			 'sources': [{'title': 'A', 'url': 'https://alpha.example.com'}]})[1]
+		mgr.request_spec(rec['id'])
+		assert order == ['domain', 'competitive']
+		sent = ' '.join(' '.join(c) for c in runner.calls if 'send-keys' in c)
+		assert 'Domain research ALREADY CONDUCTED' in sent
+		assert 'queueing dominates' in sent
+		assert mgr.get_domain_research(rec['id']) is not None
+
+	def test_spec_review_context_includes_domain_research(self, tmp_path):
+		runner = _FakeRunner()
+		mgr = AgentTerminalManager(tmp_path / 'db.sqlite', runner=runner)
+		rec = mgr.create_session(kind='shell', cwd=str(tmp_path), supervisor_enabled=True, spec_first=True)
+		mgr.save_intent(rec['id'], {'goal': 'Verify releases'})
+		mgr.domain_research_fn = lambda r, i, l: {'answer': 'Domain: queueing dominates.',
+		                                          'status': 'success', 'sources': []}
+		mgr.competitive_research_fn = lambda r, i, l: {'answer': 'Alpha lacks verification.',
+		                                               'status': 'success', 'sources': []}
+		seen = {}
+		def reviewer(ctx):
+			seen.update(ctx)
+			return {'verdict': 'ready', 'score': 0.9, 'issues': [], 'summary': 'ok'}
+		mgr.spec_reviewer_fn = reviewer
+		mgr.request_spec(rec['id'])
+		runner.pane_text = TestSpecLoop.PRD_V2
+		mgr.poll_once()
+		assert 'queueing dominates' in seen.get('domain_research', '')
 
 
 class TestCapabilityWrapper:
@@ -1085,7 +1157,7 @@ class TestTerminalsPage:
 		               'id="panelIntent"', 'id="ivStart"', 'id="inGoal"', 'id="apProactive"', 'loadIntent',
 		               'id="panelPlan"', 'id="planRequest"', 'id="planApprove"', 'id="apPlanFirst"', 'loadPlan',
 		               'id="panelSpec"', 'id="specRequest"', 'id="specApprove"', 'id="apSpecFirst"', 'loadSpec',
-		               'id="inPhilosophy"'):
+		               'id="inPhilosophy"', 'id="domainResearchBtn"', 'id="inCustomers"', 'id="apDomainLevel"'):
 			assert marker in html, marker
 
 	def test_templates_rules_doctor_export_endpoints(self, tmp_path, monkeypatch):
@@ -1145,6 +1217,9 @@ class TestTerminalsPage:
 		get_agent_terminal_manager().competitive_research_fn = lambda rec_, intent, lvl: {
 			'answer': 'Alpha lacks automated verification.', 'status': 'success',
 			'sources': [{'title': 'Alpha', 'url': 'https://alpha.example.com'}]}
+		get_agent_terminal_manager().domain_research_fn = lambda rec_, intent, lvl: {
+			'answer': 'Workers verify releases manually; queueing constraints dominate.',
+			'status': 'success', 'sources': [{'title': 'Domain paper', 'url': 'https://domain.example.com'}]}
 		client = _create_test_app().test_client()
 		created = client.post('/api/agent-terminals', json={'label': 'Spec EP', 'kind': 'shell', 'cwd': str(tmp_path)})
 		sid = created.get_json()['id']
