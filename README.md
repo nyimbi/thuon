@@ -278,6 +278,8 @@ Edit files in-browser at `/settings/company` or directly on disk. The knowledge 
 
 ## Capabilities
 
+Every capability can be run from its form page, the chat bar (model tool-calling), the Python facade (`t.<name>(...)`), MCP (`thuon__<name>`), pipelines, schedules — and dragged onto the workflow builder canvas. To create your own, see [`docs/creating-capabilities.md`](docs/creating-capabilities.md) (prompt skills need no code; Python capabilities take ~10 minutes with the scaffolder).
+
 ### RFP & Proposals
 
 | Module | Description |

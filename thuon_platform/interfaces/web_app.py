@@ -2582,9 +2582,37 @@ def create_app() -> Flask:
 	def workflow_run():
 		body = request.get_json(force=True, silent=True) or {}
 		project_id = str(body.pop('_project_id', '') or body.pop('project_id', '') or '')
+		dry_run = bool(body.pop('dry_run', False) or body.pop('dry', False))
 		ordered, error = _workflow_ordered_steps(body)
 		if error:
 			return jsonify({'error': error}), 400
+		inputs = body.get('inputs') if isinstance(body.get('inputs'), dict) else {}
+		if dry_run:
+			# Validate + plan only: no capability executes, no AI calls are made.
+			plan: list[dict] = []
+			errors: list[str] = []
+			for s in ordered:
+				cfg = CAPABILITY_REGISTRY[s['capability']]
+				missing = [
+					p['name'] for p in cfg['params']
+					if p.get('required') and (s['params'].get(p['name']) in (None, '', []))
+				]
+				encoded = json.dumps(s['params'], default=str)
+				refs = sorted(set(re.findall(r'\{(?:steps|input)\.([^}]+)\}', encoded)))
+				if missing:
+					errors.append(f"{s['label']}: missing required params {', '.join(missing)}")
+				plan.append({
+					'name': s['name'], 'label': s['label'], 'capability': s['capability'],
+					'params': s['params'], 'missing_required': missing, 'references': refs,
+				})
+			return jsonify({
+				'dry_run': True,
+				'workflow': str(body.get('name') or 'visual_workflow'),
+				'valid': not errors,
+				'errors': errors,
+				'steps': plan,
+				'elapsed': 0,
+			})
 		spec = {
 			'name': str(body.get('name') or 'visual_workflow'),
 			'description': 'Built in the Thuon visual workflow IDE',

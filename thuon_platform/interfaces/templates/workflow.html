@@ -155,6 +155,7 @@
     <button type="button" class="wf-btn" id="wfDeleteSel" disabled>Delete selection</button>
     <span class="wf-spacer"></span>
     <button type="button" class="wf-btn primary" id="wfRun">▶ Run workflow</button>
+    <button type="button" class="wf-btn" id="wfDry" title="Validate and show the execution plan without running any capability (no AI calls)">▷ Dry run</button>
     <button type="button" class="wf-btn" id="wfZoomOut" title="Zoom out">−</button>
     <span class="wf-zoom-label" id="wfZoomLabel">100%</span>
     <button type="button" class="wf-btn" id="wfZoomIn" title="Zoom in">+</button>
@@ -557,15 +558,17 @@ document.addEventListener('keydown', e => {
 });
 
 /* ── Collect / run / save / load ───────────────────────────────────────── */
-function collect() {
-  const missingAll = [];
-  nodes.forEach(n => {
-    const missing = (_CAPS[n.capability].params || [])
-      .filter(p => p.required && (n.params[p.name] === undefined || n.params[p.name] === '' || (Array.isArray(n.params[p.name]) && !n.params[p.name].length)))
-      .map(p => n.label + ': ' + p.name);
-    missingAll.push(...missing);
-  });
-  if (missingAll.length) throw new Error('Missing required params — ' + missingAll.join('; '));
+function collect(strict) {
+  if (strict !== false) {
+    const missingAll = [];
+    nodes.forEach(n => {
+      const missing = (_CAPS[n.capability].params || [])
+        .filter(p => p.required && (n.params[p.name] === undefined || n.params[p.name] === '' || (Array.isArray(n.params[p.name]) && !n.params[p.name].length)))
+        .map(p => n.label + ': ' + p.name);
+      missingAll.push(...missing);
+    });
+    if (missingAll.length) throw new Error('Missing required params — ' + missingAll.join('; '));
+  }
   return nodes.map(n => ({ id: n.id, label: n.label, capability: n.capability, params: { ...n.params } }));
 }
 function summarize(result) {
@@ -577,26 +580,48 @@ function summarize(result) {
   return '✓ ' + keys.length + ' fields: ' + keys.slice(0, 4).join(', ');
 }
 
-async function runWorkflow() {
+async function runWorkflow(dry) {
+  dry = !!dry;
   let steps;
-  try { steps = collect(); }
+  try { steps = collect(!dry); }
   catch (err) { showToast(err.message, '✗'); return; }
   if (!steps.length) { showToast('Add at least one node', '✗'); return; }
-  const btn = document.getElementById('wfRun');
-  btn.disabled = true; btn.textContent = 'Running…';
+  const btn = document.getElementById(dry ? 'wfDry' : 'wfRun');
+  const oldLabel = btn.textContent;
+  btn.disabled = true; btn.textContent = dry ? 'Planning…' : 'Running…';
   const panel = document.getElementById('resultsPanel');
   const body = document.getElementById('resultsBody');
   panel.style.display = '';
-  body.innerHTML = '<p style="color:var(--text-muted)">Running workflow…</p>';
+  body.innerHTML = '<p style="color:var(--text-muted)">' + (dry ? 'Validating and planning (nothing will execute)…' : 'Running workflow…') + '</p>';
   try {
     let pid = null;
     try { pid = localStorage.getItem('thuon_project_id'); } catch (_) {}
     const r = await fetch('/api/workflow/run', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: document.getElementById('wfName').value, steps, edges, inputs: wfInputs, _project_id: pid || '' }),
+      body: JSON.stringify({ name: document.getElementById('wfName').value, steps, edges, inputs: wfInputs, _project_id: pid || '', dry_run: dry }),
     });
     const d = await r.json();
     if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
+    if (d.dry_run) {
+      nodes.forEach(n => {
+        const plan = (d.steps || []).find(s => s.name === slugify(n.label) || s.capability === n.capability);
+        n.output = 'dry-run ✓ would run ' + n.capability + ((plan && plan.missing_required && plan.missing_required.length) ? ' (missing: ' + plan.missing_required.join(', ') + ')' : '');
+        n.outputOk = !(plan && plan.missing_required && plan.missing_required.length);
+      });
+      renderNodes();
+      let h = '<p style="font-size:12.5px;margin-bottom:6px;color:' + (d.valid ? 'var(--green)' : 'var(--red)') + '">' +
+        (d.valid ? '✓ Dry run valid — nothing was executed, no AI calls made.' : '✗ Dry run found problems: ' + _esc((d.errors || []).join(' · '))) + '</p>';
+      (d.steps || []).forEach((s, i) => {
+        h += '<div class="wf-step-result"><h4 style="font-size:13px;margin-bottom:4px">' + (i + 1) + '. ' +
+          _esc(s.label) + ' <span style="color:var(--text-muted);font-weight:400">(' + _esc(s.capability) + ')' +
+          (s.missing_required && s.missing_required.length ? ' · <span style="color:var(--red)">missing: ' + _esc(s.missing_required.join(', ')) + '</span>' : '') +
+          (s.references && s.references.length ? ' · refs: {' + _esc(s.references.join('}, {')) + '}' : '') +
+          '</span></h4><pre class="rd-json" style="font-family:monospace;font-size:11.5px;background:var(--bg-elevated);border:1px solid var(--border);border-radius:8px;padding:10px 12px;overflow-x:auto">' +
+          _esc(JSON.stringify(s.params, null, 2)) + '</pre></div>';
+      });
+      body.innerHTML = h;
+      return;
+    }
     // Map results back onto nodes by slugified label.
     nodes.forEach(n => {
       const res = d.steps[slugify(n.label)] || d.steps[n.capability];
@@ -613,7 +638,7 @@ async function runWorkflow() {
   } catch (err) {
     body.innerHTML = '<p style="color:var(--red)">' + _esc(err.message) + '</p>';
   } finally {
-    btn.disabled = false; btn.textContent = '▶ Run workflow';
+    btn.disabled = false; btn.textContent = oldLabel;
   }
 }
 
@@ -688,7 +713,8 @@ document.getElementById('wfNew').addEventListener('click', () => {
   document.getElementById('resultsPanel').style.display = 'none';
   renderNodes(); renderInspector(); fitView();
 });
-document.getElementById('wfRun').addEventListener('click', runWorkflow);
+document.getElementById('wfRun').addEventListener('click', () => runWorkflow(false));
+document.getElementById('wfDry').addEventListener('click', () => runWorkflow(true));
 document.getElementById('wfSave').addEventListener('click', saveWorkflow);
 
 /* Starter chain so the canvas isn't empty on first visit */

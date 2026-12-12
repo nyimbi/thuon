@@ -84,6 +84,50 @@ class TestWorkflowRun:
 		})
 		assert resp.status_code == 400
 
+	def test_dry_run_validates_without_executing(self, tmp_path, monkeypatch):
+		monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
+		client = _create_test_app().test_client()
+		body = {
+			'name': 'dry_chain', 'dry_run': True,
+			'steps': [
+				{'id': 'a', 'label': 'First Calc', 'capability': 'calculator', 'params': {'expression': '20 + 22'}},
+				{'id': 'b', 'label': 'Second Calc', 'capability': 'calculator', 'params': {'expression': '{steps.first_calc.result} * 2'}},
+				{'id': 'c', 'label': 'Leads', 'capability': 'lead_discovery', 'params': {}},
+			],
+			'edges': [{'from': 'a', 'to': 'b'}],
+		}
+		with patch('core.pipeline_runner.PipelineRunner', side_effect=AssertionError('dry run must not execute')):
+			resp = client.post('/api/workflow/run', json=body)
+		assert resp.status_code == 200, resp.get_data(as_text=True)
+		d = resp.get_json()
+		assert d['dry_run'] is True
+		assert d['elapsed'] == 0
+		names = [s['name'] for s in d['steps']]
+		assert names.index('first_calc') < names.index('second_calc')  # edge order respected
+		assert set(names) == {'first_calc', 'second_calc', 'leads'}
+		assert d['valid'] is False  # lead_discovery is missing required params
+		leads = next(s for s in d['steps'] if s['name'] == 'leads')
+		assert 'offer_description' in leads['missing_required']
+		assert 'first_calc.result' in next(s for s in d['steps'] if s['name'] == 'second_calc')['references']
+
+
+class TestScaffoldScript:
+	def test_scaffold_generates_capability_and_snippets(self, tmp_path):
+		import subprocess
+		script = Path(__file__).resolve().parents[2] / 'thuon_platform' / 'scripts' / 'scaffold_capability.py'
+		out_dir = tmp_path / 'capabilities'
+		proc = subprocess.run(
+			[sys.executable, str(script), 'lead_scorer', 'Score inbound leads', '--method', 'score', '--out-dir', str(out_dir)],
+			capture_output=True, text=True, timeout=60,
+		)
+		assert proc.returncode == 0, proc.stderr
+		text = (out_dir / 'lead_scorer.py').read_text()
+		assert 'class LeadScorer' in text
+		assert 'def score(self, topic: str)' in text
+		assert '\t' in text  # tabs, per house style
+		assert 'CAPABILITY_REGISTRY' in proc.stdout
+		assert "'lead_scorer': {" in proc.stdout
+
 
 class TestWorkflowSaveLoad:
 	def test_save_load_roundtrip(self, tmp_path, monkeypatch):
@@ -115,7 +159,7 @@ class TestWorkflowPageAndPins:
 		monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
 		client = _create_test_app().test_client()
 		html = client.get('/workflow').get_data(as_text=True)
-		for marker in ('id="canvasWrap"', 'id="inspector"', 'id="edgeLayer"', 'id="wfRun"', 'lead_discovery'):
+		for marker in ('id="canvasWrap"', 'id="inspector"', 'id="edgeLayer"', 'id="wfRun"', 'id="wfDry"', 'lead_discovery'):
 			assert marker in html, marker
 		# No duplicated palette: capabilities come from the sidebar (draggable).
 		assert 'id="paletteList"' not in html
