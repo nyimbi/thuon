@@ -189,7 +189,17 @@ def _ollama_chat(endpoint: str, model: str, messages: list[dict], tools: list[di
 		timeout=300,
 	)
 	resp.raise_for_status()
-	return resp.json() or {}
+	payload = resp.json() or {}
+	try:
+		from core.ollama_usage import is_cloud_model, normalize_usage, record_usage
+		usage = normalize_usage(payload, model=model, source='chat_tools',
+		                        cloud=is_cloud_model(model, endpoint))
+		if usage:
+			payload['_usage'] = usage
+			record_usage(usage)
+	except Exception:
+		pass
+	return payload
 
 
 def stream_chat(
@@ -215,18 +225,29 @@ def stream_chat(
 	last_user = next((m['content'] for m in reversed(history) if m['role'] == 'user'), '')
 	names = shortlist_names(registry, last_user)
 	calls: list[dict] = []
+	usages: list[dict] = []
 
 	for _ in range(max_iterations):
 		payload = post(endpoint, model, history, build_tools(registry, names))
+		try:
+			from core.ollama_usage import extract_usage, is_cloud_model
+			usage = payload.get('_usage') or extract_usage(payload, model=model, source='chat_tools',
+			                                               cloud=is_cloud_model(model, endpoint))
+			if usage:
+				usages.append(usage)
+		except Exception:
+			pass
 		msg = payload.get('message') or {}
 		tool_calls = msg.get('tool_calls') or []
 		content = str(msg.get('content') or '').strip()
 		if not tool_calls:
+			from core.ollama_usage import aggregate_usage
 			yield {
 				'type': 'done',
 				'reply': content or 'I could not produce an answer for that request.',
 				'calls': calls,
 				'model': model,
+				'usage': aggregate_usage(usages),
 			}
 			return
 		history.append({'role': 'assistant', 'content': content, 'tool_calls': tool_calls})
@@ -281,9 +302,11 @@ def stream_chat(
 				'content': json.dumps(result, default=str)[:6000],
 			})
 
+	from core.ollama_usage import aggregate_usage
 	yield {
 		'type': 'done',
 		'reply': 'I stopped after several tool rounds — try narrowing the request, or ask me to continue.',
 		'calls': calls,
 		'model': model,
+		'usage': aggregate_usage(usages),
 	}

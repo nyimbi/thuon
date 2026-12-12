@@ -80,6 +80,8 @@ class OllamaModel(AIModel):
 		resolved_model = model_name or settings.get_setting('ollama.model', 'deepseek-r1')
 		resolved_url = base_url or settings.get_setting('ollama.endpoint', 'http://localhost:11434')
 		super().__init__(resolved_model)
+		self.base_url = resolved_url
+		self.last_usage: dict | None = None
 		from langchain_ollama import OllamaLLM
 		llm_kwargs: dict[str, Any] = {'model': resolved_model, 'base_url': resolved_url}
 		auth = _ollama_auth_kwargs()
@@ -87,8 +89,32 @@ class OllamaModel(AIModel):
 			llm_kwargs['client_kwargs'] = auth
 		self.llm = OllamaLLM(**llm_kwargs)
 
+	def _record(self, obj, source: str) -> dict | None:
+		from core.ollama_usage import extract_usage, is_cloud_model, record_usage
+		usage = extract_usage(obj, model=getattr(self, 'model_name', '') or '', source=source,
+		                      cloud=is_cloud_model(getattr(self, 'model_name', '') or '',
+		                                           getattr(self, 'base_url', '') or ''))
+		if usage:
+			self.last_usage = usage
+			record_usage(usage)
+		return usage
+
 	def generate_text(self, prompt: str, generation_parameters: dict = {}) -> str:
-		return self.llm.invoke(prompt)
+		# generate() (vs invoke) carries the LLMResult with Ollama's usage
+		# metrics; invoke() discards them. Fakes exposing only invoke()
+		# still work via the shape-mismatch fallback below.
+		try:
+			result = self.llm.generate([prompt])
+		except AttributeError:
+			return _content_to_text(self.llm.invoke(prompt))
+		try:
+			text = result.generations[0][0].text
+			if not isinstance(text, str):
+				raise TypeError('generation text is not str')
+		except (AttributeError, IndexError, KeyError, TypeError):
+			return _content_to_text(self.llm.invoke(prompt))
+		self._record(result, 'ollama_generate')
+		return text
 
 	def generate_stream(self, prompt: str):
 		"""Yield tokens as they are produced by the model."""
@@ -148,12 +174,23 @@ class OllamaVisionModel:
 		)
 		resolved_url = base_url or settings.get_setting('ollama.endpoint', 'http://localhost:11434')
 		self.model_name = resolved_model
+		self.base_url = resolved_url
+		self.last_usage: dict | None = None
 		from langchain_ollama import ChatOllama
 		llm_kwargs: dict[str, Any] = {'model': resolved_model, 'base_url': resolved_url}
 		auth = _ollama_auth_kwargs()
 		if auth:
 			llm_kwargs['client_kwargs'] = auth
 		self.llm = ChatOllama(**llm_kwargs)
+
+	def _record(self, response, source: str = 'vision') -> None:
+		from core.ollama_usage import extract_usage, is_cloud_model, record_usage
+		usage = extract_usage(response, model=getattr(self, 'model_name', '') or '', source=source,
+		                      cloud=is_cloud_model(getattr(self, 'model_name', '') or '',
+		                                           getattr(self, 'base_url', '') or ''))
+		if usage:
+			self.last_usage = usage
+			record_usage(usage)
 
 	# ── Core primitives ───────────────────────────────────────────────────
 
@@ -167,6 +204,7 @@ class OllamaVisionModel:
 			{'type': 'image_url', 'image_url': {'url': f'data:{mime};base64,{b64}'}},
 		])
 		response = self.llm.invoke([message])
+		self._record(response)
 		return _content_to_text(response)
 
 	def analyze_image(self, image_path: str, prompt: str) -> str:
@@ -287,6 +325,7 @@ class OllamaVisionModel:
 		# Text-only comparison after descriptions are extracted
 		from langchain_core.messages import HumanMessage
 		response = self.llm.invoke([HumanMessage(content=prompt)])
+		self._record(response)
 		text = _content_to_text(response)
 		try:
 			match = re.search(r'\{.*\}', text, re.DOTALL)
@@ -382,6 +421,15 @@ class LiteLLMModel(AIModel):
 		if self._api_key:
 			kwargs['api_key'] = self._api_key
 		resp = self._ll.completion(**kwargs)
+		try:
+			from core.ollama_usage import extract_usage, is_cloud_model, record_usage
+			usage = extract_usage(resp, model=self.model_name, source='litellm',
+			                      cloud=is_cloud_model(self.model_name, getattr(self, '_api_base', '') or ''))
+			if usage:
+				self.last_usage = usage
+				record_usage(usage)
+		except Exception:
+			pass
 		return resp.choices[0].message.content or ''
 
 	def generate_text(self, prompt: str, generation_parameters: dict = {}) -> str:

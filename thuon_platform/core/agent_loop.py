@@ -58,6 +58,9 @@ class AgentLoop:
 		model = model_name or settings.get_setting('ollama.chat_model') or settings.get_setting('ollama.model', 'qwen3.5:4b')
 		url = base_url or settings.get_setting('ollama.endpoint', 'http://localhost:11434')
 
+		self.model_name = model
+		self.base_url = url
+		self.last_usage: dict | None = None
 		self.llm = ChatOllama(model=model, base_url=url, temperature=temperature)
 		self.tools_by_name: dict[str, Any] = {t.name: t for t in tools}
 		self.llm_with_tools = self.llm.bind_tools(tools)
@@ -71,6 +74,7 @@ class AgentLoop:
 		messages.append(HumanMessage(content=query))
 
 		tool_calls_log: list[dict] = []
+		usages: list[dict] = []
 		start = time.time()
 
 		for iteration in range(self.max_iterations):
@@ -78,16 +82,30 @@ class AgentLoop:
 			# tool_calls, so the isinstance test below is what routes a plain
 			# message to the final-answer branch.
 			response: BaseMessage = self.llm_with_tools.invoke(messages)
+			try:
+				from core.ollama_usage import aggregate_usage, extract_usage, is_cloud_model, record_usage
+				usage = extract_usage(response, model=getattr(self, 'model_name', ''), source='agent_loop',
+				                      cloud=is_cloud_model(getattr(self, 'model_name', ''), getattr(self, 'base_url', '')))
+				if usage:
+					usages.append(usage)
+					record_usage(usage)
+			except Exception:
+				pass
 			messages.append(response)
 
 			if not isinstance(response, AIMessage) or not response.tool_calls:
 				# No tool calls — this is the final answer
+				from core.ollama_usage import aggregate_usage
+				total_usage = aggregate_usage(usages)
+				self.last_usage = total_usage
 				return {
 					'answer': _as_text(response.content),
 					'iterations': iteration + 1,
 					'tool_calls': tool_calls_log,
 					'elapsed_seconds': round(time.time() - start, 1),
 					'status': 'success',
+					'model': getattr(self, 'model_name', ''),
+					'usage': total_usage,
 				}
 
 			for call in response.tool_calls:
@@ -121,12 +139,17 @@ class AgentLoop:
 				last_content = m.content if isinstance(m.content, str) else str(m.content)
 				break
 
+		from core.ollama_usage import aggregate_usage
+		total_usage = aggregate_usage(usages)
+		self.last_usage = total_usage
 		return {
 			'answer': last_content,
 			'iterations': self.max_iterations,
 			'tool_calls': tool_calls_log,
 			'elapsed_seconds': round(time.time() - start, 1),
 			'status': 'max_iterations_reached',
+			'model': getattr(self, 'model_name', ''),
+			'usage': total_usage,
 			'warning': 'Agent hit the iteration limit before producing a final answer. '
 			           'Consider increasing max_iterations or simplifying the query.',
 		}

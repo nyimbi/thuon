@@ -1203,8 +1203,14 @@ async function checkHealth() {
     const ok = d.ollama === 'connected' || ollamaVal === 'connected' || ollamaVal === 'ok';
     dot.className = 'health-dot ' + (ok ? 'ok' : 'err');
     txt.textContent = ok ? (d.model ? String(d.model).split(':')[0] : 'Ollama') : 'Offline';
-    if (pill) pill.title = 'Ollama: ' + (ollamaVal || 'unknown') + ' · Model: ' + (d.model || '—') +
-      ' · ' + (d.capabilities_registered || '?') + ' capabilities — click to switch model';
+    if (pill) {
+      const u = d.ollama_usage;
+      pill.title = 'Ollama: ' + (ollamaVal || 'unknown') + ' · Model: ' + (d.model || '—') + (d.model_cloud ? ' ☁ cloud' : '') +
+        ' · ' + (d.capabilities_registered || '?') + ' capabilities' +
+        (u && u.events ? ' · ' + u.events + ' model calls · ' + (u.total_tokens || 0).toLocaleString() + ' tokens (' + (u.cloud_output_tokens || 0).toLocaleString() + ' cloud output) · ' + (u.avg_output_tok_per_sec || 0).toFixed(1) + ' tok/s' : '') +
+        ' — click to switch model';
+      if (ok && d.model) txt.textContent = String(d.model).split(':')[0] + (d.model_cloud ? ' ☁' : '');
+    }
   } catch(_) {
     dot.className = 'health-dot err';
     txt.textContent = 'Offline';

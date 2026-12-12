@@ -44,6 +44,8 @@
     <div class="stat-grid" id="usageStats"><div class="stat-card"><div class="stat-val">…</div><div class="stat-lbl">Loading</div></div></div>
     <h3 style="font-size:13px;margin-bottom:6px">Most-run capabilities</h3>
     <div id="usageTop"><p style="color:var(--text-muted);font-size:12.5px">Loading…</p></div>
+    <h3 style="font-size:13px;margin:14px 0 6px">Ollama token usage <span id="usageOllamaNote" style="font-weight:400;color:var(--text-muted);font-size:12px"></span></h3>
+    <div id="usageModels"><p style="color:var(--text-muted);font-size:12.5px">No Ollama usage recorded yet — make a chat or capability call.</p></div>
   </section>
 
   <section class="set-sec" id="mobile">
@@ -133,9 +135,18 @@
   const top = document.getElementById('usageTop');
   try {
     const d = await (await fetch('/api/usage')).json();
+    const ou = d.ollama || {};
+    const fmtN = n => (n || 0).toLocaleString();
     const cards = [
       [d.capability_runs_total, 'Capability runs (all time)'],
       [d.capability_runs_today, 'Runs today'],
+      [fmtN(ou.total_tokens), 'Ollama tokens (all time)'],
+      [fmtN(ou.output_tokens), 'Output tokens'],
+      [fmtN(ou.prompt_tokens), 'Prompt tokens'],
+      [fmtN(ou.cached_tokens) + ' (' + Math.round((ou.cache_hit_ratio || 0) * 100) + '%)', 'Prompt cache hits'],
+      [fmtN(ou.cloud_output_tokens), 'Cloud output tokens ☁'],
+      [(ou.avg_output_tok_per_sec || 0).toFixed(1) + ' tok/s', 'Avg output speed'],
+      [fmtN(ou.today_tokens), 'Ollama tokens today'],
       [d.projects, 'Projects'],
       [d.conversations, 'Conversations'],
       [d.artifacts, 'Artifacts'],
@@ -149,8 +160,18 @@
       ? '<table class="set-table">' + d.top_capabilities.map(t =>
           '<tr><td>' + _esc(t.capability) + '</td><td style="text-align:right">' + t.runs + ' runs</td></tr>').join('') + '</table>'
       : '<p style="color:var(--text-muted);font-size:12.5px">No runs recorded yet.</p>';
+    const byModel = ou.by_model || [];
+    document.getElementById('usageModels').innerHTML = byModel.length
+      ? '<table class="set-table"><tr><th>Model</th><th style="text-align:right">Calls</th><th style="text-align:right">Prompt</th><th style="text-align:right">Output</th><th style="text-align:right">Cached</th><th style="text-align:right">tok/s</th><th></th></tr>' +
+        byModel.map(m => '<tr><td>' + _esc(m.model || '—') + '</td><td style="text-align:right">' + m.events + '</td>' +
+          '<td style="text-align:right">' + fmtN(m.prompt_tokens) + '</td><td style="text-align:right">' + fmtN(m.output_tokens) + '</td>' +
+          '<td style="text-align:right">' + fmtN(m.cached_tokens) + '</td><td style="text-align:right">' + (m.output_tok_per_sec || 0).toFixed(1) + '</td>' +
+          '<td>' + (m.cloud ? '☁ cloud' : 'local') + '</td></tr>').join('') + '</table>'
+      : '<p style="color:var(--text-muted);font-size:12.5px">No Ollama usage recorded yet — make a chat or capability call.</p>';
+    const onEl = document.getElementById('usageOllamaNote');
+    if (onEl) onEl.textContent = ou.events ? ('· ' + ou.events + ' calls · ' + fmtN(ou.cloud_events) + ' cloud · ' + fmtN(ou.local_events) + ' local') : '';
     if (d.model) document.getElementById('usageNote').textContent =
-      'Active model: ' + d.model + '. ' + d.billing;
+      'Active model: ' + d.model + (d.model_cloud ? ' (cloud — usage billed by Ollama Cloud)' : ' (local)') + '. ' + d.billing;
   } catch (e) {
     grid.innerHTML = '<div class="stat-card"><div class="stat-val">—</div><div class="stat-lbl">Usage unavailable: ' + _esc(e.message) + '</div></div>';
   }

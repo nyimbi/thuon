@@ -2105,7 +2105,10 @@ def create_app() -> Flask:
 		except Exception:
 			stats['schedules_total'] = 0
 			stats['schedules_enabled'] = 0
+		from core.ollama_usage import is_cloud_model
 		stats['model'] = str(get_settings().get_setting('ollama.model', ''))
+		stats['model_cloud'] = is_cloud_model(stats['model'],
+		                                       str(get_settings().get_setting('ollama.endpoint', '')))
 		stats['billing'] = 'Local-first: Thuon does not bill per token. Cloud models are billed by their provider (e.g. your Ollama Cloud subscription); local models cost only electricity.'
 		return jsonify(stats)
 
@@ -2205,14 +2208,28 @@ def create_app() -> Flask:
 	def health():
 		svc = _get_services()
 		settings = get_settings()
+		from core.ollama_usage import is_cloud_model
+		_model_name = str(settings.get_setting('ollama.model', ''))
 		status = {
 			'status': 'ok',
 			'ollama': 'connected' if svc.get('ai_engine') else 'unavailable',
-			'model': str(settings.get_setting('ollama.model', '')),
+			'model': _model_name,
+			'model_cloud': is_cloud_model(_model_name, str(settings.get_setting('ollama.endpoint', ''))),
 			'postgres': 'connected' if svc.get('db_handler') else 'unavailable',
 			'weaviate': 'connected' if svc.get('rag_engine') else 'unavailable',
 			'capabilities_registered': len(CAPABILITY_REGISTRY),
 		}
+		try:
+			from core.chat_store import get_chat_store
+			_u = get_chat_store().ollama_usage_stats()
+			status['ollama_usage'] = {
+				'events': _u['events'], 'total_tokens': _u['total_tokens'],
+				'output_tokens': _u['output_tokens'], 'cloud_output_tokens': _u['cloud_output_tokens'],
+				'avg_output_tok_per_sec': _u['avg_output_tok_per_sec'],
+				'cache_hit_ratio': _u['cache_hit_ratio'],
+			}
+		except Exception:
+			status['ollama_usage'] = None
 		if 'text/html' in (request.headers.get('Accept') or ''):
 			return render_template('health.html', health=status)
 		return jsonify(status)

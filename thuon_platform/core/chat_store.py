@@ -132,6 +132,19 @@ class ChatStore:
 					created_at REAL NOT NULL
 				);
 				CREATE INDEX IF NOT EXISTS idx_capruns ON capability_runs(capability, created_at DESC);
+				CREATE TABLE IF NOT EXISTS ollama_usage_events (
+					id TEXT PRIMARY KEY, ts REAL NOT NULL, model TEXT NOT NULL DEFAULT '',
+					cloud INTEGER NOT NULL DEFAULT 0, source TEXT NOT NULL DEFAULT '',
+					prompt_eval_count INTEGER NOT NULL DEFAULT 0,
+					prompt_eval_cached_count INTEGER NOT NULL DEFAULT 0,
+					eval_count INTEGER NOT NULL DEFAULT 0,
+					total_duration_ns INTEGER NOT NULL DEFAULT 0,
+					load_duration_ns INTEGER NOT NULL DEFAULT 0,
+					prompt_eval_duration_ns INTEGER NOT NULL DEFAULT 0,
+					eval_duration_ns INTEGER NOT NULL DEFAULT 0
+				);
+				CREATE INDEX IF NOT EXISTS idx_ollama_usage_ts ON ollama_usage_events(ts DESC);
+				CREATE INDEX IF NOT EXISTS idx_ollama_usage_model ON ollama_usage_events(model, ts DESC);
 				"""
 			)
 
@@ -413,6 +426,98 @@ class ChatStore:
 
 	# ── Capability run history (restore stacks, export all) ───────────────
 
+	def record_ollama_usage(self, usage: dict) -> dict | None:
+		"""Persist one Ollama call's usage metrics (docs.ollama.com/api/usage)."""
+		if not usage:
+			return None
+		row_id = _new_id('usage')
+		now = time.time()
+		with _LOCK, self._connect() as conn:
+			conn.execute(
+				"""INSERT INTO ollama_usage_events
+				   (id, ts, model, cloud, source, prompt_eval_count, prompt_eval_cached_count,
+				    eval_count, total_duration_ns, load_duration_ns, prompt_eval_duration_ns, eval_duration_ns)
+				   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+				(row_id, now, str(usage.get('model') or '')[:200], 1 if usage.get('cloud') else 0,
+				 str(usage.get('source') or '')[:80],
+				 int(usage.get('prompt_eval_count') or 0), int(usage.get('prompt_eval_cached_count') or 0),
+				 int(usage.get('eval_count') or 0), int(usage.get('total_duration') or 0),
+				 int(usage.get('load_duration') or 0), int(usage.get('prompt_eval_duration') or 0),
+				 int(usage.get('eval_duration') or 0)),
+			)
+		return {'id': row_id, 'ts': now, **usage}
+
+	def ollama_usage_stats(self) -> dict:
+		"""Aggregates over recorded Ollama usage events (local + cloud split)."""
+		empty = {
+			'events': 0, 'prompt_tokens': 0, 'cached_tokens': 0, 'output_tokens': 0,
+			'total_tokens': 0, 'total_duration_s': 0.0, 'eval_duration_s': 0.0,
+			'avg_output_tok_per_sec': 0.0, 'cache_hit_ratio': 0.0,
+			'cloud_events': 0, 'cloud_prompt_tokens': 0, 'cloud_output_tokens': 0,
+			'local_events': 0, 'local_prompt_tokens': 0, 'local_output_tokens': 0,
+			'today_events': 0, 'today_tokens': 0, 'by_model': [], 'by_source': [], 'last_event': None,
+		}
+		try:
+			with self._connect() as conn:
+				def agg(where='', params=()):
+					row = conn.execute(
+						f"""SELECT COUNT(*), COALESCE(SUM(prompt_eval_count), 0),
+						           COALESCE(SUM(prompt_eval_cached_count), 0),
+						           COALESCE(SUM(eval_count), 0),
+						           COALESCE(SUM(total_duration_ns), 0),
+						           COALESCE(SUM(eval_duration_ns), 0)
+						    FROM ollama_usage_events {where}""", params).fetchone()
+					return row
+				row = agg()
+				if not row or not row[0]:
+					return empty
+				events, prompt, cached, output, total_ns, eval_ns = (int(x or 0) for x in row)
+				cloud = agg('WHERE cloud = 1')
+				local = agg('WHERE cloud = 0')
+				start_of_day = time.time() - (time.time() % 86400)
+				today = agg('WHERE ts >= ?', (start_of_day,))
+				by_model = conn.execute(
+					"""SELECT model, cloud, COUNT(*) AS events,
+					          COALESCE(SUM(prompt_eval_count), 0) AS prompt_tokens,
+					          COALESCE(SUM(prompt_eval_cached_count), 0) AS cached_tokens,
+					          COALESCE(SUM(eval_count), 0) AS output_tokens,
+					          COALESCE(SUM(total_duration_ns), 0) AS total_ns,
+					          COALESCE(SUM(eval_duration_ns), 0) AS eval_ns
+					   FROM ollama_usage_events GROUP BY model, cloud
+					   ORDER BY (prompt_tokens + output_tokens) DESC LIMIT 12"""
+				).fetchall()
+				by_source = conn.execute(
+					'SELECT source, COUNT(*) AS events FROM ollama_usage_events GROUP BY source ORDER BY events DESC'
+				).fetchall()
+				last = conn.execute(
+					'SELECT * FROM ollama_usage_events ORDER BY ts DESC LIMIT 1').fetchone()
+			def _tps(tokens, ns, total_ns=0):
+				effective = ns or total_ns
+				return round(tokens / (effective / 1e9), 2) if effective else 0.0
+			return {
+				'events': events, 'prompt_tokens': prompt, 'cached_tokens': cached,
+				'output_tokens': output, 'total_tokens': prompt + output,
+				'total_duration_s': round(total_ns / 1e9, 3), 'eval_duration_s': round(eval_ns / 1e9, 3),
+				'avg_output_tok_per_sec': _tps(output, eval_ns, total_ns),
+				'cache_hit_ratio': round(cached / prompt, 4) if prompt else 0.0,
+				'cloud_events': int(cloud[0] or 0), 'cloud_prompt_tokens': int(cloud[1] or 0),
+				'cloud_output_tokens': int(cloud[3] or 0),
+				'local_events': int(local[0] or 0), 'local_prompt_tokens': int(local[1] or 0),
+				'local_output_tokens': int(local[3] or 0),
+				'today_events': int(today[0] or 0),
+				'today_tokens': int(today[1] or 0) + int(today[3] or 0),
+				'by_model': [{
+					'model': r[0], 'cloud': bool(r[1]), 'events': int(r[2]), 'prompt_tokens': int(r[3]),
+					'cached_tokens': int(r[4]), 'output_tokens': int(r[5]),
+					'total_tokens': int(r[3]) + int(r[5]), 'total_duration_s': round(int(r[6]) / 1e9, 3),
+					'output_tok_per_sec': _tps(int(r[5]), int(r[7]), int(r[6])),
+				} for r in by_model],
+				'by_source': [{'source': r[0], 'events': int(r[1])} for r in by_source],
+				'last_event': dict(last) if last else None,
+			}
+		except Exception:
+			return empty
+
 	def usage_stats(self) -> dict:
 		"""Aggregate counts for the Settings → Usage view."""
 		start_of_day = time.time() - (time.time() % 86400)
@@ -433,6 +538,7 @@ class ChatStore:
 				'artifacts': count('SELECT COUNT(*) FROM artifacts'),
 				'attachments': count('SELECT COUNT(*) FROM attachments'),
 				'attachments_bytes': att_bytes or 0,
+				'ollama': self.ollama_usage_stats(),
 			}
 
 	def record_capability_run(self, capability: str, params: dict, result, status: str = 'success',
