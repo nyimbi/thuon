@@ -51,7 +51,7 @@ User job: ask anything, get tool-backed answers, resume work.
 17. **[next]** Rename conversation inline (double-click title).
 18. **[next]** Pin conversations; archive finished ones.
 19. **[next]** Schedule quick-add from any artifact/run ("remind me / re-run daily").
-20. **[next]** Keyboard: ↑ in empty composer recalls last prompt.
+20. **[now]** Keyboard: ↑ in empty composer recalls last prompt.
 21. **[now]** Focus composer on `/` when not typing.
 
 ## Capability page (`capability.html`)
@@ -112,13 +112,13 @@ User job: compose and run multi-capability pipelines visually.
 4. **[x]** Topological execution with per-node status.
 5. **[now]** ⌘K jumps to pipelines/capabilities; scale helps dense canvases.
 6. **[now]** Auto-layout button for messy graphs.
-7. **[next]** Mini-map for large canvases.
+7. **[now]** Mini-map for large canvases.
 8. **[now]** Undo/redo (Ctrl+Z) for node edits.
 9. **[next]** Duplicate node; copy/paste subgraph.
 10. **[next]** Validation panel listing unwired inputs before run.
 11. **[next]** Saved templates gallery with preview.
 12. **[next]** Run-from-node (execute downstream only).
-13. **[next]** Export canvas as PNG and YAML from the toolbar.
+13. **[now]** Export canvas as PNG and YAML from the toolbar.
 14. **[next]** Keyboard: Delete removes selected node; arrows nudge.
 15. **[next]** Sample starter workflows (blog, RFP) one-click load.
 16. **[next]** Per-node run history sparkline.
@@ -160,9 +160,9 @@ User job: supply inputs, watch steps, resume failures.
 3. **[now]** Shared: ⌘K, scale, toasts, skip link, reduced motion.
 4. **[next]** ⌘Enter to start run.
 5. **[next]** Per-step expand/collapse output; copy step output.
-6. **[next]** Retry-from-step button on failure.
+6. **[now]** Retry-from-step button on failure.
 7. **[next]** Progress persistence note ("safe to close; resume below").
-8. **[next]** Download full run bundle (.zip/.md).
+8. **[now]** Download full run bundle (.zip/.md).
 9. **[next]** Ask-chat-about-this-step on each output.
 10. **[next]** Estimated remaining time per step.
 11. **[next]** Cancel run with confirm; partial results kept.
@@ -282,14 +282,14 @@ User job: see time commitments and deadlines at a glance.
 2. **[now]** Shared layer (⌘K to tasks/RFPs, scale, focus outlines).
 3. **[now]** Click a day → add-event prefilled with that date.
 4. **[now]** Today button + `t` key; keyboard month navigation.
-5. **[next]** Week agenda view toggle.
+5. **[now]** Week agenda view toggle.
 6. **[next]** Event edit/delete inline (API exists).
 7. **[next]** Overdue/deadline color coding; RFP deadlines distinct.
 8. **[next]** Mini upcoming-list sidebar (next 7 days).
 9. **[now]** Search events by title.
 10. **[next]** Event → open linked RFP/task in one click.
-11. **[next]** Drag events between days.
-12. **[next]** Print month view.
+11. **[now]** Drag events between days.
+12. **[now]** Print month view.
 13. **[next]** "No events" encouraging empty state with add CTA.
 14. **[next]** Time-of-day blocks in day popover.
 15. **[next]** Export .ics.
@@ -329,10 +329,10 @@ User job: inspect and curate what Thuon remembers.
 1. **[x]** User facts + memory facts: add fact, save all.
 2. **[x]** Episode search; one-click consolidation run.
 3. **[now]** Shared layer.
-4. **[next]** Delete/forget a single fact (not just overwrite).
+4. **[now]** Delete/forget a single fact (not just overwrite).
 5. **[next]** Edit fact inline with save/cancel.
 6. **[next]** Fact source/date shown ("learned 3d ago from chat").
-7. **[next]** Search across facts too, not only episodes.
+7. **[now]** Search across facts too, not only episodes.
 8. **[next]** Group episodes by day with counts.
 9. **[next]** Consolidation preview: what will merge/disappear, confirm step.
 10. **[now]** Undo last consolidation (snapshot restore).
@@ -342,7 +342,7 @@ User job: inspect and curate what Thuon remembers.
 14. **[now]** Keyboard: Enter adds fact in the fact inputs.
 15. **[now]** Duplicate detection hint on add.
 16. **[now]** Character/token budget meter per memory type.
-17. **[next]** "Ask memory" quick box: what does Thuon know about X?
+17. **[now]** "Ask memory" quick box: what does Thuon know about X?
 18. **[next]** Link episode → conversation it came from.
 19. **[next]** Sort facts alphabetically / recency toggle.
 20. **[next]** aria-live confirmation when a fact is saved.
@@ -412,8 +412,8 @@ User job: teach Thuon about the company, correctly.
 12. **[next]** Attach example docs (upload) alongside typed answers.
 13. **[next]** Chat-interview resume: "continue where you left off" banner.
 14. **[next]** Tone picker previews a sample paragraph in the chosen voice.
-15. **[next]** Export KB bundle (.zip) for backup/migration.
-16. **[next]** Freshness stamps: "updated 12d ago" per file, stale-file nudge.
+15. **[now]** Export KB bundle (.zip) for backup/migration.
+16. **[now]** Freshness stamps: "updated 12d ago" per file, stale-file nudge.
 17. **[next]** Keyboard: Ctrl+S saves section without leaving the page.
 18. **[next]** Validation: empty required sections listed before generate.
 19. **[next]** Contribute form: success state with "what happens next" + queue position.

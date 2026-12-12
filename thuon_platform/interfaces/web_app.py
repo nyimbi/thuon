@@ -3988,10 +3988,37 @@ def create_app() -> Flask:
 		content  = profile.get_file(selected) if selected else ''
 		stats = {f: file_status(profile.get_file(f)) for f in files}
 		stub_count = sum(1 for s in stats.values() if s != 'filled')
+		mtimes = {}
+		for f in files:
+			try:
+				mtimes[f] = (profile._dir / f).stat().st_mtime
+			except Exception:
+				pass
 		return render_template('company_settings.html',
 		                       files=files, selected=selected, content=content,
 		                       guides=KB_GUIDES, guide=KB_GUIDES.get(selected),
-		                       file_stats=stats, stub_count=stub_count)
+		                       file_stats=stats, stub_count=stub_count,
+		                       file_mtimes=mtimes)
+
+	@app.route('/settings/company/export.zip')
+	def company_kb_export():
+		import io
+		import zipfile
+
+		from flask import send_file
+
+		from core.company_profile import get_company_profile
+
+		profile = get_company_profile()
+		buf = io.BytesIO()
+		with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as zf:
+			for f in profile.list_files():
+				p = profile._dir / f
+				if p.is_file():
+					zf.writestr(f, p.read_text(encoding='utf-8', errors='replace'))
+		buf.seek(0)
+		return send_file(buf, mimetype='application/zip',
+		                 as_attachment=True, download_name='thuon-company-kb.zip')
 
 	@app.route('/api/settings/company/extract', methods=['POST'])
 	def company_extract():

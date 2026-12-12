@@ -41,6 +41,12 @@
 
 .event-row { display:flex; align-items:flex-start; gap:10px; padding:8px; border-radius:var(--r-md); transition:background .12s; cursor:default; }
 .event-row:hover { background:var(--bg-elevated); }
+.event-row[draggable="true"] { cursor: grab; }
+.cal-day.drop-target { outline: 2px dashed var(--accent); outline-offset: -4px; }
+@media print {
+  .sidebar, .topbar, #scrollNav, .cal-nav, .add-event-form, #calSearch { display: none !important; }
+  body { background: #fff; }
+}
 .event-icon { font-size:14px; width:20px; flex-shrink:0; text-align:center; }
 .event-info { flex:1; min-width:0; }
 .event-title { font-size:12.5px; font-weight:600; color:var(--text-primary); line-height:1.3; }
@@ -58,6 +64,8 @@
     <p>{{ upcoming_count }} upcoming events in next 30 days</p>
   </div>
   <div style="display:flex;gap:10px">
+    <button class="t-btn t-btn-secondary" id="calAgendaBtn" aria-pressed="false" title="Show only the next 7 days in the panel">Agenda · 7d</button>
+    <button class="t-btn t-btn-secondary" onclick="window.print()" title="Print this month">Print</button>
     <button class="t-btn t-btn-ghost" onclick="syncRfp()">Sync RFP Deadlines</button>
     <button class="t-btn t-btn-primary" onclick="document.getElementById('add-event').scrollIntoView({behavior:'smooth'})">+ Add Event</button>
   </div>
@@ -107,7 +115,7 @@
       <div class="upcoming-head" style="color:var(--red)">⚠ Overdue / Past</div>
       <div class="upcoming-body">
         {% for ev in overdue_events[:5] %}
-        <div class="event-row">
+        <div class="event-row" draggable="true" data-ev-id="{{ ev.id }}" title="Drag onto a calendar day to reschedule">
           <div class="event-icon">{{ ev._type_meta.icon }}</div>
           <div class="event-info">
             <div class="event-title">{{ ev.title }}</div>
@@ -126,7 +134,7 @@
       <div class="upcoming-body">
         {% for ev in upcoming %}
         {% set days_until = (ev.date | todelta) %}
-        <div class="event-row">
+        <div class="event-row" draggable="true" data-ev-id="{{ ev.id }}" data-days="{{ days_until }}" title="Drag onto a calendar day to reschedule">
           <div class="event-icon">{{ ev._type_meta.icon }}</div>
           <div class="event-info">
             <div class="event-title">{{ ev.title }}</div>
@@ -205,6 +213,20 @@ function renderCalendar(year, month) {
     if (evs.length) d.title = evs.map(e=>e.title).join(', ');
     d.style.cursor = 'pointer';
     d.addEventListener('click', () => pickDay(dateStr));
+    d.addEventListener('dragover', e => { e.preventDefault(); d.classList.add('drop-target'); });
+    d.addEventListener('dragleave', () => d.classList.remove('drop-target'));
+    d.addEventListener('drop', async e => {
+      e.preventDefault(); d.classList.remove('drop-target');
+      const evId = e.dataTransfer.getData('text/plain');
+      if (!evId) return;
+      const r = await fetch('/api/events/' + evId, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ date: dateStr }),
+      });
+      const out = await r.json().catch(() => ({}));
+      if (r.ok && !out.error) { showToast('Event moved to ' + dateStr, '✓'); setTimeout(() => location.reload(), 500); }
+      else showToast(out.error || 'Could not move event', '✕');
+    });
     grid.appendChild(d);
   }
   // Next month filler
@@ -284,6 +306,21 @@ _cs?.addEventListener('input', applyCalSearch);
 _cs?.addEventListener('keydown', e => { if (e.key === 'Escape') { _cs.value = ''; applyCalSearch(); } });
 document.getElementById('ev-title')?.addEventListener('keydown', e => {
   if (e.key === 'Enter') addEvent();
+});
+let _agenda7 = false;
+document.getElementById('calAgendaBtn')?.addEventListener('click', e => {
+  _agenda7 = !_agenda7;
+  e.currentTarget.setAttribute('aria-pressed', _agenda7 ? 'true' : 'false');
+  e.currentTarget.style.borderColor = _agenda7 ? 'var(--accent)' : '';
+  e.currentTarget.style.color = _agenda7 ? 'var(--accent)' : '';
+  document.querySelectorAll('.event-row[data-days]').forEach(r => {
+    const d = parseInt(r.dataset.days || '999', 10);
+    r.style.display = (!_agenda7 || d <= 7) ? '' : 'none';
+  });
+  showToast(_agenda7 ? 'Agenda: next 7 days only' : 'Showing next 30 days', '📅');
+});
+document.querySelectorAll('.event-row[draggable="true"]').forEach(r => {
+  r.addEventListener('dragstart', e => { e.dataTransfer.setData('text/plain', r.dataset.evId || ''); });
 });
 </script>
 {% endblock %}

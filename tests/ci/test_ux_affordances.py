@@ -167,6 +167,54 @@ def test_fourth_tranche_affordances():
     assert '#chatInput' in base
 
 
+def test_fifth_tranche_affordances():
+    cal = _tpl('calendar.html')
+    for marker in ('calAgendaBtn', 'data-days', 'drop-target', '@media print', 'window.print'):
+        assert marker in cal, marker
+    wf = _tpl('workflow.html')
+    for marker in ('wfMinimap', 'wfPng', '_renderMinimap'):
+        assert marker in wf, marker
+    pipe = _tpl('pipeline_run.html')
+    for marker in ('pipeResumeBtn', 'pipeDlBtn', '/resume'):
+        assert marker in pipe, marker
+    mem = _tpl('memory.html')
+    for marker in ('fact-list', 'renderFacts', 'ask-memory'):
+        assert marker in mem, marker
+    home = _tpl('index.html')
+    assert 'thuon_last_prompt' in home and 'ArrowUp' in home
+    company = _tpl('company_settings.html')
+    for marker in ('kb-fresh', 'export.zip'):
+        assert marker in company, marker
+
+
+def test_company_kb_export_zip_and_freshness(tmp_path):
+    import io
+    import os
+    import sys
+    import zipfile
+    from unittest.mock import MagicMock, patch
+
+    sys.path.insert(0, str(ROOT / 'thuon_platform'))
+    with patch('interfaces.web_app.OllamaModel', return_value=MagicMock(generate_text=lambda *a, **k: '{}')), \
+         patch('interfaces.web_app.DuckDuckGoSearch', return_value=MagicMock(search=lambda *a, **k: [])), \
+         patch('interfaces.web_app.DatabaseHandler'), \
+         patch('interfaces.web_app.KnowledgeGraphManager'), \
+         patch('interfaces.web_app.RAGEngine'), \
+         patch('interfaces.web_app.TemplateManager'):
+        from interfaces.web_app import create_app
+        app = create_app()
+        app.config['TESTING'] = True
+    client = app.test_client()
+    resp = client.get('/settings/company/export.zip')
+    assert resp.status_code == 200
+    assert 'zip' in (resp.mimetype or '')
+    zf = zipfile.ZipFile(io.BytesIO(resp.get_data()))
+    names = zf.namelist()
+    assert names and all(n.endswith('.md') for n in names)
+    html = client.get('/settings/company').get_data(as_text=True)
+    assert 'kb-fresh' in html and 'data-mtime' in html
+
+
 def test_audit_lists_at_least_20_affordances_per_screen():
     doc = (ROOT / 'docs' / 'plans' / 'ux-affordances.md').read_text()
     sections = re.split(r'\n## ', doc)[1:]

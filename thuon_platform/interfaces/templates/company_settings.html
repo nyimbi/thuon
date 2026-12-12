@@ -60,6 +60,8 @@
   <div style="margin-top:12px;display:flex;gap:10px;flex-wrap:wrap">
     <a class="t-btn t-btn-primary" href="/settings/company/wizard" style="text-decoration:none">✦ Open the setup wizard</a>
     <span style="font-size:12.5px;color:var(--text-muted);align-self:center">or start from your website — the wizard can pull it in automatically</span>
+    <span style="flex:1"></span>
+    <a class="t-btn t-btn-secondary" href="/settings/company/export.zip" style="text-decoration:none" title="Download all knowledge-base files as a ZIP">⬇ Export KB (.zip)</a>
   </div>
 </div>
 
@@ -79,7 +81,7 @@
   <div class="file-sidebar">
     <div class="file-sidebar-head">Files</div>
     {% for f in files %}
-    <a class="file-link {{ 'active' if f == selected }}" href="/settings/company?file={{ f }}"><span class="status-dot {{ file_stats.get(f, 'filled') }}" title="{{ file_stats.get(f, '') }}"></span>{{ f }}</a>
+    <a class="file-link {{ 'active' if f == selected }}" href="/settings/company?file={{ f }}"><span class="status-dot {{ file_stats.get(f, 'filled') }}" title="{{ file_stats.get(f, '') }}"></span>{{ f }} <span class="kb-fresh" data-mtime="{{ file_mtimes.get(f, 0) }}" style="font-size:10.5px;color:var(--text-muted);float:right"></span></a>
     {% else %}
     <div style="padding:16px;font-size:12px;color:var(--text-muted)">No files found in data/company/</div>
     {% endfor %}
@@ -168,4 +170,16 @@ window.addEventListener('beforeunload', e => {
   if (_dirty) e.preventDefault();
 });
 </script>
+<script>
+document.querySelectorAll('.kb-fresh').forEach(el => {
+  const ts = parseFloat(el.dataset.mtime || '0');
+  if (!ts) return;
+  const days = Math.floor((Date.now() / 1000 - ts) / 86400);
+  const when = days <= 0 ? 'today' : days === 1 ? '1d ago' : days < 30 ? days + 'd ago' : Math.floor(days / 30) + 'mo ago';
+  el.textContent = when;
+  el.title = 'Last updated ' + new Date(ts * 1000).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' }) + (days > 90 ? ' — stale, worth a refresh' : '');
+  if (days > 90) el.style.color = 'var(--amber)';
+});
+</script>
+
 {% endblock %}

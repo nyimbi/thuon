@@ -124,6 +124,21 @@
   </div>
 </div>
 
+<!-- Fact browser: every line of USER.md / MEMORY.md, deletable -->
+<div class="mem-card" style="margin-top:16px">
+  <div class="mem-card-head">
+    <div>
+      <div class="mem-card-title">🔎 Facts Thuon holds</div>
+      <div style="font-size:11px;color:var(--text-muted)">One row per line in your profile/memory — ✕ deletes that fact and saves</div>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <input class="t-input" id="fact-filter" placeholder="Filter facts…  ( / )" aria-label="Filter facts" style="width:190px;font-size:12px" />
+      <input class="t-input" id="ask-memory" placeholder="Ask memory: what do I know about…?" aria-label="Search memory" style="width:240px;font-size:12px" />
+    </div>
+  </div>
+  <div id="fact-list" style="display:flex;flex-direction:column;gap:6px;padding:12px 16px"></div>
+</div>
+
 <!-- Auto-consolidate -->
 <div class="consolidate-box">
   <h3>🔄 Auto-Consolidate Memory</h3>
@@ -226,10 +241,52 @@ document.getElementById('user-fact')?.addEventListener('keydown', e => {
 document.getElementById('mem-fact')?.addEventListener('keydown', e => {
   if (e.key === 'Enter') addMemFact();
 });
+function _factLines(editorId) {
+  const el = document.getElementById(editorId);
+  if (!el) return [];
+  return el.value.split('\n').map(s => s.trim()).filter(Boolean);
+}
+function renderFacts() {
+  const list = document.getElementById('fact-list');
+  if (!list) return;
+  const q = ((document.getElementById('fact-filter')?.value || document.getElementById('ask-memory')?.value || '')).trim().toLowerCase();
+  const rows = [];
+  [['user-editor', 'user', '👤 You'], ['mem-editor', 'memory', '🧠 Company']].forEach(([eid, type, src]) => {
+    _factLines(eid).forEach(line => {
+      if (q && !line.toLowerCase().includes(q)) return;
+      rows.push({ type, src, line });
+    });
+  });
+  list.innerHTML = rows.length ? '' : '<div style="font-size:12px;color:var(--text-muted);padding:6px 0">No facts match — facts are the lines in the editors above.</div>';
+  rows.forEach(r => {
+    const div = document.createElement('div');
+    div.style.cssText = 'display:flex;gap:10px;align-items:center;font-size:12.5px;border:1px solid var(--border);border-radius:6px;padding:7px 10px';
+    div.innerHTML = '<span style="color:var(--text-muted);flex-shrink:0">' + r.src + '</span><span style="flex:1;min-width:0;word-break:break-word"></span>';
+    div.querySelector('span:nth-child(2)').textContent = r.line;
+    const del = document.createElement('button');
+    del.type = 'button'; del.className = 't-btn t-btn-ghost'; del.textContent = '✕';
+    del.title = 'Delete this fact';
+    del.addEventListener('click', async () => {
+      if (!confirm('Delete this fact?\n\n' + r.line)) return;
+      const ed = document.getElementById(r.type === 'user' ? 'user-editor' : 'mem-editor');
+      ed.value = ed.value.split('\n').filter(l => l.trim() !== r.line).join('\n');
+      _updChars();
+      await saveMemory(r.type);
+      renderFacts();
+    });
+    div.appendChild(del);
+    list.appendChild(div);
+  });
+}
+document.getElementById('fact-filter')?.addEventListener('input', renderFacts);
+document.getElementById('ask-memory')?.addEventListener('input', renderFacts);
+renderFacts();
+
 function _updChars() {
   const u = document.getElementById('user-editor'), m = document.getElementById('mem-editor');
   if (u) document.getElementById('user-chars').textContent = u.value.length + ' chars';
   if (m) document.getElementById('mem-chars').textContent = m.value.length + ' chars';
+  if (typeof renderFacts === 'function') renderFacts();
 }
 document.getElementById('consolidate-btn')?.insertAdjacentHTML('afterend',
   ' <button type="button" class="t-btn t-btn-secondary" id="mem-undo-btn" onclick="undoConsolidate()">↶ Undo last consolidation</button>');

@@ -282,6 +282,8 @@
           <span class="pipe-status-dot" id="pipeStatusDot"></span>
           <span id="pipeStatusLabel">Waiting</span>
         </div>
+        <button class="pipe-copy-btn" id="pipeResumeBtn" style="display:none" title="Resume this checkpointed run from the last successful step">Resume</button>
+        <button class="pipe-copy-btn" id="pipeDlBtn" style="display:none" title="Download the result as a .md file">⬇ .md</button>
         <button class="pipe-copy-btn" id="pipeCopyBtn" onclick="copyPipeResult()" style="display:none">
           <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
           Copy
@@ -331,6 +333,14 @@ function syntaxHL(json) {
   );
 }
 
+document.getElementById('pipeDlBtn')?.addEventListener('click', () => {
+  if (!lastResult) return;
+  const md = '# Pipeline result\n\n```json\n' + JSON.stringify(lastResult, null, 2) + '\n```\n';
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([md], { type: 'text/markdown' }));
+  a.download = 'pipeline-result.md'; a.click();
+  URL.revokeObjectURL(a.href);
+});
 function copyPipeResult() {
   if (!lastResult) return;
   navigator.clipboard.writeText(JSON.stringify(lastResult, null, 2)).then(() => {
@@ -353,6 +363,8 @@ document.getElementById('pipeForm').addEventListener('submit', async function(e)
   document.getElementById('pipeResultBody').innerHTML =
     '<div class="pipe-result-placeholder" style="color:var(--text-muted)">Running…</div>';
   document.getElementById('pipeCopyBtn').style.display = 'none';
+  document.getElementById('pipeDlBtn').style.display = 'none';
+  document.getElementById('pipeResumeBtn').style.display = 'none';
 
   const runBtn = document.getElementById('pipeRunBtn');
   const spinner = document.getElementById('pipeSpinner');
@@ -383,6 +395,27 @@ document.getElementById('pipeForm').addEventListener('submit', async function(e)
       // Mark all pending as error
       STEPS.forEach((_, i) => setStepState(i, 'error', 'error'));
       setPipeStatus('error', `Error after ${elapsed}s`);
+      if (data.run_id) {
+        const rb = document.getElementById('pipeResumeBtn');
+        rb.style.display = 'flex';
+        rb.onclick = async () => {
+          rb.disabled = true; rb.textContent = 'Resuming…';
+          try {
+            const rr = await fetch('/api/pipeline/' + encodeURIComponent(data.run_id) + '/resume', { method: 'POST' });
+            const rd = await rr.json().catch(() => ({}));
+            if (!rr.ok) throw new Error(rd.error || ('HTTP ' + rr.status));
+            lastResult = rd.result || rd;
+            document.getElementById('pipeCopyBtn').style.display = 'flex';
+      document.getElementById('pipeDlBtn').style.display = 'flex';
+            document.getElementById('pipeDlBtn').style.display = 'flex';
+            document.getElementById('pipeResultBody').innerHTML = window.ThuonUI ? window.ThuonUI.renderResultDoc(lastResult) : ('<pre class="pipe-result-body">' + syntaxHL(JSON.stringify(lastResult, null, 2)) + '</pre>');
+            STEPS.forEach((s, i) => setStepState(i, 'done', '✓'));
+            setPipeStatus('done', 'Resumed & done');
+            showToast('Pipeline resumed and completed', '✓');
+          } catch (err2) { showToast('Resume failed: ' + err2.message, '✗'); }
+          finally { rb.disabled = false; rb.textContent = 'Resume'; }
+        };
+      }
       document.getElementById('pipeResultBody').innerHTML =
         `<div class="pipe-result-body" style="color:var(--red)">${JSON.stringify(data, null, 2)}</div>`;
     } else {

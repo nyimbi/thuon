@@ -1047,9 +1047,18 @@ window.addEventListener('thuon:ask-item', e => {
   _input.setSelectionRange(_input.value.length, _input.value.length);
 });
 
+_input.addEventListener('keydown', e => {
+  if (e.key === 'ArrowUp' && !_input.value) {
+    let last = '';
+    try { last = localStorage.getItem('thuon_last_prompt') || ''; } catch (err) {}
+    if (last) { e.preventDefault(); _input.value = last; _send.disabled = false; _input.setSelectionRange(last.length, last.length); }
+  }
+});
+
 async function sendMessage() {
   const text = _input.value.trim();
   if (!text) return;
+  try { localStorage.setItem('thuon_last_prompt', text); } catch (e) {}
   _input.value = '';
   _input.style.height = 'auto';
   _send.disabled = true;
