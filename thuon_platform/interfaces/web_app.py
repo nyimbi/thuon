@@ -746,6 +746,21 @@ CAPABILITY_REGISTRY = {
 		'module': 'capabilities.capability_builder',
 		'class': 'CapabilityBuilder',
 	},
+	'agent_terminal': {
+		'description': 'Manage coding-agent terminal sessions (tmux): spawn shell/Claude/Codex/OpenCode sessions — optionally in a fresh git worktree — prompt them, tail output, interrupt, resume and kill them.',
+		'method': 'spawn_session',
+		'params': [
+			{'name': 'label', 'type': 'str', 'required': False, 'default': '', 'description': 'Session label'},
+			{'name': 'kind', 'type': 'str', 'required': False, 'default': 'shell', 'description': 'shell | claude | codex | opencode | aider | goose | custom command'},
+			{'name': 'command', 'type': 'str', 'required': False, 'default': '', 'description': 'Custom command override (shlex-parsed)'},
+			{'name': 'cwd', 'type': 'str', 'required': False, 'default': '', 'description': 'Working directory (defaults to home)'},
+			{'name': 'worktree', 'type': 'bool', 'required': False, 'default': False, 'description': 'Create a dedicated git worktree + branch for this session'},
+			{'name': 'project_id', 'type': 'str', 'required': False, 'default': '', 'description': 'Optional Thuon project to tag the session with'},
+		],
+		'deps': ['ai_engine', 'search_engine'],
+		'module': 'capabilities.agent_terminal',
+		'class': 'AgentTerminal',
+	},
 	'website_change_assembler': {
 		'description': 'Write finalized website content to the static site repo (human reviews and pushes).',
 		'method': 'assemble',
@@ -1524,6 +1539,7 @@ _CATEGORY_MAP = {
 	'data_integrator': 'data',
 	'code_writer': 'dev',
 	'capability_builder': 'dev',
+	'agent_terminal': 'dev',
 	'deep_researcher': 'research',
 	'niche_finder': 'strategy',
 	# RFP
@@ -2626,6 +2642,118 @@ def create_app() -> Flask:
 		if not get_job_store().delete(job_id):
 			return jsonify({'error': 'Schedule not found'}), 404
 		return jsonify({'deleted': job_id})
+
+	# ── Agent terminals (tmux-backed coding-agent sessions) ────────────────
+
+	def _term_manager():
+		from core.agent_terminal import get_agent_terminal_manager
+		return get_agent_terminal_manager()
+
+	def _term_error(exc):
+		if isinstance(exc, ValueError):
+			return jsonify({'error': str(exc)}), 400
+		return jsonify({'error': str(exc)}), 502
+
+	@app.route('/terminals')
+	def terminals_page():
+		return render_template('terminals.html')
+
+	@app.route('/api/agent-terminals', methods=['GET', 'POST'])
+	def agent_terminals():
+		mgr = _term_manager()
+		if request.method == 'POST':
+			body = request.get_json(force=True, silent=True) or {}
+			if not mgr.available():
+				return jsonify({'error': 'tmux is not available on this machine'}), 503
+			try:
+				rec = mgr.create_session(
+					label=str(body.get('label') or ''), kind=str(body.get('kind') or 'shell'),
+					command=body.get('command') or None, cwd=str(body.get('cwd') or ''),
+					worktree=body.get('worktree') is True or str(body.get('worktree') or '').lower() in ('true', '1', 'yes'),
+					branch=str(body.get('branch') or ''),
+					cols=int(body.get('cols') or 120), rows=int(body.get('rows') or 36),
+					env=body.get('env') if isinstance(body.get('env'), dict) else None,
+					project_id=str(body.get('project_id') or ''),
+					harness_session_id=str(body.get('harness_session_id') or ''),
+				)
+			except ValueError as exc:
+				return _term_error(exc)
+			except Exception as exc:
+				return _term_error(exc)
+			return jsonify(rec), 201
+		sessions = mgr.list_sessions(request.args.get('project_id') or None)
+		return jsonify({'sessions': sessions, 'tmux_available': mgr.available()})
+
+	@app.route('/api/agent-terminals/<session_id>', methods=['GET'])
+	def agent_terminal_detail(session_id):
+		try:
+			return jsonify(_term_manager().capture(session_id))
+		except ValueError as exc:
+			return _term_error(exc)
+
+	@app.route('/api/agent-terminals/<session_id>/prompt', methods=['POST'])
+	def agent_terminal_prompt(session_id):
+		body = request.get_json(force=True, silent=True) or {}
+		try:
+			return jsonify(_term_manager().prompt(session_id, str(body.get('text') or ''), enter=body.get('enter', True) is not False))
+		except Exception as exc:
+			return _term_error(exc)
+
+	@app.route('/api/agent-terminals/<session_id>/keys', methods=['POST'])
+	def agent_terminal_keys(session_id):
+		body = request.get_json(force=True, silent=True) or {}
+		try:
+			return jsonify(_term_manager().send_keys(session_id, list(body.get('keys') or [])))
+		except Exception as exc:
+			return _term_error(exc)
+
+	@app.route('/api/agent-terminals/<session_id>/interrupt', methods=['POST'])
+	def agent_terminal_interrupt(session_id):
+		try:
+			return jsonify(_term_manager().interrupt(session_id))
+		except Exception as exc:
+			return _term_error(exc)
+
+	@app.route('/api/agent-terminals/<session_id>/resize', methods=['POST'])
+	def agent_terminal_resize(session_id):
+		body = request.get_json(force=True, silent=True) or {}
+		try:
+			return jsonify(_term_manager().resize(session_id, int(body.get('cols') or 120), int(body.get('rows') or 36)))
+		except Exception as exc:
+			return _term_error(exc)
+
+	@app.route('/api/agent-terminals/<session_id>/kill', methods=['POST'])
+	def agent_terminal_kill(session_id):
+		try:
+			return jsonify(_term_manager().kill_session(session_id))
+		except Exception as exc:
+			return _term_error(exc)
+
+	@app.route('/api/agent-terminals/<session_id>/resume', methods=['POST'])
+	def agent_terminal_resume(session_id):
+		try:
+			return jsonify(_term_manager().resume(session_id))
+		except Exception as exc:
+			return _term_error(exc)
+
+	@app.route('/api/agent-terminals/<session_id>/delete', methods=['POST'])
+	def agent_terminal_delete(session_id):
+		if not _term_manager().delete_session(session_id):
+			return jsonify({'error': 'Session not found'}), 404
+		return jsonify({'deleted': session_id})
+
+	@app.route('/api/agent-terminals/<session_id>/events', methods=['POST'])
+	def agent_terminal_event(session_id):
+		# Structured harness events (e.g. Claude Code hooks curling in).
+		body = request.get_json(force=True, silent=True) or {}
+		try:
+			rec = _term_manager().record_event(
+				session_id, str(body.get('type') or 'event'),
+				label=str(body.get('label') or ''), data=body.get('data') if isinstance(body.get('data'), dict) else {},
+			)
+			return jsonify({'ok': True, 'state': rec.get('state')})
+		except Exception as exc:
+			return _term_error(exc)
 
 	# ── Capability run history (restore + export all) ─────────────────────
 

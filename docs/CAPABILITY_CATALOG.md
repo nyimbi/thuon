@@ -1,8 +1,8 @@
 # Thuon Platform — Capability Catalog
 
-110 capabilities across 9 business categories (plus the skills meta-tools). This
+111 capabilities across 9 business categories (plus the skills meta-tools). This
 catalog gives every capability a full entry: the 36 core business capabilities
-are documented inline by category, and the remaining 74 appear under
+are documented inline by category, and the remaining 75 appear under
 [Additional capabilities](#additional-capabilities) at the end.
 `CAPABILITY_REGISTRY` in `thuon_platform/interfaces/web_app.py` is the source of
 truth for both the web UI and the pipeline runner.
@@ -3413,6 +3413,34 @@ curl -X POST http://localhost:5000/api/service_status_checker \
   -d '{"service": "postgresql", "hosts": "all"}'
 ```
 
+
+---
+
+### `agent_terminal`
+
+Manage coding-agent terminal sessions on a tmux substrate (isolated `thoun-agents` socket): spawn shell/Claude/Codex/OpenCode/Aider/Goose sessions — optionally in a fresh git worktree + branch — prompt them, tail bounded persistent scrollback (5,000 lines / 8 MiB), interrupt (Ctrl-C), resize, kill, and resume with the harness's own resume command where one exists. Structured harness events (e.g. Claude Code hooks POSTed to `/api/agent-terminals/<id>/events`) drive session state (Stop → idle, PermissionRequest → waiting). Worktrees isolate edits; they are not a sandbox.
+
+**Dependencies:** `ai_engine`, `search_engine` (wrapper; tmux binary required at runtime)
+
+**Parameters (spawn_session):**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `label` | str | no | `''` | Session label |
+| `kind` | str | no | `'shell'` | shell / claude / codex / opencode / aider / goose preset |
+| `command` | str | no | `''` | Custom command override (shlex-parsed) |
+| `cwd` | str | no | home | Working directory |
+| `worktree` | bool | no | `false` | Create a dedicated git worktree + branch |
+| `project_id` | str | no | `''` | Optional Thuon project tag |
+
+**Output schema:** `spawn_session` → `{status, session}`; `list_sessions` → `{status, count, sessions, tmux_available}`; `send_prompt`/`tail_session` → scrollback tail + session summary; `kill_session` → `{status, session_id, state}`.
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/agent_terminal \
+  -H "Content-Type: application/json" \
+  -d '{"kind": "claude", "cwd": "~/src/myrepo", "worktree": true}'
+```
 
 ---
 

@@ -375,6 +375,15 @@ _REGISTRY: dict[str, dict] = {
 		'keywords': ['build capability', 'create capability', 'new capability', 'capability builder', 'make a capability'],
 		'example': 't.capability_builder(description="Score inbound leads against our ICP")',
 	},
+	'agent_terminal': {
+		'module': 'capabilities.agent_terminal',
+		'class': 'AgentTerminal',
+		'deps': ['ai_engine', 'search_engine'],
+		'method': 'spawn_session',
+		'description': 'Spawn and drive coding-agent terminal sessions (tmux, worktrees, resume)',
+		'keywords': ['agent terminal', 'coding agent session', 'tmux', 'spawn claude', 'run agent'],
+		'example': 't.agent_terminal(kind="claude", cwd="~/src/myrepo", worktree=True)',
+	},
 }
 
 # Augment SkillRegistry with CLI-only capabilities (keywords, examples, CLI-only caps)

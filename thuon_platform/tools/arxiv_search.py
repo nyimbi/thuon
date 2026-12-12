@@ -55,16 +55,16 @@ def _normalise_papers(root) -> tuple[list[dict], list[str]]:
 class ArxivSearcher:
 
 	def search(self, query: str, max_results: int = 10, sort_by: str = 'relevance', categories: list = []) -> dict[str, Any]:
+		warnings: list[str] = []
 		try:
 			if requests is None:
-				return {'status': 'error', 'error': 'Package requests not installed. Run: uv add requests'}
+				return {'status': 'error', 'error': 'Package requests not installed. Run: uv add requests', 'warnings': warnings}
 
 			query = str(query or '').strip()
 			if not query:
-				return {'status': 'error', 'error': 'query is required'}
+				return {'status': 'error', 'error': 'query is required', 'warnings': warnings}
 			max_results = int(clamp(max_results, 1, 100, default=10))
 			sort_raw = str(sort_by or 'relevance').lower()
-			warnings: list[str] = []
 			if sort_raw not in _SORT_MAP:
 				warnings.append(f'unknown sort_by {sort_raw!r}; using relevance')
 			sort_key = _SORT_MAP.get(sort_raw, 'relevance')
@@ -110,4 +110,4 @@ class ArxivSearcher:
 			}
 
 		except Exception as e:
-			return {'status': 'error', 'error': str(e)}
+			return {'status': 'error', 'error': str(e), 'warnings': warnings}

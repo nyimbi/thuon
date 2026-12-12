@@ -1,0 +1,313 @@
+{% extends "base.html" %}
+{% block title %}Agent Terminals — Thuon{% endblock %}
+{% block breadcrumb %}<span class="tb-bc-current">Agent terminals</span>{% endblock %}
+
+{% block extra_styles %}
+.term-shell { display: flex; flex-direction: column; height: calc(100dvh - 48px); min-height: 0; }
+.term-toolbar {
+  flex-shrink: 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 10px 14px; border-bottom: 1px solid var(--border); background: var(--bg-surface);
+}
+.term-toolbar h1 { font-family: var(--heading-font); font-size: 16px; margin-right: 8px; }
+.term-body { flex: 1; display: flex; min-height: 0; }
+.term-list {
+  width: 272px; flex-shrink: 0; border-right: 1px solid var(--border);
+  background: var(--bg-surface); overflow-y: auto; padding: 10px 8px; scrollbar-width: thin;
+}
+.term-item {
+  display: flex; align-items: flex-start; gap: 9px; width: 100%; text-align: left;
+  padding: 9px 10px; margin-bottom: 4px; border: 1px solid transparent; background: none; cursor: pointer;
+  border-radius: var(--r-md); color: var(--text-secondary); font-family: inherit;
+}
+.term-item:hover { background: var(--bg-hover); }
+.term-item.active { background: var(--accent-dim); border-color: var(--accent); color: var(--text-primary); }
+.term-dot { width: 9px; height: 9px; border-radius: 50%; margin-top: 5px; flex-shrink: 0; background: var(--text-muted); }
+.term-dot.running { background: var(--green); box-shadow: 0 0 6px var(--green); }
+.term-dot.idle { background: var(--amber); }
+.term-dot.waiting { background: var(--accent); box-shadow: 0 0 6px var(--accent); }
+.term-dot.dead, .term-dot.killed { background: var(--red); }
+.term-item-name { font-size: 13px; font-weight: 650; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.term-item-meta { font-size: 11px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.term-main { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0; }
+.term-head {
+  flex-shrink: 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 10px 14px; border-bottom: 1px solid var(--border); background: var(--bg-surface);
+}
+.term-head .t-title { font-family: var(--heading-font); font-size: 14px; font-weight: 700; }
+.term-head .t-meta { font-size: 11.5px; color: var(--text-muted); font-family: 'JetBrains Mono', monospace; word-break: break-all; }
+.term-state {
+  font-size: 11px; font-weight: 650; padding: 2px 10px; border-radius: 14px;
+  border: 1px solid var(--border-mid); color: var(--text-secondary);
+}
+.term-state.running { color: var(--green); border-color: var(--green); }
+.term-state.waiting { color: var(--accent); border-color: var(--accent); }
+.term-state.idle { color: var(--amber); border-color: var(--amber); }
+.term-state.dead, .term-state.killed { color: var(--red); border-color: var(--red); }
+.term-screen {
+  flex: 1; min-height: 0; overflow: auto; padding: 16px 18px;
+  background: #171410; color: #e9e2d0;
+  font-family: 'JetBrains Mono', monospace; font-size: 12.5px; line-height: 1.55;
+  white-space: pre-wrap; word-break: break-word;
+}
+.term-screen:empty::after { content: 'Select or create a session — output will stream here.'; color: #8a8175; }
+.term-input-row { flex-shrink: 0; display: flex; gap: 8px; align-items: flex-end; padding: 12px 14px; border-top: 1px solid var(--border); background: var(--bg-surface); }
+#termPrompt {
+  flex: 1; resize: none; max-height: 120px; overflow-y: auto; padding: 9px 11px;
+  border: 1px solid var(--border-mid); border-radius: var(--r-md); background: var(--bg-elevated);
+  color: var(--text-primary); font-size: 13px; font-family: inherit; line-height: 1.5; outline: none;
+}
+#termPrompt:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-glow); }
+.term-new { border-top: 1px solid var(--border); padding: 12px 14px; background: var(--bg-surface); display: none; }
+.term-new.open { display: block; }
+.term-new-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin-bottom: 10px; }
+.term-new label { display: block; font-size: 11px; font-weight: 650; color: var(--text-secondary); margin-bottom: 4px; }
+.term-hooks { font-size: 12px; color: var(--text-muted); line-height: 1.6; padding: 10px 14px; border-top: 1px solid var(--border); background: var(--bg-elevated); }
+.term-hooks code { font-family: 'JetBrains Mono', monospace; font-size: 11px; background: var(--bg-surface); padding: 1px 5px; border-radius: 4px; }
+@media (max-width: 860px) { .term-list { display: none; } }
+{% endblock %}
+
+{% block content %}
+<div class="term-shell">
+  <div class="term-toolbar">
+    <h1>Agent terminals</h1>
+    <span id="tmuxStatus" style="font-size:12px;color:var(--text-muted)"></span>
+    <span style="flex:1"></span>
+    <button type="button" class="t-btn t-btn-secondary" id="termRefresh">↻ Refresh</button>
+    <button type="button" class="t-btn t-btn-primary" id="termNewToggle">+ New session</button>
+  </div>
+
+  <div class="term-new" id="termNew">
+    <div class="term-new-grid">
+      <div><label for="nfLabel">Label</label><input class="t-input" id="nfLabel" type="text" placeholder="e.g. Auth refactor"></div>
+      <div><label for="nfKind">Harness</label>
+        <select class="t-input" id="nfKind">
+          <option value="shell">Shell</option>
+          <option value="claude">Claude Code</option>
+          <option value="codex">Codex</option>
+          <option value="opencode">OpenCode</option>
+          <option value="aider">Aider</option>
+          <option value="goose">Goose</option>
+        </select>
+      </div>
+      <div><label for="nfCommand">Custom command (optional)</label><input class="t-input" id="nfCommand" type="text" placeholder="overrides harness preset"></div>
+      <div><label for="nfCwd">Working directory (optional)</label><input class="t-input" id="nfCwd" type="text" placeholder="~/src/myrepo"></div>
+      <div><label for="nfBranch">Worktree branch (if worktree)</label><input class="t-input" id="nfBranch" type="text" placeholder="thuon/…"></div>
+      <div><label for="nfProject">Project</label><select class="t-input" id="nfProject"><option value="">None</option></select></div>
+    </div>
+    <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">
+      <label style="display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--text-secondary);cursor:pointer">
+        <input type="checkbox" id="nfWorktree" style="width:16px;height:16px;accent-color:var(--accent)"> Fresh git worktree + branch for this session (edits isolated; not a sandbox)
+      </label>
+      <button type="button" class="t-btn t-btn-primary" id="nfCreate">Create session</button>
+      <span id="nfStatus" style="font-size:12.5px;color:var(--text-muted)"></span>
+    </div>
+  </div>
+
+  <div class="term-body">
+    <aside class="term-list" id="termList" aria-label="Agent sessions"><div style="padding:14px;color:var(--text-muted);font-size:12.5px">Loading sessions…</div></aside>
+
+    <div class="term-main">
+      <div class="term-head" id="termHead" style="display:none">
+        <span class="t-title" id="termTitle"></span>
+        <span class="term-state" id="termState">—</span>
+        <span class="t-meta" id="termMeta"></span>
+        <span style="flex:1"></span>
+        <button type="button" class="t-btn t-btn-secondary" id="termInterrupt" title="Send Ctrl-C">⌃C Interrupt</button>
+        <button type="button" class="t-btn t-btn-secondary" id="termResume">Resume</button>
+        <button type="button" class="t-btn t-btn-danger" id="termKill">Kill</button>
+        <button type="button" class="t-btn t-btn-danger" id="termDelete" title="Kill and delete the record">Delete</button>
+      </div>
+      <pre class="term-screen" id="termScreen" aria-label="Terminal output"></pre>
+      <div class="term-input-row" id="termInputRow" style="display:none">
+        <textarea id="termPrompt" rows="2" placeholder="Type a prompt / command and press Enter (Shift+Enter = newline)"></textarea>
+        <button type="button" class="t-btn t-btn-primary" id="termSend">Send</button>
+      </div>
+      <details class="term-hooks">
+        <summary style="cursor:pointer;font-weight:650;color:var(--text-secondary)">Structured events: feed Claude Code hooks into session state</summary>
+        <p style="margin-top:8px">Point Claude Code hooks at Thuon so Stop → idle and PermissionRequest → waiting are known without scraping the pane. In <code>~/.claude/settings.json</code> (replace
+        <code>&lt;session-id&gt;</code> with the id shown in the head of the selected session):</p>
+        <pre style="font-family:monospace;font-size:11px;background:var(--bg-surface);border:1px solid var(--border);border-radius:8px;padding:10px 12px;overflow-x:auto">{
+  "hooks": {
+    "Stop": [{ "hooks": [{ "type": "command",
+      "command": "curl -s -X POST http://127.0.0.1:5111/api/agent-terminals/&lt;session-id&gt;/events -H 'Content-Type: application/json' -d '{\"type\":\"stop\"}'" }] }],
+    "PermissionRequest": [{ "hooks": [{ "type": "command",
+      "command": "curl -s -X POST http://127.0.0.1:5111/api/agent-terminals/&lt;session-id&gt;/events -H 'Content-Type: application/json' -d '{\"type\":\"permission_request\"}'" }] }]
+  }
+}</pre>
+      </details>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let _sessions = [];
+let _selected = null;
+let _pollTimer = null;
+let _lastScreen = '';
+
+const listEl = document.getElementById('termList');
+const screenEl = document.getElementById('termScreen');
+
+async function _j(url, opts) {
+  const r = await fetch(url, opts);
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
+  return d;
+}
+const _post = body => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+function _human(s) { return String(s || '').replace(/_/g, ' '); }
+
+async function loadSessions() {
+  try {
+    const d = await _j('/api/agent-terminals');
+    _sessions = d.sessions || [];
+    document.getElementById('tmuxStatus').textContent = d.tmux_available ? 'tmux ready' : 'tmux not found on this machine';
+    renderList();
+    if (_selected && !_sessions.find(s => s.id === _selected)) selectSession(null);
+    else if (!_selected && _sessions.length) selectSession(_sessions[0].id);
+  } catch (e) {
+    listEl.innerHTML = '<div style="padding:14px;color:var(--text-muted);font-size:12.5px">Could not load sessions: ' + _esc(e.message) + '</div>';
+  }
+}
+function renderList() {
+  if (!_sessions.length) {
+    listEl.innerHTML = '<div style="padding:14px;color:var(--text-muted);font-size:12.5px">No sessions yet. Create one above — drag-free, no terminal window required.</div>';
+    return;
+  }
+  listEl.innerHTML = '';
+  _sessions.forEach(s => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'term-item' + (s.id === _selected ? ' active' : '');
+    btn.innerHTML = '<span class="term-dot ' + _esc(s.state || '') + '"></span>' +
+      '<span style="flex:1;min-width:0"><span class="term-item-name">' + _esc(s.label || s.kind) + '</span><br>' +
+      '<span class="term-item-meta">' + _esc(s.kind) + ' · ' + _esc(s.cwd || '') + (s.branch ? ' · ' + _esc(s.branch) : '') + '</span></span>';
+    btn.addEventListener('click', () => selectSession(s.id));
+    listEl.appendChild(btn);
+  });
+}
+function selectSession(id) {
+  _selected = id;
+  _lastScreen = '';
+  renderList();
+  const head = document.getElementById('termHead');
+  const row = document.getElementById('termInputRow');
+  if (!id) { head.style.display = 'none'; row.style.display = 'none'; screenEl.textContent = ''; stopPoll(); return; }
+  head.style.display = 'flex';
+  row.style.display = 'flex';
+  refreshScreen();
+  startPoll();
+}
+async function refreshScreen() {
+  if (!_selected) return;
+  try {
+    const s = await _j('/api/agent-terminals/' + _selected);
+    const title = document.getElementById('termTitle');
+    const meta = document.getElementById('termMeta');
+    const state = document.getElementById('termState');
+    title.textContent = s.label || s.kind;
+    state.textContent = s.state || '—';
+    state.className = 'term-state ' + (s.state || '');
+    meta.textContent = s.id + ' · ' + s.kind + ' · ' + s.cwd + (s.branch ? ' · ' + s.branch : '') + (s.harness_session_id ? ' · session ' + s.harness_session_id : '');
+    const text = s.scrollback || '';
+    if (text !== _lastScreen) {
+      const nearBottom = screenEl.scrollHeight - screenEl.scrollTop - screenEl.clientHeight < 120;
+      screenEl.textContent = text;
+      if (nearBottom) screenEl.scrollTop = screenEl.scrollHeight;
+      _lastScreen = text;
+    }
+    renderList();
+  } catch (e) { /* transient poll errors are ignored */ }
+}
+function startPoll() {
+  stopPoll();
+  _pollTimer = setInterval(() => { if (!document.hidden) refreshScreen(); }, 1500);
+}
+function stopPoll() { if (_pollTimer) { clearInterval(_pollTimer); _pollTimer = null; } }
+
+/* Prompt */
+const promptEl = document.getElementById('termPrompt');
+async function sendPrompt() {
+  const text = promptEl.value;
+  if (!_selected) return;
+  promptEl.value = '';
+  promptEl.style.height = 'auto';
+  try { await _j('/api/agent-terminals/' + _selected + '/prompt', _post({ text, enter: true })); }
+  catch (e) { showToast('Send failed: ' + e.message, '✗'); }
+  refreshScreen();
+}
+document.getElementById('termSend').addEventListener('click', sendPrompt);
+promptEl.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); sendPrompt(); }
+});
+promptEl.addEventListener('input', () => {
+  promptEl.style.height = 'auto';
+  promptEl.style.height = Math.min(promptEl.scrollHeight, 120) + 'px';
+});
+
+/* Session actions */
+document.getElementById('termInterrupt').addEventListener('click', async () => {
+  try { await _j('/api/agent-terminals/' + _selected + '/interrupt', _post({})); refreshScreen(); }
+  catch (e) { showToast(e.message, '✗'); }
+});
+document.getElementById('termResume').addEventListener('click', async () => {
+  try { await _j('/api/agent-terminals/' + _selected + '/resume', _post({})); showToast('Session resumed', '✓'); startPoll(); refreshScreen(); }
+  catch (e) { showToast(e.message, '✗'); }
+});
+document.getElementById('termKill').addEventListener('click', async () => {
+  try { await _j('/api/agent-terminals/' + _selected + '/kill', _post({})); showToast('Session killed', '✓'); refreshScreen(); }
+  catch (e) { showToast(e.message, '✗'); }
+});
+document.getElementById('termDelete').addEventListener('click', async () => {
+  if (!confirm('Kill and delete this session record? Scrollback will be lost.')) return;
+  try { await _j('/api/agent-terminals/' + _selected + '/delete', _post({})); _selected = null; selectSession(null); await loadSessions(); }
+  catch (e) { showToast(e.message, '✗'); }
+});
+document.getElementById('termRefresh').addEventListener('click', loadSessions);
+
+/* New session */
+document.getElementById('termNewToggle').addEventListener('click', () => {
+  const panel = document.getElementById('termNew');
+  panel.classList.toggle('open');
+  if (panel.classList.contains('open')) document.getElementById('nfLabel').focus();
+});
+(async function loadProjectsIntoForm() {
+  try {
+    const d = await (await fetch('/api/chat/projects')).json();
+    const sel = document.getElementById('nfProject');
+    (d.projects || []).forEach(p => {
+      const o = document.createElement('option');
+      o.value = p.id; o.textContent = p.name;
+      sel.appendChild(o);
+    });
+    try { const pid = localStorage.getItem('thuon_project_id'); if (pid) sel.value = pid; } catch (_) {}
+  } catch (_) {}
+})();
+document.getElementById('nfCreate').addEventListener('click', async () => {
+  const status = document.getElementById('nfStatus');
+  status.textContent = 'Creating…';
+  try {
+    const rec = await _j('/api/agent-terminals', _post({
+      label: document.getElementById('nfLabel').value.trim(),
+      kind: document.getElementById('nfKind').value,
+      command: document.getElementById('nfCommand').value.trim() || null,
+      cwd: document.getElementById('nfCwd').value.trim(),
+      worktree: document.getElementById('nfWorktree').checked,
+      branch: document.getElementById('nfBranch').value.trim(),
+      project_id: document.getElementById('nfProject').value,
+      cols: 120, rows: 36,
+    }));
+    status.textContent = '';
+    document.getElementById('termNew').classList.remove('open');
+    await loadSessions();
+    selectSession(rec.id);
+    showToast('Session created', '✓');
+  } catch (e) { status.textContent = 'Failed: ' + e.message; }
+});
+
+loadSessions();
+</script>
+{% endblock %}
