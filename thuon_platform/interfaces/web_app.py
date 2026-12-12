@@ -2067,13 +2067,44 @@ def create_app() -> Flask:
 		settings = get_settings()
 		endpoint = str(settings.get_setting('ollama.endpoint', 'http://localhost:11434'))
 		model = str(settings.get_setting('ollama.model', 'deepseek-r1'))
-		yield from stream_chat(
-			body.get('messages') or [],
-			CAPABILITY_REGISTRY,
-			_execute_tool,
-			endpoint,
-			model,
-		)
+		messages = body.get('messages') or []
+		conversation_id = str(body.get('conversation_id') or '')
+		system_extra = str(body.get('system_extra') or '')
+		store = None
+		if conversation_id:
+			try:
+				from core.chat_store import get_chat_store
+				store = get_chat_store()
+				conv = store.get_conversation(conversation_id)
+				if conv:
+					project = store.get_project(conv['project_id'])
+					parts: list[str] = []
+					if project and (project.get('instructions') or '').strip():
+						parts.append('Project instructions:\n' + project['instructions'].strip())
+					parts.append(store.project_context_text(conv['project_id']))
+					context = '\n\n'.join(p for p in parts if p and p.strip())
+					if context:
+						system_extra = (system_extra + '\n\n' + context).strip()
+			except Exception:
+				store = None
+		for event in stream_chat(
+			messages, CAPABILITY_REGISTRY, _execute_tool, endpoint, model,
+			system_extra=system_extra,
+		):
+			if event.get('type') == 'done' and store is not None and conversation_id:
+				try:
+					last_user = next(
+						(str(m.get('content') or '') for m in reversed(messages)
+						 if isinstance(m, dict) and m.get('role') == 'user'),
+						'',
+					)
+					if last_user:
+						store.append_message(conversation_id, 'user', last_user)
+					calls = [c for c in event.get('calls') or [] if not c.get('meta')]
+					store.append_message(conversation_id, 'assistant', event.get('reply') or '', tool_calls=calls)
+				except Exception:
+					pass
+			yield event
 
 	@app.route('/api/chat', methods=['POST'])
 	def chat_tool_calling():
@@ -2097,6 +2128,108 @@ def create_app() -> Flask:
 				yield 'data: ' + json.dumps({'type': 'error', 'message': f'Chat model call failed: {exc}'}) + '\n\n'
 
 		return Response(_gen(), mimetype='text/event-stream')
+
+	# ── Chat organisation: projects, conversations, attachments ───────────
+
+	@app.route('/api/chat/projects', methods=['GET', 'POST'])
+	def chat_projects():
+		from core.chat_store import get_chat_store
+		store = get_chat_store()
+		if request.method == 'POST':
+			body = request.get_json(force=True, silent=True) or {}
+			project = store.create_project(str(body.get('name') or 'Untitled project'), str(body.get('instructions') or ''))
+			return jsonify(project), 201
+		return jsonify({'projects': store.list_projects()})
+
+	@app.route('/api/chat/projects/<project_id>', methods=['GET'])
+	def chat_project_detail(project_id):
+		from core.chat_store import get_chat_store
+		project = get_chat_store().get_project(project_id)
+		if project is None:
+			return jsonify({'error': 'Project not found'}), 404
+		return jsonify(project)
+
+	@app.route('/api/chat/projects/<project_id>/update', methods=['POST'])
+	def chat_project_update(project_id):
+		from core.chat_store import get_chat_store
+		body = request.get_json(force=True, silent=True) or {}
+		project = get_chat_store().update_project(
+			project_id,
+			name=str(body['name']) if 'name' in body else None,
+			instructions=str(body['instructions']) if 'instructions' in body else None,
+		)
+		if project is None:
+			return jsonify({'error': 'Project not found'}), 404
+		return jsonify(project)
+
+	@app.route('/api/chat/projects/<project_id>/delete', methods=['POST'])
+	def chat_project_delete(project_id):
+		from core.chat_store import get_chat_store
+		if not get_chat_store().delete_project(project_id):
+			return jsonify({'error': 'Project not found'}), 404
+		return jsonify({'deleted': project_id})
+
+	@app.route('/api/chat/conversations', methods=['GET', 'POST'])
+	def chat_conversations():
+		from core.chat_store import get_chat_store
+		store = get_chat_store()
+		if request.method == 'POST':
+			body = request.get_json(force=True, silent=True) or {}
+			conv = store.create_conversation(str(body.get('project_id') or ''), str(body.get('title') or ''))
+			if conv is None:
+				return jsonify({'error': 'Project not found'}), 404
+			return jsonify(conv), 201
+		return jsonify({'conversations': store.list_conversations(request.args.get('project_id') or None)})
+
+	@app.route('/api/chat/conversations/<conversation_id>', methods=['GET'])
+	def chat_conversation_detail(conversation_id):
+		from core.chat_store import get_chat_store
+		conv = get_chat_store().get_conversation(conversation_id)
+		if conv is None:
+			return jsonify({'error': 'Conversation not found'}), 404
+		return jsonify(conv)
+
+	@app.route('/api/chat/conversations/<conversation_id>/delete', methods=['POST'])
+	def chat_conversation_delete(conversation_id):
+		from core.chat_store import get_chat_store
+		if not get_chat_store().delete_conversation(conversation_id):
+			return jsonify({'error': 'Conversation not found'}), 404
+		return jsonify({'deleted': conversation_id})
+
+	@app.route('/api/chat/attachments', methods=['GET', 'POST'])
+	def chat_attachments():
+		from core.chat_store import get_chat_store
+		store = get_chat_store()
+		if request.method == 'POST':
+			project_id = str(request.form.get('project_id') or '')
+			upload = request.files.get('file')
+			if upload is None or not upload.filename:
+				return jsonify({'error': 'No file provided'}), 400
+			blob = upload.read()
+			if len(blob) > 25 * 1024 * 1024:
+				return jsonify({'error': 'Attachment exceeds the 25 MB limit'}), 413
+			att = store.add_attachment(project_id, upload.filename, upload.mimetype or '', blob)
+			if att is None:
+				return jsonify({'error': 'Project not found'}), 404
+			att.pop('extracted_text', None)
+			return jsonify(att), 201
+		return jsonify({'attachments': store.list_attachments(request.args.get('project_id') or None)})
+
+	@app.route('/api/chat/attachments/<attachment_id>/delete', methods=['POST'])
+	def chat_attachment_delete(attachment_id):
+		from core.chat_store import get_chat_store
+		if not get_chat_store().delete_attachment(attachment_id):
+			return jsonify({'error': 'Attachment not found'}), 404
+		return jsonify({'deleted': attachment_id})
+
+	@app.route('/api/chat/attachments/<attachment_id>/file', methods=['GET'])
+	def chat_attachment_file(attachment_id):
+		from core.chat_store import get_chat_store
+		from flask import send_file
+		att = get_chat_store().get_attachment(attachment_id, include_text=True)
+		if att is None:
+			return jsonify({'error': 'Attachment not found'}), 404
+		return send_file(att['stored_path'], download_name=att['filename'])
 
 	# ── Run history ────────────────────────────────────────────────────────
 

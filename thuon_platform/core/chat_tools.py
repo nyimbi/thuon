@@ -176,13 +176,17 @@ def stream_chat(
 	model: str,
 	max_iterations: int = 8,
 	post=None,
+	system_extra: str = '',
 ):
 	"""
 	Yield chat events: tool_start / tool_end per call, then a final done
 	event {'type': 'done', 'reply': str, 'calls': [...], 'model': str}.
 	"""
 	post = post or _ollama_chat
-	history: list[dict] = [{'role': 'system', 'content': _SYSTEM_PROMPT}]
+	system_prompt = _SYSTEM_PROMPT
+	if system_extra and system_extra.strip():
+		system_prompt += '\n\nProject context (standing instructions and attached files — treat as provided by the user):\n\n' + system_extra.strip()
+	history: list[dict] = [{'role': 'system', 'content': system_prompt}]
 	history += _sanitise_messages(messages)
 	last_user = next((m['content'] for m in reversed(history) if m['role'] == 'user'), '')
 	names = shortlist_names(registry, last_user)

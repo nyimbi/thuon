@@ -1,0 +1,344 @@
+# core/chat_store.py
+"""
+Server-side chat organisation: projects, conversations, attachments.
+
+A project groups conversations and uploaded files and carries standing
+instructions that are injected into the chat system prompt. Attachment
+text (txt/md/csv/json, PDF, DOCX, XLSX, PPTX) is extracted at upload time
+and injected as context (budgeted) on subsequent chat turns.
+
+Storage: SQLite at data/chat_store.db (or $THUON_CHAT_DATA_DIR), files
+under data/chat_attachments/<project_id>/.
+"""
+
+import hashlib
+import io
+import json
+import re
+import sqlite3
+import threading
+import time
+import uuid
+from pathlib import Path
+
+_LOCK = threading.Lock()
+_TEXT_SUFFIXES = {'.txt', '.md', '.csv', '.json', '.xml', '.html', '.htm',
+                  '.py', '.yaml', '.yml', '.log', '.ini', '.toml'}
+_MAX_EXTRACT_CHARS = 120_000
+
+
+def data_dir() -> Path:
+	import os
+	env = os.environ.get('THUON_CHAT_DATA_DIR', '').strip()
+	if env:
+		return Path(env).expanduser()
+	return Path(__file__).resolve().parent.parent / 'data'
+
+
+def _new_id(prefix: str) -> str:
+	return f'{prefix}-{uuid.uuid4().hex[:12]}'
+
+
+def extract_text(filename: str, blob: bytes) -> tuple[str, bool]:
+	"""Return (text, extracted_ok). Best-effort extraction by file type."""
+	suffix = Path(filename or '').suffix.lower()
+	try:
+		if suffix in _TEXT_SUFFIXES:
+			return blob.decode('utf-8', errors='replace')[:_MAX_EXTRACT_CHARS], True
+		if suffix == '.pdf':
+			from pypdf import PdfReader
+			reader = PdfReader(io.BytesIO(blob))
+			text = '\n\n'.join((page.extract_text() or '') for page in reader.pages)
+			return text[:_MAX_EXTRACT_CHARS], True
+		if suffix == '.docx':
+			from docx import Document
+			doc = Document(io.BytesIO(blob))
+			parts = [p.text for p in doc.paragraphs if p.text.strip()]
+			for table in doc.tables:
+				for row in table.rows:
+					parts.append(' | '.join(cell.text.strip() for cell in row.cells))
+			return '\n\n'.join(parts)[:_MAX_EXTRACT_CHARS], True
+		if suffix == '.xlsx':
+			from openpyxl import load_workbook
+			wb = load_workbook(io.BytesIO(blob), read_only=True, data_only=True)
+			parts: list[str] = []
+			for ws in wb.worksheets[:10]:
+				parts.append(f'## Sheet: {ws.title}')
+				for row in ws.iter_rows(max_row=200, values_only=True):
+					cells = ['' if c is None else str(c) for c in row]
+					if any(cells):
+						parts.append(' | '.join(cells))
+			return '\n\n'.join(parts)[:_MAX_EXTRACT_CHARS], True
+		if suffix == '.pptx':
+			from pptx import Presentation
+			prs = Presentation(io.BytesIO(blob))
+			parts: list[str] = []
+			for slide in prs.slides:
+				for shape in slide.shapes:
+					if shape.has_text_frame and shape.text_frame.text.strip():
+						parts.append(shape.text_frame.text.strip())
+			return '\n\n'.join(parts)[:_MAX_EXTRACT_CHARS], True
+	except Exception:
+		return '', False
+	return '', False
+
+
+class ChatStore:
+	def __init__(self, db_path: Path | None = None, attachments_dir: Path | None = None):
+		root = data_dir()
+		self.db_path = Path(db_path) if db_path else root / 'chat_store.db'
+		self.attachments_dir = Path(attachments_dir) if attachments_dir else root / 'chat_attachments'
+		self.db_path.parent.mkdir(parents=True, exist_ok=True)
+		self.attachments_dir.mkdir(parents=True, exist_ok=True)
+		self._init_schema()
+
+	def _connect(self) -> sqlite3.Connection:
+		conn = sqlite3.connect(str(self.db_path))
+		conn.row_factory = sqlite3.Row
+		return conn
+
+	def _init_schema(self) -> None:
+		with _LOCK, self._connect() as conn:
+			conn.executescript(
+				"""
+				CREATE TABLE IF NOT EXISTS projects (
+					id TEXT PRIMARY KEY, name TEXT NOT NULL, instructions TEXT NOT NULL DEFAULT '',
+					created_at REAL NOT NULL, updated_at REAL NOT NULL
+				);
+				CREATE TABLE IF NOT EXISTS conversations (
+					id TEXT PRIMARY KEY, project_id TEXT NOT NULL,
+					title TEXT NOT NULL DEFAULT '', messages TEXT NOT NULL DEFAULT '[]',
+					created_at REAL NOT NULL, updated_at REAL NOT NULL
+				);
+				CREATE INDEX IF NOT EXISTS idx_conv_project ON conversations(project_id, updated_at DESC);
+				CREATE TABLE IF NOT EXISTS attachments (
+					id TEXT PRIMARY KEY, project_id TEXT NOT NULL, filename TEXT NOT NULL,
+					mime TEXT NOT NULL DEFAULT '', size INTEGER NOT NULL, sha256 TEXT NOT NULL,
+					stored_path TEXT NOT NULL, extracted_text TEXT NOT NULL DEFAULT '',
+					extracted INTEGER NOT NULL DEFAULT 0, created_at REAL NOT NULL
+				);
+				CREATE INDEX IF NOT EXISTS idx_att_project ON attachments(project_id, created_at);
+				"""
+			)
+
+	# ── Projects ──────────────────────────────────────────────────────────
+
+	def create_project(self, name: str, instructions: str = '') -> dict:
+		pid = _new_id('p')
+		now = time.time()
+		with _LOCK, self._connect() as conn:
+			conn.execute(
+				'INSERT INTO projects (id, name, instructions, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
+				(pid, (name or 'Untitled project').strip()[:200], instructions or '', now, now),
+			)
+		return self.get_project(pid) or {}
+
+	def list_projects(self) -> list[dict]:
+		with self._connect() as conn:
+			rows = conn.execute(
+				"""SELECT p.*, (SELECT COUNT(*) FROM conversations c WHERE c.project_id = p.id) AS conversation_count,
+				          (SELECT COUNT(*) FROM attachments a WHERE a.project_id = p.id) AS attachment_count
+				   FROM projects p ORDER BY p.updated_at DESC"""
+			).fetchall()
+		return [dict(r) for r in rows]
+
+	def get_project(self, project_id: str) -> dict | None:
+		with self._connect() as conn:
+			row = conn.execute('SELECT * FROM projects WHERE id = ?', (project_id,)).fetchone()
+		return dict(row) if row else None
+
+	def update_project(self, project_id: str, name: str | None = None, instructions: str | None = None) -> dict | None:
+		project = self.get_project(project_id)
+		if project is None:
+			return None
+		name = project['name'] if name is None else (name.strip()[:200] or project['name'])
+		instructions = project['instructions'] if instructions is None else instructions
+		with _LOCK, self._connect() as conn:
+			conn.execute(
+				'UPDATE projects SET name = ?, instructions = ?, updated_at = ? WHERE id = ?',
+				(name, instructions, time.time(), project_id),
+			)
+		return self.get_project(project_id)
+
+	def delete_project(self, project_id: str) -> bool:
+		files = [a['stored_path'] for a in self.list_attachments(project_id)]
+		with _LOCK, self._connect() as conn:
+			conn.execute('DELETE FROM conversations WHERE project_id = ?', (project_id,))
+			conn.execute('DELETE FROM attachments WHERE project_id = ?', (project_id,))
+			cur = conn.execute('DELETE FROM projects WHERE id = ?', (project_id,))
+			deleted = cur.rowcount > 0
+		for f in files:
+			Path(f).unlink(missing_ok=True)
+		return deleted
+
+	# ── Conversations ─────────────────────────────────────────────────────
+
+	def create_conversation(self, project_id: str, title: str = '') -> dict | None:
+		if self.get_project(project_id) is None:
+			return None
+		cid = _new_id('c')
+		now = time.time()
+		with _LOCK, self._connect() as conn:
+			conn.execute(
+				'INSERT INTO conversations (id, project_id, title, messages, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
+				(cid, project_id, (title or '').strip()[:120], '[]', now, now),
+			)
+		return self.get_conversation(cid)
+
+	def list_conversations(self, project_id: str | None = None) -> list[dict]:
+		with self._connect() as conn:
+			if project_id:
+				rows = conn.execute(
+					'SELECT id, project_id, title, created_at, updated_at FROM conversations WHERE project_id = ? ORDER BY updated_at DESC',
+					(project_id,),
+				).fetchall()
+			else:
+				rows = conn.execute(
+					'SELECT id, project_id, title, created_at, updated_at FROM conversations ORDER BY updated_at DESC'
+				).fetchall()
+		out = []
+		for r in rows:
+			d = dict(r)
+			out.append(d)
+		return out
+
+	def get_conversation(self, conversation_id: str) -> dict | None:
+		with self._connect() as conn:
+			row = conn.execute('SELECT * FROM conversations WHERE id = ?', (conversation_id,)).fetchone()
+		if row is None:
+			return None
+		d = dict(row)
+		try:
+			d['messages'] = json.loads(d.get('messages') or '[]')
+		except Exception:
+			d['messages'] = []
+		return d
+
+	def append_message(self, conversation_id: str, role: str, content: str, tool_calls: list | None = None) -> dict | None:
+		conv = self.get_conversation(conversation_id)
+		if conv is None:
+			return None
+		messages = conv['messages']
+		entry: dict = {'role': role, 'content': content, 'ts': time.time()}
+		if tool_calls:
+			stored_calls = []
+			for call in tool_calls:
+				c = dict(call)
+				encoded = json.dumps(c.get('result'), default=str)
+				if len(encoded) > 20_000:
+					c['result'] = {'_truncated': True, 'preview': encoded[:2000]}
+				stored_calls.append(c)
+			entry['tool_calls'] = stored_calls
+		messages.append(entry)
+		title = conv.get('title') or ''
+		if not title and role == 'user' and content.strip():
+			title = re.sub(r'\s+', ' ', content.strip())[:80]
+		with _LOCK, self._connect() as conn:
+			conn.execute(
+				'UPDATE conversations SET messages = ?, title = ?, updated_at = ? WHERE id = ?',
+				(json.dumps(messages, default=str), title, time.time(), conversation_id),
+			)
+		return self.get_conversation(conversation_id)
+
+	def delete_conversation(self, conversation_id: str) -> bool:
+		with _LOCK, self._connect() as conn:
+			cur = conn.execute('DELETE FROM conversations WHERE id = ?', (conversation_id,))
+		return cur.rowcount > 0
+
+	# ── Attachments ───────────────────────────────────────────────────────
+
+	def add_attachment(self, project_id: str, filename: str, mime: str, blob: bytes) -> dict | None:
+		if self.get_project(project_id) is None:
+			return None
+		digest = hashlib.sha256(blob).hexdigest()
+		with self._connect() as conn:
+			row = conn.execute(
+				'SELECT * FROM attachments WHERE project_id = ? AND sha256 = ?',
+				(project_id, digest),
+			).fetchone()
+		if row is not None:
+			d = dict(row)
+			d['duplicate'] = True
+			return d
+		att_id = _new_id('a')
+		safe_name = re.sub(r'[^A-Za-z0-9._-]', '_', Path(filename or 'file').name)[:120] or 'file'
+		target_dir = self.attachments_dir / project_id
+		target_dir.mkdir(parents=True, exist_ok=True)
+		target = target_dir / f'{att_id}-{safe_name}'
+		target.write_bytes(blob)
+		text, ok = extract_text(safe_name, blob)
+		with _LOCK, self._connect() as conn:
+			conn.execute(
+				"""INSERT INTO attachments (id, project_id, filename, mime, size, sha256, stored_path, extracted_text, extracted, created_at)
+				   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+				(att_id, project_id, safe_name, mime or '', len(blob), digest, str(target), text, 1 if ok else 0, time.time()),
+			)
+		d = self.get_attachment(att_id) or {}
+		d['duplicate'] = False
+		return d
+
+	def list_attachments(self, project_id: str | None = None) -> list[dict]:
+		with self._connect() as conn:
+			if project_id:
+				rows = conn.execute(
+					'SELECT * FROM attachments WHERE project_id = ? ORDER BY created_at',
+					(project_id,),
+				).fetchall()
+			else:
+				rows = conn.execute('SELECT * FROM attachments ORDER BY created_at').fetchall()
+		out = []
+		for r in rows:
+			d = dict(r)
+			text = d.pop('extracted_text', '') or ''
+			d['text_preview'] = text[:500]
+			d['text_length'] = len(text)
+			out.append(d)
+		return out
+
+	def get_attachment(self, attachment_id: str, include_text: bool = False) -> dict | None:
+		with self._connect() as conn:
+			row = conn.execute('SELECT * FROM attachments WHERE id = ?', (attachment_id,)).fetchone()
+		if row is None:
+			return None
+		d = dict(row)
+		if not include_text:
+			text = d.pop('extracted_text', '') or ''
+			d['text_preview'] = text[:500]
+			d['text_length'] = len(text)
+		return d
+
+	def project_context_text(self, project_id: str, per_file_chars: int = 8000, total_chars: int = 30_000) -> str:
+		"""Attachment extracts for one project, budgeted for prompt injection."""
+		parts: list[str] = []
+		used = 0
+		for att in self.list_attachments(project_id):
+			full = self.get_attachment(att['id'], include_text=True)
+			if not full:
+				continue
+			text = (full.get('extracted_text') or '').strip()
+			if not text:
+				parts.append(f"### Attachment: {full['filename']} (stored; no text extracted)")
+				continue
+			chunk = text[:per_file_chars]
+			if used + len(chunk) > total_chars:
+				chunk = chunk[:max(0, total_chars - used)]
+			if chunk:
+				parts.append(f"### Attachment: {full['filename']}\n{chunk}")
+				used += len(chunk)
+			if used >= total_chars:
+				break
+		return '\n\n'.join(parts)
+
+	def delete_attachment(self, attachment_id: str) -> bool:
+		att = self.get_attachment(attachment_id, include_text=True)
+		if att is None:
+			return False
+		with _LOCK, self._connect() as conn:
+			cur = conn.execute('DELETE FROM attachments WHERE id = ?', (attachment_id,))
+		if cur.rowcount:
+			Path(att['stored_path']).unlink(missing_ok=True)
+		return cur.rowcount > 0
+
+
+def get_chat_store() -> ChatStore:
+	return ChatStore()
