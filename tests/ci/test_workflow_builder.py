@@ -120,6 +120,9 @@ class TestWorkflowPageAndPins:
 		# No duplicated palette: capabilities come from the sidebar (draggable).
 		assert 'id="paletteList"' not in html
 		assert 'nodeParamsForm' in html  # inspector renders the real capability form
+		# Temp connection curve must end exactly at the cursor (no port offset).
+		assert ("tempTo.y + PORT_Y" not in html) and ("tempTo.y + ', ' + tempTo.x" in html)
+		assert 'wf-edge-hit' in html  # fat invisible hit area so connections are clickable
 		home = client.get('/').get_data(as_text=True)
 		assert 'data-capability="lead_discovery"' in home
 		assert 'draggable="true"' in home

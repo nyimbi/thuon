@@ -67,6 +67,7 @@
 .wf-edge { fill: none; stroke: var(--border-bright); stroke-width: 2; pointer-events: stroke; cursor: pointer; }
 .wf-edge:hover { stroke: var(--accent); }
 .wf-edge.selected { stroke: var(--accent); stroke-width: 3; }
+.wf-edge-hit { fill: none; stroke: rgba(0,0,0,0); stroke-width: 16; pointer-events: stroke; cursor: pointer; }
 .wf-edge.temp { stroke: var(--accent); stroke-dasharray: 6 4; }
 .wf-canvas-hint {
   position: absolute; left: 14px; bottom: 12px; z-index: 5; pointer-events: none;
@@ -264,10 +265,15 @@ function edgePath(a, b) {
   return 'M ' + p1.x + ' ' + p1.y + ' C ' + (p1.x + dx) + ' ' + p1.y + ', ' + (p2.x - dx) + ' ' + p2.y + ', ' + p2.x + ' ' + p2.y;
 }
 function renderEdges(tempTo) {
-  edgeLayer.querySelectorAll('.wf-edge:not(#tempEdge)').forEach(el => el.remove());
+  edgeLayer.querySelectorAll('.wf-edge:not(#tempEdge), .wf-edge-hit').forEach(el => el.remove());
   edges.forEach((e, i) => {
     const a = nodeById(e.from), b = nodeById(e.to);
     if (!a || !b) return;
+    const hit = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    hit.setAttribute('d', edgePath(a, b));
+    hit.setAttribute('class', 'wf-edge-hit');
+    hit.dataset.idx = i;
+    edgeLayer.appendChild(hit);
     const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
     path.setAttribute('d', edgePath(a, b));
     path.setAttribute('class', 'wf-edge' + (i === selectedEdge ? ' selected' : ''));
@@ -276,8 +282,11 @@ function renderEdges(tempTo) {
   });
   const temp = document.getElementById('tempEdge');
   if (tempTo) {
+    // Endpoint is the raw cursor position — no port offset, or the curve trails below the hand.
+    const p1 = portPos(tempTo.from, 'out');
+    const dx = Math.max(60, Math.abs(tempTo.x - p1.x) * 0.4);
     temp.style.display = '';
-    temp.setAttribute('d', edgePath(tempTo.from, { x: tempTo.x, y: tempTo.y }));
+    temp.setAttribute('d', 'M ' + p1.x + ' ' + p1.y + ' C ' + (p1.x + dx) + ' ' + p1.y + ', ' + (tempTo.x - dx) + ' ' + tempTo.y + ', ' + tempTo.x + ' ' + tempTo.y);
   } else temp.style.display = 'none';
   document.getElementById('emptyHint').style.display = nodes.length ? 'none' : '';
 }
@@ -500,7 +509,7 @@ window.addEventListener('pointerup', e => {
   wrap.classList.remove('panning');
 });
 edgeLayer.addEventListener('click', e => {
-  const path = e.target.closest ? e.target.closest('.wf-edge:not(#tempEdge)') : null;
+  const path = e.target.closest ? e.target.closest('.wf-edge:not(#tempEdge), .wf-edge-hit') : null;
   if (!path) return;
   selectedEdge = parseInt(path.dataset.idx, 10);
   selectedNode = null;
