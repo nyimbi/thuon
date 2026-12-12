@@ -76,6 +76,12 @@
       <span class="hc-note">Optional — affects RAG / semantic-search capabilities only</span>
     </div>
     <div class="health-card">
+      <span class="hc-label">Uptime</span>
+      {% set _u = health.uptime_s or 0 %}
+      <span class="hc-value">{{ (_u // 86400)|int }}d {{ ((_u % 86400) // 3600)|int }}h {{ ((_u % 3600) // 60)|int }}m</span>
+      <span class="hc-note">Since this server process started · affects: everything (restart resets it)</span>
+    </div>
+    <div class="health-card">
       <span class="hc-label">Capabilities registered</span>
       <span class="hc-value">{{ health.capabilities_registered }}</span>
       <span class="hc-note"><a class="inter-link" style="color:var(--accent);font-weight:600" href="/capabilities">Browse the catalog →</a></span>

@@ -20,6 +20,7 @@
 .set-table td { padding: 7px 10px; border-top: 1px solid var(--border); }
 .set-table td:first-child { color: var(--text-secondary); width: 45%; }
 .set-steps { margin: 0 0 6px; padding-left: 1.4em; font-size: 13px; line-height: 1.8; color: var(--text-secondary); }
+.set-steps li { scroll-margin-top: 64px; }
 .set-steps code { font-family: 'JetBrains Mono', monospace; font-size: 11.5px; background: var(--bg-elevated); padding: 1px 6px; border-radius: 4px; }
 {% endblock %}
 
@@ -74,10 +75,16 @@
   <section class="set-sec" id="guide">
     <h2>User guide</h2>
     <p class="sec-note">The short version of Thuon:</p>
+    <nav aria-label="Guide sections" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px">
+      <a class="t-btn t-btn-secondary" href="#guide" style="font-size:11.5px;padding:4px 10px">↑ Top</a>
+      <a class="t-btn t-btn-secondary" href="#guide-chat" style="font-size:11.5px;padding:4px 10px">Chat</a>
+      <a class="t-btn t-btn-secondary" href="#guide-caps" style="font-size:11.5px;padding:4px 10px">Capabilities</a>
+      <a class="t-btn t-btn-secondary" href="#guide-workflow" style="font-size:11.5px;padding:4px 10px">Workflow</a>
+    </nav>
     <ol class="set-steps">
-      <li><strong>Chat</strong> (home) — ask in plain words; the model picks tools, runs them, and explains results. Click ✦ Ask on any result row to interrogate that one item.</li>
-      <li><strong>Capabilities</strong> — every tool has a form page with stacked, persisted runs, a bottom chat about the result, and per-item Ask. Star favourites to pin them at the top.</li>
-      <li><strong>Workflow builder</strong> — drag capabilities from the sidebar onto a canvas, connect ports, dry-run to validate, run, and save as a reusable pipeline.</li>
+      <li id="guide-chat"><strong>Chat</strong> (home) — ask in plain words; the model picks tools, runs them, and explains results. Click ✦ Ask on any result row to interrogate that one item.</li>
+      <li id="guide-caps"><strong>Capabilities</strong> — every tool has a form page with stacked, persisted runs, a bottom chat about the result, and per-item Ask. Star favourites to pin them at the top.</li>
+      <li id="guide-workflow"><strong>Workflow builder</strong> — drag capabilities from the sidebar onto a canvas, connect ports, dry-run to validate, run, and save as a reusable pipeline.</li>
       <li><strong>Projects</strong> — group chats, files, artifacts and schedules; project instructions steer every chat turn.</li>
       <li><strong>Company KB wizard</strong> — interview or website-import to fill the knowledge base that proposals quote from.</li>
       <li><strong>Interactions</strong> — everything you ran, said or saved, resumable with one click.</li>

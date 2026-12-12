@@ -165,6 +165,12 @@
   <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
     <input class="t-input" id="pipeSearch" type="search" placeholder="Search pipelines…  ( / )" aria-label="Search pipelines" style="max-width:260px">
     <button type="button" class="t-btn t-btn-secondary" id="pipeFavOnly" aria-pressed="false">★ Favourites only</button>
+    <select class="t-input" id="pipeSort" aria-label="Sort pipelines" style="width:auto;padding:5px 8px;font-size:12px">
+      <option value="default">Sort: default</option>
+      <option value="name">Name A–Z</option>
+      <option value="steps">Most steps</option>
+      <option value="recent">Recently run</option>
+    </select>
     <a class="pipe-run-btn" style="background:var(--bg-surface);color:var(--accent)" href="/workflow">Build your own in Workflow IDE →</a>
   </div>
 </div>
@@ -178,13 +184,14 @@
 <div class="pipe-grid">
 {% if pipelines %}
 {% for pipe in pipelines %}
-<div class="pipe-card" data-search="{{ (pipe.name ~ ' ' ~ (pipe.description or '') ~ ' ' ~ (pipe.steps | map(attribute='name') | join(' '))) | lower | e }}" data-pipe="{{ pipe.name }}">
+<div class="pipe-card" data-search="{{ (pipe.name ~ ' ' ~ (pipe.description or '') ~ ' ' ~ (pipe.steps | map(attribute='name') | join(' '))) | lower | e }}" data-pipe="{{ pipe.name }}" data-steps-count="{{ pipe.steps | length }}" data-last-run="{{ (last_runs.get(pipe.name) or {}).get('started_at') or '' }}" data-last-status="{{ (last_runs.get(pipe.name) or {}).get('status') or '' }}">
   <div class="pipe-card-top">
     <div class="pipe-icon">⚡</div>
     <div>
       <h3 class="pipe-name">{{ pipe.name | replace('_', ' ') | title }}
         <button type="button" class="pipe-fav" data-fav="{{ pipe.name }}" title="Favourite this pipeline" aria-label="Favourite {{ pipe.name }}" style="background:none;border:1px solid var(--border-mid);border-radius:50%;width:26px;height:26px;cursor:pointer;font-size:13px;line-height:1;color:var(--text-muted);margin-left:6px">☆</button></h3>
       <span class="pipe-step-chip">{{ pipe.steps | length }} step{{ 's' if pipe.steps | length != 1 }}</span>
+      {% if last_runs.get(pipe.name) %}<span class="pipe-step-chip pipe-last-run" data-ts="{{ last_runs[pipe.name].started_at }}">last run…</span>{% endif %}
       <p class="pipe-desc">{{ pipe.description or 'No description.' }}</p>
     </div>
   </div>
@@ -210,6 +217,7 @@
   </a>
   <a href="/workflow?load={{ pipe.name | urlencode }}" class="pipe-run-btn" style="background:var(--bg-surface);color:var(--accent)" title="Open this pipeline in the visual Workflow IDE">Open in IDE →</a>
   <button type="button" class="pipe-run-btn pipe-copy-def" data-pipe-def="{{ pipe.name }}" style="background:var(--bg-surface);color:var(--accent);cursor:pointer;font-family:inherit" title="Copy this pipeline's definition (JSON)">Copy definition</button>
+  <button type="button" class="pipe-run-btn pipe-schedule" data-pipe-schedule="{{ pipe.name }}" style="background:var(--bg-surface);color:var(--accent);cursor:pointer;font-family:inherit" title="Schedule this pipeline">◷ Schedule</button>
   </span>
 </div>
 {% endfor %}
@@ -266,6 +274,38 @@
   input.addEventListener('input', apply);
   input.addEventListener('keydown', e => { if (e.key === 'Escape') { input.value = ''; apply(); } });
   document.getElementById('pipeClear').addEventListener('click', () => { input.value = ''; apply(); input.focus(); });
+  document.querySelectorAll('.pipe-schedule').forEach(b => b.addEventListener('click', async () => {
+    const spec = prompt('Schedule spec (every:30m, every:6h, daily:08:00, weekly:monday:09:00):', 'daily:09:00');
+    if (!spec) return;
+    try {
+      const r = await fetch('/api/chat/schedules', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ project_id: '', name: b.dataset.pipeSchedule, kind: 'pipeline', target: b.dataset.pipeSchedule, params: {}, schedule: spec.trim(), enabled: true }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
+      showToast('Pipeline scheduled: ' + spec.trim(), '✓');
+    } catch (e) { showToast('Schedule failed: ' + e.message, '✗'); }
+  }));
+  document.getElementById('pipeSort')?.addEventListener('change', e => {
+    const mode = e.target.value;
+    const grid = document.querySelector('.pipe-grid');
+    if (!grid) return;
+    const cards = [...grid.querySelectorAll('.pipe-card[data-pipe]')];
+    if (mode === 'name') cards.sort((a, b) => a.dataset.pipe.localeCompare(b.dataset.pipe));
+    else if (mode === 'steps') cards.sort((a, b) => parseInt(b.dataset.stepsCount || 0, 10) - parseInt(a.dataset.stepsCount || 0, 10));
+    else if (mode === 'recent') cards.sort((a, b) => String(b.dataset.lastRun).localeCompare(String(a.dataset.lastRun)));
+    else return;
+    cards.forEach(c => grid.appendChild(c));
+  });
+  document.querySelectorAll('.pipe-last-run').forEach(el => {
+    const raw = el.dataset.ts || '';
+    const asNum = parseFloat(raw);
+    const d = !isNaN(asNum) && asNum > 1e9 ? new Date(asNum * 1000) : new Date(raw);
+    const card = el.closest('.pipe-card');
+    const status = card ? (card.dataset.lastStatus || '') : '';
+    el.textContent = isNaN(d) ? ('last run ' + raw) : ('last run ' + d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + (status ? ' · ' + status : ''));
+  });
   document.querySelectorAll('.pipe-copy-def').forEach(b => b.addEventListener('click', async () => {
     try {
       const d = await (await fetch('/api/workflow/' + encodeURIComponent(b.dataset.pipeDef))).json();

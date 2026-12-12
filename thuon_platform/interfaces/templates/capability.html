@@ -807,6 +807,7 @@
           Stream
         </button>
         <button type="button" class="stream-toggle" id="copyCurlBtn" title="Copy this run as a curl command (⌘↵ also runs the form)">Copy as curl</button>
+        <button type="button" class="stream-toggle" id="capScheduleBtn" title="Schedule this capability with the current parameters">◷ Schedule</button>
         <button type="button" class="stream-toggle" id="presetSaveBtn" title="Save current parameters as a named preset on this device">Save preset</button>
         <select id="presetSelect" class="stream-toggle" title="Apply a saved parameter preset" aria-label="Saved parameter presets" style="max-width:170px"></select>
         <button type="button" class="tool-btn" id="resetBtn" title="Clear form" aria-label="Reset form">
@@ -817,6 +818,8 @@
       </div>
     </form>
     <div id="capPinnedStrip" style="display:none;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0 2px;font-size:12px;color:var(--text-muted)"></div>
+    <div id="capRelatedStrip" style="display:none;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0 2px;font-size:12px;color:var(--text-muted)"></div>
+    <div id="capEstimate" style="font-size:11.5px;color:var(--text-muted);margin:4px 0 2px" aria-live="polite"></div>
   </div>
 
   <!-- RIGHT: Result panel -->
@@ -1227,6 +1230,54 @@ document.getElementById('presetSelect')?.addEventListener('change', e => {
   showToast('Preset applied: ' + e.target.value, '✓');
 });
 _renderPresets();
+
+document.getElementById('capScheduleBtn')?.addEventListener('click', async () => {
+  const spec = prompt('Schedule spec (every:30m, every:6h, daily:08:00, weekly:monday:09:00):', 'daily:09:00');
+  if (!spec) return;
+  let pid = '';
+  try { pid = localStorage.getItem('thuon_project_id') || ''; } catch (e) {}
+  try {
+    const r = await fetch('/api/chat/schedules', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ project_id: pid, name: CAP_NAME.replace(/_/g, ' '), kind: 'capability', target: CAP_NAME, params: buildPayload(), schedule: spec.trim(), enabled: true }),
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
+    showToast('Capability scheduled: ' + spec.trim(), '✓');
+  } catch (e) { showToast('Schedule failed: ' + e.message, '✗'); }
+});
+/* Estimate hint (last run) + related strip (same sidebar group) */
+(async function capEstimateAndRelated() {
+  const est = document.getElementById('capEstimate');
+  const nParams = form.querySelectorAll('[name]').length;
+  try {
+    const d = await (await fetch('/api/capability-runs?capability=' + encodeURIComponent(CAP_NAME) + '&limit=1')).json();
+    const last = (d.runs || [])[0];
+    if (est) est.textContent = last
+      ? 'Estimate: ' + nParams + ' params · last run ' + (last.elapsed ?? '?') + 's (' + (last.status || '') + ')'
+      : 'Estimate: ' + nParams + ' params · never run in this workspace yet';
+  } catch (e) {
+    if (est) est.textContent = 'Estimate: ' + nParams + ' params';
+  }
+  const strip = document.getElementById('capRelatedStrip');
+  const selfLink = document.querySelector('.sb-cap-link[href="/capability/' + CAP_NAME + '"], .sidebar a[href="/capability/' + CAP_NAME + '"]');
+  if (strip && selfLink) {
+    let group = selfLink.closest('details') || selfLink.closest('.sb-group') || selfLink.parentElement;
+    while (group && !group.querySelectorAll('a[href^="/capability/"]').length) group = group.parentElement;
+    if (group) {
+      const related = [...group.querySelectorAll('a[href^="/capability/"]')]
+        .map(a => a.getAttribute('href').replace('/capability/', ''))
+        .filter(n => n !== CAP_NAME)
+        .filter((v, i, arr) => arr.indexOf(v) === i)
+        .slice(0, 6);
+      if (related.length) {
+        strip.style.display = 'flex';
+        strip.innerHTML = '<span>Often used with:</span>' + related.map(n =>
+          '<a class="inter-link" style="color:var(--accent);font-weight:600" href="/capability/' + _esc(n) + '">' + _esc(n.replace(/_/g, ' ')) + '</a>').join('');
+      }
+    }
+  }
+})();
 
 document.getElementById('copyCurlBtn')?.addEventListener('click', async () => {
   try {

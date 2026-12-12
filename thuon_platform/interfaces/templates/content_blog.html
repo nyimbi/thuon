@@ -92,4 +92,36 @@ async function researchTopics() {
   }
 }
 </script>
+
+<script>
+(function () {
+  const IDS = ['blog-domain', 'blog-audience', 'blog-kw'];
+  const KEY = 'thuon_draft_content_blog';
+  function stamp(el) {
+    let s = document.getElementById('draftStamp');
+    if (!s) {
+      s = document.createElement('div');
+      s.id = 'draftStamp';
+      s.style.cssText = 'font-size:11px;color:var(--text-muted);margin-top:6px';
+      el.closest('div').appendChild(s);
+    }
+    s.textContent = 'Draft autosaved ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  }
+  try {
+    const saved = JSON.parse(localStorage.getItem(KEY) || '{}');
+    IDS.forEach(id => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      if (saved[id]) el.value = saved[id];
+      el.addEventListener('input', () => {
+        const cur = {};
+        IDS.forEach(i2 => { const e2 = document.getElementById(i2); if (e2) cur[i2] = e2.value; });
+        localStorage.setItem(KEY, JSON.stringify(cur));
+        stamp(el);
+      });
+    });
+  } catch (e) {}
+})();
+</script>
+
 {% endblock %}

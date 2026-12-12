@@ -68,16 +68,16 @@ User job: run one capability well, read the result, iterate.
 9. **[now]** "Run again with same params" one-click on history entries.
 10. **[now]** Param presets: save named parameter sets (localStorage).
 11. **[now]** Form validation inline (required/type) before submit, not after a round-trip.
-12. **[next]** Estimate-before-run hint (model tier, slow/fast) from skill frontmatter.
+12. **[now]** Estimate-before-run hint (model tier, slow/fast) from skill frontmatter.
 13. **[now]** Recent params autocomplete on text inputs.
 14. **[now]** Compare two runs side-by-side (diff view).
-15. **[next]** Schedule this capability from the run toolbar.
+15. **[now]** Schedule this capability from the run toolbar.
 16. **[now]** Copy-as-curl / copy-as-Python snippet of the exact call.
 17. **[now]** Keyboard: ⌘Enter submits the form.
 18. **[now]** Output copy buttons never lose formatting (markdown preserved).
 19. **[now]** Error panel with retry + "ask chat why this failed".
 20. **[next]** Full-length result panel mode for long outputs.
-21. **[next]** Related capabilities strip ("often used with").
+21. **[now]** Related capabilities strip ("often used with").
 
 ## Capabilities catalog (`capabilities.html`)
 
@@ -123,7 +123,7 @@ User job: compose and run multi-capability pipelines visually.
 15. **[now]** Sample starter workflows (blog, RFP) one-click load.
 16. **[next]** Per-node run history sparkline.
 17. **[now]** Shareable `?workflow=` deep link encodes the graph.
-18. **[next]** Comments/notes pinned on the canvas.
+18. **[now]** Comments/notes pinned on the canvas.
 19. **[next]** Execution timeline scrubber.
 20. **[now]** "Explain this workflow" button → chat summary.
 21. **[now]** Autosave draft with restore banner.
@@ -139,11 +139,11 @@ User job: pick a ready-made multi-step flow and run it.
 6. **[now]** "Build your own in the Workflow IDE →" escape hatch.
 7. **[now]** No-match empty state with clear-filter action.
 8. **[now]** `/` focuses search (shared shortcut pattern).
-9. **[next]** Sort by steps/name; recently run first (from history).
+9. **[now]** Sort by steps/name; recently run first (from history).
 10. **[now]** Favorite/star pipelines (localStorage like caps).
 11. **[now]** Clone-to-workflow-IDE from the card.
-12. **[next]** Last-run status/time badge per pipeline.
-13. **[next]** Schedule a pipeline (cron) from the card menu.
+12. **[now]** Last-run status/time badge per pipeline.
+13. **[now]** Schedule a pipeline (cron) from the card menu.
 14. **[next]** Estimated duration/step-cost hint.
 15. **[next]** Category tags (content/research/ops).
 16. **[next]** Keyboard grid navigation.
@@ -215,13 +215,13 @@ User job: organize work into standing contexts.
 8. **[now]** Duplicate project (instructions only; empty workspace).
 9. **[now]** Last-active relative time ("2h ago") on the card.
 10. **[now]** Pin favourite project to the top.
-11. **[next]** Show latest artifact/chat snippet on the card.
-12. **[next]** Archive instead of delete for finished projects.
+11. **[now]** Show latest artifact/chat snippet on the card.
+12. **[now]** Archive instead of delete for finished projects.
 13. **[now]** Instructions templates (research/client/ops presets).
 14. **[now]** Export project (conversations+artifacts) as .zip.
 15. **[next]** Attach-terminal summary button (exists per-session; surface here).
-16. **[next]** Color/tag projects; filter by tag.
-17. **[next]** Keyboard: `n` new project when list focused.
+16. **[now]** Color/tag projects; filter by tag.
+17. **[now]** Keyboard: `n` new project when list focused.
 18. **[next]** Empty state with "create from template" choices.
 19. **[next]** Bulk select → archive/delete.
 20. **[now]** Project health line: KB completeness from company settings.
@@ -310,7 +310,7 @@ User job: keep contacts straight and log touches.
 6. **[now]** Edit contact inline; required-field hints.
 7. **[now]** Dedupe hint when email already exists.
 8. **[now]** Org grouping/filter; org page rollup.
-9. **[next]** "No touches in 30 days" follow-up list.
+9. **[now]** "No touches in 30 days" follow-up list.
 10. **[now]** Export contacts CSV.
 11. **[now]** Copy email/phone buttons on the card.
 12. **[now]** mailto: from the card.
@@ -321,7 +321,7 @@ User job: keep contacts straight and log touches.
 17. **[now]** Notes field visible on card preview.
 18. **[next]** Bulk actions (tag, export selection).
 19. **[now]** Search also matches org/role, not just name.
-20. **[next]** Last-touch relative time.
+20. **[now]** Last-touch relative time.
 
 ## Memory (`memory.html`)
 
@@ -343,7 +343,7 @@ User job: inspect and curate what Thuon remembers.
 15. **[now]** Duplicate detection hint on add.
 16. **[now]** Character/token budget meter per memory type.
 17. **[now]** "Ask memory" quick box: what does Thuon know about X?
-18. **[next]** Link episode → conversation it came from.
+18. **[now]** Link episode → conversation it came from.
 19. **[now]** Sort facts alphabetically / recency toggle.
 20. **[now]** aria-live confirmation when a fact is saved.
 
@@ -382,7 +382,7 @@ User job: plan and produce blog/social/website content.
 6. **[now]** Hub: recent-posts filter + count; no-match state.
 7. **[now]** Shared layer everywhere (`?`, ⌘K, scale).
 8. **[now]** Hub shows recent social/website runs too, not only blog.
-9. **[next]** Draft autosave with "saved just now" line.
+9. **[now]** Draft autosave with "saved just now" line.
 10. **[next]** Copy-post / download-.md per draft.
 11. **[next]** Tone/brand picker wired to company KB status dot.
 12. **[next]** Word-count + reading-time on blog drafts.
@@ -432,7 +432,7 @@ User job: configure model, see cost, get access, give feedback.
 8. **[now]** "This model is cloud — bills apply" cost warning inline before switching.
 9. **[now]** Copy-feedback-prompt: prefilled bug template (steps/expected/actual).
 10. **[now]** Feedback success state with reference id.
-11. **[next]** Guide table-of-contents with scroll-spy highlight.
+11. **[now]** Guide table-of-contents with scroll-spy highlight.
 12. **[next]** Mobile section: detect phone UA → big tap target + add-to-homescreen steps.
 13. **[next]** Language picker also covers deeper pages (currently chrome-only note).
 14. **[next]** Theme override (system/light/dark) persisted per device.
@@ -458,7 +458,7 @@ User job: answer "is Thuon OK, and what's broken?" in five seconds.
 10. **[now]** Overall rollup banner: "All core services OK" / "2 optional services down".
 11. **[now]** "What this affects" hint per card (capabilities that need Postgres/Weaviate).
 12. **[next]** Last-failure time when a service is down.
-13. **[next]** Uptime/last-restart line.
+13. **[now]** Uptime/last-restart line.
 14. **[now]** Copy support bundle (health + version + model) in one click.
 15. **[next]** Link each failing service to its likely fix doc section.
 16. **[next]** Sparklines for ollama latency if history is recorded.
@@ -478,7 +478,7 @@ User job: get in securely without friction or typos.
 6. **[next]** SSO/OIDC button when configured (instance-dependent).
 7. **[next]** "Show token" also via holding Space on a press-and-hold button.
 8. **[now]** Paste-from-clipboard hint when clipboard holds a token-shaped string.
-9. **[next]** Failed-attempt backoff message with countdown (server-side).
+9. **[now]** Failed-attempt backoff message with countdown (server-side).
 10. **[next]** Remember-device option (long-lived cookie) where policy allows.
 11. **[now]** Help link: "where is my token?" → settings docs.
 12. **[next]** Reduced-motion-safe entrance; no layout shift on error.

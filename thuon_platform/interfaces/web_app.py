@@ -48,6 +48,8 @@ def _get_router():
 # Capability registry
 # ---------------------------------------------------------------------------
 
+_APP_STARTED_AT = time.time()
+
 CAPABILITY_REGISTRY = {
 	'research_assistant': {
 		'description': 'Performs in-depth research using web search and RAG, with summarization and curation.',
@@ -1699,14 +1701,26 @@ def create_app() -> Flask:
 
 	@app.route('/login', methods=['GET', 'POST'])
 	def login():
+		import time as _time
+
 		error = ''
+		attempts = app.config.setdefault('login_attempts', {})
+		ip = request.headers.get('X-Forwarded-For', request.remote_addr or 'local')
+		now = _time.time()
+		recent = [ts for ts in attempts.get(ip, []) if now - ts < 60]
+		attempts[ip] = recent
 		if request.method == 'POST':
+			if len(recent) >= 5:
+				wait = int(60 - (now - min(recent))) + 1
+				return render_template('login.html', error=f'Too many attempts — try again in {wait}s'), 429
 			supplied = request.form.get('token', '')
 			if hmac.compare_digest(supplied, _auth_token):
+				attempts.pop(ip, None)
 				session['thuon_token'] = _auth_token
 				nxt = request.args.get('next') or '/'
 				# Only ever redirect within this app.
 				return redirect(nxt if nxt.startswith('/') and not nxt.startswith('//') else '/')
+			recent.append(now)
 			error = 'Invalid token'
 		return render_template('login.html', error=error)
 
@@ -2213,6 +2227,7 @@ def create_app() -> Flask:
 		from core.ollama_usage import is_cloud_model
 		_model_name = str(settings.get_setting('ollama.model', ''))
 		status = {
+			'uptime_s': int(time.time() - _APP_STARTED_AT),
 			'status': 'ok',
 			'ollama': 'connected' if svc.get('ai_engine') else 'unavailable',
 			'model': _model_name,
@@ -3814,7 +3829,17 @@ def create_app() -> Flask:
 				              'steps': spec.get('steps', [])})
 			except Exception:
 				pass
-		return render_template('pipelines.html', pipelines=specs)
+		last_runs: dict = {}
+		try:
+			from core.pipeline_checkpoint_store import get_checkpoint_store
+
+			for run in get_checkpoint_store().list_runs(limit=300):
+				name = run.get('pipeline_name')
+				if name and name not in last_runs:
+					last_runs[name] = {'started_at': run.get('started_at'), 'status': run.get('status')}
+		except Exception:
+			pass
+		return render_template('pipelines.html', pipelines=specs, last_runs=last_runs)
 
 	@app.route('/pipeline/<pipe_name>')
 	def pipeline_page(pipe_name):
@@ -4407,7 +4432,14 @@ def create_app() -> Flask:
 		from core.crm_store import get_crm_store
 		store = get_crm_store()
 		contacts = store.search_contacts()[:50]
-		return render_template('crm.html', contacts=contacts)
+		last_touch: dict = {}
+		for c in contacts:
+			try:
+				hist = store.get_contact_history(c['id'], limit=1)
+				last_touch[c['id']] = hist[0].get('created_at') if hist else None
+			except Exception:
+				last_touch[c['id']] = None
+		return render_template('crm.html', contacts=contacts, last_touch=last_touch)
 
 	@app.route('/api/crm/contacts', methods=['GET'])
 	def crm_contacts_list():

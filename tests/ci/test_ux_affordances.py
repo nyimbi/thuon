@@ -370,6 +370,44 @@ def test_ninth_tranche_affordances():
         assert marker in login, marker
 
 
+def test_tenth_tranche_affordances():
+    wf = _tpl('workflow.html')
+    for marker in ('wfAddNote', '__note__', 'canvasNoteText', 'wfTemplateSelect'):
+        assert marker in wf, marker
+    cap = _tpl('capability.html')
+    for marker in ('capEstimate', 'capRelatedStrip', 'capScheduleBtn'):
+        assert marker in cap, marker
+    pipes = _tpl('pipelines.html')
+    for marker in ('pipeSort', 'pipe-schedule', 'pipe-last-run', 'data-last-run'):
+        assert marker in pipes, marker
+    proj = _tpl('projects.html')
+    for marker in ('archiveProjectPage', 'tagProjectPage', 'data-latest-art', 'projShowArchived'):
+        assert marker in proj, marker
+    crm = _tpl('crm.html')
+    assert 'crm-touch' in crm and 'last_touch' in crm
+    mem = _tpl('memory.html')
+    assert 'ep.conversation_id' in mem
+    blog = _tpl('content_blog.html')
+    assert 'thuon_draft_content_blog' in blog
+    social = _tpl('content_social.html')
+    assert 'thuon_draft_content_social' in social
+    health = _tpl('health.html')
+    assert 'health.uptime_s' in health
+    login = _tpl('login.html')
+    for marker in ('pasteTokenBtn', 'loginError', 'aria-invalid'):
+        assert marker in login, marker
+
+
+def test_health_includes_uptime_and_login_backoff_shape():
+    import sys
+
+    sys.path.insert(0, str(ROOT / 'thuon_platform'))
+    src = (ROOT / 'thuon_platform' / 'interfaces' / 'web_app.py').read_text()
+    assert '_APP_STARTED_AT' in src and "'uptime_s'" in src
+    assert 'login_attempts' in src and 'Too many attempts' in src
+    assert "'outcome'" in src  # RFP outcome phase
+
+
 def test_audit_lists_at_least_20_affordances_per_screen():
     doc = (ROOT / 'docs' / 'plans' / 'ux-affordances.md').read_text()
     sections = re.split(r'\n## ', doc)[1:]

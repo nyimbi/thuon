@@ -61,6 +61,7 @@
         <option value="chats">Most chats</option>
       </select>
       <span id="projMatch" style="font-size:12px;color:var(--text-muted)" aria-live="polite"></span>
+      <label style="font-size:12px;color:var(--text-muted);display:inline-flex;gap:4px;align-items:center"><input type="checkbox" id="projShowArchived"> Show archived</label>
     </div>
     <button type="button" class="proj-new" onclick="createProjectUIPage()">+ New project</button>
   </div>
@@ -123,11 +124,15 @@ async function loadProjectsPage() {
         '<span class="proj-pill">' + (p.conversation_count || 0) + ' chats</span>' +
         '<span class="proj-pill">' + (p.attachment_count || 0) + ' files</span>' +
         '<span class="proj-pill">' + (p.artifact_count || 0) + ' artifacts</span>' +
+        '<span class="proj-pill proj-tag-pill" data-tag-for="' + p.id + '" style="display:none"></span>' +
+        '<span class="proj-pill" data-latest-art="' + p.id + '" style="display:none"></span>' +
       '</div>' +
       '<div class="proj-actions">' +
         '<a class="proj-btn primary" href="/?project=' + p.id + '">Open in chat</a>' +
         '<button type="button" class="proj-btn" onclick="toggleEdit(\'' + p.id + '\')">Edit</button>' +
         '<button type="button" class="proj-btn" onclick="duplicateProjectPage(\'' + p.id + '\')">Duplicate</button>' +
+        '<button type="button" class="proj-btn" onclick="tagProjectPage(\'' + p.id + '\')" title="Tag this project (search matches tags too)">🏷 Tag</button>' +
+        '<button type="button" class="proj-btn" data-archive-btn="' + p.id + '" onclick="archiveProjectPage(\'' + p.id + '\')" title="Archive (hide) this project on this device">Archive</button>' +
         '<a class="proj-btn" href="/api/chat/projects/' + p.id + '/export.zip" title="Download conversations + artifacts as a ZIP">⬇ Export</a>' +
         '<button type="button" class="proj-btn danger" onclick="deleteProjectPage(\'' + p.id + '\')">Delete</button>' +
       '</div>' +
@@ -169,8 +174,20 @@ function applyProjFilter() {
     c.style.display = vis ? '' : 'none';
     if (vis) shown++;
   });
+  const showArch = document.getElementById('projShowArchived')?.checked;
+  cards.forEach(c => {
+    const b = c.querySelector('[data-archive-btn]');
+    if (b && _archivedProjs.includes(b.dataset.archiveBtn) && !showArch) c.style.display = 'none';
+    const tagPill = c.querySelector('.proj-tag-pill');
+    if (tagPill) {
+      const tag = _projTags[tagPill.dataset.tagFor] || '';
+      tagPill.style.display = tag ? '' : 'none';
+      tagPill.textContent = tag ? '#' + tag : '';
+    }
+  });
   document.getElementById('projMatch').textContent = cards.length ? (shown + ' of ' + cards.length + ' projects') : '';
   syncProjPins();
+  _loadLatestArtifacts();
 }
 let _pinProjs = [];
 try { _pinProjs = JSON.parse(localStorage.getItem('thuon_pin_projects') || '[]'); } catch (e) {}
@@ -231,6 +248,48 @@ function applyProjTemplate(projectId, key) {
   ta.value = _PROJ_TEMPLATES[key] || '';
   ta.focus();
   showToast('Template inserted — edit, then Save', '✓');
+}
+let _archivedProjs = [];
+try { _archivedProjs = JSON.parse(localStorage.getItem('thuon_archived_projects') || '[]'); } catch (e) {}
+let _projTags = {};
+try { _projTags = JSON.parse(localStorage.getItem('thuon_project_tags') || '{}'); } catch (e) {}
+function archiveProjectPage(projectId) {
+  const has = _archivedProjs.includes(projectId);
+  _archivedProjs = has ? _archivedProjs.filter(x => x !== projectId) : [..._archivedProjs, projectId];
+  localStorage.setItem('thuon_archived_projects', JSON.stringify(_archivedProjs));
+  applyProjFilter();
+  showToast(has ? 'Project unarchived' : 'Project archived (this device only)', '🗄');
+}
+function tagProjectPage(projectId) {
+  const cur = _projTags[projectId] || '';
+  const tag = prompt('Tag for this project (searchable):', cur);
+  if (tag === null) return;
+  if (tag.trim()) _projTags[projectId] = tag.trim().replace(/^#/, '');
+  else delete _projTags[projectId];
+  localStorage.setItem('thuon_project_tags', JSON.stringify(_projTags));
+  applyProjFilter();
+}
+document.getElementById('projShowArchived')?.addEventListener('change', applyProjFilter);
+document.addEventListener('keydown', e => {
+  if (e.key === 'n' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName || '')) createProjectUIPage();
+});
+let _latestArtLoadedFor = '';
+async function _loadLatestArtifacts() {
+  const pills = [...document.querySelectorAll('[data-latest-art]')];
+  const key = pills.map(p => p.dataset.latestArt).join(',');
+  if (!pills.length || key === _latestArtLoadedFor) return;
+  _latestArtLoadedFor = key;
+  for (const pill of pills) {
+    try {
+      const d = await _j('/api/chat/projects/' + pill.dataset.latestArt + '/artifacts');
+      const first = (d.artifacts || [])[0];
+      if (first) {
+        pill.style.display = '';
+        pill.textContent = 'latest: ' + first.title + (first.created_at ? ' · ' + _relShort(first.created_at) : '');
+        pill.title = 'Latest artifact: ' + first.title;
+      }
+    } catch (e) {}
+  }
 }
 async function saveProjectPage(projectId) {
   await _j('/api/chat/projects/' + projectId + '/update', _post({

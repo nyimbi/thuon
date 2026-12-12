@@ -213,7 +213,7 @@ async function searchEpisodes() {
     eps.map(ep => `
     <div class="episode-row">
       <div><span class="ep-type">${ep.type}</span></div>
-      <div class="ep-content">${ep.content.slice(0,200).replace(/</g,'&lt;')}${ep.content.length>200?'…':''}</div>
+      <div class="ep-content">${ep.content.slice(0,200).replace(/</g,'&lt;')}${ep.content.length>200?'…':''}${ep.conversation_id ? ' <a href="/?conversation=' + encodeURIComponent(ep.conversation_id) + '" style="color:var(--accent);font-weight:600;text-decoration:none">↗ chat</a>' : ''}</div>
     </div>`).join('')
   ).join('');
 }

@@ -52,6 +52,7 @@
     {% if c.email %}<div class="crm-card-email">{{ c.email }}</div>{% endif %}
     {% if c.phone %}<div class="crm-card-email">{{ c.phone }}</div>{% endif %}
     {% if c.notes %}<div style="font-size:11.5px;color:var(--text-muted);margin-top:6px;line-height:1.45">{{ c.notes[:140] }}{% if c.notes|length > 140 %}…{% endif %}</div>{% endif %}
+    <div class="crm-touch" data-ts="{{ last_touch.get(c.id) or 0 }}" style="font-size:11.5px;margin-top:6px"></div>
     <div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap">
       {% if c.email %}<a class="cancel-btn" style="text-decoration:none;padding:4px 10px;font-size:12px" href="mailto:{{ c.email }}">Email</a>
       <button type="button" class="cancel-btn crm-copy" data-copy="{{ c.email }}" style="padding:4px 10px;font-size:12px">Copy email</button>{% endif %}
@@ -142,6 +143,13 @@ let _crmAsc = true;
   wrap.appendChild(mk('All organisations', ''));
   orgs.forEach(o => wrap.appendChild(mk(o, o)));
 })();
+document.querySelectorAll('.crm-touch').forEach(el => {
+  const ts = parseFloat(el.dataset.ts || '0');
+  if (!ts) { el.textContent = 'No touches logged yet — follow up'; el.style.color = 'var(--amber)'; return; }
+  const days = Math.floor((Date.now() / 1000 - ts) / 86400);
+  el.textContent = days <= 0 ? 'Touched today' : days === 1 ? 'Touched yesterday' : days < 30 ? 'Touched ' + days + 'd ago' : 'No touch in ' + Math.floor(days / 30) + 'mo — follow up';
+  if (days >= 30) el.style.color = 'var(--amber)';
+});
 document.querySelectorAll('.crm-new').forEach(el => {
   const created = parseFloat(el.dataset.created || '0');
   const byDate = isNaN(created) ? NaN : (Date.now() / 1000 - created);

@@ -159,6 +159,7 @@
     <button type="button" class="wf-btn" id="wfRunFrom" disabled title="Run only this node and everything downstream of it">▶ From selected</button>
     <button type="button" class="wf-btn" id="wfDupNode" disabled title="Duplicate the selected node (same capability + params)">⧉ Duplicate node</button>
     <button type="button" class="wf-btn" id="wfValidate" title="List missing required params and unwired nodes">Validate</button>
+    <button type="button" class="wf-btn" id="wfAddNote" title="Pin a free-text note card on the canvas (never executes)">＋ Note</button>
     <button type="button" class="wf-btn" id="wfExplain" title="Ask chat to explain this workflow">✦ Explain</button>
     <button type="button" class="wf-btn" id="wfTemplate" title="Reset canvas to the lead-generation starter template">Lead funnel template</button>
     <select id="wfTemplateSelect" class="wf-btn" title="Load a starter template chain" aria-label="Starter templates" style="cursor:pointer">
@@ -353,6 +354,18 @@ function renderInspector() {
     return;
   }
   const node = nodeById(selectedNode);
+  if (node && node.capability === '__note__') {
+    host.innerHTML = '<h3>Note</h3><div class="insp-sub">Pinned canvas comment — never executes.</div>' +
+      '<textarea id="canvasNoteText" rows="5" style="width:100%">' + _esc((node.params && node.params.note) || '') + '</textarea>' +
+      '<button type="button" class="wf-danger" id="inspDelNode2">Delete note</button>';
+    document.getElementById('canvasNoteText').addEventListener('change', e => {
+      node.params.note = e.target.value;
+      node.label = (e.target.value || 'Note').slice(0, 40);
+      renderNodes();
+    });
+    document.getElementById('inspDelNode2').addEventListener('click', () => deleteNode(node.id));
+    return;
+  }
   if (!node) {
     host.innerHTML = '<h3>Workflow</h3><div class="insp-sub">Select a node to edit its parameters, or click empty canvas.</div>' +
       '<label for="wfInputs">Workflow inputs (JSON)</label>' +
@@ -464,7 +477,7 @@ function collectFormParams(node) {
   return out;
 }
 function validateNodeParams(node) {
-  const missing = (_CAPS[node.capability].params || [])
+  const missing = ((node.capability === '__note__' ? [] : ((_CAPS[node.capability] || {}).params || [])))
     .filter(p => p.required && (node.params[p.name] === undefined || node.params[p.name] === '' || (Array.isArray(node.params[p.name]) && !node.params[p.name].length)))
     .map(p => p.name);
   const err = document.getElementById('nodeParamsErr');
@@ -626,14 +639,14 @@ function collect(strict, fromId) {
   if (strict !== false) {
     const missingAll = [];
     nodes.forEach(n => {
-      const missing = (_CAPS[n.capability].params || [])
+      const missing = ((n.capability === '__note__' ? [] : ((_CAPS[n.capability] || {}).params || [])))
         .filter(p => p.required && (n.params[p.name] === undefined || n.params[p.name] === '' || (Array.isArray(n.params[p.name]) && !n.params[p.name].length)))
         .map(p => n.label + ': ' + p.name);
       missingAll.push(...missing);
     });
     if (missingAll.length) throw new Error('Missing required params — ' + missingAll.join('; '));
   }
-  const pool = fromId ? nodes.filter(n => _downstreamIds(fromId).has(n.id)) : nodes;
+  const pool = (fromId ? nodes.filter(n => _downstreamIds(fromId).has(n.id)) : nodes).filter(n => n.capability !== '__note__');
   return pool.map(n => ({ id: n.id, label: n.label, capability: n.capability, params: { ...n.params } }));
 }
 function summarize(result) {
@@ -828,6 +841,13 @@ function _applyChain(chain, name) {
   renderNodes(); renderInspector(); fitView();
   showToast('Template loaded: ' + name, '✓');
 }
+document.getElementById('wfAddNote')?.addEventListener('click', () => {
+  const text = prompt('Note text to pin on the canvas:');
+  if (!text || !text.trim()) return;
+  const n = addNode('__note__', { label: text.trim().slice(0, 40), x: 140 + (nodes.length % 5) * 40, y: 300 + (nodes.length % 3) * 40, params: { note: text.trim() } });
+  selectNode(n.id);
+  showToast('Note pinned', '＋');
+});
 document.getElementById('wfTemplateSelect')?.addEventListener('change', e => {
   if (e.target.value === 'blog') _applyChain([['blog_topic_researcher', 'Research topics'], ['blog_outliner', 'Outline'], ['blog_section_writer', 'Write sections']], 'Blog chain');
   else if (e.target.value === 'research') _applyChain([['deep_researcher', 'Deep research'], ['research_assistant', 'Synthesize']], 'Research pack');
