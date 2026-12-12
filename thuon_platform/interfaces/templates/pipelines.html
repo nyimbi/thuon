@@ -164,6 +164,7 @@
   </div>
   <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
     <input class="t-input" id="pipeSearch" type="search" placeholder="Search pipelines…  ( / )" aria-label="Search pipelines" style="max-width:260px">
+    <button type="button" class="t-btn t-btn-secondary" id="pipeFavOnly" aria-pressed="false">★ Favourites only</button>
     <a class="pipe-run-btn" style="background:var(--bg-surface);color:var(--accent)" href="/workflow">Build your own in Workflow IDE →</a>
   </div>
 </div>
@@ -177,11 +178,12 @@
 <div class="pipe-grid">
 {% if pipelines %}
 {% for pipe in pipelines %}
-<div class="pipe-card" data-search="{{ (pipe.name ~ ' ' ~ (pipe.description or '') ~ ' ' ~ (pipe.steps | map(attribute='name') | join(' '))) | lower | e }}">
+<div class="pipe-card" data-search="{{ (pipe.name ~ ' ' ~ (pipe.description or '') ~ ' ' ~ (pipe.steps | map(attribute='name') | join(' '))) | lower | e }}" data-pipe="{{ pipe.name }}">
   <div class="pipe-card-top">
     <div class="pipe-icon">⚡</div>
     <div>
-      <h3 class="pipe-name">{{ pipe.name | replace('_', ' ') | title }}</h3>
+      <h3 class="pipe-name">{{ pipe.name | replace('_', ' ') | title }}
+        <button type="button" class="pipe-fav" data-fav="{{ pipe.name }}" title="Favourite this pipeline" aria-label="Favourite {{ pipe.name }}" style="background:none;border:1px solid var(--border-mid);border-radius:50%;width:26px;height:26px;cursor:pointer;font-size:13px;line-height:1;color:var(--text-muted);margin-left:6px">☆</button></h3>
       <span class="pipe-step-chip">{{ pipe.steps | length }} step{{ 's' if pipe.steps | length != 1 }}</span>
       <p class="pipe-desc">{{ pipe.description or 'No description.' }}</p>
     </div>
@@ -222,11 +224,35 @@
   const match = document.getElementById('pipeMatch');
   const noMatch = document.getElementById('pipeNoMatch');
   const cards = [...document.querySelectorAll('.pipe-card[data-search]')];
+  let favs = [];
+  try { favs = JSON.parse(localStorage.getItem('thuon_fav_pipelines') || '[]'); } catch (e) {}
+  let favOnly = false;
+  function syncFavBtns() {
+    document.querySelectorAll('.pipe-fav').forEach(b => {
+      const on = favs.includes(b.dataset.fav);
+      b.textContent = on ? '★' : '☆';
+      b.style.color = on ? 'var(--accent)' : '';
+      b.style.borderColor = on ? 'var(--accent)' : '';
+    });
+  }
+  document.querySelectorAll('.pipe-fav').forEach(b => b.addEventListener('click', () => {
+    const n = b.dataset.fav;
+    favs = favs.includes(n) ? favs.filter(x => x !== n) : [...favs, n];
+    localStorage.setItem('thuon_fav_pipelines', JSON.stringify(favs));
+    syncFavBtns(); apply();
+  }));
+  document.getElementById('pipeFavOnly').addEventListener('click', e => {
+    favOnly = !favOnly;
+    e.target.setAttribute('aria-pressed', favOnly ? 'true' : 'false');
+    e.target.style.borderColor = favOnly ? 'var(--accent)' : '';
+    e.target.style.color = favOnly ? 'var(--accent)' : '';
+    apply();
+  });
   function apply() {
     const q = input.value.trim().toLowerCase();
     let shown = 0;
     cards.forEach(c => {
-      const vis = !q || c.dataset.search.includes(q);
+      const vis = (!q || c.dataset.search.includes(q)) && (!favOnly || favs.includes(c.dataset.pipe));
       c.style.display = vis ? '' : 'none';
       if (vis) shown++;
     });
@@ -236,6 +262,7 @@
   input.addEventListener('input', apply);
   input.addEventListener('keydown', e => { if (e.key === 'Escape') { input.value = ''; apply(); } });
   document.getElementById('pipeClear').addEventListener('click', () => { input.value = ''; apply(); input.focus(); });
+  syncFavBtns();
   apply();
 })();
 </script>

@@ -74,6 +74,33 @@ def test_login_and_settings_affordances():
         assert marker in settings, marker
 
 
+def test_second_tranche_affordances():
+    health = _tpl('health.html')
+    for marker in ('healthRollup', 'healthBundleBtn', 'model_cloud', "e.key === 'r'"):
+        assert marker in health, marker
+    inter = _tpl('interactions.html')
+    for marker in ('copyRunLink', 'history.replaceState'):
+        assert marker in inter, marker
+    tasks = _tpl('tasks.html')
+    for marker in ('taskSearch', 'applyTaskFilter', 'due today'):
+        assert marker in tasks, marker
+    cal = _tpl('calendar.html')
+    for marker in ('goToday', 'pickDay', "e.key === 't'"):
+        assert marker in cal, marker
+    crm = _tpl('crm.html')
+    for marker in ('crm-copy', 'data-role', 'mailto:'):
+        assert marker in crm, marker
+    mem = _tpl('memory.html')
+    for marker in ('addUserFact()', 'Already in your profile'):
+        assert marker in mem, marker
+    pipes = _tpl('pipelines.html')
+    for marker in ('pipeFavOnly', 'thuon_fav_pipelines', 'data-pipe'):
+        assert marker in pipes, marker
+    proj = _tpl('projects.html')
+    for marker in ('duplicateProjectPage', '_relShort'):
+        assert marker in proj, marker
+
+
 def test_audit_lists_at_least_20_affordances_per_screen():
     doc = (ROOT / 'docs' / 'plans' / 'ux-affordances.md').read_text()
     sections = re.split(r'\n## ', doc)[1:]

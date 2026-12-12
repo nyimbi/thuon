@@ -56,7 +56,10 @@
     <h1>Tasks</h1>
     <p>{{ stats.pending + stats.in_progress }} active · {{ stats.overdue }} overdue</p>
   </div>
-  <button class="t-btn t-btn-primary" onclick="focusTaskTitle()">+ Add Task</button>
+  <div style="display:flex;gap:8px;align-items:center">
+    <input class="t-input" id="taskSearch" type="search" placeholder="Filter tasks…  ( / )" aria-label="Filter tasks" style="width:200px" />
+    <button class="t-btn t-btn-primary" onclick="focusTaskTitle()">+ Add Task</button>
+  </div>
 </div>
 
 <!-- Stats -->
@@ -108,6 +111,8 @@
           {% if task.due_date %}
             {% if task.due_date < today %}
               <span class="task-badge overdue">{{ task.due_date }} !</span>
+            {% elif task.due_date == today %}
+              <span class="task-badge" style="background:rgba(245,197,66,.15);color:#b8860b;border:1px solid rgba(245,197,66,.4)">due today</span>
             {% else %}
               <span class="task-badge">{{ task.due_date }}</span>
             {% endif %}
@@ -187,5 +192,14 @@ async function deleteTask(id) {
 document.getElementById('task-title')?.addEventListener('keydown', e => {
   if (e.key === 'Enter') addTask();
 });
+const _ts = document.getElementById('taskSearch');
+function applyTaskFilter() {
+  const q = (_ts.value || '').trim().toLowerCase();
+  document.querySelectorAll('.task-card').forEach(c => {
+    c.style.display = !q || c.textContent.toLowerCase().includes(q) ? '' : 'none';
+  });
+}
+_ts?.addEventListener('input', applyTaskFilter);
+_ts?.addEventListener('keydown', e => { if (e.key === 'Escape') { _ts.value = ''; applyTaskFilter(); } });
 </script>
 {% endblock %}

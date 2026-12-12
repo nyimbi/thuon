@@ -152,6 +152,7 @@ async function saveMemory(type) {
 async function addUserFact() {
   const fact = document.getElementById('user-fact').value.trim();
   if (!fact) return;
+  if (document.getElementById('user-editor').value.toLowerCase().includes(fact.toLowerCase())) { showToast('Already in your profile — not added twice', '⚠️'); return; }
   const r = await fetch('/api/memory/user/add_fact', {
     method: 'POST', headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({ fact })
@@ -166,6 +167,7 @@ async function addUserFact() {
 async function addMemFact() {
   const fact = document.getElementById('mem-fact').value.trim();
   if (!fact) return;
+  if (document.getElementById('mem-editor').value.toLowerCase().includes(fact.toLowerCase())) { showToast('Already in company memory — not added twice', '⚠️'); return; }
   const r = await fetch('/api/memory/memory/add_fact', {
     method: 'POST', headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({ fact })
@@ -211,6 +213,12 @@ async function consolidate() {
 
 document.getElementById('ep-search')?.addEventListener('keydown', e => {
   if (e.key === 'Enter') searchEpisodes();
+});
+document.getElementById('user-fact')?.addEventListener('keydown', e => {
+  if (e.key === 'Enter') addUserFact();
+});
+document.getElementById('mem-fact')?.addEventListener('keydown', e => {
+  if (e.key === 'Enter') addMemFact();
 });
 document.addEventListener('keydown', e => {
   if ((e.metaKey || e.ctrlKey) && e.key === 's') {

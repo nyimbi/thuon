@@ -98,6 +98,10 @@ function applyInterFilter() {
   document.getElementById('interClear').style.display = (q || _runStatusFilter !== 'all') ? '' : 'none';
   document.getElementById('interMatch').textContent = total ? (shown + ' of ' + total + ' shown') : '';
 }
+async function copyRunLink(cap, runId) {
+  try { await navigator.clipboard.writeText(location.origin + '/capability/' + cap + '?run=' + runId); showToast('Run link copied — opens this exact run', '✓'); }
+  catch (e) { showToast('Copy failed: ' + e.message, '✗'); }
+}
 function _failState(wrapId) {
   const wrap = document.getElementById(wrapId);
   wrap.innerHTML = '<div class="inter-empty">Could not load — <button type="button" class="inter-btn" onclick="loadAll()">Retry</button></div>';
@@ -126,6 +130,7 @@ async function loadRuns() {
       '<td style="white-space:nowrap;text-align:right">' +
       '<a class="inter-btn" href="/capability/' + _esc(run.capability) + '?run=' + run.id + '">Open</a>' +
       '<a class="inter-btn" href="/api/capability-runs/' + run.id + '/download">JSON</a>' +
+      '<button type="button" class="inter-btn" onclick="copyRunLink(\'' + _esc(run.capability) + '\', \'' + run.id + '\')">Copy link</button>' +
       '<button type="button" class="inter-btn danger" onclick="deleteRun(\'' + run.id + '\')">Delete</button></td></tr>';
   });
   wrap.innerHTML = h + '</tbody></table></div>';
@@ -183,7 +188,17 @@ async function loadArts() {
   applyInterFilter();
 }
 
-document.getElementById('interSearch').addEventListener('input', applyInterFilter);
+const _q0 = new URLSearchParams(location.search).get('q');
+if (_q0) document.getElementById('interSearch').value = _q0;
+let _qTimer = null;
+document.getElementById('interSearch').addEventListener('input', e => {
+  applyInterFilter();
+  clearTimeout(_qTimer);
+  _qTimer = setTimeout(() => {
+    const v = e.target.value.trim();
+    history.replaceState(null, '', v ? ('?q=' + encodeURIComponent(v)) : location.pathname);
+  }, 300);
+});
 document.getElementById('interSearch').addEventListener('keydown', e => { if (e.key === 'Escape') { e.target.value = ''; applyInterFilter(); } });
 document.getElementById('interRefresh').addEventListener('click', loadAll);
 document.getElementById('interClear').addEventListener('click', () => {

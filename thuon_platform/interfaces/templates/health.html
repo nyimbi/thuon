@@ -27,6 +27,7 @@
     <button type="button" class="t-btn t-btn-primary" id="healthRefreshBtn">↻ Refresh now</button>
     <button type="button" class="t-btn t-btn-secondary" id="healthCopyBtn">Copy JSON</button>
     <a class="t-btn t-btn-secondary" href="/health" target="_blank" rel="noopener">Open /health JSON</a>
+    <button type="button" class="t-btn t-btn-secondary" id="healthBundleBtn">Copy support bundle</button>
     <label style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--text-secondary);cursor:pointer">
       <input type="checkbox" id="healthAuto"> Auto-refresh every 15s
     </label>
@@ -35,6 +36,16 @@
       <a class="inter-link" style="color:var(--accent);font-weight:600" href="/settings#usage">Usage →</a>
       <a class="inter-link" style="color:var(--accent);font-weight:600" href="/settings#model">Switch model →</a>
     </span>
+  </div>
+  {% set _down_optional = (0 if health.postgres == 'connected' else 1) + (0 if health.weaviate == 'connected' else 1) %}
+  <div id="healthRollup" role="status" style="border:1px solid var(--border-mid);border-radius:var(--r-md);background:var(--bg-surface);padding:12px 16px;margin-bottom:18px;font-size:13.5px">
+    {% if health.status == 'ok' and health.ollama == 'connected' %}
+      <strong style="color:var(--green)">All core services OK.</strong>
+      <span style="color:var(--text-secondary)">{% if _down_optional %}Optional services down: {{ _down_optional }} — only DB/vector-backed capabilities are affected.{% else %}PostgreSQL and Weaviate are also connected.{% endif %}</span>
+    {% else %}
+      <strong style="color:var(--red)">Core service degraded.</strong>
+      <span style="color:var(--text-secondary)">Ollama is {{ health.ollama }} — capability and chat calls will fail until it is reachable.</span>
+    {% endif %}
   </div>
   <div class="health-grid">
     <div class="health-card">
@@ -49,8 +60,8 @@
     </div>
     <div class="health-card">
       <span class="hc-label">Active model</span>
-      <span class="hc-value">{{ health.model or '—' }}</span>
-      <span class="hc-note">From <code class="mono">ollama.model</code> in config.yaml</span>
+      <span class="hc-value">{{ health.model or '—' }}{% if health.model_cloud %} <span class="hc-dot ok" title="Cloud model" style="margin-left:4px"></span><span style="font-size:11px;color:var(--text-muted)">cloud</span>{% endif %}</span>
+      <span class="hc-note">From <code class="mono">ollama.model</code> in config.yaml · affects: every capability + chat call</span>
     </div>
     <div class="health-card">
       <span class="hc-label">PostgreSQL</span>
@@ -95,6 +106,21 @@
     } catch (e) { showToast('Copy failed: ' + e.message, '✗'); }
   });
   document.querySelectorAll('.hc-dot').forEach(d => d.setAttribute('role', 'img'));
+  document.getElementById('healthBundleBtn').addEventListener('click', async () => {
+    try {
+      const d = await (await fetch('/health')).json();
+      const lines = ['Thuon support bundle — ' + new Date().toISOString(),
+        'status: ' + d.status, 'ollama: ' + d.ollama, 'model: ' + (d.model || '—') + (d.model_cloud ? ' (cloud)' : ''),
+        'postgres: ' + d.postgres, 'weaviate: ' + d.weaviate,
+        'capabilities: ' + d.capabilities_registered,
+        'ollama_usage: ' + JSON.stringify(d.ollama_usage || null)];
+      await navigator.clipboard.writeText(lines.join('\n'));
+      showToast('Support bundle copied', '✓');
+    } catch (e) { showToast('Copy failed: ' + e.message, '✗'); }
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'r' && !/INPUT|TEXTAREA/.test(document.activeElement.tagName || '')) location.reload();
+  });
 })();
 </script>
 {% endblock %}

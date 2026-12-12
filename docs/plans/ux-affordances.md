@@ -140,7 +140,7 @@ User job: pick a ready-made multi-step flow and run it.
 7. **[now]** No-match empty state with clear-filter action.
 8. **[now]** `/` focuses search (shared shortcut pattern).
 9. **[next]** Sort by steps/name; recently run first (from history).
-10. **[next]** Favorite/star pipelines (localStorage like caps).
+10. **[now]** Favorite/star pipelines (localStorage like caps).
 11. **[next]** Clone-to-workflow-IDE from the card.
 12. **[next]** Last-run status/time badge per pipeline.
 13. **[next]** Schedule a pipeline (cron) from the card menu.
@@ -212,8 +212,8 @@ User job: organize work into standing contexts.
 5. **[now]** Sort by recent activity / name.
 6. **[now]** Enter saves / Esc cancels in the inline editor; editor focus on open.
 7. **[now]** ⌘K lists projects as jump targets.
-8. **[next]** Duplicate project (instructions only; empty workspace).
-9. **[next]** Last-active relative time ("2h ago") on the card.
+8. **[now]** Duplicate project (instructions only; empty workspace).
+9. **[now]** Last-active relative time ("2h ago") on the card.
 10. **[next]** Pin favourite project to the top.
 11. **[next]** Show latest artifact/chat snippet on the card.
 12. **[next]** Archive instead of delete for finished projects.
@@ -240,7 +240,7 @@ User job: find and resume anything I've ever run or written.
 9. **[now]** Empty-state CTAs (start a chat / browse capabilities).
 10. **[now]** Relative timestamps ("3h ago", title = exact time).
 11. **[next]** Group runs by capability with collapsibles.
-12. **[next]** Copy deep-link per row.
+12. **[now]** Copy deep-link per row.
 13. **[next]** Bulk delete runs (multi-select).
 14. **[next]** Export filtered set as .md/.json.
 15. **[next]** Date-range filter (Today / This week / All).
@@ -249,7 +249,7 @@ User job: find and resume anything I've ever run or written.
 18. **[next]** "Re-run" button that deep-links with params prefilled.
 19. **[next]** Show-more pagination instead of hard slice(0,50) with no affordance.
 20. **[next]** Keyboard: `/` focuses filter (pattern shipped on catalog pages).
-21. **[next]** Recent-filters persisted in URL (`?q=`) for shareability.
+21. **[now]** Recent-filters persisted in URL (`?q=`) for shareability.
 
 ## Tasks (`tasks.html`)
 
@@ -257,7 +257,7 @@ User job: capture and work a personal task list.
 1. **[x]** Add task (title/due/priority/project); start/pause/done/reopen; delete.
 2. **[x]** "+ Add Task" focuses the title input.
 3. **[now]** Shared ⌘K/`?`/scale/skip-link.
-4. **[next]** Filter by status/priority/project; search box.
+4. **[now]** Filter by status/priority/project; search box.
 5. **[next]** Overdue highlighting + "due today" section.
 6. **[next]** Enter submits the add form; Esc clears.
 7. **[next]** Drag between status columns (or keyboard move).
@@ -280,8 +280,8 @@ User job: capture and work a personal task list.
 User job: see time commitments and deadlines at a glance.
 1. **[x]** Month grid with prev/next; add event; sync RFP deadlines.
 2. **[now]** Shared layer (⌘K to tasks/RFPs, scale, focus outlines).
-3. **[next]** Click a day → add-event prefilled with that date.
-4. **[next]** Today button + `t` key; keyboard month navigation.
+3. **[now]** Click a day → add-event prefilled with that date.
+4. **[now]** Today button + `t` key; keyboard month navigation.
 5. **[next]** Week agenda view toggle.
 6. **[next]** Event edit/delete inline (API exists).
 7. **[next]** Overdue/deadline color coding; RFP deadlines distinct.
@@ -312,15 +312,15 @@ User job: keep contacts straight and log touches.
 8. **[next]** Org grouping/filter; org page rollup.
 9. **[next]** "No touches in 30 days" follow-up list.
 10. **[next]** Export contacts CSV.
-11. **[next]** Copy email/phone buttons on the card.
-12. **[next]** mailto: from the card.
+11. **[now]** Copy email/phone buttons on the card.
+12. **[now]** mailto: from the card.
 13. **[next]** Keyboard: `/` search, `n` new contact.
 14. **[next]** Empty state with "add your first contact" + import hint.
 15. **[next]** Recently added section.
 16. **[next]** Attach contact to a project.
 17. **[next]** Notes field visible on card preview.
 18. **[next]** Bulk actions (tag, export selection).
-19. **[next]** Search also matches org/role, not just name.
+19. **[now]** Search also matches org/role, not just name.
 20. **[next]** Last-touch relative time.
 
 ## Memory (`memory.html`)
@@ -339,8 +339,8 @@ User job: inspect and curate what Thuon remembers.
 11. **[next]** Export memory as .md/printable.
 12. **[next]** Pin "core facts" that consolidation must never drop.
 13. **[next]** Empty states with examples ("try: 'Prefers metric units'").
-14. **[next]** Keyboard: Enter adds fact in the fact inputs.
-15. **[next]** Duplicate detection hint on add.
+14. **[now]** Keyboard: Enter adds fact in the fact inputs.
+15. **[now]** Duplicate detection hint on add.
 16. **[next]** Character/token budget meter per memory type.
 17. **[next]** "Ask memory" quick box: what does Thuon know about X?
 18. **[next]** Link episode → conversation it came from.
@@ -455,17 +455,17 @@ User job: answer "is Thuon OK, and what's broken?" in five seconds.
 7. **[now]** Open raw `/health` JSON in a new tab.
 8. **[now]** Deep links: Usage (`#usage`) and Switch model (`#model`).
 9. **[now]** Dot semantics exposed to assistive tech (`role=img`).
-10. **[next]** Overall rollup banner: "All core services OK" / "2 optional services down".
+10. **[now]** Overall rollup banner: "All core services OK" / "2 optional services down".
 11. **[next]** "What this affects" hint per card (capabilities that need Postgres/Weaviate).
 12. **[next]** Last-failure time when a service is down.
 13. **[next]** Uptime/last-restart line.
-14. **[next]** Copy support bundle (health + version + model) in one click.
+14. **[now]** Copy support bundle (health + version + model) in one click.
 15. **[next]** Link each failing service to its likely fix doc section.
 16. **[next]** Sparklines for ollama latency if history is recorded.
-17. **[next]** Cloud/local badge and period usage on the model card.
+17. **[now]** Cloud/local badge and period usage on the model card.
 18. **[next]** "Notify me when Ollama recovers" (bell subscription).
 19. **[next]** Print-friendly status page.
-20. **[next]** Keyboard: `r` refreshes when page focused.
+20. **[now]** Keyboard: `r` refreshes when page focused.
 
 ## Login (`login.html`)
 

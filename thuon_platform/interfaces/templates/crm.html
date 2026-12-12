@@ -41,11 +41,17 @@
 
 <div class="crm-grid" id="crmGrid">
 {% for c in contacts %}
-  <div class="crm-card" data-name="{{ c.name|lower }}" data-email="{{ c.email|lower }}" data-org="{{ (c.org_name or '')|lower }}">
+  <div class="crm-card" data-name="{{ c.name|lower }}" data-email="{{ c.email|lower }}" data-org="{{ (c.org_name or '')|lower }}" data-role="{{ (c.role or '')|lower }}" data-phone="{{ (c.phone or '')|lower }}">
     <div class="crm-card-name">{{ c.name }}</div>
     <div class="crm-card-role">{{ c.role or '—' }}</div>
     {% if c.org_name %}<div class="crm-card-org">{{ c.org_name }}</div>{% endif %}
     {% if c.email %}<div class="crm-card-email">{{ c.email }}</div>{% endif %}
+    {% if c.phone %}<div class="crm-card-email">{{ c.phone }}</div>{% endif %}
+    <div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap">
+      {% if c.email %}<a class="cancel-btn" style="text-decoration:none;padding:4px 10px;font-size:12px" href="mailto:{{ c.email }}">Email</a>
+      <button type="button" class="cancel-btn crm-copy" data-copy="{{ c.email }}" style="padding:4px 10px;font-size:12px">Copy email</button>{% endif %}
+      {% if c.phone %}<button type="button" class="cancel-btn crm-copy" data-copy="{{ c.phone }}" style="padding:4px 10px;font-size:12px">Copy phone</button>{% endif %}
+    </div>
   </div>
 {% else %}
   <p style="color:var(--text-muted);font-size:13px;">No contacts yet. Add your first contact.</p>
@@ -75,10 +81,19 @@ function closeModal() { document.getElementById('addModal').classList.remove('op
 function filterContacts(q) {
   q = q.toLowerCase();
   document.querySelectorAll('.crm-card').forEach(c => {
-    const match = !q || c.dataset.name.includes(q) || c.dataset.email.includes(q) || c.dataset.org.includes(q);
+    const match = !q || c.dataset.name.includes(q) || c.dataset.email.includes(q) || c.dataset.org.includes(q) || (c.dataset.role || '').includes(q) || (c.dataset.phone || '').includes(q);
     c.style.display = match ? '' : 'none';
   });
 }
+document.addEventListener('click', async e => {
+  const btn = e.target.closest ? e.target.closest('.crm-copy') : null;
+  if (!btn) return;
+  try { await navigator.clipboard.writeText(btn.dataset.copy); showToast('Copied: ' + btn.dataset.copy, '✓'); }
+  catch (err) { showToast('Copy failed', '✗'); }
+});
+document.getElementById('searchInput').addEventListener('keydown', e => {
+  if (e.key === 'Escape') { e.target.value = ''; filterContacts(''); }
+});
 
 async function saveContact() {
   const name = document.getElementById('f_name').value.trim();

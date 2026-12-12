@@ -68,9 +68,10 @@
   <div>
     <div class="cal-grid-wrap">
       <div class="cal-nav">
-        <button class="cal-nav-btn" onclick="navMonth(-1)">←</button>
+        <button class="cal-nav-btn" onclick="navMonth(-1)" aria-label="Previous month">←</button>
+        <button class="t-btn t-btn-ghost" onclick="goToday()" title="Jump to this month (t)">Today</button>
         <div class="cal-nav-title" id="cal-title"></div>
-        <button class="cal-nav-btn" onclick="navMonth(1)">→</button>
+        <button class="cal-nav-btn" onclick="navMonth(1)" aria-label="Next month">→</button>
       </div>
       <div class="cal-grid" id="cal-grid">
         {% for dow in ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'] %}
@@ -201,6 +202,8 @@ function renderCalendar(year, month) {
     }
     d.innerHTML = inner;
     if (evs.length) d.title = evs.map(e=>e.title).join(', ');
+    d.style.cursor = 'pointer';
+    d.addEventListener('click', () => pickDay(dateStr));
     grid.appendChild(d);
   }
   // Next month filler
@@ -212,6 +215,24 @@ function renderCalendar(year, month) {
   }
 }
 
+function pickDay(dateStr) {
+  const dateEl = document.getElementById('ev-date');
+  dateEl.value = dateStr;
+  document.getElementById('add-event').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  setTimeout(() => document.getElementById('ev-title').focus({ preventScroll: true }), 300);
+  showToast('Adding event on ' + dateStr, '📅');
+}
+function goToday() {
+  const now = new Date();
+  _year = now.getFullYear(); _month = now.getMonth() + 1;
+  fetch(`/api/events?year=${_year}&month=${_month}`).then(r=>r.json()).then(data => {
+    if (Array.isArray(data)) { _events.length = 0; data.forEach(e => _events.push(e)); }
+    renderCalendar(_year, _month);
+  });
+}
+document.addEventListener('keydown', e => {
+  if (e.key === 't' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName || '')) goToday();
+});
 function navMonth(delta) {
   _month += delta;
   if (_month > 12) { _month=1; _year++; }
