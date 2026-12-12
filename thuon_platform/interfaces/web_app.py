@@ -50,6 +50,35 @@ def _get_router():
 
 _APP_STARTED_AT = time.time()
 
+
+def _login_attempts_path():
+	from core.bundle import writable_data_dir
+
+	return writable_data_dir() / 'login_attempts.json'
+
+
+def _load_login_attempts() -> dict:
+	"""Persisted per-IP login-failure timestamps (survives restarts)."""
+	import json as _json
+
+	try:
+		data = _json.loads(_login_attempts_path().read_text(encoding='utf-8'))
+		return data if isinstance(data, dict) else {}
+	except Exception:
+		return {}
+
+
+def _save_login_attempts(attempts: dict) -> None:
+	import json as _json
+
+	try:
+		path = _login_attempts_path()
+		path.parent.mkdir(parents=True, exist_ok=True)
+		path.write_text(_json.dumps(attempts), encoding='utf-8')
+	except Exception:
+		pass
+
+
 CAPABILITY_REGISTRY = {
 	'research_assistant': {
 		'description': 'Performs in-depth research using web search and RAG, with summarization and curation.',
@@ -842,6 +871,7 @@ CAPABILITY_REGISTRY = {
 		'method': 'generate',
 		'params': [
 			{'name': 'interview_answers', 'type': 'dict', 'required': True},
+			{'name': 'preview', 'type': 'bool', 'required': False, 'default': False},
 		],
 		'deps': ['ai_engine', 'company_profile'],
 		'module': 'capabilities.company_profile_generator',
@@ -1709,11 +1739,14 @@ def create_app() -> Flask:
 
 		error = ''
 		expired = request.args.get('expired') == '1'
-		attempts = app.config.setdefault('login_attempts', {})
-		ip = request.headers.get('X-Forwarded-For', request.remote_addr or 'local')
+		attempts = _load_login_attempts()
+		_trust_proxy = bool(settings.get_setting('flask.trust_proxy', False))
+		ip = (request.headers.get('X-Forwarded-For', '').split(',')[0].strip()
+		      if _trust_proxy else '') or request.remote_addr or 'local'
 		now = _time.time()
 		recent = [ts for ts in attempts.get(ip, []) if now - ts < 60]
 		attempts[ip] = recent
+		_save_login_attempts(attempts)
 		if request.method == 'POST':
 			if len(recent) >= 5:
 				wait = int(60 - (now - min(recent))) + 1
@@ -1721,6 +1754,7 @@ def create_app() -> Flask:
 			supplied = request.form.get('token', '')
 			if hmac.compare_digest(supplied, _auth_token):
 				attempts.pop(ip, None)
+				_save_login_attempts(attempts)
 				session['thuon_token'] = _auth_token
 				if request.form.get('remember'):
 					session.permanent = True
@@ -1728,6 +1762,8 @@ def create_app() -> Flask:
 				# Only ever redirect within this app.
 				return redirect(nxt if nxt.startswith('/') and not nxt.startswith('//') else '/')
 			recent.append(now)
+			attempts[ip] = recent
+			_save_login_attempts(attempts)
 			error = 'Invalid token'
 		return render_template(
 			'login.html', error=error, expired=expired,
@@ -2257,10 +2293,26 @@ def create_app() -> Flask:
 		settings = get_settings()
 		from core.ollama_usage import is_cloud_model
 		_model_name = str(settings.get_setting('ollama.model', ''))
+		_ollama_ok = False
+		if svc.get('ai_engine'):
+			_cache = app.config.setdefault('ollama_ping_cache', {})
+			_now = time.time()
+			if _now - float(_cache.get('ts') or 0) >= 10:
+				try:
+					import requests as _rq
+
+					_ep = str(settings.get_setting('ollama.endpoint', 'http://localhost:11434')).rstrip('/')
+					_ollama_ok = _rq.get(_ep + '/api/tags', timeout=1.5).ok
+				except Exception:
+					_ollama_ok = False
+				_cache['ts'] = _now
+				_cache['ok'] = _ollama_ok
+			else:
+				_ollama_ok = bool(_cache.get('ok'))
 		status = {
 			'uptime_s': int(time.time() - _APP_STARTED_AT),
 			'status': 'ok',
-			'ollama': 'connected' if svc.get('ai_engine') else 'unavailable',
+			'ollama': 'connected' if _ollama_ok else 'unavailable',
 			'model': _model_name,
 			'model_cloud': is_cloud_model(_model_name, str(settings.get_setting('ollama.endpoint', ''))),
 			'postgres': 'connected' if svc.get('db_handler') else 'unavailable',
@@ -4398,6 +4450,8 @@ def create_app() -> Flask:
 			date=body['date'],
 			event_type=body.get('event_type', 'other'),
 			time=body.get('time'),
+			end_date=body.get('end_date'),
+			recurrence=body.get('recurrence') or None,
 			notes=body.get('notes', ''),
 			ref_id=body.get('ref_id'),
 			ref_type=body.get('ref_type'),
@@ -4409,7 +4463,9 @@ def create_app() -> Flask:
 	def events_update(event_id: str):
 		from core.calendar_store import get_calendar_store
 		body = request.get_json(force=True, silent=True) or {}
-		ev   = get_calendar_store().update(event_id, **body)
+		occ = str(body.pop('occ', '') or '')
+		_store = get_calendar_store()
+		ev = _store.detach_occurrence(event_id, occ, **body) if occ else _store.update(event_id, **body)
 		if ev is None:
 			return jsonify({'error': 'not found'}), 404
 		return jsonify(ev)
@@ -4417,7 +4473,9 @@ def create_app() -> Flask:
 	@app.route('/api/events/<event_id>', methods=['DELETE'])
 	def events_delete(event_id: str):
 		from core.calendar_store import get_calendar_store
-		ok = get_calendar_store().delete(event_id)
+		occ = str(request.args.get('occ') or '')
+		_store = get_calendar_store()
+		ok = _store.delete_occurrence(event_id, occ) if occ else _store.delete(event_id)
 		return jsonify({'ok': ok})
 
 	@app.route('/api/events/sync_rfp', methods=['POST'])

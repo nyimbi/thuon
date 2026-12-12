@@ -718,10 +718,11 @@ async function runWorkflow(dry, fromId) {
       if (label && items[idx]) label.textContent = 'Step ' + (idx + 1) + '/' + items.length;
       if (items[idx]) items[idx].scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     };
-    setTimeout(() => {
-      const n = document.querySelectorAll('#resultsBody .wf-step-result').length;
+    const _scrubObs = new MutationObserver(() => {
       const host = document.getElementById('resultsBody');
+      const n = document.querySelectorAll('#resultsBody .wf-step-result').length;
       if (n > 1 && host && !document.getElementById('wfScrub')) {
+        _scrubObs.disconnect();
         const bar = document.createElement('div');
         bar.style.cssText = 'display:flex;align-items:center;gap:10px;margin-bottom:10px';
         bar.innerHTML = '<span style="font-size:11.5px;color:var(--text-muted)">Timeline</span>' +
@@ -730,7 +731,8 @@ async function runWorkflow(dry, fromId) {
         host.prepend(bar);
         bar.querySelector('#wfScrub').addEventListener('input', e => window._wfScrubTo(parseInt(e.target.value, 10)));
       }
-    }, 50);
+    });
+    _scrubObs.observe(document.getElementById('resultsBody'), { childList: true, subtree: true });
     // Map results back onto nodes by slugified label.
     nodes.forEach(n => {
       const res = d.steps[slugify(n.label)] || d.steps[n.capability];

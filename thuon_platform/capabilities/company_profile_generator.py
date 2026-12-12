@@ -165,10 +165,13 @@ class CompanyProfileGenerator:
 		self._ai  = ai_engine
 		self._profile = company_profile
 
-	def generate(self, interview_answers: dict[str, Any]) -> dict[str, Any]:
+	def generate(self, interview_answers: dict[str, Any], preview: bool = False) -> dict[str, Any]:
 		"""
 		Takes structured interview answers and writes all 9 company KB files.
 		Returns {files_written, skipped, errors, total, summary, status, warnings}.
+
+		With preview=True nothing is written; the generated contents are
+		returned under 'files' so callers can diff before committing.
 		"""
 		require_mapping('interview_answers', interview_answers)
 		if not interview_answers:
@@ -178,6 +181,7 @@ class CompanyProfileGenerator:
 		context_block = self._format_context(interview_answers)
 		engine = text_engine(self._ai)
 
+		preview_files: dict[str, str] = {}
 		files_written: list[str] = []
 		skipped: list[str] = []
 		errors: list[str] = []
@@ -202,6 +206,10 @@ Write the complete {doc_type} markdown document now. Start directly with the mar
 					warnings.append(f'{filename}: model returned empty content; file not written')
 					continue
 
+				if preview:
+					preview_files[filename] = content.strip() + '\n'
+					files_written.append(filename)
+					continue
 				out_path = profile_dir / filename
 				out_path.parent.mkdir(parents=True, exist_ok=True)
 				out_path.write_text(content.strip() + '\n', encoding='utf-8')
@@ -216,7 +224,7 @@ Write the complete {doc_type} markdown document now. Start directly with the mar
 				warnings.append(f'company profile reload failed: {exc}')
 
 		return {
-			'files_written': files_written,
+			'files_written': files_written, 'preview': preview, 'files': preview_files,
 			'skipped': skipped,
 			'errors': errors,
 			'total': len(files_written),

@@ -48,6 +48,64 @@ class TestCalendarRecurrence:
 		assert [e['title'] for e in month] == ['One-off']
 
 
+class TestCalendarOccurrences:
+	def test_detach_and_delete_single_occurrence(self, tmp_path):
+		from core.calendar_store import CalendarStore
+
+		store = CalendarStore(tmp_path / 'cal.db')
+		ev = store.create('Month-end', '2026-01-31', 'review', recurrence='monthly')
+		detached = store.detach_occurrence(ev['id'], '2026-03-31', title='Special edition')
+		assert detached['title'] == 'Special edition'
+		assert detached['date'] == '2026-03-31'
+		assert not detached.get('recurrence')
+		dates = [r['date'] for r in store._expand([store.get(ev['id'])], '2026-01-01', '2026-04-30')]
+		assert dates == ['2026-01-31', '2026-02-28', '2026-04-30']
+		assert store.delete_occurrence(ev['id'], '2026-02-28') is True
+		dates = [r['date'] for r in store._expand([store.get(ev['id'])], '2026-01-01', '2026-04-30')]
+		assert dates == ['2026-01-31', '2026-04-30']
+
+	def test_monthly_anchor_does_not_drift(self, tmp_path):
+		from core.calendar_store import CalendarStore
+
+		store = CalendarStore(tmp_path / 'cal.db')
+		ev = store.create('Month-end', '2026-01-31', 'review', recurrence='monthly')
+		dates = [r['date'] for r in store._expand([ev], '2026-01-01', '2026-05-31')]
+		assert dates == ['2026-01-31', '2026-02-28', '2026-03-31', '2026-04-30', '2026-05-31']
+
+	def test_recurring_alerts_fire_per_occurrence(self, tmp_path):
+		from core.calendar_store import CalendarStore
+
+		store = CalendarStore(tmp_path / 'cal.db')
+		soon = (date.today() + timedelta(days=3)).isoformat()
+		ev = store.create('Weekly check-in', soon, 'meeting', recurrence='weekly', alert_days='7')
+		alerts = [a for a in store.due_alerts() if a['title'] == 'Weekly check-in']
+		assert len(alerts) == 1 and alerts[0]['_threshold'] == 7
+		store.mark_alerted(alerts[0]['id'], 7, occ_date=alerts[0]['date'])
+		assert [a for a in store.due_alerts() if a['title'] == 'Weekly check-in'] == []
+
+
+class TestGeneratorPreview:
+	def test_preview_writes_nothing(self, tmp_path):
+		from capabilities.company_profile_generator import CompanyProfileGenerator
+
+		class FakeAI:
+			def generate_text(self, prompt):
+				return '# Preview doc\n\nHello.'
+
+		class StubProfile:
+			_dir = tmp_path
+
+			def reload(self):
+				pass
+
+		(tmp_path / 'profile.md').write_text('old content\n')
+		gen = CompanyProfileGenerator(FakeAI(), StubProfile())
+		out = gen.generate({'company_name': 'Acme', 'services': 'Widgets'}, preview=True)
+		assert out['preview'] is True
+		assert len(out['files']) == 9
+		assert (tmp_path / 'profile.md').read_text().strip() == 'old content'
+
+
 class TestTaskReminderJob:
 	def test_publishes_when_due_or_overdue(self, tmp_path, monkeypatch):
 		from core import scheduler

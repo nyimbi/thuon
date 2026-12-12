@@ -97,7 +97,9 @@
     <p class="rev-sub">These answers feed the generator. Fix anything, leave blanks blank — then generate all 9 KB files.</p>
     <div id="reviewFields"></div>
     <div style="display:flex;gap:10px;margin-top:18px;flex-wrap:wrap">
+      <button type="button" class="t-btn t-btn-secondary" id="wizPreviewDiff">Preview generated files vs current KB</button>
       <button type="button" class="t-btn t-btn-primary" id="wizGenerate">Generate my knowledge base</button>
+      <div id="wizPreviewDiffBody" style="width:100%;margin-top:10px"></div>
       <button type="button" class="t-btn t-btn-secondary" id="wizBackToChat">Back to interview</button>
     </div>
     <div class="wiz-gen-status" id="genStatus"></div>
@@ -337,6 +339,8 @@ function showReview() {
         const h = await (await fetch('/settings/company?file=' + encodeURIComponent(n) + '&nolog=1')).text();
         const m = h.match(/<textarea id="editor"[^>]*>([\s\S]*?)<\/textarea>/);
         const len = m ? m[1].trim().length : 0;
+        window._kbCurrent = window._kbCurrent || {};
+        window._kbCurrent[n] = m ? m[1] : '';
         parts.push(n.replace('.md', '') + ': ' + (len > 120 ? 'filled (' + len + ' chars) — will be regenerated' : 'stub — will be created'));
       } catch (e) { parts.push(n + ': unknown'); }
     }
@@ -360,6 +364,44 @@ document.getElementById('wizBackToChat').addEventListener('click', () => {
   document.getElementById('wizReview').style.display = 'none';
   qIndex = -1;
   ask();
+});
+document.getElementById('wizPreviewDiff')?.addEventListener('click', async () => {
+  document.querySelectorAll('#reviewFields [data-key]').forEach(f => {
+    if (f.value.trim()) answers[f.dataset.key] = f.value.trim();
+    else delete answers[f.dataset.key];
+  });
+  saveAnswers();
+  if (!answers.company_name) { showToast('Company name is required for preview', '✗'); return; }
+  const host = document.getElementById('wizPreviewDiffBody');
+  host.innerHTML = '<div style="font-size:12.5px;color:var(--text-muted)">Generating preview (nothing is written)…' + window.ThuonUI.activityDots() + '</div>';
+  try {
+    const r = await fetch('/api/company_profile_generator', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ interview_answers: answers, preview: true }),
+    });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
+    const files = d.files || {};
+    const names = Object.keys(files);
+    if (!names.length) { host.innerHTML = '<div style="color:var(--red);font-size:12.5px">Preview returned no files.</div>'; return; }
+    host.innerHTML = names.map(name => {
+      const cur = (window._kbCurrent && window._kbCurrent[name]) || '';
+      const curLines = cur.split('\n').map(s => s.trim()).filter(Boolean);
+      const newLines = String(files[name] || '').split('\n').map(s => s.trim()).filter(Boolean);
+      const curSet = new Set(curLines);
+      const added = newLines.filter(l => !curSet.has(l)).length;
+      const removed = curLines.filter(l => !newLines.includes(l)).length;
+      const isNew = !cur.trim();
+      return '<div style="border:1px solid var(--border);border-radius:8px;padding:9px 12px;margin-bottom:8px">' +
+        '<strong style="font-size:12.5px">' + _esc(name) + '</strong> ' +
+        '<span style="font-size:11.5px;color:var(--text-muted)">' + (isNew ? 'new file' : 'current ' + curLines.length + ' lines') + ' → ' + newLines.length + ' lines · +' + added + ' / −' + removed + '</span>' +
+        '<details style="margin-top:5px"><summary style="cursor:pointer;font-size:12px;color:var(--accent);font-weight:600">Show preview content</summary>' +
+        '<pre style="white-space:pre-wrap;font-size:11.5px;max-height:260px;overflow:auto;margin-top:6px">' + _esc(String(files[name]).slice(0, 6000)) + '</pre></details></div>';
+    }).join('');
+    showToast('Preview ready — nothing written yet', '✓');
+  } catch (e) {
+    host.innerHTML = '<div style="color:var(--red);font-size:12.5px">Preview failed: ' + _esc(e.message) + '</div>';
+  }
 });
 document.getElementById('wizGenerate').addEventListener('click', async () => {
   document.querySelectorAll('#reviewFields [data-key]').forEach(f => {

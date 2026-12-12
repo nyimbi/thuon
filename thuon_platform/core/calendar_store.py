@@ -45,7 +45,8 @@ CREATE TABLE IF NOT EXISTS events (
     ref_id       TEXT,                       -- link to rfp.id / contract.id / etc.
     ref_type     TEXT,                       -- 'rfp' | 'contract' | 'certification' | NULL
     alert_days   TEXT DEFAULT '7,1',         -- comma-sep days-before to alert
-    alerted      TEXT DEFAULT '',            -- which alert_days have fired (comma-sep)
+    alerted      TEXT DEFAULT '',            -- fired alerts: '7' legacy or '7@2026-01-05' per-occurrence
+    exceptions   TEXT DEFAULT '[]',          -- JSON list of detached/deleted occurrence dates (recurring only)
     created_at   REAL NOT NULL,
     updated_at   REAL NOT NULL
 );
@@ -61,6 +62,7 @@ class CalendarStore:
 		self._path.parent.mkdir(parents=True, exist_ok=True)
 		self._lock = threading.Lock()
 		self._db   = self._open()
+		self._migrate()
 
 	# ── CRUD ──────────────────────────────────────────────────────────────────
 
@@ -82,6 +84,8 @@ class CalendarStore:
 		now  = _now()
 		if event_type not in EVENT_TYPES:
 			event_type = 'other'
+		if recurrence not in (None, '', 'daily', 'weekly', 'monthly', 'yearly'):
+			recurrence = None
 		with self._lock:
 			self._db.execute(
 				"""INSERT INTO events
@@ -92,13 +96,85 @@ class CalendarStore:
 			self._db.commit()
 		return self.get(eid)
 
+	def _migrate(self) -> None:
+		try:
+			cols = {r[1] for r in self._db.execute("PRAGMA table_info(events)").fetchall()}
+			if 'exceptions' not in cols:
+				with self._lock:
+					self._db.execute("ALTER TABLE events ADD COLUMN exceptions TEXT DEFAULT '[]'")
+					self._db.commit()
+		except Exception:
+			pass
+
+	def _exceptions(self, ev: dict[str, Any]) -> list[str]:
+		import json as _json
+
+		raw = ev.get('exceptions')
+		if isinstance(raw, list):
+			return [str(x) for x in raw]
+		try:
+			v = _json.loads(raw or '[]')
+			return [str(x) for x in v] if isinstance(v, list) else []
+		except Exception:
+			return []
+
+	def detach_occurrence(self, event_id: str, occ_date: str, **fields: Any) -> dict[str, Any] | None:
+		"""Edit one occurrence of a recurring series without touching the rest.
+
+		Editing the base date updates the series in place; editing any other
+		occurrence creates a detached standalone event and records the
+		occurrence date as an exception on the series.
+		"""
+		import json as _json
+
+		base = self.get(event_id)
+		if base is None:
+			return None
+		occ = str(occ_date or base['date'])[:10]
+		if not base.get('recurrence') or occ == str(base['date'])[:10]:
+			return self.update(event_id, **fields)
+		merged = {k: base.get(k) for k in ('title', 'event_type', 'time', 'end_date', 'notes', 'ref_id', 'ref_type', 'alert_days')}
+		merged.update({k: v for k, v in fields.items() if v is not None})
+		merged['date'] = str(fields.get('date') or occ)[:10]
+		created = self.create(
+			title=merged.get('title') or base['title'],
+			date=merged['date'],
+			event_type=merged.get('event_type') or 'other',
+			time=merged.get('time'),
+			end_date=merged.get('end_date'),
+			recurrence=None,
+			notes=merged.get('notes') or '',
+			ref_id=merged.get('ref_id'),
+			ref_type=merged.get('ref_type'),
+			alert_days=merged.get('alert_days') or '7,1',
+		)
+		if created is not None:
+			exc = sorted({*self._exceptions(base), occ})
+			self.update(event_id, exceptions=_json.dumps(exc))
+		return created
+
+	def delete_occurrence(self, event_id: str, occ_date: str) -> bool:
+		"""Delete one occurrence: detach-delete for recurring, row-delete otherwise."""
+		import json as _json
+
+		base = self.get(event_id)
+		if base is None:
+			return False
+		occ = str(occ_date or base['date'])[:10]
+		if base.get('recurrence'):
+			# Any single occurrence (including the first): exclude just it.
+			exc = sorted({*self._exceptions(base), occ})
+			self.update(event_id, exceptions=_json.dumps(exc))
+			return True
+		return self.delete(event_id)
+
 	def get(self, event_id: str) -> dict[str, Any] | None:
 		row = self._db.execute('SELECT * FROM events WHERE id=?', (event_id,)).fetchone()
 		return self._row(row) if row else None
 
 	def update(self, event_id: str, **fields: Any) -> dict[str, Any] | None:
 		allowed = {'title', 'event_type', 'date', 'time', 'end_date', 'recurrence', 'notes',
-		           'ref_id', 'ref_type', 'alert_days', 'alerted'}
+		           'ref_id', 'ref_type', 'alert_days', 'alerted', 'exceptions'}
 		updates = {k: v for k, v in fields.items() if k in allowed}
 		if not updates:
 			return self.get(event_id)
@@ -141,30 +217,38 @@ class CalendarStore:
 				continue
 			if base > end:
 				continue
+			exceptions = set(row.get('exceptions') or [])
+			n = 0
 			cur = base
 			guard = 0
 			while cur <= end and guard < 400:
 				guard += 1
-				if cur >= start:
+				if cur >= start and cur.isoformat() not in exceptions:
 					occ = dict(row)
 					occ['date'] = cur.isoformat()
 					occ['recurrence'] = rec
+					occ['_base_date'] = base.isoformat()
 					out.append(occ)
+				n += 1
 				if rec == 'daily':
-					cur += timedelta(days=1)
+					cur = base + timedelta(days=n)
 				elif rec == 'weekly':
-					cur += timedelta(days=7)
+					cur = base + timedelta(days=7 * n)
 				elif rec == 'monthly':
-					month = cur.month + 1
-					year = cur.year + (1 if month > 12 else 0)
-					month = 1 if month > 12 else month
-					day = min(cur.day, [31, 29 if year % 4 == 0 else 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1])
+					# Anchored to the base day-of-month (Jan 31 -> Feb 28 -> Mar 31).
+					import calendar as _cal
+
+					total = (base.year * 12 + (base.month - 1)) + n
+					year, month0 = divmod(total, 12)
+					month = month0 + 1
+					day = min(base.day, _cal.monthrange(year, month)[1])
 					cur = date(year, month, day)
 				elif rec == 'yearly':
-					try:
-						cur = cur.replace(year=cur.year + 1)
-					except ValueError:
-						cur = cur.replace(year=cur.year + 1, day=28)
+					import calendar as _cal
+
+					year = base.year + n
+					day = min(base.day, _cal.monthrange(year, base.month)[1])
+					cur = date(year, base.month, day)
 				else:
 					break
 		out.sort(key=lambda r: (str(r.get('date') or ''), str(r.get('time') or '')))
@@ -206,31 +290,48 @@ class CalendarStore:
 		return [self._row(r) for r in rows]
 
 	def due_alerts(self) -> list[dict[str, Any]]:
-		"""Return events whose alert_days threshold has been crossed but not yet fired."""
-		from datetime import date
+		"""Return events whose alert_days threshold has been crossed but not yet fired.
+
+		Recurring series are expanded first, so each occurrence alerts on
+		its own schedule; fired state is tracked per occurrence as
+		'threshold@YYYY-MM-DD' (legacy bare integers still honoured for
+		non-recurring events).
+		"""
+		from datetime import date, timedelta
+
 		today = date.today()
-		upcoming = self._db.execute(
-			"SELECT * FROM events WHERE date >= ? ORDER BY date ASC",
-			(today.isoformat(),),
+		horizon = today + timedelta(days=366)
+		rows = self._db.execute(
+			'SELECT * FROM events WHERE date <= ? ORDER BY date ASC',
+			(horizon.isoformat(),),
 		).fetchall()
+		expanded = self._expand([self._row(r) for r in rows], today.isoformat(), horizon.isoformat())
 		alerts: list[dict] = []
-		for row in upcoming:
-			ev = self._row(row)
+		for ev in expanded:
 			days_until = (date.fromisoformat(ev['date']) - today).days
-			thresholds = [int(d) for d in (ev['alert_days'] or '').split(',') if d.strip().isdigit()]
-			alerted    = [int(d) for d in (ev['alerted'] or '').split(',') if d.strip().isdigit()]
+			thresholds = [int(d) for d in str(ev.get('alert_days') or '').split(',') if d.strip().isdigit()]
+			raw_alerted = [a.strip() for a in str(ev.get('alerted') or '').split(',') if a.strip()]
 			for threshold in thresholds:
-				if days_until <= threshold and threshold not in alerted:
+				if days_until > threshold:
+					continue
+				if ev.get('recurrence'):
+					key = f'{threshold}@{ev["date"]}'
+					fired = key in raw_alerted
+				else:
+					fired = str(threshold) in raw_alerted
+				if not fired:
 					alerts.append({**ev, '_days_until': days_until, '_threshold': threshold})
 		return alerts
 
-	def mark_alerted(self, event_id: str, threshold: int) -> None:
+	def mark_alerted(self, event_id: str, threshold: int, occ_date: str | None = None) -> None:
 		ev = self.get(event_id)
 		if not ev:
 			return
-		alerted = [int(d) for d in (ev['alerted'] or '').split(',') if d.strip().isdigit()]
-		alerted.append(threshold)
-		self.update(event_id, alerted=','.join(str(d) for d in sorted(set(alerted))))
+		raw = [a.strip() for a in str(ev.get('alerted') or '').split(',') if a.strip()]
+		key = f'{threshold}@{occ_date}' if (occ_date and ev.get('recurrence')) else str(threshold)
+		if key not in raw:
+			raw.append(key)
+		self.update(event_id, alerted=','.join(sorted(set(raw))))
 
 	def all(self, include_past: bool = False) -> list[dict[str, Any]]:
 		from datetime import date
@@ -285,6 +386,13 @@ class CalendarStore:
 	def _row(row: sqlite3.Row) -> dict[str, Any]:
 		d = dict(row)
 		d['_type_meta'] = EVENT_TYPES.get(d.get('event_type', 'other'), EVENT_TYPES['other'])
+		try:
+			import json as _json
+
+			v = _json.loads(d.get('exceptions') or '[]')
+			d['exceptions'] = [str(x) for x in v] if isinstance(v, list) else []
+		except Exception:
+			d['exceptions'] = []
 		return d
 
 

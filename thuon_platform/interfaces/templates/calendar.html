@@ -145,7 +145,7 @@
       <div class="upcoming-body">
         {% for ev in upcoming %}
         {% set days_until = (ev.date | todelta) %}
-        <div class="event-row" draggable="{{ 'false' if ev.recurrence else 'true' }}" data-ev-id="{{ ev.id }}" data-days="{{ days_until }}" data-ev-type="{{ ev.event_type }}" title="{{ 'Recurring series — click to edit the series' if ev.recurrence else 'Drag onto a day to reschedule · click to edit' }}">
+        <div class="event-row" draggable="true" data-ev-id="{{ ev.id }}" data-occ-date="{{ ev.date }}" data-recurrence="{{ ev.recurrence or '' }}" data-days="{{ days_until }}" data-ev-type="{{ ev.event_type }}" title="{{ 'Drag to move just this occurrence · click to edit' if ev.recurrence else 'Drag onto a day to reschedule · click to edit' }}">
           <div class="event-icon">{{ ev._type_meta.icon }}</div>
           <div class="event-info">
             <div class="event-title">{{ ev.title }}{% if ev.ref_id and ev.event_type == 'rfp_deadline' %} <a href="/rfp/{{ ev.ref_id }}" style="font-size:11px;color:var(--accent);font-weight:600;text-decoration:none" title="Open the RFP">↗ RFP</a>{% endif %}</div>
@@ -244,11 +244,13 @@ function renderCalendar(year, month) {
     d.addEventListener('dragleave', () => d.classList.remove('drop-target'));
     d.addEventListener('drop', async e => {
       e.preventDefault(); d.classList.remove('drop-target');
-      const evId = e.dataTransfer.getData('text/plain');
-      if (!evId) return;
+      const raw = e.dataTransfer.getData('text/plain');
+      if (!raw) return;
+      let evId = raw, occ = '';
+      try { const parsed = JSON.parse(raw); if (parsed && parsed.id) { evId = parsed.id; occ = parsed.occ || ''; } } catch (err) {}
       const r = await fetch('/api/events/' + evId, {
         method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ date: dateStr }),
+        body: JSON.stringify(occ ? { date: dateStr, occ } : { date: dateStr }),
       });
       const out = await r.json().catch(() => ({}));
       if (r.ok && !out.error) { showToast('Event moved to ' + dateStr, '✓'); setTimeout(() => location.reload(), 500); }
@@ -299,24 +301,27 @@ function navMonth(delta) {
 }
 
 let _editingId = null;
+let _editingOcc = null;
 function _setEditMode(on) {
   document.getElementById('evSubmitBtn').textContent = on ? 'Save changes' : 'Add';
   document.getElementById('evCancelEditBtn').style.display = on ? '' : 'none';
   document.getElementById('evDeleteBtn').style.display = on ? '' : 'none';
 }
 function cancelEventEdit() {
-  _editingId = null; _setEditMode(false);
+  _editingId = null; _editingOcc = null; _setEditMode(false);
   document.getElementById('ev-title').value = '';
   document.getElementById('ev-notes').value = '';
   showToast('Edit cancelled', '↩');
 }
 async function deleteEditingEvent() {
-  if (!_editingId || !confirm('Delete this event?')) return;
-  const r = await fetch('/api/events/' + _editingId, { method: 'DELETE' });
+  if (!_editingId) return;
+  const msg = _editingOcc ? 'Delete just this occurrence (' + _editingOcc + ')? The rest of the series stays.' : 'Delete this event?';
+  if (!confirm(msg)) return;
+  const r = await fetch('/api/events/' + _editingId + (_editingOcc ? '?occ=' + encodeURIComponent(_editingOcc) : ''), { method: 'DELETE' });
   if (r.ok) { showToast('Event deleted', '✓'); setTimeout(() => location.reload(), 400); }
   else showToast('Delete failed', '✗');
 }
-async function editEventById(id) {
+async function editEventById(id, occDate) {
   let ev = _events.find(e => String(e.id) === String(id));
   if (!ev) {
     try {
@@ -326,6 +331,7 @@ async function editEventById(id) {
   }
   if (!ev) { showToast('Event not found in loaded range', '⚠️'); return; }
   _editingId = id;
+  _editingOcc = occDate || null;
   document.getElementById('ev-title').value = ev.title || '';
   document.getElementById('ev-date').value = (ev.date || '').slice(0, 10);
   document.getElementById('ev-type').value = ev.event_type || 'other';
@@ -343,6 +349,7 @@ async function addEvent() {
     notes: document.getElementById('ev-notes').value.trim(),
     recurrence: document.getElementById('ev-recurrence').value || null,
   };
+  if (_editingOcc) payload.occ = _editingOcc;
   const r = _editingId
     ? await fetch('/api/events/' + _editingId, { method: 'PATCH', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload) })
     : await fetch('/api/events', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload) });
@@ -382,7 +389,7 @@ document.querySelectorAll('.cal-type-chip').forEach(btn => btn.addEventListener(
 document.querySelectorAll('.event-row[data-ev-id]').forEach(r => {
   r.addEventListener('click', e => {
     if (e.dataTransfer) return;
-    editEventById(r.dataset.evId);
+    editEventById(r.dataset.evId, r.dataset.occDate || null);
   });
 });
 
@@ -433,7 +440,9 @@ document.getElementById('calAgendaBtn')?.addEventListener('click', e => {
   showToast(_agenda7 ? 'Agenda: next 7 days only' : 'Showing next 30 days', '📅');
 });
 document.querySelectorAll('.event-row[draggable="true"]').forEach(r => {
-  r.addEventListener('dragstart', e => { e.dataTransfer.setData('text/plain', r.dataset.evId || ''); });
+  r.addEventListener('dragstart', e => {
+    e.dataTransfer.setData('text/plain', JSON.stringify({ id: r.dataset.evId || '', occ: r.dataset.recurrence ? (r.dataset.occDate || '') : '' }));
+  });
 });
 </script>
 {% endblock %}

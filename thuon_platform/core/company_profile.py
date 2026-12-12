@@ -40,6 +40,9 @@ class CompanyProfile:
 				results = self._kb.search(topic, top_k=top_k)
 		if not results:
 			return '[Company KB: no documents loaded. Fill in data/company/*.md files.]'
+		for _src in {str(r.get('source') or '') for r in results}:
+			if _src:
+				self._log_read(Path(_src).name)
 		parts = [f"[{r['source']}]\n{r['text']}" for r in results]
 		return '\n\n---\n\n'.join(parts)
 
