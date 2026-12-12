@@ -38,7 +38,8 @@ class AgentTerminal:
 	                  template_id: str = '', supervisor_enabled: bool | str = False,
 	                  supervisor_threshold: float | str = 0.75,
 	                  supervisor_dry_run: bool | str = False, supervisor_model: str = '',
-	                  plan_first: bool | str = False, supervisor_proactive: bool | str = True) -> dict:
+	                  plan_first: bool | str = False, supervisor_proactive: bool | str = True,
+	                  spec_first: bool | str = False) -> dict:
 		if template_id:
 			rec = self.manager.create_from_template(template_id, {
 				'label': label, 'kind': kind, 'command': command or None, 'cwd': cwd or '',
@@ -50,6 +51,7 @@ class AgentTerminal:
 				'supervisor_model': supervisor_model or '',
 				'supervisor_proactive': _as_bool(supervisor_proactive),
 				'plan_first': _as_bool(plan_first),
+				'spec_first': _as_bool(spec_first),
 			})
 			return {'status': 'success', 'session': _summary(rec)}
 		rec = self.manager.create_session(
@@ -68,6 +70,7 @@ class AgentTerminal:
 			supervisor_model=supervisor_model or '',
 			supervisor_proactive=_as_bool(supervisor_proactive),
 			plan_first=_as_bool(plan_first),
+			spec_first=_as_bool(spec_first),
 		)
 		return {'status': 'success', 'session': _summary(rec)}
 
@@ -85,7 +88,10 @@ class AgentTerminal:
 	                     supervisor_proactive: bool | str | None = None,
 	                     plan_first: bool | str | None = None,
 	                     plan_max_rounds: int | str | None = None,
-	                     plan_ready_threshold: float | str | None = None) -> dict:
+	                     plan_ready_threshold: float | str | None = None,
+	                     spec_first: bool | str | None = None,
+	                     spec_max_rounds: int | str | None = None,
+	                     spec_ready_threshold: float | str | None = None) -> dict:
 		require_text(session_id=session_id)
 		rec = self.manager.update_settings(
 			session_id,
@@ -104,6 +110,9 @@ class AgentTerminal:
 			plan_first=None if plan_first is None else _as_bool(plan_first),
 			plan_max_rounds=None if plan_max_rounds is None else int(plan_max_rounds),
 			plan_ready_threshold=None if plan_ready_threshold is None else float(plan_ready_threshold),
+			spec_first=None if spec_first is None else _as_bool(spec_first),
+			spec_max_rounds=None if spec_max_rounds is None else int(spec_max_rounds),
+			spec_ready_threshold=None if spec_ready_threshold is None else float(spec_ready_threshold),
 		)
 		return {'status': 'success', 'session': _summary(rec)}
 
@@ -171,6 +180,26 @@ class AgentTerminal:
 	def answer_intent_interview(self, session_id: str, answer: str = '') -> dict:
 		require_text(session_id=session_id)
 		return {'status': 'success', **self.manager.interview_answer(session_id, answer or '')}
+
+	def request_spec(self, session_id: str) -> dict:
+		require_text(session_id=session_id)
+		return {'status': 'success', 'spec': self.manager.request_spec(session_id, source='capability')}
+
+	def get_spec(self, session_id: str) -> dict:
+		require_text(session_id=session_id)
+		return {'status': 'success', 'spec': self.manager.get_spec(session_id)}
+
+	def approve_spec(self, session_id: str) -> dict:
+		require_text(session_id=session_id)
+		return {'status': 'success', 'spec': self.manager.approve_spec(session_id, source='capability')}
+
+	def revise_spec(self, session_id: str, issues: list = None) -> dict:
+		require_text(session_id=session_id)
+		return {'status': 'success', 'spec': self.manager.revise_spec(session_id, issues=list(issues or []))}
+
+	def abandon_spec(self, session_id: str) -> dict:
+		require_text(session_id=session_id)
+		return {'status': 'success', 'spec': self.manager.abandon_spec(session_id)}
 
 	def request_plan(self, session_id: str) -> dict:
 		require_text(session_id=session_id)

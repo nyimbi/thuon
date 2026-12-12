@@ -738,6 +738,98 @@ class TestPlanLoop:
 		assert 'PLAN_READY_FOR_REVIEW' in sent
 
 
+class TestSpecLoop:
+	PRD_V1 = '## PRD\nProblem: checkout is broken.\nFR-1: The system shall echo hello.\nPRD_READY_FOR_REVIEW\n'
+	PRD_V2 = ('## PRD\nProblem: checkout is broken.\nGoals: verify output. Non-goals: deploys.\n'
+	          'FR-1: The system shall echo hello.\nAcceptance: stdout equals hello.\n'
+	          'Open questions: none.\nPRD_READY_FOR_REVIEW\n')
+
+	def _setup(self, tmp_path, decisions, **create_kw):
+		runner = _FakeRunner()
+		mgr = AgentTerminalManager(tmp_path / 'db.sqlite', runner=runner)
+		rec = mgr.create_session(kind='shell', cwd=str(tmp_path), supervisor_enabled=True,
+		                         spec_first=True, **create_kw)
+		mgr.save_intent(rec['id'], {'goal': 'Verify the build'})
+		mgr.spec_reviewer_fn = lambda ctx: decisions.pop(0)
+		mgr.plan_reviewer_fn = lambda ctx: {'verdict': 'ready', 'score': 0.95, 'issues': [], 'summary': 'ok'}
+		return mgr, runner, rec
+
+	def test_revise_then_ready_auto_develops_plan(self, tmp_path):
+		mgr, runner, rec = self._setup(tmp_path, [
+			{'verdict': 'revise', 'score': 0.4, 'issues': ['Add acceptance criteria'], 'summary': 'thin'},
+			{'verdict': 'ready', 'score': 0.9, 'issues': [], 'summary': 'complete'},
+		])
+		mgr.request_spec(rec['id'])
+		runner.pane_text = self.PRD_V1
+		mgr.poll_once()
+		spec = mgr.get_spec(rec['id'])
+		assert spec['status'] == 'drafting' and spec['rounds'] == 1
+		sent = ' '.join(' '.join(c) for c in runner.calls if 'send-keys' in c)
+		assert 'Add acceptance criteria' in sent
+		runner.pane_text = self.PRD_V2
+		mgr.poll_once()
+		spec = mgr.get_spec(rec['id'])
+		assert spec['status'] == 'approved' and spec['rounds'] == 2
+		plan = mgr.get_plan(rec['id'])
+		assert plan and plan['status'] == 'drafting'  # plan auto-developed from PRD
+		sent = ' '.join(' '.join(c) for c in runner.calls if 'send-keys' in c)
+		assert 'Approved PRD' in sent and 'FR-1' in sent and 'produce a PLAN' in sent
+		names = sorted(p.name for p in (tmp_path / 'docs' / 'specs').glob('*.md'))
+		assert any(n.endswith('-prd-request.md') for n in names)
+		assert any('-prd-round-1.md' in n for n in names) and any('-prd-round-2.md' in n for n in names)
+		final = [p for p in (tmp_path / 'docs' / 'specs').glob('*-prd.md')]
+		assert final and 'PRD (complete)' in final[0].read_text()
+		assert (tmp_path / 'docs' / 'plans').exists()
+
+	def test_fast_agent_response_still_reviews(self, tmp_path):
+		# Agent answered before the request-time digest was taken: the
+		# digest already matches the response, but the marker appears
+		# twice (request echo + agent reply) and must still trigger.
+		mgr, runner, rec = self._setup(tmp_path, [
+			{'verdict': 'ready', 'score': 0.9, 'issues': [], 'summary': 'complete'},
+		])
+		mgr.request_spec(rec['id'])
+		runner.pane_text = 'End with: PRD_READY_FOR_REVIEW\n' + self.PRD_V2
+		text = mgr.capture(rec['id'])['scrollback']
+		mgr._save_spec(rec['id'], last_digest=str(hash('\n'.join(mgr._plain_tail(text, 120)))))
+		mgr.poll_once()
+		assert mgr.get_spec(rec['id'])['status'] == 'approved'
+
+	def test_plan_gated_until_prd_ready(self, tmp_path):
+		mgr, runner, rec = self._setup(tmp_path, [])
+		with pytest.raises(ValueError):
+			mgr.request_plan(rec['id'])
+
+	def test_spec_exhausted_needs_human(self, tmp_path):
+		mgr, runner, rec = self._setup(tmp_path, [
+			{'verdict': 'revise', 'score': 0.3, 'issues': ['still missing NFRs'], 'summary': 'thin'},
+		], spec_max_rounds=1)
+		mgr.request_spec(rec['id'])
+		runner.pane_text = self.PRD_V1
+		mgr.poll_once()
+		assert mgr.get_spec(rec['id'])['status'] == 'needs_human'
+		assert mgr.get_session(rec['id'])['state'] == 'waiting'
+		assert mgr.get_plan(rec['id']) is None
+
+	def test_spec_first_blank_requests_prd(self, tmp_path):
+		runner = _FakeRunner()
+		runner.pane_text = '➜ Thuon\n'
+		mgr = AgentTerminalManager(tmp_path / 'db.sqlite', runner=runner)
+		rec = mgr.create_session(kind='shell', cwd=str(tmp_path), supervisor_enabled=True,
+		                         spec_first=True)
+		mgr.save_intent(rec['id'], {'goal': 'Verify the build'})
+		calls = []
+		mgr.supervisor_fn = lambda ctx: calls.append(ctx) or {'action': 'send_text', 'text': 'x', 'confidence': 0.99}
+		mgr.poll_once()
+		text = mgr.capture(rec['id'])['scrollback']
+		mgr._seen[rec['id']] = (str(hash(text)), time.time() - 5)
+		mgr.poll_once()
+		assert mgr.get_spec(rec['id'])['status'] == 'drafting'
+		assert calls == []
+		sent = ' '.join(' '.join(c) for c in runner.calls if 'send-keys' in c)
+		assert 'Write a PRD' in sent and 'PRD_READY_FOR_REVIEW' in sent
+
+
 class TestCapabilityWrapper:
 	def test_wrapper_delegates(self, monkeypatch):
 		from capabilities.agent_terminal import AgentTerminal
@@ -889,7 +981,8 @@ class TestTerminalsPage:
 		               'id="apSupervisor"', 'id="apSupThreshold"', 'id="apSupDry"', 'id="nfSupervisor"',
 		               'id="supervisorLogList"', 'id="termOptionChips"', '_renderOptionChips', 'loadSupervisorLog',
 		               'id="panelIntent"', 'id="ivStart"', 'id="inGoal"', 'id="apProactive"', 'loadIntent',
-		               'id="panelPlan"', 'id="planRequest"', 'id="planApprove"', 'id="apPlanFirst"', 'loadPlan'):
+		               'id="panelPlan"', 'id="planRequest"', 'id="planApprove"', 'id="apPlanFirst"', 'loadPlan',
+		               'id="panelSpec"', 'id="specRequest"', 'id="specApprove"', 'id="apSpecFirst"', 'loadSpec'):
 			assert marker in html, marker
 
 	def test_templates_rules_doctor_export_endpoints(self, tmp_path, monkeypatch):
@@ -939,6 +1032,23 @@ class TestTerminalsPage:
 			assert plan['plan_path'].startswith(str(tmp_path / 'docs' / 'plans'))
 			assert (tmp_path / 'docs' / 'plans').exists()
 			assert list((tmp_path / 'docs' / 'plans').glob('*.md'))
+		finally:
+			client.post(f'/api/agent-terminals/{sid}/kill', json={})
+			client.post(f'/api/agent-terminals/{sid}/delete', json={'purge': True})
+
+	def test_spec_endpoints_and_docs_specs_files(self, tmp_path, monkeypatch):
+		monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
+		client = _create_test_app().test_client()
+		created = client.post('/api/agent-terminals', json={'label': 'Spec EP', 'kind': 'shell', 'cwd': str(tmp_path)})
+		sid = created.get_json()['id']
+		try:
+			assert client.post(f'/api/agent-terminals/{sid}/spec/request', json={}).status_code == 400
+			client.post(f'/api/agent-terminals/{sid}/intent', json={'goal': 'Verify the build'})
+			req = client.post(f'/api/agent-terminals/{sid}/spec/request', json={})
+			assert req.status_code == 201 and req.get_json()['status'] == 'drafting'
+			spec = client.get(f'/api/agent-terminals/{sid}/spec').get_json()['spec']
+			assert spec['spec_path'].startswith(str(tmp_path / 'docs' / 'specs'))
+			assert list((tmp_path / 'docs' / 'specs').glob('*.md'))
 		finally:
 			client.post(f'/api/agent-terminals/{sid}/kill', json={})
 			client.post(f'/api/agent-terminals/{sid}/delete', json={'purge': True})

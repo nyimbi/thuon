@@ -100,6 +100,8 @@ class AgentTerminalManager:
 		self.supervisor_fn = None  # injectable decision fn for tests: fn(context)->dict
 		self.plan_reviewer_fn = None  # injectable plan reviewer for tests: fn(context)->dict
 		self._plan_reviewing: set[str] = set()
+		self.spec_reviewer_fn = None  # injectable PRD reviewer for tests: fn(context)->dict
+		self._spec_reviewing: set[str] = set()
 		self._supervisor_llm = None
 		self._supervisor_llm_model = ''
 		self._watcher_started = False
@@ -151,6 +153,9 @@ class AgentTerminalManager:
 				('plan_first', 'INTEGER NOT NULL DEFAULT 0'),
 				('plan_max_rounds', 'INTEGER NOT NULL DEFAULT 3'),
 				('plan_ready_threshold', 'REAL NOT NULL DEFAULT 0.75'),
+				('spec_first', 'INTEGER NOT NULL DEFAULT 0'),
+				('spec_max_rounds', 'INTEGER NOT NULL DEFAULT 4'),
+				('spec_ready_threshold', 'REAL NOT NULL DEFAULT 0.8'),
 			):
 				if col not in existing:
 					conn.execute(f'ALTER TABLE agent_sessions ADD COLUMN {col} {ddl}')
@@ -201,6 +206,14 @@ class AgentTerminalManager:
 					plan_path TEXT NOT NULL DEFAULT '',
 					created_at REAL NOT NULL, updated_at REAL NOT NULL
 				);
+				CREATE TABLE IF NOT EXISTS session_specs (
+					session_id TEXT PRIMARY KEY, status TEXT NOT NULL DEFAULT 'none',
+					rounds INTEGER NOT NULL DEFAULT 0, current_spec TEXT NOT NULL DEFAULT '',
+					critiques TEXT NOT NULL DEFAULT '[]', last_score REAL NOT NULL DEFAULT 0,
+					last_verdict TEXT NOT NULL DEFAULT '', last_digest TEXT NOT NULL DEFAULT '',
+					spec_path TEXT NOT NULL DEFAULT '',
+					created_at REAL NOT NULL, updated_at REAL NOT NULL
+				);
 				CREATE TABLE IF NOT EXISTS followups (
 					id TEXT PRIMARY KEY, session_id TEXT NOT NULL,
 					trigger TEXT NOT NULL DEFAULT 'after_seconds', pattern TEXT NOT NULL DEFAULT '',
@@ -214,6 +227,9 @@ class AgentTerminalManager:
 			plan_cols = {r[1] for r in conn.execute("PRAGMA table_info(session_plans)").fetchall()}
 			if 'plan_path' not in plan_cols:
 				conn.execute("ALTER TABLE session_plans ADD COLUMN plan_path TEXT NOT NULL DEFAULT ''")
+			spec_cols = {r[1] for r in conn.execute("PRAGMA table_info(session_specs)").fetchall()}
+			if 'spec_path' not in spec_cols:
+				conn.execute("ALTER TABLE session_specs ADD COLUMN spec_path TEXT NOT NULL DEFAULT ''")
 
 	# ── tmux primitive ────────────────────────────────────────────────────
 
@@ -276,7 +292,7 @@ class AgentTerminalManager:
 		        'auto_resume_dead, stalled_seconds, max_auto_per_hour, socket_name, '
 		        'supervisor_enabled, supervisor_threshold, supervisor_dry_run, supervisor_model, '
 		        'supervisor_proactive, plan_first, plan_max_rounds, plan_ready_threshold, '
-		        'created_at, updated_at')
+		        'spec_first, spec_max_rounds, spec_ready_threshold, created_at, updated_at')
 		vals = [
 			record['id'], record['label'], record['kind'], json.dumps(record.get('command') or []),
 			json.dumps(record.get('resume_command') or []), record.get('cwd', ''), record.get('worktree_path', ''),
@@ -299,6 +315,9 @@ class AgentTerminalManager:
 			int(record.get('plan_first') or 0),
 			int(record.get('plan_max_rounds') if record.get('plan_max_rounds') is not None else 3),
 			float(record.get('plan_ready_threshold') if record.get('plan_ready_threshold') is not None else 0.75),
+			int(record.get('spec_first') or 0),
+			int(record.get('spec_max_rounds') if record.get('spec_max_rounds') is not None else 4),
+			float(record.get('spec_ready_threshold') if record.get('spec_ready_threshold') is not None else 0.8),
 			float(record['created_at']), float(record['updated_at']),
 		]
 		ph = ', '.join('?' for _ in vals)
@@ -316,7 +335,9 @@ class AgentTerminalManager:
 	                   supervisor_enabled: bool = False, supervisor_threshold: float = 0.75,
 	                   supervisor_dry_run: bool = False, supervisor_model: str = '',
 	                   supervisor_proactive: bool = True, plan_first: bool = False,
-	                   plan_max_rounds: int = 3, plan_ready_threshold: float = 0.75) -> dict:
+	                   plan_max_rounds: int = 3, plan_ready_threshold: float = 0.75,
+	                   spec_first: bool = False, spec_max_rounds: int = 4,
+	                   spec_ready_threshold: float = 0.8) -> dict:
 		kind = (kind or 'shell').strip().lower()
 		if isinstance(command, str) and command.strip():
 			cmd = shlex.split(command)
@@ -384,6 +405,9 @@ class AgentTerminalManager:
 			'plan_first': 1 if plan_first else 0,
 			'plan_max_rounds': max(1, int(3 if plan_max_rounds is None else plan_max_rounds)),
 			'plan_ready_threshold': min(1.0, max(0.0, float(0.75 if plan_ready_threshold is None else plan_ready_threshold))),
+			'spec_first': 1 if spec_first else 0,
+			'spec_max_rounds': max(1, int(4 if spec_max_rounds is None else spec_max_rounds)),
+			'spec_ready_threshold': min(1.0, max(0.0, float(0.8 if spec_ready_threshold is None else spec_ready_threshold))),
 			'last_output_at': now,
 			'created_at': now, 'updated_at': now,
 		}
@@ -702,7 +726,10 @@ class AgentTerminalManager:
 	                    supervisor_proactive: bool | None = None,
 	                    plan_first: bool | None = None,
 	                    plan_max_rounds: int | None = None,
-	                    plan_ready_threshold: float | None = None) -> dict:
+	                    plan_ready_threshold: float | None = None,
+	                    spec_first: bool | None = None,
+	                    spec_max_rounds: int | None = None,
+	                    spec_ready_threshold: float | None = None) -> dict:
 		rec = self._require(session_id)
 		updates: dict[str, object] = {}
 		if auto_continue is not None:
@@ -735,6 +762,12 @@ class AgentTerminalManager:
 			updates['plan_max_rounds'] = max(1, int(plan_max_rounds))
 		if plan_ready_threshold is not None:
 			updates['plan_ready_threshold'] = min(1.0, max(0.0, float(plan_ready_threshold)))
+		if spec_first is not None:
+			updates['spec_first'] = 1 if spec_first else 0
+		if spec_max_rounds is not None:
+			updates['spec_max_rounds'] = max(1, int(spec_max_rounds))
+		if spec_ready_threshold is not None:
+			updates['spec_ready_threshold'] = min(1.0, max(0.0, float(spec_ready_threshold)))
 		if updates:
 			assignments = ', '.join(f'{k} = ?' for k in updates)
 			with _LOCK, self._connect() as conn:
@@ -881,6 +914,343 @@ class AgentTerminalManager:
 				             (json.dumps(transcript, default=str), question, now, interview['id']))
 		return {'done': False, 'question': question, 'transcript': transcript, 'intent': None}
 
+	# ── Specification-first loop: PRD draft -> completeness review ──────
+	# The PRD must be complete (iterated until ready) before any plan is
+	# developed from it. Every draft/critique is written to docs/specs/.
+
+	_SPEC_MARKER = 'PRD_READY_FOR_REVIEW'
+	_SPEC_SECTIONS = (
+		'1) Problem and context — why this, why now\n'
+		'2) Goals and non-goals (explicitly out of scope)\n'
+		'3) Users and actors, and what each needs\n'
+		'4) Functional requirements — numbered, testable statements (FR-1, FR-2, ...)\n'
+		'5) Non-functional requirements (performance, security, reliability, UX)\n'
+		'6) Constraints and assumptions\n'
+		'7) Open questions — surface unknowns explicitly as TBD; do not hide them\n'
+		'8) Success metrics and acceptance criteria (how we will know it is done)\n'
+		'9) Scope boundaries, dependencies, and risks'
+	)
+
+	def get_spec(self, session_id: str) -> dict | None:
+		with self._connect() as conn:
+			row = conn.execute('SELECT * FROM session_specs WHERE session_id = ?', (session_id,)).fetchone()
+		if row is None:
+			return None
+		d = dict(row)
+		try:
+			d['critiques'] = json.loads(d.get('critiques') or '[]')
+		except Exception:
+			d['critiques'] = []
+		return d
+
+	def _save_spec(self, session_id: str, **fields) -> dict:
+		now = time.time()
+		existing = self.get_spec(session_id)
+		data = {
+			'status': fields.get('status', (existing or {}).get('status') or 'none'),
+			'rounds': int(fields.get('rounds', (existing or {}).get('rounds') or 0)),
+			'current_spec': fields.get('current_spec', (existing or {}).get('current_spec') or ''),
+			'critiques': fields.get('critiques', (existing or {}).get('critiques') or []),
+			'last_score': float(fields.get('last_score', (existing or {}).get('last_score') or 0)),
+			'last_verdict': fields.get('last_verdict', (existing or {}).get('last_verdict') or ''),
+			'last_digest': fields.get('last_digest', (existing or {}).get('last_digest') or ''),
+			'spec_path': fields.get('spec_path', (existing or {}).get('spec_path') or ''),
+		}
+		with _LOCK, self._connect() as conn:
+			conn.execute(
+				"""INSERT INTO session_specs(session_id, status, rounds, current_spec, critiques,
+				   last_score, last_verdict, last_digest, spec_path, created_at, updated_at)
+				   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+				   ON CONFLICT(session_id) DO UPDATE SET status=excluded.status, rounds=excluded.rounds,
+				   current_spec=excluded.current_spec, critiques=excluded.critiques,
+				   last_score=excluded.last_score, last_verdict=excluded.last_verdict,
+				   last_digest=excluded.last_digest, spec_path=excluded.spec_path,
+				   updated_at=excluded.updated_at""",
+				(session_id, data['status'], data['rounds'], data['current_spec'],
+				 json.dumps(data['critiques'], default=str), data['last_score'], data['last_verdict'],
+				 data['last_digest'], data['spec_path'],
+				 now if existing is None else existing['created_at'], now))
+		return self.get_spec(session_id) or {}
+
+	def _write_spec_file(self, rec: dict, filename: str, content: str) -> str:
+		root = Path(rec.get('cwd') or Path.home())
+		dest = root / 'docs' / 'specs' / filename
+		dest.parent.mkdir(parents=True, exist_ok=True)
+		dest.write_text(content, encoding='utf-8')
+		return str(dest)
+
+	def _compose_spec_request(self, intent: dict | None) -> str:
+		return (
+			'Write a PRD (product requirements document) for the work below. '
+			'Write the specification ONLY — do not implement anything yet.\n'
+			f'Intent:\n{self._intent_text(intent)}\n'
+			'The PRD must contain these sections:\n'
+			+ self._SPEC_SECTIONS + '\n'
+			'Requirements must be testable statements an implementer could verify one by one. '
+			'Where information is missing, list it openly under Open questions (TBD) instead of inventing answers.\n'
+			f'End your reply with a line containing exactly: {self._SPEC_MARKER}'
+		)
+
+	def request_spec(self, session_id: str, source: str = 'manual') -> dict:
+		rec = self._require(session_id)
+		intent = self.get_intent(session_id)
+		if not intent or not (intent.get('goal') or '').strip():
+			raise ValueError('record an intent first (Intent panel or interview)')
+		self._save_spec(session_id, status='drafting', rounds=0, critiques=[],
+		                current_spec='', last_score=0, last_verdict='', last_digest='')
+		try:
+			path = self._write_spec_file(
+				rec, f'{self._plan_slug(rec)}-prd-request.md',
+				self._plan_file_header(rec, 'PRD request', [f'source: {source}'])
+				+ self._intent_text(intent) + '\n\n## Request sent to agent\n\n'
+				+ self._compose_spec_request(intent) + '\n')
+			self._save_spec(session_id, spec_path=path)
+		except Exception:
+			pass
+		out = self.prompt(session_id, self._compose_spec_request(intent), enter=True)
+		try:
+			digest = str(hash('\n'.join(self._plain_tail(out.get('scrollback') or '', 120))))
+			self._save_spec(session_id, last_digest=digest)
+		except Exception:
+			pass
+		self._append_event(self.get_session(session_id) or rec, {
+			'type': 'spec_requested', 'ts': time.time(), 'source': source})
+		return self.get_spec(session_id) or {}
+
+	def approve_spec(self, session_id: str, source: str = 'manual') -> dict:
+		rec = self._require(session_id)
+		spec = self.get_spec(session_id)
+		if not spec or not (spec.get('current_spec') or '').strip():
+			raise ValueError('no PRD to approve yet')
+		self._save_spec(session_id, status='approved')
+		self._append_event(self.get_session(session_id) or rec, {
+			'type': 'spec_approved', 'ts': time.time(), 'source': source,
+			'score': spec.get('last_score') or 0})
+		self.log_supervisor_decision(session_id, {
+			'action': 'spec_approve', 'text': 'PRD approved; developing implementation plan',
+			'confidence': float(spec.get('last_score') or 0),
+			'reason': f'PRD approved ({source}); developing plan', 'model': 'manual',
+			'ts': time.time()}, 'sent')
+		# A complete PRD is the input to planning.
+		self.request_plan(session_id, source='spec_approved')
+		return self.get_spec(session_id) or {}
+
+	def revise_spec(self, session_id: str, issues: list | None = None) -> dict:
+		rec = self._require(session_id)
+		spec = self.get_spec(session_id)
+		if not spec:
+			raise ValueError('no PRD to revise')
+		if not issues:
+			last = (spec.get('critiques') or [{}])[-1]
+			issues = last.get('issues') or ['address the supervisor completeness critique and resubmit the PRD']
+		issues_txt = '\n'.join(f'- {i}' for i in issues)
+		self.prompt(session_id,
+		            'Revise the PRD (completeness review) — do not implement yet. Address:\n'
+		            f'{issues_txt}\n'
+		            f'End the revised PRD with a line containing exactly: {self._SPEC_MARKER}',
+		            enter=True)
+		self._save_spec(session_id, status='drafting', last_digest='')
+		self._append_event(self.get_session(session_id) or rec, {
+			'type': 'spec_revision_requested', 'ts': time.time(), 'source': 'manual',
+			'issues': list(issues)[:3]})
+		return self.get_spec(session_id) or {}
+
+	def abandon_spec(self, session_id: str) -> dict:
+		rec = self._require(session_id)
+		spec = self.get_spec(session_id) or {}
+		path = spec.get('spec_path') or ''
+		try:
+			path = self._write_spec_file(
+				rec, f'{self._plan_slug(rec)}-prd.md',
+				self._plan_file_header(rec, 'PRD (abandoned)', ['status: abandoned'])
+				+ (spec.get('current_spec') or '(no PRD text recorded)') + '\n')
+		except Exception:
+			pass
+		return self._save_spec(session_id, status='abandoned', spec_path=path)
+
+	def _validate_spec_review(self, raw, rec: dict) -> dict:
+		threshold = rec.get('spec_ready_threshold')
+		threshold = 0.8 if threshold is None else min(1.0, max(0.0, float(threshold)))
+		out = {'verdict': 'revise', 'score': 0.0, 'issues': ['reviewer response unusable'],
+		       'strengths': [], 'summary': '', 'threshold': threshold}
+		if not isinstance(raw, dict):
+			return out
+		verdict = str(raw.get('verdict') or 'revise').strip().lower()
+		if verdict not in ('ready', 'revise'):
+			verdict = 'revise'
+		try:
+			score = min(1.0, max(0.0, float(raw.get('score') or 0)))
+		except (TypeError, ValueError):
+			score = 0.0
+		def _strs(v):
+			if isinstance(v, list):
+				return [str(x)[:300] for x in v[:8] if str(x).strip()]
+			return [str(v)[:300]] if v else []
+		if verdict == 'ready' and score < threshold:
+			verdict = 'revise'
+		out.update({'verdict': verdict, 'score': score, 'issues': _strs(raw.get('issues')),
+		            'strengths': _strs(raw.get('strengths')), 'summary': str(raw.get('summary') or '')[:500]})
+		if out['verdict'] == 'revise' and not out['issues']:
+			out['issues'] = ['revise: fill the gaps named in the summary and resubmit the PRD']
+		return out
+
+	def _decide_spec_review(self, rec: dict, spec_text: str, tail_lines: list[str]) -> dict:
+		intent = self.get_intent(rec['id'])
+		context = {
+			'session': {k: rec.get(k) for k in ('id', 'label', 'kind', 'cwd', 'branch', 'state')},
+			'intent': ({k: intent.get(k) for k in self._INTENT_FIELDS} if intent else None),
+			'spec': spec_text,
+			'round': int((self.get_spec(rec['id']) or {}).get('rounds') or 0) + 1,
+		}
+		if self.spec_reviewer_fn is not None:
+			return self._validate_spec_review(self.spec_reviewer_fn(context), rec)
+		model = self._supervisor_model_for(rec)
+		if self._supervisor_llm is None or self._supervisor_llm_model != model:
+			from core.ai_engine import OllamaModel
+			self._supervisor_llm = OllamaModel(model_name=model or None)
+			self._supervisor_llm_model = model
+		prompt = (
+			'You are the supervisory agent reviewing a PRD (product requirements document) written by another agent. '
+			'Judge COMPLETENESS only; do not implement or rewrite it.\n'
+			f"Session: {context['session']}\nIntent:\n{self._intent_text(intent)}\n"
+			f'PRD (round {context["round"]}):\n---\n{spec_text[-8000:]}\n---\n'
+			'Completeness checklist: problem/context clear; goals AND non-goals explicit; users/actors named; '
+			'functional requirements numbered and testable; non-functional requirements (perf/security/reliability/UX) '
+			'addressed or explicitly waived; constraints and assumptions stated; unknowns surfaced as open questions '
+			'(a PRD that hides unknowns is incomplete); success metrics and acceptance criteria measurable; '
+			'scope boundaries, dependencies, and risks identified.\n'
+			'Verdict "ready" only if an implementer could build from it without inventing requirements. '
+			'Otherwise list each missing section, vague requirement, or unanswered question as an actionable issue.\n'
+			'Reply with ONLY JSON: {"verdict":"ready"|"revise","score":0.0,"strengths":["..."],"issues":["..."],"summary":"short"}'
+		)
+		raw = self._parse_supervisor_json(self._supervisor_llm.generate_text(prompt))
+		review = self._validate_spec_review(raw, rec)
+		review['model'] = model or getattr(self._supervisor_llm, 'model_name', '')
+		return review
+
+	def _review_spec(self, full: dict, tail_lines: list[str], digest: str) -> str:
+		"""Review the current PRD draft; revise, approve-to-plan, or escalate."""
+		sid = full['id']
+		spec = self.get_spec(sid)
+		if not spec:
+			return 'escalate'
+		fresh = self.get_session(sid) or full
+		spec_text = self._extract_plan_text(tail_lines)
+		now = time.time()
+		review = self._decide_spec_review(fresh, spec_text, tail_lines)
+		rounds = int(spec.get('rounds') or 0) + 1
+		critiques = list(spec.get('critiques') or []) + [{
+			'round': rounds, 'ts': now, 'verdict': review['verdict'], 'score': review['score'],
+			'issues': review['issues'], 'strengths': review.get('strengths') or [],
+			'summary': review.get('summary') or '', 'model': review.get('model') or '',
+		}]
+		self._append_event(fresh, {'type': 'spec_reviewed', 'ts': now, 'round': rounds,
+		                           'verdict': review['verdict'], 'score': review['score'],
+		                           'issues': review['issues'][:3]})
+		round_path = ''
+		try:
+			intent0 = self.get_intent(sid)
+			critique_md = (
+				f"\n\n## Supervisor completeness review — round {rounds}\n\n"
+				f"- Verdict: **{review['verdict']}** · score {review['score']} · model {review.get('model') or ''}\n"
+				f"- Summary: {review.get('summary') or ''}\n")
+			if review.get('strengths'):
+				critique_md += '\nStrengths:\n' + '\n'.join(f"- {s}" for s in review['strengths']) + '\n'
+			if review['issues']:
+				critique_md += '\nGaps/issues to address:\n' + '\n'.join(f'- {i}' for i in review['issues']) + '\n'
+			round_path = self._write_spec_file(
+				fresh, f'{self._plan_slug(fresh)}-prd-round-{rounds}.md',
+				self._plan_file_header(fresh, f'PRD — round {rounds}',
+				                       [f'verdict: {review["verdict"]}', f'score: {review["score"]}'])
+				+ f"## Intent\n\n{self._intent_text(intent0)}\n\n## PRD (round {rounds})\n\n{spec_text}\n"
+				+ critique_md)
+		except Exception:
+			round_path = ''
+		base_decision = {'action': 'spec_review', 'confidence': review['score'],
+		                 'reason': review.get('summary') or '; '.join(review['issues'])[:300],
+		                 'model': review.get('model') or '', 'ts': now, 'text': spec_text[:200]}
+		max_rounds = max(1, int(fresh.get('spec_max_rounds') or 4))
+		if review['verdict'] == 'ready':
+			final_path = round_path
+			try:
+				intent_r = self.get_intent(sid)
+				final_path = self._write_spec_file(
+					fresh, f'{self._plan_slug(fresh)}-prd.md',
+					self._plan_file_header(fresh, 'PRD (complete)',
+					                       ['status: ready', f'score: {review["score"]}', f'round: {rounds}'])
+					+ f"## Intent\n\n{self._intent_text(intent_r)}\n\n## PRD\n\n{spec_text}\n\n"
+					+ f"## Supervisor review\n\nVerdict **ready** (score {review['score']}): "
+					+ f"{review.get('summary') or ''}\n")
+			except Exception:
+				pass
+			if fresh.get('spec_first'):
+				self._save_spec(sid, status='approved', rounds=rounds, current_spec=spec_text,
+				                critiques=critiques, last_score=review['score'],
+				                last_verdict='ready', last_digest=digest, spec_path=final_path)
+				self._append_event(self.get_session(sid) or fresh, {
+					'type': 'spec_approved', 'ts': now, 'source': 'supervisor', 'score': review['score']})
+				self.log_supervisor_decision(sid, {**base_decision, 'action': 'spec_approve',
+				                                   'text': 'PRD complete; developing implementation plan'}, 'sent')
+				self.request_plan(sid, source='spec_ready')
+			else:
+				self._save_spec(sid, status='ready', rounds=rounds, current_spec=spec_text,
+				                critiques=critiques, last_score=review['score'],
+				                last_verdict='ready', last_digest=digest, spec_path=final_path)
+				self._append_event(self.get_session(sid) or fresh, {
+					'type': 'spec_ready', 'ts': now, 'score': review['score']})
+				self.log_supervisor_decision(sid, base_decision, 'escalated')
+			return 'sent' if fresh.get('spec_first') else 'escalate'
+		if rounds >= max_rounds:
+			self._save_spec(sid, status='needs_human', rounds=rounds, current_spec=spec_text,
+			                critiques=critiques, last_score=review['score'],
+			                last_verdict='revise', last_digest=digest, spec_path=round_path)
+			self._append_event(self.get_session(sid) or fresh, {
+				'type': 'waiting', 'ts': now,
+				'label': f'PRD needs human review after {rounds} round(s)'})
+			self._notify('PRD needs your review',
+			             f"{fresh.get('label') or sid}: PRD scored {review['score']} after {rounds} round(s).", sid)
+			self.log_supervisor_decision(sid, base_decision, 'escalated')
+			return 'escalate'
+		self._save_spec(sid, status='revising', rounds=rounds, current_spec=spec_text,
+		                critiques=critiques, last_score=review['score'],
+		                last_verdict='revise', last_digest=digest, spec_path=round_path)
+		issues_txt = '\n'.join(f'- {i}' for i in review['issues'])
+		self.prompt(sid,
+		            'Your PRD is incomplete. Revise it (still specification only — do not implement) to address:\n'
+		            f'{issues_txt}\n'
+		            f'End the revised PRD with a line containing exactly: {self._SPEC_MARKER}',
+		            enter=True)
+		self._append_event(self.get_session(sid) or fresh, {
+			'type': 'spec_revision_requested', 'ts': now, 'round': rounds,
+			'issues': review['issues'][:3]})
+		self._save_spec(sid, status='drafting')
+		self.log_supervisor_decision(sid, base_decision, 'sent')
+		return 'sent'
+
+	def _start_spec_review(self, full: dict, tail_lines: list[str], digest: str) -> str:
+		sid = full['id']
+		if sid in self._spec_reviewing:
+			return 'started'
+		self._spec_reviewing.add(sid)
+
+		def _work() -> str:
+			try:
+				result = self._review_spec(self.get_session(sid) or full, tail_lines, digest)
+			except Exception as exc:
+				result = 'escalate'
+				self.log_supervisor_decision(sid, {
+					'action': 'spec_review', 'confidence': 0,
+					'reason': f'spec review error: {exc}'[:300],
+					'model': self._supervisor_model_for(full), 'ts': time.time()}, 'error')
+			finally:
+				self._spec_reviewing.discard(sid)
+			return result
+
+		if self.spec_reviewer_fn is not None:
+			return _work()
+		threading.Thread(target=_work, daemon=True, name=f'thuon-spec-review-{sid}').start()
+		return 'started'
+
 	# ── Plan-first loop: draft -> supervisor review -> revise/implement ──
 
 	_PLAN_MARKER = 'PLAN_READY_FOR_REVIEW'
@@ -937,12 +1307,19 @@ class AgentTerminalManager:
 				parts.append(f'{label}: {intent[key]}')
 		return '\n'.join(parts) or '(empty intent)'
 
-	def _compose_plan_request(self, intent: dict | None) -> str:
+	def _compose_plan_request(self, intent: dict | None, spec_text: str = '') -> str:
+		spec_section = ''
+		if spec_text:
+			spec_section = (
+				'\nApproved PRD (source of truth — trace every plan step to requirement IDs in it; '
+				f'cover every FR, respect non-goals/constraints):\n{spec_text[:6000]}\n'
+			)
 		return (
 			'Before implementing anything, produce a PLAN for the work below and then STOP. '
 			'Do not write or edit implementation code yet.\n'
 			f'Intent:\n{self._intent_text(intent)}\n'
-			'Your plan must contain these sections:\n'
+			+ spec_section
+			+ 'Your plan must contain these sections:\n'
 			'1) Restated goal and key assumptions\n'
 			'2) Ordered steps, with dependencies between them\n'
 			'3) Risks and how each is mitigated\n'
@@ -988,6 +1365,14 @@ class AgentTerminalManager:
 		intent = self.get_intent(session_id)
 		if not intent or not (intent.get('goal') or '').strip():
 			raise ValueError('record an intent first (Intent panel or interview)')
+		spec = self.get_spec(session_id)
+		spec_text = ''
+		if rec.get('spec_first'):
+			if not spec or spec.get('status') not in ('ready', 'approved', 'implementing'):
+				raise ValueError('complete the PRD first (spec-first is on): request and approve the spec')
+			spec_text = spec.get('current_spec') or ''
+		elif spec and spec.get('status') in ('ready', 'approved', 'implementing'):
+			spec_text = spec.get('current_spec') or ''
 		self._save_plan(session_id, status='drafting', rounds=0, critiques=[],
 		                current_plan='', last_score=0, last_verdict='', last_digest='')
 		try:
@@ -995,11 +1380,16 @@ class AgentTerminalManager:
 				rec, f'{self._plan_slug(rec)}-request.md',
 				self._plan_file_header(rec, 'Plan request', [f'source: {source}'])
 				+ self._intent_text(intent) + '\n\n## Request sent to agent\n\n'
-				+ self._compose_plan_request(intent) + '\n')
+				+ self._compose_plan_request(intent, spec_text) + '\n')
 			self._save_plan(session_id, plan_path=path)
 		except Exception:
 			pass
-		self.prompt(session_id, self._compose_plan_request(intent), enter=True)
+		out = self.prompt(session_id, self._compose_plan_request(intent, spec_text), enter=True)
+		try:
+			digest = str(hash('\n'.join(self._plain_tail(out.get('scrollback') or '', 120))))
+			self._save_plan(session_id, last_digest=digest)
+		except Exception:
+			pass
 		self._append_event(self.get_session(session_id) or rec, {
 			'type': 'plan_requested', 'ts': time.time(), 'source': source})
 		return self.get_plan(session_id) or {}
@@ -1059,7 +1449,8 @@ class AgentTerminalManager:
 		lower = [ln.lower() for ln in tail_lines]
 		start = 0
 		for i, ln in enumerate(lower):
-			if 'plan' in ln and ('#' in ln or ln.strip().endswith('plan') or '##' in ln):
+			if any(k in ln for k in ('plan', 'prd', 'product requirements', 'specification')) \
+					and ('#' in ln or ln.strip().endswith(('plan', 'prd')) or '##' in ln):
 				start = i
 		return '\n'.join(tail_lines[start:])[-8000:]
 
@@ -1248,7 +1639,8 @@ class AgentTerminalManager:
 	                  'auto_resume_goal', 'idle_seconds', 'auto_resume_dead', 'stalled_seconds',
 	                  'max_auto_per_hour', 'initial_prompt', 'supervisor_enabled',
 	                  'supervisor_threshold', 'supervisor_dry_run', 'supervisor_model',
-	                  'supervisor_proactive', 'plan_first', 'plan_max_rounds', 'plan_ready_threshold')
+	                  'supervisor_proactive', 'plan_first', 'plan_max_rounds', 'plan_ready_threshold',
+	                  'spec_first', 'spec_max_rounds', 'spec_ready_threshold')
 
 	def sanitize_template_payload(self, payload: dict | None) -> dict:
 		out: dict[str, object] = {}
@@ -1256,7 +1648,8 @@ class AgentTerminalManager:
 			if payload and key in payload and payload[key] is not None:
 				out[key] = payload[key]
 		for key in ('worktree', 'auto_continue', 'auto_resume_goal', 'auto_resume_dead',
-		            'supervisor_enabled', 'supervisor_dry_run', 'supervisor_proactive', 'plan_first'):
+		            'supervisor_enabled', 'supervisor_dry_run', 'supervisor_proactive', 'plan_first',
+		            'spec_first'):
 			if key in out:
 				out[key] = out[key] is True or str(out[key]).lower() in ('true', '1', 'yes')
 		if 'supervisor_threshold' in out:
@@ -1264,13 +1657,13 @@ class AgentTerminalManager:
 				out['supervisor_threshold'] = float(out['supervisor_threshold'])
 			except (TypeError, ValueError):
 				out.pop('supervisor_threshold', None)
-		for key in ('plan_ready_threshold',):
+		for key in ('plan_ready_threshold', 'spec_ready_threshold'):
 			if key in out:
 				try:
 					out[key] = float(out[key])
 				except (TypeError, ValueError):
 					out.pop(key, None)
-		for key in ('cols', 'rows', 'idle_seconds', 'stalled_seconds', 'max_auto_per_hour', 'plan_max_rounds'):
+		for key in ('cols', 'rows', 'idle_seconds', 'stalled_seconds', 'max_auto_per_hour', 'plan_max_rounds', 'spec_max_rounds'):
 			if key in out:
 				try:
 					out[key] = int(out[key])
@@ -1531,7 +1924,9 @@ class AgentTerminalManager:
 			f"- Log: `{rec.get('log_path')}`", f"- Git dirty: {status.get('dirty')} ({status.get('changed_count', 0)} files)",
 			f"- Classification: {json.dumps(cls, default=str)}",
 			f"- Plan: {((self.get_plan(session_id) or {}).get('status') or 'none')} "
-			f"path: `{((self.get_plan(session_id) or {}).get('plan_path') or '-')}`", '',
+			f"path: `{((self.get_plan(session_id) or {}).get('plan_path') or '-')}`",
+			f"- PRD: {((self.get_spec(session_id) or {}).get('status') or 'none')} "
+			f"path: `{((self.get_spec(session_id) or {}).get('spec_path') or '-')}`", '',
 			'## Recent output', '', '```', self._ANSI_RE.sub('', rec.get('scrollback') or '')[-12000:], '```', '',
 			'## Events', '',
 		]
@@ -1564,6 +1959,14 @@ class AgentTerminalManager:
 					f"conf={row['confidence']} model={row['model']} text={row['text']!r} "
 					f"key={row['key']!r} options={row['option_indexes']} — {row['reason']}")
 			zf.writestr('supervisor-log.md', '\n'.join(sup_lines))
+			_spec = self.get_spec(session_id)
+			if _spec:
+				zf.writestr('spec.json', json.dumps(_spec, indent=2, default=str))
+				if _spec.get('current_spec'):
+					zf.writestr('spec.md', _spec['current_spec'])
+				_sp = Path(_spec.get('spec_path') or '')
+				if _sp.exists() and _sp.name not in zf.namelist():
+					zf.write(_sp, arcname=f"docs-specs/{_sp.name}")
 			_plan = self.get_plan(session_id)
 			if _plan:
 				zf.writestr('plan.json', json.dumps(_plan, indent=2, default=str))
@@ -2262,6 +2665,14 @@ class AgentTerminalManager:
 			return False
 		if sid in self._supervising or not self._under_auto_cap(full):
 			return False
+		if full.get('spec_first'):
+			_spec = self.get_spec(sid)
+			if not _spec or _spec.get('status') in ('none', 'abandoned'):
+				try:
+					self.request_spec(sid, source='supervisor_proactive')
+					return True
+				except Exception:
+					return False
 		if full.get('plan_first'):
 			_plan = self.get_plan(sid)
 			if not _plan or _plan.get('status') in ('none', 'abandoned'):
@@ -2412,6 +2823,25 @@ class AgentTerminalManager:
 					actions.append({'session_id': sid, 'action': 'goal_paused'})
 				continue
 
+			# Specification loop: a drafted PRD (marker or settled output)
+			# gets one completeness review per distinct draft text. Runs
+			# before planning — a complete PRD gates the plan.
+			_spec = self.get_spec(sid)
+			if _spec and _spec.get('status') in ('drafting', 'revising'):
+				_stail120 = self._plain_tail(text, 120)
+				_stail_text = '\n'.join(_stail120)
+				_sdigest = str(hash(_stail_text))
+				_ssettled = (not changed) or state in ('done', 'idle')
+				# Marker once = our own request echo; twice = agent answered
+				# (also covers agents fast enough to answer before the
+				# request-time digest was taken).
+				_marker_new = _stail_text.count(self._SPEC_MARKER) >= 2 \
+					or (self._SPEC_MARKER in _stail_text and _sdigest != _spec.get('last_digest'))
+				if (_marker_new or (_ssettled and _sdigest != _spec.get('last_digest'))) \
+						and sid not in self._spec_reviewing:
+					self._start_spec_review(full, _stail120, _sdigest)
+					continue
+
 			# Plan-first loop: a drafted plan (marker or settled output) gets
 			# one supervisor review per distinct plan text.
 			_plan = self.get_plan(sid)
@@ -2420,8 +2850,10 @@ class AgentTerminalManager:
 				_tail_text = '\n'.join(_tail120)
 				_digest = str(hash(_tail_text))
 				_settled = (not changed) or state in ('done', 'idle')
-				if ((self._PLAN_MARKER in _tail_text) or _settled) \
-						and _plan.get('last_digest') != _digest and sid not in self._plan_reviewing:
+				_marker_new = _tail_text.count(self._PLAN_MARKER) >= 2 \
+					or (self._PLAN_MARKER in _tail_text and _digest != _plan.get('last_digest'))
+				if (_marker_new or (_settled and _digest != _plan.get('last_digest'))) \
+						and sid not in self._plan_reviewing:
 					self._start_plan_review(full, _tail120, _digest)
 					continue
 
