@@ -1,8 +1,8 @@
 # Thuon Platform — Capability Catalog
 
-109 capabilities across 9 business categories (plus the skills meta-tools). This
+110 capabilities across 9 business categories (plus the skills meta-tools). This
 catalog gives every capability a full entry: the 36 core business capabilities
-are documented inline by category, and the remaining 73 appear under
+are documented inline by category, and the remaining 74 appear under
 [Additional capabilities](#additional-capabilities) at the end.
 `CAPABILITY_REGISTRY` in `thuon_platform/interfaces/web_app.py` is the source of
 truth for both the web UI and the pipeline runner.
@@ -3416,9 +3416,44 @@ curl -X POST http://localhost:5000/api/service_status_checker \
 
 ---
 
+### `capability_builder`
+
+New Capability Builder: describe a capability you need and it first searches the existing catalog for a close analog — if one covers the need it says so (with the gaps worth noting); otherwise it designs the new capability: validated Python code in house style, a wrapping SKILL.md, a test skeleton, and deterministic registry snippets for both registries. With `write_files` it writes the capability module and skill into the repo (never overwriting, never writing unparseable code).
+
+**Dependencies:** `ai_engine`, `search_engine`
+
+**Parameters:**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `description` | str | yes | — | What the new capability should do, in plain words |
+| `capability_name` | str | no | `''` | Optional snake_case name; otherwise proposed by the builder |
+| `write_files` | bool | no | `false` | Write generated capability + SKILL.md into the repo |
+
+**Output schema:**
+
+| Key | Type | Description |
+|---|---|---|
+| `analog` | dict | `{found, name, similarity, gaps, candidates_searched}` — closest existing capabilities for the request |
+| `recommendation` | str | `use_existing` or `build_new` |
+| `capability` | dict | `{name, description, method, class, params}` for the proposed capability |
+| `code` / `skill_md` / `test_code` | str | Generated Python class, wrapping SKILL.md, pytest skeleton (`code_valid` flag included) |
+| `registry_snippets` | dict | Paste-ready registration blocks for `web_app.py` and `thuon.py` |
+| `written_files` | list | Paths written when `write_files` is true |
+| `status` | str | `success` or `degraded` (invalid generated code is never written) |
+
+**Example:**
+```bash
+curl -X POST http://localhost:5000/api/capability_builder \
+  -H "Content-Type: application/json" \
+  -d '{"description": "Score inbound leads against our ICP"}'
+```
+
+---
+
 ### `skills_list`
 
-Lists installed markdown skills from the `SkillRegistry`, optionally narrowing by category and/or a semantic query search. Returns a plain list of summaries rather than a wrapper object; each item flags whether the skill has a body (`has_body`).
+Lists the actual SKILL.md corpus (`thuon_platform/skills/*/SKILL.md` and `~/.thuon/skills/`) by parsing the files directly, optionally filtered by category or query. Each entry reports its kind (`python`, `pipeline`, or `prompt`), any capability alias it merges into, model tier, params, and body size.
 
 **Dependencies:** none
 
@@ -3453,7 +3488,7 @@ curl -X POST http://localhost:5000/api/skills_list \
 
 ### `skills_run`
 
-Runs a markdown skill by name. With no instruction/query text it returns the skill's body and metadata (`status: ready`); with text it delegates to `SkillRunner`, which substitutes the text as `$ARGUMENTS` and drives the AI engine. Unknown skills return an error object.
+Runs an installed markdown skill by name. With no instruction/query text it returns the skill's body and metadata (`status: ready`); with text it dispatches by kind — Python-backed skills to their class, pipeline skills to the pipeline runner, prompt skills (including alias-merged bodies) to the model via `SkillRunner` with `$ARGUMENTS` substitution. Unknown skills return an error object.
 
 **Dependencies:** `ai_engine`
 

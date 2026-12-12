@@ -366,6 +366,15 @@ _REGISTRY: dict[str, dict] = {
 		'keywords': ['skills', 'run', 'execute', 'markdown', 'invoke'],
 		'example': 't.skills_run(skill="market-sizing", instruction="TAM for EU consulting")',
 	},
+	'capability_builder': {
+		'module': 'capabilities.capability_builder',
+		'class': 'CapabilityBuilder',
+		'deps': ['ai_engine', 'search_engine'],
+		'method': 'build',
+		'description': 'Build a new capability from a description, or find the closest existing analog',
+		'keywords': ['build capability', 'create capability', 'new capability', 'capability builder', 'make a capability'],
+		'example': 't.capability_builder(description="Score inbound leads against our ICP")',
+	},
 }
 
 # Augment SkillRegistry with CLI-only capabilities (keywords, examples, CLI-only caps)

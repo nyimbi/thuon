@@ -106,7 +106,7 @@ class TestSidebarAudit:
 		for sec in ('sb-sec-workflows', 'sb-sec-capabilities', 'sb-sec-workspace'):
 			assert f'id="{sec}"' in home
 		assert 'sb-collapse' in home
-		assert '/capabilities?cat=' in home
+		assert 'href="/capabilities"' in home  # All capabilities entry (groups render in full)
 		# Health pill parses the string form of ollama status and shows the model.
 		assert "d.ollama === 'connected'" in home
 		assert 'href="/health" class="health-pill"' in home

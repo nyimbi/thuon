@@ -137,22 +137,20 @@ class TestBrowserAgent:
 # ── skills_list ─────────────────────────────────────────────────────────
 
 class TestSkillsList:
-	def test_sorted_filtered_and_tiered(self, monkeypatch):
-		from core import skill_registry as sr
-		monkeypatch.setattr(sr, '_SKILL_DIRS', [])
-		SkillRegistry.reset()
-		try:
-			registry = SkillRegistry.get_instance()
-			registry.bootstrap({
-				'zeta': {'description': 'z', 'module': '', 'method': '', 'params': [], 'model_tier': 'frontier'},
-				'alpha': {'description': 'a', 'module': '', 'method': '', 'params': []},
-			}, {'zeta': 'research', 'alpha': 'content'})
-			all_skills = SkillHub().list_skills()
-			assert [s['name'] for s in all_skills] == ['alpha', 'zeta']
-			assert all_skills[1]['model_tier'] == 'frontier'
-			assert [s['name'] for s in SkillHub().list_skills(category='research')] == ['zeta']
-		finally:
-			SkillRegistry.reset()
+	def test_sorted_filtered_and_tiered(self, monkeypatch, tmp_path):
+		# skills_list now enumerates the SKILL.md corpus on disk.
+		for name, cat, tier in (('zeta', 'research', 'frontier'), ('alpha', 'content', 'standard')):
+			skill_dir = tmp_path / name
+			skill_dir.mkdir()
+			(skill_dir / 'SKILL.md').write_text(
+				f'---\nname: {name}\ndescription: {name} desc\ncategory: {cat}\nmodel_tier: {tier}\n---\n\nBody for {name}\n',
+				encoding='utf-8',
+			)
+		monkeypatch.setattr('capabilities.skill_hub._SKILL_DIRS', [tmp_path])
+		all_skills = SkillHub().list_skills()['skills']
+		assert [s['name'] for s in all_skills] == ['alpha', 'zeta']
+		assert all_skills[1]['model_tier'] == 'frontier'
+		assert [s['name'] for s in SkillHub().list_skills(category='research')['skills']] == ['zeta']
 
 
 # ── email_sender ───────────────────────────────────────────────────────

@@ -710,7 +710,7 @@ CAPABILITY_REGISTRY = {
 		'class': 'WebsiteSEOOptimizer',
 	},
 	'skills_list': {
-		'description': 'List installed markdown skills, optionally filtered by category or query.',
+		'description': 'List the installed SKILL.md skills (prompt, Python-backed and pipeline skills), optionally filtered by category or query.',
 		'method': 'list_skills',
 		'params': [
 			{'name': 'category', 'type': 'str', 'required': False, 'default': ''},
@@ -721,16 +721,29 @@ CAPABILITY_REGISTRY = {
 		'class': 'SkillHub',
 	},
 	'skills_run': {
-		'description': 'Run a markdown skill by name with a user request.',
+		'description': 'Run an installed markdown skill by name: dispatches Python-backed skills to their class, pipelines to the runner, prompt skills to the model.',
 		'method': 'run_skill',
 		'params': [
 			{'name': 'skill', 'type': 'str', 'required': True},
 			{'name': 'instruction', 'type': 'str', 'required': False, 'default': ''},
 			{'name': 'query', 'type': 'str', 'required': False, 'default': ''},
+			{'name': 'arguments', 'type': 'str', 'required': False, 'default': '', 'description': 'Optional JSON object of skill arguments'},
 		],
 		'deps': ['ai_engine'],
 		'module': 'capabilities.skill_hub',
 		'class': 'SkillHub',
+	},
+	'capability_builder': {
+		'description': 'New Capability Builder: describe a capability you need — it checks for a close existing analog first, otherwise designs the new capability (Python code, SKILL.md, tests, registry snippets) and can write the files.',
+		'method': 'build',
+		'params': [
+			{'name': 'description', 'type': 'str', 'required': True, 'description': 'What the new capability should do, in plain words'},
+			{'name': 'capability_name', 'type': 'str', 'required': False, 'default': '', 'description': 'Optional snake_case name; otherwise proposed by the builder'},
+			{'name': 'write_files', 'type': 'bool', 'required': False, 'default': False, 'description': 'Write the generated capability + SKILL.md into the repo'},
+		],
+		'deps': ['ai_engine', 'search_engine'],
+		'module': 'capabilities.capability_builder',
+		'class': 'CapabilityBuilder',
 	},
 	'website_change_assembler': {
 		'description': 'Write finalized website content to the static site repo (human reviews and pushes).',
@@ -1509,6 +1522,7 @@ _CATEGORY_MAP = {
 	'customer_relationship_manager': 'data',
 	'data_integrator': 'data',
 	'code_writer': 'dev',
+	'capability_builder': 'dev',
 	'deep_researcher': 'research',
 	'niche_finder': 'strategy',
 	# RFP

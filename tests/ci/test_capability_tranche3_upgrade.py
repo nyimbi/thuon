@@ -60,7 +60,9 @@ class TestSkillsRun:
 			out = SkillHub().run_skill('definitely-not-a-skill')
 		finally:
 			SkillRegistry.reset()
-		assert out == {'status': 'error', 'error': 'unknown skill', 'skill': 'definitely-not-a-skill'}
+		assert out['status'] == 'error'
+		assert 'unknown skill' in out['error']
+		assert out['skill'] == 'definitely-not-a-skill'
 
 	def test_runner_error_is_returned_not_raised(self):
 		SkillRegistry.reset()
@@ -69,7 +71,7 @@ class TestSkillsRun:
 		finally:
 			SkillRegistry.reset()
 		assert out['status'] == 'error'
-		assert 'Unknown skill' in out['error']
+		assert 'unknown skill' in out['error'].lower()
 
 	def test_known_skill_runs_and_is_annotated(self):
 		SkillRegistry.reset()
