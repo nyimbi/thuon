@@ -751,7 +751,7 @@ CAPABILITY_REGISTRY = {
 		'method': 'spawn_session',
 		'params': [
 			{'name': 'label', 'type': 'str', 'required': False, 'default': '', 'description': 'Session label'},
-			{'name': 'kind', 'type': 'str', 'required': False, 'default': 'shell', 'description': 'shell | claude | codex | opencode | kimi | pi | qwen | gemini | copilot | crush | aider | goose | custom command'},
+			{'name': 'kind', 'type': 'str', 'required': False, 'default': 'shell', 'description': 'shell | zsh | bash | claude | codex | opencode | kimi | pi | qwen | gemini | copilot | crush | aider | goose | custom command'},
 			{'name': 'command', 'type': 'str', 'required': False, 'default': '', 'description': 'Custom command override (shlex-parsed)'},
 			{'name': 'cwd', 'type': 'str', 'required': False, 'default': '', 'description': 'Working directory (defaults to home)'},
 			{'name': 'worktree', 'type': 'bool', 'required': False, 'default': False, 'description': 'Create a dedicated git worktree + branch for this session'},
