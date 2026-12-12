@@ -35,6 +35,7 @@
     <a class="t-btn t-btn-secondary" href="#guide">User guide</a>
     <a class="t-btn t-btn-secondary" href="#feedback">Feedback</a>
     <a class="t-btn t-btn-secondary" href="#account">Account</a>
+    <a class="t-btn t-btn-secondary" href="#appearance">Appearance &amp; data</a>
   </nav>
 
   <section class="set-sec" id="model">
@@ -91,10 +92,26 @@
     <input class="t-input" id="fbContact" type="text" placeholder="email or handle" style="max-width:420px;margin-bottom:12px">
     <label for="fbMessage" style="display:block;font-size:12px;font-weight:650;color:var(--text-secondary);margin-bottom:5px">Your feedback</label>
     <textarea class="t-input t-textarea" id="fbMessage" rows="4" placeholder="What happened? What did you expect?"></textarea>
+    <div style="margin:8px 0 12px"><button type="button" class="t-btn t-btn-secondary" id="fbTemplateBtn" style="font-size:12px;padding:5px 10px">Insert bug template</button></div>
     <div style="margin-top:12px;display:flex;gap:10px;align-items:center">
       <button type="button" class="t-btn t-btn-primary" id="fbSend">Send feedback</button>
       <span id="fbStatus" style="font-size:12.5px;color:var(--text-muted)"></span>
     </div>
+  </section>
+
+  <section class="set-sec" id="appearance">
+    <h2>Appearance &amp; device data</h2>
+    <p class="sec-note">Interface scale applies app-wide on this device (also <kbd>⌘.</kbd> anywhere). The danger zone clears everything Thuon stores in this browser — sidebar collapse, pins, drafts, presets, workflow autosave, sync stamps. Server data (projects, runs, KB) is untouched.</p>
+    <div class="set-row" role="group" aria-label="Interface scale">
+      <button type="button" class="t-btn t-btn-secondary" data-scale="0.9">Scale 90%</button>
+      <button type="button" class="t-btn t-btn-secondary" data-scale="1">Scale 100%</button>
+      <button type="button" class="t-btn t-btn-secondary" data-scale="1.1">Scale 110%</button>
+      <span id="scaleStatus" style="font-size:12.5px;color:var(--text-muted)"></span>
+    </div>
+    <h3 style="font-size:13px;margin:18px 0 6px;color:var(--red)">Danger zone</h3>
+    <p class="sec-note">Clear all browser-local Thuon data on this device. This cannot be undone.</p>
+    <button type="button" class="t-btn t-btn-danger" id="clearLocalDataBtn">Clear local Thuon data…</button>
+    <span id="clearLocalStatus" style="font-size:12.5px;color:var(--text-muted);margin-left:8px"></span>
   </section>
 
   <section class="set-sec" id="account">
@@ -226,6 +243,43 @@ document.getElementById('pingModelBtn')?.addEventListener('click', async () => {
 document.getElementById('signOutBtn').addEventListener('click', () => { location.href = '/logout'; });
 
 /* ── Feedback ──────────────────────────────────────────────────────────── */
+function _syncScaleStatus() {
+  let v = '1';
+  try { v = localStorage.getItem('thuon_ui_scale') || '1'; } catch (e) {}
+  const el = document.getElementById('scaleStatus');
+  if (el) el.textContent = 'Current: ' + Math.round(parseFloat(v) * 100) + '%';
+  document.querySelectorAll('[data-scale]').forEach(b => {
+    const on = b.dataset.scale === v;
+    b.style.borderColor = on ? 'var(--accent)' : '';
+    b.style.color = on ? 'var(--accent)' : '';
+  });
+}
+document.querySelectorAll('[data-scale]').forEach(b => b.addEventListener('click', () => {
+  if (window.thuonSetScale) window.thuonSetScale(b.dataset.scale);
+  _syncScaleStatus();
+  showToast('Interface scale ' + Math.round(parseFloat(b.dataset.scale) * 100) + '%', '✓');
+}));
+_syncScaleStatus();
+document.getElementById('clearLocalDataBtn')?.addEventListener('click', () => {
+  const keys = Object.keys(localStorage).filter(k => k.startsWith('thuon'));
+  if (!keys.length) { document.getElementById('clearLocalStatus').textContent = 'Nothing stored locally.'; return; }
+  if (!confirm('Clear ' + keys.length + ' local Thuon item(s) from this browser?\n\n' + keys.join('\n') + '\n\nServer data is not affected.')) return;
+  keys.forEach(k => localStorage.removeItem(k));
+  document.getElementById('clearLocalStatus').textContent = 'Cleared ' + keys.length + ' item(s). Reloading…';
+  setTimeout(() => location.reload(), 600);
+});
+document.getElementById('fbTemplateBtn')?.addEventListener('click', () => {
+  const ta = document.getElementById('fbMessage');
+  ta.value = 'What happened:\n\nWhat I expected:\n\nSteps to reproduce:\n1. \n2. \n3. \n\nPage / capability:\nScreenshot or error text:';
+  ta.focus();
+});
+document.getElementById('fbMessage')?.addEventListener('keydown', e => {
+  if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); document.getElementById('fbSend').click(); }
+});
+window.addEventListener('beforeunload', e => {
+  const ta = document.getElementById('fbMessage');
+  if (ta && ta.value.trim() && !ta.dataset.sent) { e.preventDefault(); e.returnValue = ''; }
+});
 document.getElementById('fbSend').addEventListener('click', async () => {
   const status = document.getElementById('fbStatus');
   const message = document.getElementById('fbMessage').value.trim();
@@ -238,6 +292,7 @@ document.getElementById('fbSend').addEventListener('click', async () => {
     });
     const d = await r.json();
     if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
+    document.getElementById('fbMessage').dataset.sent = '1';
     document.getElementById('fbMessage').value = '';
     const ref = d.saved ? String(d.saved).split('/').pop().replace(/\.md$/, '') : '';
     status.textContent = 'Saved — thank you!' + (ref ? ' (ref ' + ref + ')' : '');

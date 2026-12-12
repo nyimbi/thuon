@@ -4453,6 +4453,36 @@ def create_app() -> Flask:
 
 	# ── Voice / audio intake ────────────────────────────────────────────────────
 
+	@app.route('/api/transcribe/status')
+	def transcribe_status():
+		from core.transcribe import status as _transcribe_status
+
+		return jsonify(_transcribe_status())
+
+	@app.route('/api/transcribe', methods=['POST'])
+	def transcribe_audio():
+		"""Local dictation: Cohere Transcribe 2 Nano (open weights, on-device).
+
+		Accepts multipart 'audio' (e.g. browser MediaRecorder webm/opus) plus
+		an optional 'language' field ('auto' default). Returns the transcript.
+		"""
+		from core.transcribe import TranscribeUnavailable, transcribe_bytes
+
+		upload = request.files.get('audio')
+		if upload is None:
+			return jsonify({'error': "multipart field 'audio' is required"}), 400
+		data = upload.read()
+		suffix = os.path.splitext(upload.filename or '')[1] or '.webm'
+		language = str(request.form.get('language') or 'auto')
+		try:
+			result = transcribe_bytes(data, suffix=suffix, language=language)
+		except TranscribeUnavailable as exc:
+			return jsonify({'error': str(exc)}), 503
+		except Exception as exc:  # model load / inference failures surface cleanly
+			return jsonify({'error': f'transcription failed: {exc}'}), 500
+		result.pop('chunks', None)
+		return jsonify(result)
+
 	@app.route('/api/voice', methods=['POST'])
 	def voice_invoke():
 		"""

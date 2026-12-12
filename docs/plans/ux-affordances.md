@@ -26,7 +26,7 @@ actually do, then add the missing conveniences. Tags: **[x]** existing,
 18. **[x]** Breadcrumbs with clickable ancestors.
 19. **[x]** Account menu: Settings, language, guide, feedback.
 20. **[x]** `ThuonUI` readable-result renderer (no raw JSON by default), Raw/Copy/Chat per result.
-21. **[next]** Palette: jump into page sections (headings) and run page primary actions.
+21. **[now]** Palette: jump into page sections (headings) and run page primary actions.
 22. **[next]** Per-page density (comfortable/compact) beyond global scale.
 
 ## Home / chat (`index.html`)
@@ -43,7 +43,7 @@ User job: ask anything, get tool-backed answers, resume work.
 9. **[now]** `?` shortcuts + interface scale make long sessions comfortable.
 10. **[now]** Conversation search across titles/messages (⌘K does pages+caps today).
 11. **[next]** Drag-and-drop attachments anywhere on the page (files panel exists).
-12. **[next]** Voice input affordance on the composer (TTS endpoint exists).
+12. **[now]** Voice input affordance on the composer (TTS endpoint exists).
 13. **[now]** Duplicate conversation; fork from a message.
 14. **[now]** Export conversation as .md from the conversation menu.
 15. **[next]** Unread/activity summary ("since you were away") on load.
@@ -70,7 +70,7 @@ User job: run one capability well, read the result, iterate.
 11. **[next]** Form validation inline (required/type) before submit, not after a round-trip.
 12. **[next]** Estimate-before-run hint (model tier, slow/fast) from skill frontmatter.
 13. **[next]** Recent params autocomplete on text inputs.
-14. **[next]** Compare two runs side-by-side (diff view).
+14. **[now]** Compare two runs side-by-side (diff view).
 15. **[next]** Schedule this capability from the run toolbar.
 16. **[now]** Copy-as-curl / copy-as-Python snippet of the exact call.
 17. **[now]** Keyboard: ⌘Enter submits the form.
@@ -95,8 +95,8 @@ User job: find the right tool fast.
 11. **[now]** Sort: name / most-used (from run history) / pinned-first.
 12. **[now]** Filter chips: pinned only, run-in-last-30d.
 13. **[now]** Recently used row at top.
-14. **[next]** Keyboard grid navigation (arrows + Enter opens).
-15. **[next]** "Ask chat to pick" — natural-language capability finder on the page.
+14. **[now]** Keyboard grid navigation (arrows + Enter opens).
+15. **[now]** "Ask chat to pick" — natural-language capability finder on the page.
 16. **[now]** Category jump-chips sticky under the header.
 17. **[next]** Compact/list density toggle.
 18. **[next]** Show skill model-tier badge (fast/standard/deep).
@@ -114,12 +114,12 @@ User job: compose and run multi-capability pipelines visually.
 6. **[now]** Auto-layout button for messy graphs.
 7. **[now]** Mini-map for large canvases.
 8. **[now]** Undo/redo (Ctrl+Z) for node edits.
-9. **[next]** Duplicate node; copy/paste subgraph.
-10. **[next]** Validation panel listing unwired inputs before run.
+9. **[now]** Duplicate node; copy/paste subgraph.
+10. **[now]** Validation panel listing unwired inputs before run.
 11. **[next]** Saved templates gallery with preview.
 12. **[now]** Run-from-node (execute downstream only).
 13. **[now]** Export canvas as PNG and YAML from the toolbar.
-14. **[next]** Keyboard: Delete removes selected node; arrows nudge.
+14. **[now]** Keyboard: Delete removes selected node; arrows nudge.
 15. **[now]** Sample starter workflows (blog, RFP) one-click load.
 16. **[next]** Per-node run history sparkline.
 17. **[now]** Shareable `?workflow=` deep link encodes the graph.
@@ -165,13 +165,13 @@ User job: supply inputs, watch steps, resume failures.
 8. **[now]** Download full run bundle (.zip/.md).
 9. **[next]** Ask-chat-about-this-step on each output.
 10. **[next]** Estimated remaining time per step.
-11. **[next]** Cancel run with confirm; partial results kept.
+11. **[now]** Cancel run with confirm; partial results kept.
 12. **[now]** Parameter presets / reuse last inputs (localStorage).
 13. **[next]** Inline validation before run.
 14. **[next]** Step output rendered readably, raw JSON behind toggle.
 15. **[next]** Share deep link to this exact run state.
 16. **[next]** Notification when a long pipeline finishes (bell exists).
-17. **[next]** Restart with edited inputs prefilled.
+17. **[now]** Restart with edited inputs prefilled.
 18. **[next]** Step timing breakdown (slowest step highlighted).
 19. **[now]** Print-friendly run report.
 20. **[now]** Link each step name to its capability page.
@@ -239,13 +239,13 @@ User job: find and resume anything I've ever run or written.
 8. **[now]** Status filter chips for runs (All / Success / Error).
 9. **[now]** Empty-state CTAs (start a chat / browse capabilities).
 10. **[now]** Relative timestamps ("3h ago", title = exact time).
-11. **[next]** Group runs by capability with collapsibles.
+11. **[now]** Group runs by capability with collapsibles.
 12. **[now]** Copy deep-link per row.
-13. **[next]** Bulk delete runs (multi-select).
+13. **[now]** Bulk delete runs (multi-select).
 14. **[now]** Export filtered set as .md/.json.
 15. **[now]** Date-range filter (Today / This week / All).
 16. **[next]** Full-text search inside run params/results.
-17. **[next]** Sort columns (when/capability).
+17. **[now]** Sort columns (when/capability).
 18. **[now]** "Re-run" button that deep-links with params prefilled.
 19. **[now]** Show-more pagination instead of hard slice(0,50) with no affordance.
 20. **[next]** Keyboard: `/` focuses filter (pattern shipped on catalog pages).
@@ -263,7 +263,7 @@ User job: capture and work a personal task list.
 7. **[now]** Drag between status columns (or keyboard move).
 8. **[now]** Edit title/due inline.
 9. **[next]** Comment/notes per task.
-10. **[next]** Convert task → chat intent / terminal session.
+10. **[now]** Convert task → chat intent / terminal session.
 11. **[next]** Recurring tasks (daily/weekly).
 12. **[now]** Sort by due/priority/created.
 13. **[next]** Counts header (open/overdue/done this week).
@@ -271,9 +271,9 @@ User job: capture and work a personal task list.
 15. **[now]** Undo delete toast.
 16. **[now]** "Focus mode": only today's tasks.
 17. **[next]** Reminder via notifications at due time.
-18. **[next]** Keyboard: arrows move between tasks, Space toggles done.
+18. **[now]** Keyboard: arrows move between tasks, Space toggles done.
 19. **[now]** Export tasks as .md checklist.
-20. **[next]** Completed tasks collapse into a "Done" archive.
+20. **[now]** Completed tasks collapse into a "Done" archive.
 
 ## Calendar (`calendar.html`)
 
@@ -287,12 +287,12 @@ User job: see time commitments and deadlines at a glance.
 7. **[next]** Overdue/deadline color coding; RFP deadlines distinct.
 8. **[next]** Mini upcoming-list sidebar (next 7 days).
 9. **[now]** Search events by title.
-10. **[next]** Event → open linked RFP/task in one click.
+10. **[now]** Event → open linked RFP/task in one click.
 11. **[now]** Drag events between days.
 12. **[now]** Print month view.
 13. **[next]** "No events" encouraging empty state with add CTA.
 14. **[next]** Time-of-day blocks in day popover.
-15. **[next]** Export .ics.
+15. **[now]** Export .ics.
 16. **[next]** Recurring events support.
 17. **[next]** Keyboard grid navigation with Enter to open day.
 18. **[now]** Sync status line ("RFP deadlines synced just now").
@@ -309,7 +309,7 @@ User job: keep contacts straight and log touches.
 5. **[now]** Log interaction (call/email/meeting) from the drawer.
 6. **[next]** Edit contact inline; required-field hints.
 7. **[now]** Dedupe hint when email already exists.
-8. **[next]** Org grouping/filter; org page rollup.
+8. **[now]** Org grouping/filter; org page rollup.
 9. **[next]** "No touches in 30 days" follow-up list.
 10. **[now]** Export contacts CSV.
 11. **[now]** Copy email/phone buttons on the card.
@@ -344,8 +344,8 @@ User job: inspect and curate what Thuon remembers.
 16. **[now]** Character/token budget meter per memory type.
 17. **[now]** "Ask memory" quick box: what does Thuon know about X?
 18. **[next]** Link episode → conversation it came from.
-19. **[next]** Sort facts alphabetically / recency toggle.
-20. **[next]** aria-live confirmation when a fact is saved.
+19. **[now]** Sort facts alphabetically / recency toggle.
+20. **[now]** aria-live confirmation when a fact is saved.
 
 ## RFPs (`rfps.html` + `rfp_detail.html`)
 
@@ -430,18 +430,18 @@ User job: configure model, see cost, get access, give feedback.
 6. **[now]** Shared ⌘K/`?`/scale reach Settings deep sections (`/settings#usage` from Health).
 7. **[next]** Usage range toggle (7d/30d/all) and CSV export.
 8. **[now]** "This model is cloud — bills apply" cost warning inline before switching.
-9. **[next]** Copy-feedback-prompt: prefilled bug template (steps/expected/actual).
+9. **[now]** Copy-feedback-prompt: prefilled bug template (steps/expected/actual).
 10. **[now]** Feedback success state with reference id.
 11. **[next]** Guide table-of-contents with scroll-spy highlight.
 12. **[next]** Mobile section: detect phone UA → big tap target + add-to-homescreen steps.
 13. **[next]** Language picker also covers deeper pages (currently chrome-only note).
 14. **[next]** Theme override (system/light/dark) persisted per device.
-15. **[next]** Interface-scale control duplicated here for discoverability.
-16. **[next]** Danger zone: clear local drafts/history with confirm + consequence text.
+15. **[now]** Interface-scale control duplicated here for discoverability.
+16. **[now]** Danger zone: clear local drafts/history with confirm + consequence text.
 17. **[next]** Session info card (device, landed-from, version).
 18. **[now]** "Test current model" ping button with latency readout.
-19. **[next]** Keyboard: ⌘Enter submits feedback.
-20. **[next]** Unsaved-feedback guard on navigate-away.
+19. **[now]** Keyboard: ⌘Enter submits feedback.
+20. **[now]** Unsaved-feedback guard on navigate-away.
 
 ## System health (`health.html`)
 
@@ -456,7 +456,7 @@ User job: answer "is Thuon OK, and what's broken?" in five seconds.
 8. **[now]** Deep links: Usage (`#usage`) and Switch model (`#model`).
 9. **[now]** Dot semantics exposed to assistive tech (`role=img`).
 10. **[now]** Overall rollup banner: "All core services OK" / "2 optional services down".
-11. **[next]** "What this affects" hint per card (capabilities that need Postgres/Weaviate).
+11. **[now]** "What this affects" hint per card (capabilities that need Postgres/Weaviate).
 12. **[next]** Last-failure time when a service is down.
 13. **[next]** Uptime/last-restart line.
 14. **[now]** Copy support bundle (health + version + model) in one click.
@@ -464,7 +464,7 @@ User job: answer "is Thuon OK, and what's broken?" in five seconds.
 16. **[next]** Sparklines for ollama latency if history is recorded.
 17. **[now]** Cloud/local badge and period usage on the model card.
 18. **[next]** "Notify me when Ollama recovers" (bell subscription).
-19. **[next]** Print-friendly status page.
+19. **[now]** Print-friendly status page.
 20. **[now]** Keyboard: `r` refreshes when page focused.
 
 ## Login (`login.html`)

@@ -10,7 +10,7 @@ dependencies = [
     "feedparser>=6.0.0",
     "flask>=3.0.0",
     "flask-cors>=4.0.0",
-    "jinja2>=3.1.0",
+    "jinja2>=3.1.6",
     "jsonschema>=4.0.0",
     "langchain>=0.3.0",
     "langchain-community>=0.3.0",
@@ -45,6 +45,7 @@ dependencies = [
     "chromadb",
     "playwright",
     "paramiko>=3.0.0",
+    "transformers>=5.27.1",
 ]
 
 [tool.pyright]

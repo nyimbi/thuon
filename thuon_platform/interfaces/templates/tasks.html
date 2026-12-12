@@ -61,6 +61,7 @@
     <button class="t-btn t-btn-secondary" id="taskSortDue" aria-pressed="false" title="Soonest due first in each column">⇅ Due soonest</button>
     <button class="t-btn t-btn-secondary" id="taskFocusToday" aria-pressed="false" title="Show only tasks due today or overdue">◎ Today</button>
     <button class="t-btn t-btn-secondary" id="taskExportBtn" title="Download the board as a markdown checklist">⬇ .md</button>
+    <button class="t-btn t-btn-secondary" id="taskCollapseDone" aria-pressed="false" title="Hide completed cards">Hide done</button>
     <button class="t-btn t-btn-primary" onclick="focusTaskTitle()">+ Add Task</button>
   </div>
 </div>
@@ -112,7 +113,7 @@
     </div>
     <div class="task-col-body" id="col-{{ status }}">
       {% for task in by_status.get(status, []) %}
-      <div class="task-card" id="task-{{ task.id }}" data-due="{{ task.due_date or '9999-99-99' }}" draggable="true" title="Drag to another column to change status">
+      <div class="task-card" id="task-{{ task.id }}" data-due="{{ task.due_date or '9999-99-99' }}" draggable="true" tabindex="0" title="Drag to another column · Space toggles status · ✎ renames">
         <button type="button" class="task-action" style="float:right;padding:0 4px" title="Rename task" onclick="renameTask('{{ task.id }}', this)">✎</button>
         <div class="task-card-title">{{ task.title }}</div>
         <div class="task-card-meta">
@@ -141,6 +142,7 @@
             <button class="task-action" onclick="updateStatus('{{ task.id }}','pending')">↩ Reopen</button>
           {% endif %}
           {% if task.due_date and status != 'completed' %}<button class="task-action" title="Add due date to calendar" onclick="addTaskToCalendar('{{ task.title | e }}', '{{ task.due_date }}')">+ Cal</button>{% endif %}
+          <a class="task-action" style="text-decoration:none" title="Open this task in chat" href="/?q={{ ('Help me work on this task: ' + task.title + ((' (due ' + task.due_date + ')') if task.due_date else '') + ((' — project: ' + task.project) if task.project else '')) | urlencode }}">✦ Chat</a>
           <button class="task-action" onclick="deleteTask('{{ task.id }}')" style="color:var(--red);margin-left:auto">✕</button>
         </div>
       </div>
@@ -271,6 +273,24 @@ document.getElementById('taskExportBtn')?.addEventListener('click', () => {
   a.download = 'thuon-tasks.md'; a.click();
   URL.revokeObjectURL(a.href);
   showToast('Tasks exported', '✓');
+});
+document.getElementById('taskCollapseDone')?.addEventListener('click', e => {
+  const btn = e.currentTarget;
+  const on = btn.getAttribute('aria-pressed') !== 'true';
+  btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  btn.textContent = on ? 'Show done' : 'Hide done';
+  document.querySelectorAll('#col-completed .task-card').forEach(c => { c.style.display = on ? 'none' : ''; });
+});
+document.querySelectorAll('.task-card').forEach(c => {
+  c.addEventListener('keydown', e => {
+    if (e.key !== ' ' || e.target !== c) return;
+    e.preventDefault();
+    const id = c.id.replace('task-', '');
+    const col = c.closest('.task-col-body')?.id || '';
+    if (col === 'col-pending') updateStatus(id, 'in_progress');
+    else if (col === 'col-in_progress') updateStatus(id, 'completed');
+    else if (col === 'col-completed') updateStatus(id, 'pending');
+  });
 });
 let _focusToday = false;
 document.getElementById('taskFocusToday')?.addEventListener('click', e => {

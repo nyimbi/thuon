@@ -66,6 +66,7 @@
   <div style="display:flex;gap:10px">
     <button class="t-btn t-btn-secondary" id="calAgendaBtn" aria-pressed="false" title="Show only the next 7 days in the panel">Agenda · 7d</button>
     <button class="t-btn t-btn-secondary" onclick="window.print()" title="Print this month">Print</button>
+    <button class="t-btn t-btn-secondary" id="calIcsBtn" title="Download upcoming events as .ics">⬇ .ics</button>
     <button class="t-btn t-btn-ghost" onclick="syncRfp()">Sync RFP Deadlines</button>
     <button class="t-btn t-btn-primary" onclick="document.getElementById('add-event').scrollIntoView({behavior:'smooth'})">+ Add Event</button>
   </div>
@@ -144,7 +145,7 @@
         <div class="event-row" draggable="true" data-ev-id="{{ ev.id }}" data-days="{{ days_until }}" data-ev-type="{{ ev.event_type }}" title="Drag onto a day to reschedule · click to edit">
           <div class="event-icon">{{ ev._type_meta.icon }}</div>
           <div class="event-info">
-            <div class="event-title">{{ ev.title }}</div>
+            <div class="event-title">{{ ev.title }}{% if ev.ref_id and ev.event_type == 'rfp_deadline' %} <a href="/rfp/{{ ev.ref_id }}" style="font-size:11px;color:var(--accent);font-weight:600;text-decoration:none" title="Open the RFP">↗ RFP</a>{% endif %}</div>
             <div class="event-date">{{ ev.date }}{% if ev.time %} {{ ev.time }}{% endif %}</div>
           </div>
           <span class="event-days"
@@ -375,6 +376,27 @@ document.getElementById('ev-title')?.addEventListener('keydown', e => {
   if (e.key === 'Enter') addEvent();
 });
 let _agenda7 = false;
+document.getElementById('calIcsBtn')?.addEventListener('click', async () => {
+  try {
+    const evs = await (await fetch('/api/events')).json();
+    const list = Array.isArray(evs) ? evs : (evs.events || []);
+    if (!list.length) { showToast('No upcoming events to export', '⚠️'); return; }
+    const esc = s => String(s || '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
+    const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Thuon//Calendar//EN'];
+    list.forEach(ev => {
+      const d = String(ev.date || '').slice(0, 10).replace(/-/g, '');
+      if (!d) return;
+      lines.push('BEGIN:VEVENT', 'UID:' + (ev.id || Math.random()) + '@thuon', 'DTSTART;VALUE=DATE:' + d,
+        'SUMMARY:' + esc(ev.title), 'DESCRIPTION:' + esc(ev.notes || ''), 'END:VEVENT');
+    });
+    lines.push('END:VCALENDAR');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([lines.join('\r\n')], { type: 'text/calendar' }));
+    a.download = 'thuon-calendar.ics'; a.click();
+    URL.revokeObjectURL(a.href);
+    showToast('Calendar exported (' + list.length + ' events)', '✓');
+  } catch (e) { showToast('ICS export failed: ' + e.message, '✗'); }
+});
 document.getElementById('calAgendaBtn')?.addEventListener('click', e => {
   _agenda7 = !_agenda7;
   e.currentTarget.setAttribute('aria-pressed', _agenda7 ? 'true' : 'false');

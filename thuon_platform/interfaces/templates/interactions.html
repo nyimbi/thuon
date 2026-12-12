@@ -48,6 +48,8 @@
     </span>
     <button type="button" class="inter-btn" id="interRefresh">↻ Refresh</button>
     <button type="button" class="inter-btn" id="interExportBtn" title="Download the currently visible rows as markdown">⬇ Export visible (.md)</button>
+    <button type="button" class="inter-btn" id="interGroupBtn" aria-pressed="false" title="Group runs by capability">Group by capability</button>
+    <button type="button" class="inter-btn danger" id="interBulkDeleteBtn" style="display:none">Delete selected runs</button>
     <button type="button" class="inter-btn" id="interClear" style="display:none">Clear filter</button>
     <span id="interMatch" style="font-size:12px;color:var(--text-muted)" aria-live="polite"></span>
   </div>
@@ -109,7 +111,106 @@ function applyInterFilter() {
   });
   document.getElementById('interClear').style.display = (q || _runStatusFilter !== 'all') ? '' : 'none';
   document.getElementById('interMatch').textContent = total ? (shown + ' of ' + total + ' shown') : '';
+  document.querySelectorAll('#runsWrap tr.group-header').forEach(h => {
+    let any = false; let n = h.nextElementSibling;
+    while (n && !n.classList.contains('group-header')) { if (n.style.display !== 'none') { any = true; break; } n = n.nextElementSibling; }
+    h.style.display = any ? '' : 'none';
+  });
 }
+function _decorateRunRows() {
+  const wrap = document.getElementById('runsWrap');
+  const table = wrap.querySelector('table');
+  if (!table || table.dataset.decorated) return;
+  table.dataset.decorated = '1';
+  const headRow = table.querySelector('thead tr');
+  if (headRow) {
+    const th = document.createElement('th');
+    th.innerHTML = '<input type="checkbox" id="runSelectAll" aria-label="Select all shown runs">';
+    headRow.insertBefore(th, headRow.firstChild);
+    const ths = headRow.querySelectorAll('th');
+    // cols shifted by the new checkbox col: When=1, Capability=2
+    if (ths[1]) { ths[1].style.cursor = 'pointer'; ths[1].title = 'Sort by time'; ths[1].addEventListener('click', () => _sortRunRows('time')); }
+    if (ths[2]) { ths[2].style.cursor = 'pointer'; ths[2].title = 'Sort by capability'; ths[2].addEventListener('click', () => _sortRunRows('cap')); }
+    document.getElementById('runSelectAll')?.addEventListener('change', e => {
+      document.querySelectorAll('#runsWrap tbody .run-check').forEach(cb => { cb.checked = e.target.checked && cb.closest('tr').style.display !== 'none'; });
+      _syncBulkBtn();
+    });
+  }
+  table.querySelectorAll('tbody tr').forEach(tr => {
+    const link = tr.querySelector('a[href*="?run="]');
+    const td = document.createElement('td');
+    const cb = document.createElement('input');
+    cb.type = 'checkbox'; cb.className = 'run-check'; cb.setAttribute('aria-label', 'Select run for deletion');
+    if (link) {
+      try { cb.dataset.runId = new URL(link.href).searchParams.get('run') || ''; } catch (e) {}
+    }
+    cb.addEventListener('change', _syncBulkBtn);
+    td.appendChild(cb);
+    tr.insertBefore(td, tr.firstChild);
+  });
+}
+function _syncBulkBtn() {
+  const n = document.querySelectorAll('#runsWrap .run-check:checked').length;
+  const btn = document.getElementById('interBulkDeleteBtn');
+  btn.style.display = n ? '' : 'none';
+  btn.textContent = 'Delete selected runs (' + n + ')';
+}
+let _runSortDir = 1;
+function _sortRunRows(mode) {
+  const tbody = document.querySelector('#runsWrap tbody');
+  if (!tbody) return;
+  _runSortDir *= -1;
+  const rows = [...tbody.querySelectorAll('tr')];
+  const headers = rows.filter(r => r.classList.contains('group-header'));
+  headers.forEach(h => h.remove());
+  rows.filter(r => !r.classList.contains('group-header')).sort((a, b) => {
+    if (mode === 'time') return ((parseFloat(a.dataset.ts || 0) - parseFloat(b.dataset.ts || 0)) * _runSortDir);
+    const ca = a.children[2]?.textContent.trim() || '', cb = b.children[2]?.textContent.trim() || '';
+    return ca.localeCompare(cb) * _runSortDir;
+  }).forEach(r => tbody.appendChild(r));
+  showToast('Runs sorted by ' + (mode === 'time' ? 'time' : 'capability'), '⇅');
+}
+document.getElementById('interBulkDeleteBtn')?.addEventListener('click', async () => {
+  const ids = [...document.querySelectorAll('#runsWrap .run-check:checked')].map(cb => cb.dataset.runId).filter(Boolean);
+  if (!ids.length) return;
+  if (!confirm('Delete ' + ids.length + ' selected run(s) from history?')) return;
+  for (const id of ids) { await fetch('/api/capability-runs/' + id + '/delete', { method: 'POST' }); }
+  showToast(ids.length + ' run(s) deleted', '✓');
+  loadRuns();
+});
+document.getElementById('interGroupBtn')?.addEventListener('click', e => {
+  const on = e.currentTarget.getAttribute('aria-pressed') !== 'true';
+  e.currentTarget.setAttribute('aria-pressed', on ? 'true' : 'false');
+  e.currentTarget.style.borderColor = on ? 'var(--accent)' : '';
+  e.currentTarget.style.color = on ? 'var(--accent)' : '';
+  const tbody = document.querySelector('#runsWrap tbody');
+  if (!tbody) return;
+  if (!on) { tbody.querySelectorAll('.group-header').forEach(h => h.remove()); applyInterFilter(); return; }
+  const rows = [...tbody.querySelectorAll('tr:not(.group-header)')];
+  rows.sort((a, b) => (a.children[2]?.textContent.trim().localeCompare(b.children[2]?.textContent.trim()) || 0));
+  let last = null;
+  rows.forEach(r => {
+    const cap = r.children[2]?.textContent.trim() || '';
+    if (cap !== last) {
+      last = cap;
+      const h = document.createElement('tr');
+      h.className = 'group-header';
+      h.innerHTML = '<td colspan="6" style="background:var(--bg-elevated);font-weight:700;font-size:12px;cursor:pointer">' + _esc(cap) + ' ▾</td>';
+      h.title = 'Click to collapse/expand this group';
+      h.addEventListener('click', () => {
+        let n = h.nextElementSibling; let hidden = null;
+        while (n && !n.classList.contains('group-header')) {
+          if (hidden === null) hidden = n.style.display !== 'none';
+          n.style.display = hidden ? 'none' : '';
+          n = n.nextElementSibling;
+        }
+      });
+      tbody.appendChild(h);
+    }
+    tbody.appendChild(r);
+  });
+  applyInterFilter();
+});
 async function copyRunLink(cap, runId) {
   try { await navigator.clipboard.writeText(location.origin + '/capability/' + cap + '?run=' + runId); showToast('Run link copied — opens this exact run', '✓'); }
   catch (e) { showToast('Copy failed: ' + e.message, '✗'); }
@@ -147,6 +248,7 @@ async function loadRuns() {
   });
   wrap.innerHTML = h + '</tbody></table></div>';
   applyInterFilter();
+  _decorateRunRows();
 }
 async function deleteRun(runId) {
   if (!confirm('Delete this run from history?')) return;

@@ -251,6 +251,7 @@
           <span id="pipeLabel">Run Pipeline</span>
         </button>
         <button type="button" class="pipe-run-btn" id="pipePrintBtn" style="background:var(--bg-surface);color:var(--accent);margin-left:8px" title="Print this run report">Print</button>
+        <button type="button" class="pipe-run-btn" id="pipeCancelBtn" style="display:none;background:var(--red);border-color:var(--red);margin-left:8px" title="Abort the in-flight request (steps already finished keep their state)">Cancel run</button>
         <span id="pipePresetNote" style="font-size:11.5px;color:var(--text-muted);margin-left:10px"></span>
       </div>
     </form>
@@ -406,11 +407,18 @@ document.getElementById('pipeForm').addEventListener('submit', async function(e)
   const t0 = performance.now();
 
   try {
+    const _ctl = new AbortController();
+    window._pipeAbort = _ctl;
+    const _cancelBtn = document.getElementById('pipeCancelBtn');
+    _cancelBtn.style.display = '';
+    _cancelBtn.onclick = () => { _ctl.abort(); showToast('Cancelling…', '✕'); };
     const resp = await fetch('/api/pipeline/{{ pipe_name }}', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
+      signal: _ctl.signal,
     });
+    _cancelBtn.style.display = 'none';
     const data    = await resp.json();
     const elapsed = ((performance.now() - t0) / 1000).toFixed(2);
     lastResult    = data;
@@ -453,10 +461,12 @@ document.getElementById('pipeForm').addEventListener('submit', async function(e)
     }
   } catch (err) {
     STEPS.forEach((_, i) => setStepState(i, 'error', 'error'));
-    setPipeStatus('error', 'Failed');
+    setPipeStatus('error', err.name === 'AbortError' ? 'Cancelled — partial state kept' : 'Failed');
     document.getElementById('pipeResultBody').innerHTML =
       `<div class="pipe-result-body" style="color:var(--red)">${err.message}</div>`;
   } finally {
+    const _cb = document.getElementById('pipeCancelBtn');
+    if (_cb) _cb.style.display = 'none';
     runBtn.disabled = false;
     spinner.style.display = 'none';
     icon.style.display    = '';

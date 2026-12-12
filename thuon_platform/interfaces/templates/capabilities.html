@@ -54,6 +54,7 @@
     </select>
   </label>
   <button type="button" class="t-btn t-btn-secondary" id="capsPinnedOnly" aria-pressed="false" title="Show only pinned capabilities" style="margin-bottom:12px">★ Pinned only</button>
+  <a class="t-btn t-btn-secondary" href="/?q=Which Thuon capability should I use for what I am trying to do? Ask me a couple of questions, then recommend the best capability (or say none fits)." style="text-decoration:none;margin-bottom:12px">✦ Ask chat to pick</a>
   <div id="capsNoMatch" style="display:none;padding:28px;text-align:center;color:var(--text-muted);border:1px dashed var(--border-bright);border-radius:var(--r-lg);margin-bottom:24px">
     No capabilities match — <button type="button" class="inter-link" id="capsNoMatchClear" style="background:none;border:none;cursor:pointer;font:inherit;color:var(--accent);font-weight:600">clear the search</button>
   </div>
@@ -199,6 +200,30 @@ function applyCapsSort() {
   });
 }
 document.getElementById('capsSort').addEventListener('change', applyCapsSort);
+/* Arrow-key grid navigation between visible cards */
+document.getElementById('capsGroups')?.addEventListener('keydown', e => {
+  if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
+  const link = e.target.closest ? e.target.closest('a.cap-card-link') : null;
+  const card = link ? link.closest('.cap-card') : null;
+  if (!card) return;
+  e.preventDefault();
+  const r = card.getBoundingClientRect();
+  const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+  let best = null, bestScore = Infinity;
+  document.querySelectorAll('#capsGroups .cap-card').forEach(c => {
+    if (c === card || c.style.display === 'none' || !c.offsetParent) return;
+    const b = c.getBoundingClientRect();
+    const dx = (b.left + b.width / 2) - cx, dy = (b.top + b.height / 2) - cy;
+    const dirOk = (e.key === 'ArrowRight' && dx > 8) || (e.key === 'ArrowLeft' && dx < -8) ||
+                  (e.key === 'ArrowDown' && dy > 8) || (e.key === 'ArrowUp' && dy < -8);
+    if (!dirOk) return;
+    const score = Math.abs(e.key.startsWith('ArrowRight') || e.key.startsWith('ArrowLeft') ? dx * 3 + Math.abs(dy) : dy * 3 + Math.abs(dx));
+    if (score < bestScore) { bestScore = score; best = c; }
+  });
+  const target = best && best.querySelector('a.cap-card-link');
+  if (target) target.focus();
+});
+document.querySelectorAll('#capsGroups .cap-card-link').forEach(a => a.setAttribute('tabindex', '0'));
 document.getElementById('capsPinnedOnly')?.addEventListener('click', e => {
   const on = e.currentTarget.getAttribute('aria-pressed') !== 'true';
   e.currentTarget.setAttribute('aria-pressed', on ? 'true' : 'false');

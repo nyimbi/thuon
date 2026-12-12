@@ -68,7 +68,7 @@
       <textarea id="user-editor" spellcheck="false">{{ user_content }}</textarea>
     </div>
     <div class="mem-card-foot">
-      <span class="save-indicator" id="user-saved">✓ Saved</span> <span id="user-chars" style="font-size:11px;color:var(--text-muted)"></span>
+      <span class="save-indicator" id="user-saved" aria-live="polite">✓ Saved</span> <span id="user-chars" style="font-size:11px;color:var(--text-muted)"></span>
       <div class="quick-add">
         <input class="t-input" id="user-fact" placeholder="Add a fact…" style="font-size:12px" />
         <button class="t-btn t-btn-ghost" onclick="addUserFact()">Add</button>
@@ -89,7 +89,7 @@
       <textarea id="mem-editor" spellcheck="false">{{ mem_content }}</textarea>
     </div>
     <div class="mem-card-foot">
-      <span class="save-indicator" id="mem-saved">✓ Saved</span> <span id="mem-chars" style="font-size:11px;color:var(--text-muted)"></span>
+      <span class="save-indicator" id="mem-saved" aria-live="polite">✓ Saved</span> <span id="mem-chars" style="font-size:11px;color:var(--text-muted)"></span>
       <div class="quick-add">
         <input class="t-input" id="mem-fact" placeholder="Add a fact…" style="font-size:12px" />
         <button class="t-btn t-btn-ghost" onclick="addMemFact()">Add</button>
@@ -134,6 +134,7 @@
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
       <input class="t-input" id="fact-filter" placeholder="Filter facts…  ( / )" aria-label="Filter facts" style="width:190px;font-size:12px" />
       <input class="t-input" id="ask-memory" placeholder="Ask memory: what do I know about…?" aria-label="Search memory" style="width:240px;font-size:12px" />
+      <button type="button" class="t-btn t-btn-ghost" id="factSortBtn" aria-pressed="false" title="Sort facts A–Z">⇅ A–Z</button>
     </div>
   </div>
   <div id="fact-list" style="display:flex;flex-direction:column;gap:6px;padding:12px 16px"></div>
@@ -266,6 +267,7 @@ function renderFacts() {
       rows.push({ type, src, line });
     });
   });
+  if (window._factSortAZ) rows.sort((a, b) => a.line.localeCompare(b.line));
   list.innerHTML = rows.length ? '' : '<div style="font-size:12px;color:var(--text-muted);padding:6px 0">No facts match — facts are the lines in the editors above.</div>';
   rows.forEach(r => {
     const div = document.createElement('div');
@@ -287,6 +289,12 @@ function renderFacts() {
     list.appendChild(div);
   });
 }
+document.getElementById('factSortBtn')?.addEventListener('click', e => {
+  window._factSortAZ = !window._factSortAZ;
+  e.currentTarget.setAttribute('aria-pressed', window._factSortAZ ? 'true' : 'false');
+  e.currentTarget.style.color = window._factSortAZ ? 'var(--accent)' : '';
+  renderFacts();
+});
 document.getElementById('fact-filter')?.addEventListener('input', renderFacts);
 document.getElementById('ask-memory')?.addEventListener('input', renderFacts);
 renderFacts();

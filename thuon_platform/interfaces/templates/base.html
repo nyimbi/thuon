@@ -1976,6 +1976,7 @@ window.ThuonShare = (function () {
     showToast('Interface scale ' + Math.round(parseFloat(scale) * 100) + '%', '✓');
   }
   window.thuonCycleScale = cycleScale;
+  window.thuonSetScale = v => { if (SCALES.includes(String(v))) { scale = String(v); applyScale(scale); } };
 
   /* aria-current on the sidebar link for this route */
   document.querySelectorAll('.sb-link[href]').forEach(a => {
@@ -2031,6 +2032,10 @@ window.ThuonShare = (function () {
     if (convs) convs.forEach(cv => {
       const label = cv.title || 'Untitled conversation';
       if (match(label)) out.push({ label, kind: 'chat', run: () => { location.href = '/?conversation=' + cv.id; } });
+    });
+    document.querySelectorAll('h1, h2, h3').forEach(h => {
+      const label = (h.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 80);
+      if (label && match(label)) out.push({ label: '§ ' + label, kind: 'section', run: () => h.scrollIntoView({ behavior: 'smooth', block: 'start' }) });
     });
     ACTIONS.forEach(([label, fn]) => { if (match(label)) out.push({ label, kind: 'action', run: fn }); });
     return out.slice(0, 40);

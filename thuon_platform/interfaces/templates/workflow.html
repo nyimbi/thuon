@@ -157,6 +157,8 @@
     <span class="wf-spacer"></span>
     <button type="button" class="wf-btn primary" id="wfRun">▶ Run workflow</button>
     <button type="button" class="wf-btn" id="wfRunFrom" disabled title="Run only this node and everything downstream of it">▶ From selected</button>
+    <button type="button" class="wf-btn" id="wfDupNode" disabled title="Duplicate the selected node (same capability + params)">⧉ Duplicate node</button>
+    <button type="button" class="wf-btn" id="wfValidate" title="List missing required params and unwired nodes">Validate</button>
     <button type="button" class="wf-btn" id="wfExplain" title="Ask chat to explain this workflow">✦ Explain</button>
     <button type="button" class="wf-btn" id="wfTemplate" title="Reset canvas to the lead-generation starter template">Lead funnel template</button>
     <button type="button" class="wf-btn" id="wfRestoreDraft" style="display:none" title="Restore the autosaved draft from this browser">Restore draft</button>
@@ -331,6 +333,7 @@ function paramsSummary(node) {
 function syncDeleteBtn() {
   document.getElementById('wfDeleteSel').disabled = !(selectedNode || selectedEdge >= 0);
   const _rf = document.getElementById('wfRunFrom'); if (_rf) _rf.disabled = !selectedNode;
+  const _dp = document.getElementById('wfDupNode'); if (_dp) _dp.disabled = !selectedNode;
 }
 
 /* ── Inspector ───────────────────────────────────────────────────────── */
@@ -759,6 +762,42 @@ document.getElementById('wfNew').addEventListener('click', () => {
 });
 document.getElementById('wfRun').addEventListener('click', () => runWorkflow(false));
 document.getElementById('wfRunFrom')?.addEventListener('click', () => { if (selectedNode) runWorkflow(false, selectedNode); });
+document.getElementById('wfDupNode')?.addEventListener('click', () => {
+  const src = nodeById(selectedNode);
+  if (!src) return;
+  const copy = addNode(src.capability, { label: src.label + ' copy', x: src.x + 40, y: src.y + 40, params: JSON.parse(JSON.stringify(src.params || {})) });
+  selectNode(copy.id);
+  showToast('Duplicated: ' + src.label, '⧉');
+});
+document.getElementById('wfValidate')?.addEventListener('click', () => {
+  const issues = [];
+  nodes.forEach(n => {
+    const missing = (_CAPS[n.capability].params || []).filter(p => p.required && (n.params[p.name] === undefined || n.params[p.name] === '' || (Array.isArray(n.params[p.name]) && !n.params[p.name].length))).map(p => p.name);
+    if (missing.length) issues.push(n.label + ': missing required ' + missing.join(', '));
+    const wired = edges.some(e => e.from === n.id || e.to === n.id);
+    if (nodes.length > 1 && !wired) issues.push(n.label + ': not connected to anything');
+  });
+  const panel = document.getElementById('resultsPanel');
+  const body = document.getElementById('resultsBody');
+  panel.style.display = '';
+  body.innerHTML = issues.length
+    ? '<p style="color:var(--red);font-size:12.5px;margin-bottom:6px">Validation found ' + issues.length + ' issue(s):</p>' + issues.map(i => '<div style="font-size:12.5px">• ' + _esc(i) + '</div>').join('')
+    : '<p style="color:var(--green);font-size:12.5px">✓ Valid — every node has its required params' + (nodes.length > 1 ? ' and is wired in' : '') + '.</p>';
+  panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+});
+document.addEventListener('keydown', e => {
+  if (!selectedNode || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
+  if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName || '')) return;
+  const n = nodeById(selectedNode);
+  if (!n) return;
+  e.preventDefault();
+  const step = e.shiftKey ? 1 : 10;
+  if (e.key === 'ArrowLeft') n.x -= step;
+  if (e.key === 'ArrowRight') n.x += step;
+  if (e.key === 'ArrowUp') n.y -= step;
+  if (e.key === 'ArrowDown') n.y += step;
+  renderNodes();
+});
 document.getElementById('wfTemplate')?.addEventListener('click', () => {
   nodes = []; edges = []; selectedNode = null; selectedEdge = -1; nodeSeq = 0;
   const a = addNode('lead_discovery', { label: 'Find leads', x: 90, y: 110 });

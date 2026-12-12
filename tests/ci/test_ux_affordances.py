@@ -288,6 +288,45 @@ def test_conversation_rename_and_duplicate_store(tmp_path):
     assert store.duplicate_conversation('missing-id') is None
 
 
+def test_eighth_tranche_affordances():
+    base = _tpl('base.html')
+    assert 'kind: \'section\'' in base and 'thuonSetScale' in base
+    home = _tpl('index.html')
+    for marker in ('chatMicBtn', '/api/transcribe', 'getUserMedia'):
+        assert marker in home, marker
+    settings = _tpl('settings.html')
+    for marker in ('data-scale=', 'clearLocalDataBtn', 'fbTemplateBtn', 'beforeunload'):
+        assert marker in settings, marker
+    caps = _tpl('capabilities.html')
+    for marker in ('capsGroups\')?.addEventListener(\'keydown\'', 'Ask chat to pick'):
+        assert marker in caps, marker
+    wf = _tpl('workflow.html')
+    for marker in ('wfDupNode', 'wfValidate', '_downstreamIds'):
+        assert marker in wf, marker
+    pipe = _tpl('pipeline_run.html')
+    for marker in ('pipeCancelBtn', 'AbortController'):
+        assert marker in pipe, marker
+    cap = _tpl('capability.html')
+    for marker in ('run-compare', '_refreshRunCompare'):
+        assert marker in cap, marker
+    inter = _tpl('interactions.html')
+    for marker in ('interBulkDeleteBtn', 'interGroupBtn', '_sortRunRows'):
+        assert marker in inter, marker
+    tasks = _tpl('tasks.html')
+    for marker in ('taskCollapseDone', '✦ Chat'):
+        assert marker in tasks, marker
+    cal = _tpl('calendar.html')
+    for marker in ('calIcsBtn', 'thuon-calendar.ics'):
+        assert marker in cal, marker
+    crm = _tpl('crm.html')
+    assert 'orgChips' in crm
+    mem = _tpl('memory.html')
+    for marker in ('factSortBtn', 'aria-live="polite"'):
+        assert marker in mem, marker
+    health = _tpl('health.html')
+    assert '@media print' in health and 'affects DB-backed' in health
+
+
 def test_audit_lists_at_least_20_affordances_per_screen():
     doc = (ROOT / 'docs' / 'plans' / 'ux-affordances.md').read_text()
     sections = re.split(r'\n## ', doc)[1:]

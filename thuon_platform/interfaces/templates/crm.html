@@ -41,6 +41,8 @@
   <button class="add-btn" onclick="openModal()">+ Add Contact</button>
 </div>
 
+<div id="orgChips" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px" role="group" aria-label="Filter by organisation"></div>
+
 <div class="crm-grid" id="crmGrid">
 {% for c in contacts %}
   <div class="crm-card" data-contact-id="{{ c.id }}" data-name="{{ c.name|lower }}" data-email="{{ c.email|lower }}" data-org="{{ (c.org_name or '')|lower }}" data-role="{{ (c.role or '')|lower }}" data-phone="{{ (c.phone or '')|lower }}" style="cursor:pointer" title="Open contact details">
@@ -111,6 +113,26 @@ document.addEventListener('click', async e => {
   catch (err) { showToast('Copy failed', '✗'); }
 });
 let _crmAsc = true;
+(function () {
+  const wrap = document.getElementById('orgChips');
+  if (!wrap) return;
+  const orgs = [...new Set([...document.querySelectorAll('.crm-card')].map(c => c.dataset.org).filter(Boolean))].sort();
+  if (!orgs.length) return;
+  const mk = (label, val) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'cancel-btn'; b.textContent = label;
+    b.style.cssText = 'padding:4px 11px;font-size:12px;border-radius:14px';
+    b.addEventListener('click', () => {
+      document.getElementById('searchInput').value = val;
+      filterContacts(val);
+      wrap.querySelectorAll('button').forEach(x => { x.style.borderColor = ''; x.style.color = ''; });
+      b.style.borderColor = 'var(--accent)'; b.style.color = 'var(--accent)';
+    });
+    return b;
+  };
+  wrap.appendChild(mk('All organisations', ''));
+  orgs.forEach(o => wrap.appendChild(mk(o, o)));
+})();
 let _detailId = null;
 document.getElementById('crmGrid')?.addEventListener('click', async e => {
   if (e.target.closest('button') || e.target.closest('a')) return;

@@ -994,6 +994,36 @@ function _runHead(n, elapsed, httpStatus, buttonsHtml, timeStr) {
     (buttonsHtml || '') + '</div>';
 }
 
+function _refreshRunCompare() {
+  let panel = document.getElementById('runComparePanel');
+  const checked = [...document.querySelectorAll('.run-compare:checked')];
+  if (checked.length !== 2) { if (panel) panel.remove(); return; }
+  const blocks = checked.map(cb => cb.closest('.run-block'));
+  const idx = blocks.map(b => parseInt((b.id || '').replace('run-', ''), 10));
+  const a = runs.find(r => r.n === idx[0]), b = runs.find(r => r.n === idx[1]);
+  if (!a || !b) return;
+  const keys = new Set([...Object.keys(a.params || {}), ...Object.keys(b.params || {})]);
+  const diffs = [...keys].filter(k => JSON.stringify(a.params[k]) !== JSON.stringify(b.params[k]));
+  const ka = (a.data && typeof a.data === 'object') ? Object.keys(a.data) : [];
+  const kb = (b.data && typeof b.data === 'object') ? Object.keys(b.data) : [];
+  const onlyA = ka.filter(k => !kb.includes(k)), onlyB = kb.filter(k => !ka.includes(k));
+  if (!panel) {
+    panel = document.createElement('div');
+    panel.id = 'runComparePanel';
+    panel.style.cssText = 'border:1px solid var(--accent);border-radius:8px;padding:12px 14px;margin:12px 20px;font-size:12.5px;background:var(--bg-surface)';
+    resultStack.prepend(panel);
+  }
+  panel.innerHTML = '<strong>Comparing Run ' + a.n + ' vs Run ' + b.n + '</strong>' +
+    '<div style="color:var(--text-muted);margin:4px 0 8px">Run ' + a.n + ': ' + a.elapsed + 's · HTTP ' + a.httpStatus + ' &nbsp;|&nbsp; Run ' + b.n + ': ' + b.elapsed + 's · HTTP ' + b.httpStatus + '</div>' +
+    '<div><strong>Changed parameters:</strong> ' + (diffs.length ? diffs.map(_esc).join(', ') : '(identical)') + '</div>' +
+    '<div style="margin-top:4px"><strong>Result keys only in Run ' + a.n + ':</strong> ' + (onlyA.length ? onlyA.map(_esc).join(', ') : '—') + '</div>' +
+    '<div><strong>Result keys only in Run ' + b.n + ':</strong> ' + (onlyB.length ? onlyB.map(_esc).join(', ') : '—') + '</div>' +
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px">' +
+      '<pre style="overflow:auto;max-height:300px;font-size:11px">' + _esc(JSON.stringify(a.params, null, 2)) + '</pre>' +
+      '<pre style="overflow:auto;max-height:300px;font-size:11px">' + _esc(JSON.stringify(b.params, null, 2)) + '</pre></div>';
+  panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
 function appendRun(data, elapsed, httpStatus, payload, opts) {
   opts = opts || {};
   runSeq++;
@@ -1004,6 +1034,7 @@ function appendRun(data, elapsed, httpStatus, payload, opts) {
   block.id = 'run-' + n;
   const paramsLine = _runParamsLine(payload);
   block.innerHTML = _runHead(n, elapsed, httpStatus,
+    '<label class="tool-btn" title="Tick two runs to compare them" style="cursor:pointer"><input type="checkbox" class="run-compare" style="vertical-align:-2px"> Compare</label>' +
     '<button type="button" class="tool-btn run-rerun" title="Refill the form with this run\'s parameters">↻ Re-run</button>' +
     '<button type="button" class="tool-btn run-ask">✦ Chat about this run</button>' +
     '<button type="button" class="tool-btn run-raw">Raw</button>' +
@@ -1033,6 +1064,8 @@ function appendRun(data, elapsed, httpStatus, payload, opts) {
   });
   resultStack.appendChild(block);
   runs.push({ n, data, elapsed, httpStatus, params: payload || {}, timeStr, runId: opts.runId || (data && data._run_id) || '' });
+  const _cmp = block.querySelector('.run-compare');
+  if (_cmp) _cmp.addEventListener('change', _refreshRunCompare);
   lastRawData = data;
   if (typeof updateExportAllBtn === 'function') updateExportAllBtn();
   if (!opts.noScroll) {

@@ -17,6 +17,7 @@
 .hc-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; margin-right: 7px; }
 .hc-dot.ok { background: var(--green); box-shadow: 0 0 7px var(--green); }
 .hc-dot.err { background: var(--red); box-shadow: 0 0 7px var(--red); }
+@media print { .sidebar, .topbar, #scrollNav { display:none !important; } }
 {% endblock %}
 
 {% block content %}
@@ -25,6 +26,7 @@
   <p class="health-sub">Live status of Thuon's services and the model currently serving capability calls. This page is also available as JSON at <code class="mono">GET /health</code> for scripts.</p>
   <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:20px">
     <button type="button" class="t-btn t-btn-primary" id="healthRefreshBtn">↻ Refresh now</button>
+    <button type="button" class="t-btn t-btn-secondary" onclick="window.print()" title="Print this status page">Print</button>
     <button type="button" class="t-btn t-btn-secondary" id="healthCopyBtn">Copy JSON</button>
     <a class="t-btn t-btn-secondary" href="/health" target="_blank" rel="noopener">Open /health JSON</a>
     <button type="button" class="t-btn t-btn-secondary" id="healthBundleBtn">Copy support bundle</button>
@@ -66,12 +68,12 @@
     <div class="health-card">
       <span class="hc-label">PostgreSQL</span>
       <span class="hc-value"><span class="hc-dot {{ 'ok' if health.postgres == 'connected' else 'err' }}"></span>{{ health.postgres }}</span>
-      <span class="hc-note">Optional — DB-backed capabilities only</span>
+      <span class="hc-note">Optional — affects DB-backed capabilities (CRM, tasks, memory, RFP persistence)</span>
     </div>
     <div class="health-card">
       <span class="hc-label">Weaviate</span>
       <span class="hc-value"><span class="hc-dot {{ 'ok' if health.weaviate == 'connected' else 'err' }}"></span>{{ health.weaviate }}</span>
-      <span class="hc-note">Optional — RAG capabilities only</span>
+      <span class="hc-note">Optional — affects RAG / semantic-search capabilities only</span>
     </div>
     <div class="health-card">
       <span class="hc-label">Capabilities registered</span>
