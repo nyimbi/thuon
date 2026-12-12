@@ -17,6 +17,7 @@ Override the model with the `THUON_TRANSCRIBE_MODEL` environment variable
 """
 import os
 import subprocess
+import threading
 import tempfile
 import time
 import wave
@@ -30,6 +31,7 @@ _MAX_BYTES = 25 * 1024 * 1024  # Cohere API parity cap; local dictation is far s
 
 _pipeline: Any = None
 _device: str | None = None
+_lock = threading.Lock()
 
 
 class TranscribeUnavailable(RuntimeError):
@@ -76,18 +78,24 @@ def _get_pipeline() -> Any:
 	global _pipeline
 	if _pipeline is not None:
 		return _pipeline
-	try:
-		from transformers import AutoModelForSpeechSeq2Seq, AutoProcessor
-	except ImportError as exc:
-		raise TranscribeUnavailable(
-			'transformers is not installed — run `uv add transformers` to enable local '
-			'Cohere Transcribe 2 Nano voice input') from exc
-	mid = model_id()
-	processor = AutoProcessor.from_pretrained(mid)
-	# Explicit .to(device) instead of device_map='auto' (which needs accelerate).
-	model = AutoModelForSpeechSeq2Seq.from_pretrained(mid).to(_detect_device())
-	_pipeline = (processor, model)
-	return _pipeline
+	# Serialize first load: concurrent from_pretrained calls corrupt
+	# transformers' shared meta-device state in this process (verified
+	# live: both racers ended with meta tensors). Double-checked locking.
+	with _lock:
+		if _pipeline is not None:
+			return _pipeline
+		try:
+			from transformers import AutoModelForSpeechSeq2Seq, AutoProcessor
+		except ImportError as exc:
+			raise TranscribeUnavailable(
+				'transformers is not installed — run `uv add transformers` to enable local '
+				'Cohere Transcribe 2 Nano voice input') from exc
+		mid = model_id()
+		processor = AutoProcessor.from_pretrained(mid)
+		# Explicit .to(device) instead of device_map='auto' (which needs accelerate).
+		model = AutoModelForSpeechSeq2Seq.from_pretrained(mid).to(_detect_device())
+		_pipeline = (processor, model)
+		return _pipeline
 
 
 def _decode_one(processor: Any, outputs: Any, inputs: Any) -> str:
@@ -144,10 +152,13 @@ def transcribe_array(audio: np.ndarray, language: str = 'auto') -> dict:
 	processor, model = _get_pipeline()
 	start = time.time()
 	lang = None if (not language or language == 'auto') else language
-	inputs = processor.apply_transcription_request(audio, language=lang)
-	inputs = inputs.to(model.device, dtype=model.dtype)
-	outputs = model.generate(**inputs)
-	text = _decode_one(processor, outputs, inputs)
+	# One inference at a time: MPS/CPU generate on a shared model is not
+	# safe to run concurrently from multiple request threads.
+	with _lock:
+		inputs = processor.apply_transcription_request(audio, language=lang)
+		inputs = inputs.to(model.device, dtype=model.dtype)
+		outputs = model.generate(**inputs)
+		text = _decode_one(processor, outputs, inputs)
 	return {
 		'text': text,
 		'model': model_id(),

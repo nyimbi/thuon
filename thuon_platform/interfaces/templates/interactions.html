@@ -97,6 +97,7 @@ function applyInterFilter() {
   const q = (document.getElementById('interSearch').value || '').trim().toLowerCase();
   let shown = 0, total = 0;
   document.querySelectorAll('.inter-table tbody tr').forEach(tr => {
+    if (tr.classList.contains('group-header')) return;
     total++;
     const stOk = !_runStatusFilter || _runStatusFilter === 'all' || tr.dataset.status === _runStatusFilter || !tr.dataset.status;
     const qOk = !q || tr.textContent.toLowerCase().includes(q);

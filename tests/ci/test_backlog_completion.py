@@ -108,6 +108,21 @@ class TestUsageWindow:
 		assert [m['model'] for m in week['by_model']] == ['m-new']
 
 
+class TestCrmUpdateById:
+	def test_org_rename_updates_in_place_without_duplicating(self, tmp_path):
+		from core.crm_store import CRMStore
+
+		store = CRMStore(tmp_path / 'crm.db')
+		cid = store.upsert_contact('Jane Mwangi', 'Director', 'Old Org', email='jane@old.example')
+		updated = store.update_contact(cid, organization='New Org', email='jane@new.example')
+		assert updated is not None
+		assert updated['organization'] == 'New Org'
+		assert updated['email'] == 'jane@new.example'
+		# exactly one contact row for Jane — org rename must not duplicate
+		assert len(store.search_contacts(query='Jane')) == 1
+		assert store.update_contact('missing-id', organization='X') is None
+
+
 class TestKbUsageLog:
 	def test_get_file_logs_and_counts(self, tmp_path):
 		from core.company_profile import CompanyProfile
@@ -120,3 +135,7 @@ class TestKbUsageLog:
 		counts = profile.kb_usage_counts(days=7)
 		assert counts.get('profile.md') == 2
 		assert (tmp_path / '.kb_usage.jsonl').is_file()
+		# log=False reads (settings-page stats, wizard diffs) must not inflate counts
+		profile.get_file('profile.md', log=False)
+		profile.get_file('profile.md', log=False)
+		assert profile.kb_usage_counts(days=7).get('profile.md') == 2

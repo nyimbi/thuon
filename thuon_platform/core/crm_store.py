@@ -221,6 +221,20 @@ class CRMStore:
 		)
 		return contact_id
 
+	def update_contact(self, contact_id: str, **fields: Any) -> dict[str, Any] | None:
+		"""Update only the provided editable columns of an existing contact."""
+		allowed = {'name', 'role', 'organization', 'email', 'phone', 'linkedin', 'notes'}
+		updates = {k: v for k, v in fields.items() if k in allowed and v is not None}
+		if self.get_contact(contact_id) is None:
+			return None
+		if updates:
+			cols = ', '.join(f'{k}=?' for k in updates)
+			self._write(
+				f'UPDATE contacts SET {cols}, updated_at=? WHERE id=?',
+				(*updates.values(), _now(), contact_id),
+			)
+		return self.get_contact(contact_id)
+
 	def get_contact(self, contact_id: str) -> dict[str, Any] | None:
 		row = self._execute(
 			"SELECT * FROM contacts WHERE id = ?", (contact_id,)

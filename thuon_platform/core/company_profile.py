@@ -51,6 +51,13 @@ class CompanyProfile:
 			log_path = self._dir / '.kb_usage.jsonl'
 			with log_path.open('a', encoding='utf-8') as fh:
 				fh.write(_json.dumps({'ts': _time.time(), 'file': name}) + '\n')
+			# Bound growth: trim to the last 1000 lines past ~1MB.
+			try:
+				if log_path.stat().st_size > 1_000_000:
+					lines = log_path.read_text(encoding='utf-8', errors='replace').splitlines()[-1000:]
+					log_path.write_text('\n'.join(lines) + '\n', encoding='utf-8')
+			except Exception:
+				pass
 		except Exception:
 			pass
 
@@ -77,7 +84,7 @@ class CompanyProfile:
 				continue
 		return counts
 
-	def get_file(self, name: str) -> str:
+	def get_file(self, name: str, log: bool = True) -> str:
 		"""Return raw markdown of a specific company file (e.g. 'win_themes.md')."""
 		if not name.endswith('.md'):
 			name = name + '.md'
@@ -88,7 +95,8 @@ class CompanyProfile:
 			# Reject ../ traversal out of the company profile directory.
 			return f'[{name} not found in {self._dir}]'
 		if path.is_file():
-			self._log_read(name)
+			if log:
+				self._log_read(name)
 			return path.read_text(encoding='utf-8')
 		return f'[{name} not found in {self._dir}]'
 

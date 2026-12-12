@@ -230,7 +230,7 @@ function nodeById(id) { return nodes.find(n => n.id === id); }
 /* ── Node creation (dragged from sidebar, added programmatically) ─────── */
 function defaultParams(cap) {
   const out = {};
-  (_CAPS[cap].params || []).forEach(p => {
+  ((_CAPS[cap] || {}).params || []).forEach(p => {
     if (p.default !== undefined && p.default !== '' && !(Array.isArray(p.default) && !p.default.length)) out[p.name] = p.default;
   });
   return out;
@@ -382,7 +382,7 @@ function renderInspector() {
   const ins = edges.filter(e => e.to === node.id).map(e => (nodeById(e.from) || {}).label || e.from);
   const outs = edges.filter(e => e.from === node.id).map(e => (nodeById(e.to) || {}).label || e.to);
   const todayStr = new Date().toISOString().slice(0, 10);
-  const fieldsHtml = (_CAPS[node.capability].params || []).map(p => {
+  const fieldsHtml = ((_CAPS[node.capability] || {}).params || []).map(p => {
     const has = node.params && p.name in node.params;
     const val = has ? node.params[p.name] : p.default;
     let input = '';
@@ -794,7 +794,9 @@ async function loadNamedWorkflow(name) {
     nodes = []; edges = []; selectedNode = null; selectedEdge = -1; nodeSeq = 0;
     const layoutByLabel = {};
     ((d.layout || {}).nodes || []).forEach(ln => { layoutByLabel[slugify(ln.label)] = ln; });
+    let _skippedUnknown = 0;
     (d.steps || []).forEach((s, i) => {
+      if (!_CAPS[s.capability]) { _skippedUnknown++; return; }
       const lay = layoutByLabel[slugify(s.name)] || {};
       addNode(s.capability, {
         label: humanize(s.name),
@@ -811,7 +813,7 @@ async function loadNamedWorkflow(name) {
     document.getElementById('wfName').value = d.name;
     selectedNode = null;
     renderNodes(); renderInspector(); fitView();
-    showToast('Loaded "' + d.name + '"', '✓');
+    showToast('Loaded "' + d.name + '"' + (_skippedUnknown ? ' (skipped ' + _skippedUnknown + ' unknown: ' + 'capabilities no longer registered)' : ''), _skippedUnknown ? '⚠️' : '✓');
   } catch (err) { showToast('Load failed: ' + err.message, '✗'); }
 }
 document.getElementById('wfLoad').addEventListener('change', e => loadNamedWorkflow(e.target.value));
@@ -834,7 +836,7 @@ document.getElementById('wfDupNode')?.addEventListener('click', () => {
 document.getElementById('wfValidate')?.addEventListener('click', () => {
   const issues = [];
   nodes.forEach(n => {
-    const missing = (_CAPS[n.capability].params || []).filter(p => p.required && (n.params[p.name] === undefined || n.params[p.name] === '' || (Array.isArray(n.params[p.name]) && !n.params[p.name].length))).map(p => p.name);
+    const missing = ((_CAPS[n.capability] || {}).params || []).filter(p => p.required && (n.params[p.name] === undefined || n.params[p.name] === '' || (Array.isArray(n.params[p.name]) && !n.params[p.name].length))).map(p => p.name);
     if (missing.length) issues.push(n.label + ': missing required ' + missing.join(', '));
     const wired = edges.some(e => e.from === n.id || e.to === n.id);
     if (nodes.length > 1 && !wired) issues.push(n.label + ': not connected to anything');

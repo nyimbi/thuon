@@ -2136,7 +2136,13 @@ def create_app() -> Flask:
 		_days = request.args.get('days')
 		stats = get_chat_store().usage_stats()
 		try:
-			stats['ollama'] = get_chat_store().ollama_usage_stats(days=int(_days) if _days else None)
+			_days_int = int(_days) if _days else None
+			if _days_int is not None and not (0 < _days_int <= 3650):
+				_days_int = None
+		except Exception:
+			_days_int = None
+		try:
+			stats['ollama'] = get_chat_store().ollama_usage_stats(days=_days_int)
 		except Exception:
 			pass
 		try:
@@ -4146,8 +4152,9 @@ def create_app() -> Flask:
 		if selected not in files:
 			# Never pass a caller-supplied path through to the filesystem.
 			selected = files[0] if files else ''
-		content  = profile.get_file(selected) if selected else ''
-		stats = {f: file_status(profile.get_file(f)) for f in files}
+		_nolog = request.args.get('nolog') == '1'
+		content  = profile.get_file(selected, log=not _nolog) if selected else ''
+		stats = {f: file_status(profile.get_file(f, log=False)) for f in files}
 		stub_count = sum(1 for s in stats.values() if s != 'filled')
 		mtimes = {}
 		for f in files:
@@ -4540,6 +4547,25 @@ def create_app() -> Flask:
 		if c is None:
 			return jsonify({'error': 'not found'}), 404
 		return jsonify(c)
+
+	@app.route('/api/crm/contacts/<contact_id>', methods=['PATCH'])
+	def crm_contact_patch(contact_id):
+		from core.crm_store import get_crm_store
+
+		body = request.get_json(force=True, silent=True) or {}
+		fields = {}
+		if 'name' in body: fields['name'] = str(body.get('name') or '')
+		if 'role' in body: fields['role'] = str(body.get('role') or '')
+		if 'org_name' in body: fields['organization'] = str(body.get('org_name') or '')
+		if 'organization' in body: fields['organization'] = str(body.get('organization') or '')
+		if 'email' in body: fields['email'] = str(body.get('email') or '')
+		if 'phone' in body: fields['phone'] = str(body.get('phone') or '')
+		if 'linkedin' in body: fields['linkedin'] = str(body.get('linkedin') or '')
+		if 'notes' in body: fields['notes'] = str(body.get('notes') or '')
+		updated = get_crm_store().update_contact(contact_id, **fields)
+		if updated is None:
+			return jsonify({'error': 'Contact not found'}), 404
+		return jsonify(updated)
 
 	@app.route('/api/crm/contacts/<contact_id>/interactions', methods=['POST'])
 	def crm_log_interaction(contact_id):

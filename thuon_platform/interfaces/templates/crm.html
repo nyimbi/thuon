@@ -223,7 +223,7 @@ document.getElementById('dSaveBtn')?.addEventListener('click', async () => {
     org_name: document.getElementById('dOrg').value.trim(),
     notes: document.getElementById('dEditNotes').value.trim() + (document.getElementById('dProject').value ? '\n[Project: ' + document.getElementById('dProject').value + ']' : ''),
   };
-  const r = await fetch('/api/crm/contacts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const r = await fetch('/api/crm/contacts/' + _detailId, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   if (r.ok) { showToast('Contact updated', '✓'); setTimeout(() => location.reload(), 400); }
   else showToast('Update failed', '✗');
 });

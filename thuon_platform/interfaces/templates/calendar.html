@@ -145,7 +145,7 @@
       <div class="upcoming-body">
         {% for ev in upcoming %}
         {% set days_until = (ev.date | todelta) %}
-        <div class="event-row" draggable="true" data-ev-id="{{ ev.id }}" data-days="{{ days_until }}" data-ev-type="{{ ev.event_type }}" title="Drag onto a day to reschedule · click to edit">
+        <div class="event-row" draggable="{{ 'false' if ev.recurrence else 'true' }}" data-ev-id="{{ ev.id }}" data-days="{{ days_until }}" data-ev-type="{{ ev.event_type }}" title="{{ 'Recurring series — click to edit the series' if ev.recurrence else 'Drag onto a day to reschedule · click to edit' }}">
           <div class="event-icon">{{ ev._type_meta.icon }}</div>
           <div class="event-info">
             <div class="event-title">{{ ev.title }}{% if ev.ref_id and ev.event_type == 'rfp_deadline' %} <a href="/rfp/{{ ev.ref_id }}" style="font-size:11px;color:var(--accent);font-weight:600;text-decoration:none" title="Open the RFP">↗ RFP</a>{% endif %}</div>

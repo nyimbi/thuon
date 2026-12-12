@@ -334,7 +334,7 @@ function showReview() {
     const parts = [];
     for (const n of names) {
       try {
-        const h = await (await fetch('/settings/company?file=' + encodeURIComponent(n))).text();
+        const h = await (await fetch('/settings/company?file=' + encodeURIComponent(n) + '&nolog=1')).text();
         const m = h.match(/<textarea id="editor"[^>]*>([\s\S]*?)<\/textarea>/);
         const len = m ? m[1].trim().length : 0;
         parts.push(n.replace('.md', '') + ': ' + (len > 120 ? 'filled (' + len + ' chars) — will be regenerated' : 'stub — will be created'));
