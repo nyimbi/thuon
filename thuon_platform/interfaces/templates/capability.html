@@ -690,6 +690,17 @@
           >{% if param.default %}{{ param.default | join('\n') }}{% endif %}</textarea>
           <div class="cap-hint">↵ One value per line</div>
 
+          {% elif param.type == 'textarea' %}
+          <textarea
+            class="t-input t-textarea"
+            name="{{ param.name }}"
+            rows="4"
+            placeholder="{{ param.description or ('Enter ' ~ param.name | replace('_', ' ')) }}"
+            {% if param.required %}required aria-required="true"{% endif %}
+            aria-label="{{ param.name }}"
+          >{% if param.default %}{{ param.default }}{% endif %}</textarea>
+          {% if param.description %}<div class="cap-hint">{{ param.description }}</div>{% endif %}
+
           {% elif param.type == 'date' %}
           <input
             type="date"
@@ -719,6 +730,7 @@
             {% if param.required %}required aria-required="true"{% endif %}
             aria-label="{{ param.name }}"
           >
+          {% if param.description %}<div class="cap-hint">{{ param.description }}</div>{% endif %}
           {% endif %}
         </div>
         {% endfor %}

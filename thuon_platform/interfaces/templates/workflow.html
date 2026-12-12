@@ -357,6 +357,9 @@ function renderInspector() {
     if (p.type === 'list') {
       const text = Array.isArray(val) ? val.join('\n') : (val == null ? '' : String(val));
       input = '<textarea class="mono" rows="3" data-param="' + _esc(p.name) + '" data-ptype="list">' + _esc(text) + '</textarea>';
+    } else if (p.type === 'textarea') {
+      const text = val == null ? '' : String(val);
+      input = '<textarea class="mono" rows="4" data-param="' + _esc(p.name) + '" data-ptype="str" placeholder="' + _esc(p.description || '') + '">' + _esc(text) + '</textarea>';
     } else if (p.type === 'date') {
       input = '<input type="date" data-param="' + _esc(p.name) + '" data-ptype="date" value="' + _esc(val || todayStr) + '">';
     } else if (p.type === 'int') {

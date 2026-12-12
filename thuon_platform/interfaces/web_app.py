@@ -737,9 +737,9 @@ CAPABILITY_REGISTRY = {
 		'description': 'New Capability Builder: describe a capability you need — it checks for a close existing analog first, otherwise designs the new capability (Python code, SKILL.md, tests, registry snippets) and can write the files.',
 		'method': 'build',
 		'params': [
-			{'name': 'description', 'type': 'str', 'required': True, 'description': 'What the new capability should do, in plain words'},
 			{'name': 'capability_name', 'type': 'str', 'required': False, 'default': '', 'description': 'Optional snake_case name; otherwise proposed by the builder'},
-			{'name': 'write_files', 'type': 'bool', 'required': False, 'default': False, 'description': 'Write the generated capability + SKILL.md into the repo'},
+			{'name': 'description', 'type': 'textarea', 'required': True, 'description': 'What the new capability should do, in plain words (multiple lines welcome)'},
+			{'name': 'write_files', 'type': 'bool', 'required': False, 'default': False, 'description': 'Optional: when true, also writes capabilities/<name>.py and skills/<name>/SKILL.md into the repo (never overwrites). Leave off to just preview the design.'},
 		],
 		'deps': ['ai_engine', 'search_engine'],
 		'module': 'capabilities.capability_builder',

@@ -3426,9 +3426,9 @@ New Capability Builder: describe a capability you need and it first searches the
 
 | Name | Type | Required | Default | Notes |
 |---|---|---|---|---|
-| `description` | str | yes | — | What the new capability should do, in plain words |
 | `capability_name` | str | no | `''` | Optional snake_case name; otherwise proposed by the builder |
-| `write_files` | bool | no | `false` | Write generated capability + SKILL.md into the repo |
+| `description` | textarea | yes | — | What the new capability should do, in plain words (multiple lines welcome) |
+| `write_files` | bool | no | `false` | When true, also writes `capabilities/<name>.py` and `skills/<name>/SKILL.md` into the repo (never overwrites). Leave off to just preview the design |
 
 **Output schema:**
 

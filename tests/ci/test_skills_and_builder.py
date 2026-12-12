@@ -77,6 +77,32 @@ _VALID_CODE = (
 )
 
 
+class TestCapabilityBuilderForm:
+	def test_param_order_and_types(self):
+		from interfaces.web_app import CAPABILITY_REGISTRY
+		params = CAPABILITY_REGISTRY['capability_builder']['params']
+		assert [p['name'] for p in params] == ['capability_name', 'description', 'write_files']
+		assert next(p for p in params if p['name'] == 'description')['type'] == 'textarea'
+		write_hint = next(p for p in params if p['name'] == 'write_files')['description']
+		assert 'never overwrites' in write_hint
+
+	def test_form_renders_name_first_multiline_description_and_hint(self):
+		from unittest.mock import MagicMock, patch
+		with patch('interfaces.web_app.OllamaModel', return_value=MagicMock(generate_text=lambda *a, **k: '{}')), \
+		     patch('interfaces.web_app.DuckDuckGoSearch', return_value=MagicMock(search=lambda *a, **k: [])), \
+		     patch('interfaces.web_app.DatabaseHandler'), \
+		     patch('interfaces.web_app.KnowledgeGraphManager'), \
+		     patch('interfaces.web_app.RAGEngine'), \
+		     patch('interfaces.web_app.TemplateManager'):
+			from interfaces.web_app import create_app
+			app = create_app()
+			app.config['TESTING'] = True
+		html = app.test_client().get('/capability/capability_builder').get_data(as_text=True)
+		assert html.index('name="capability_name"') < html.index('name="description"')
+		assert '<textarea' in html and 'name="description"' in html
+		assert 'never overwrites' in html
+
+
 class TestCapabilityBuilder:
 	def test_existing_analog_short_circuits(self):
 		ai = _AI(payload={
