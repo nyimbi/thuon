@@ -118,6 +118,11 @@ class TestKBUIAndEndpoint:
 		assert 'id="wizInput"' in html
 		assert 'id="wizSkip"' in html
 		assert 'skip' in html.lower()
+		# Mistakes are correctable: click a bubble to re-answer, answers persist.
+		assert 'editQuestion' in html
+		assert "thuon_wiz_answers" in html
+		assert 'id="wizResetBtn"' in html
+		assert 'Click to edit this answer' in html
 
 	def test_extract_endpoint(self, monkeypatch):
 		monkeypatch.setattr('tools.web_fetch.WebFetcher', _FakeFetcher)

@@ -76,7 +76,8 @@
   <div class="wiz-progress-line">
     <span id="wizProgressLabel">Question 1</span>
     <div class="wiz-progress-track"><div class="wiz-progress-fill" id="wizProgressFill"></div></div>
-    <button type="button" class="t-btn t-btn-ghost" id="wizReviewBtn" style="display:none">Review answers</button>
+    <button type="button" class="t-btn t-btn-ghost" id="wizReviewBtn">Review / edit answers</button>
+    <button type="button" class="t-btn t-btn-ghost" id="wizResetBtn">Start over</button>
   </div>
 
   <div class="wiz-chat">
@@ -134,21 +135,60 @@ const thread = document.getElementById('wizThread');
 const input = document.getElementById('wizInput');
 
 function scrollThread() { thread.scrollTop = thread.scrollHeight; }
-function bubble(kind, html) {
+function bubble(kind, html, qidx) {
   const row = document.createElement('div');
   row.className = 'wz-row wz-' + kind;
   const b = document.createElement('div');
   b.className = 'wz-bubble';
+  if (qidx != null) {
+    b.dataset.qindex = String(qidx);
+    b.title = 'Click to edit this answer';
+    b.style.cursor = 'pointer';
+  }
   b.innerHTML = html;
   row.appendChild(b);
   thread.appendChild(row);
   scrollThread();
   return b;
 }
-function aiSay(text, hint) {
-  return bubble('ai', _esc(text) + (hint ? '<span class="wz-hint">' + _esc(hint) + '</span>' : ''));
+function aiSay(text, hint, qidx) {
+  return bubble('ai', _esc(text) + (hint ? '<span class="wz-hint">' + _esc(hint) + '</span>' : ''), qidx);
 }
 function sysSay(text) { bubble('sys', _esc(text)); }
+
+/* ── Editing a previous answer: click any question/answer bubble ───────── */
+let editing = false;
+function editQuestion(idx) {
+  const q = QUESTIONS[idx];
+  if (!q) return;
+  qIndex = idx;
+  editing = true;
+  aiSay("No problem — let's fix that one. " + q.q, q.hint, idx);
+  input.focus();
+}
+thread.addEventListener('click', e => {
+  const b = e.target.closest ? e.target.closest('.wz-bubble[data-qindex]') : null;
+  if (!b) return;
+  editQuestion(parseInt(b.dataset.qindex, 10));
+});
+
+/* ── Persistence: answers survive a page reload ────────────────────────── */
+const _LS_KEY = 'thuon_wiz_answers';
+function saveAnswers() {
+  try { localStorage.setItem(_LS_KEY, JSON.stringify(answers)); } catch (_) {}
+}
+function loadSavedAnswers() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(_LS_KEY) || '{}');
+    if (saved && typeof saved === 'object') Object.assign(answers, saved);
+    return Object.keys(answers).filter(k => answers[k] && String(answers[k]).trim());
+  } catch (_) { return []; }
+}
+document.getElementById('wizResetBtn').addEventListener('click', () => {
+  if (!confirm('Start over? This clears your saved interview answers (generated KB files are not affected).')) return;
+  try { localStorage.removeItem(_LS_KEY); } catch (_) {}
+  location.reload();
+});
 
 function nextQuestion(from) {
   let i = from;
@@ -165,14 +205,13 @@ function updateProgress() {
   document.getElementById('wizProgressFill').style.width = (total ? Math.round(done / total * 100) : 0) + '%';
   document.getElementById('wizProgressLabel').textContent = qIndex >= 0
     ? 'Question ' + (qIndex + 1) + ' of ' + total
-    : (done ? done + ' answered' : 'Getting started');
-  document.getElementById('wizReviewBtn').style.display = done ? '' : 'none';
+    : (done ? done + ' answered — click any answer above to edit it' : 'Getting started');
 }
 function ask() {
   qIndex = nextQuestion(qIndex + 1);
   if (qIndex === -1) { showReview(); return; }
   const q = QUESTIONS[qIndex];
-  aiSay(q.q, q.hint);
+  aiSay(q.q, q.hint, qIndex);
   updateProgress();
   input.focus();
 }
@@ -209,17 +248,28 @@ async function submitAnswer() {
   const text = input.value.trim();
   const q = QUESTIONS[qIndex];
   if (!q) return;
-  if (text) bubble('user', _esc(text));
+  const wasEditing = editing;
+  if (text) bubble('user', _esc(text), qIndex);
   input.value = '';
   input.style.height = 'auto';
   const skipped = !text || /^skip$/i.test(text);
-  if (!skipped) {
-    if (q.key === 'company_name' && !text) { aiSay('I do need the company name — it titles every file.'); return; }
-    answers[q.key] = text;
+  if (skipped) {
+    if (q.required && !wasEditing) {
+      aiSay('I do need that one — it titles every generated file. What should I put?', q.hint, qIndex);
+      return;
+    }
+    if (wasEditing) sysSay('Kept your previous answer.');
+    editing = false;
+    ask();
+    return;
   }
-  if (q.website && !skipped && answers[q.key]) {
+  answers[q.key] = text;
+  saveAnswers();
+  editing = false;
+  if (q.website) {
     const url = /^https?:\/\//i.test(text) ? text : 'https://' + text;
     await handleWebsite(url);
+    saveAnswers();
   }
   ask();
 }
@@ -265,6 +315,7 @@ document.getElementById('wizGenerate').addEventListener('click', async () => {
     if (f.value.trim()) answers[f.dataset.key] = f.value.trim();
     else delete answers[f.dataset.key];
   });
+  saveAnswers();
   if (!answers.company_name) { showToast('Company name is required', '✗'); return; }
   const status = document.getElementById('genStatus');
   const chips = document.getElementById('fileChips');
@@ -290,7 +341,19 @@ document.getElementById('wizGenerate').addEventListener('click', async () => {
   }
 });
 
-/* Start */
+/* Start: restore saved answers as clickable Q&A bubbles, then continue */
+(function initWizard() {
+  const restored = loadSavedAnswers();
+  if (restored.length) {
+    sysSay('Welcome back — your saved answers are below. Click any answer to correct it.');
+    QUESTIONS.forEach((q, i) => {
+      if (answers[q.key] && String(answers[q.key]).trim()) {
+        aiSay(q.q, q.hint, i);
+        bubble('user', _esc(String(answers[q.key])), i);
+      }
+    });
+  }
+})();
 aiSay('Hi — I will build your Company Knowledge Base by asking a few questions. Type "skip" any time; you can edit everything afterwards. The files power proposals, RFP responses and strategy across Thuon.');
 ask();
 </script>
