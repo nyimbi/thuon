@@ -1891,7 +1891,7 @@ Generates a structured daily or weekly digest from live sources: FX rates (KES b
 
 | Name | Type | Required | Default | Notes |
 |---|---|---|---|---|
-| `date_str` | str | no | `''` | `YYYY-MM-DD`; defaults to today |
+| `date_str` | date | no | today | `YYYY-MM-DD`; defaults to today |
 | `include_sections` | list | no | `[]` | Subset of `fx`, `weather`, `news`, `economic_calendar`, `calendar`, `todos`, `emails`, `market_signals` |
 
 **Output schema:**

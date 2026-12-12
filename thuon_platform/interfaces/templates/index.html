@@ -1015,6 +1015,18 @@ loadProjectsUI();
 
 /* ── Send: model tool-calling chat (streamed) ─────────────────────────── */
 const _history = [];
+let _focusItem = null;
+
+/* Per-item Ask from rendered results (capability-style cards in chat) */
+window.addEventListener('thuon:ask-item', e => {
+  const detail = e.detail || {};
+  _focusItem = detail;
+  _input.value = 'Tell me more about ' + String(detail.label || 'this item') + ': ';
+  _send.disabled = false;
+  _input.focus();
+  _input.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  _input.setSelectionRange(_input.value.length, _input.value.length);
+});
 
 async function sendMessage() {
   const text = _input.value.trim();
@@ -1035,10 +1047,21 @@ async function sendMessage() {
   let chip = null;
 
   try {
+    const payload = [];
+    if (_focusItem) {
+      payload.push({
+        role: 'user',
+        content: 'Focus on this specific result item ("' + String(_focusItem.label || 'item') + '"):\n' +
+          JSON.stringify(_focusItem.item).slice(0, 6000) +
+          '\nAnswer about this item specifically unless I say otherwise.',
+      });
+      _focusItem = null;
+    }
+    payload.push(..._history);
     const r = await fetch('/api/chat/stream', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({ messages: _history, conversation_id: _conversationId || '' }),
+      body: JSON.stringify({ messages: payload, conversation_id: _conversationId || '' }),
     });
     if (!r.ok || !r.body) {
       errorMsg(thinkId, 'Server error: ' + r.status);

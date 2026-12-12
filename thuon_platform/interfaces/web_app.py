@@ -790,7 +790,7 @@ CAPABILITY_REGISTRY = {
 		'description': 'Generate a structured daily/weekly digest of news, market signals, and KB highlights.',
 		'method': 'generate',
 		'params': [
-			{'name': 'date_str', 'type': 'str', 'required': False, 'default': ''},
+			{'name': 'date_str', 'type': 'date', 'required': False, 'default': '', 'description': 'Brief date (defaults to today)'},
 			{'name': 'include_sections', 'type': 'list', 'required': False, 'default': []},
 		],
 		'deps': ['ai_engine', 'search_engine', 'market_signal_provider'],
@@ -1932,7 +1932,8 @@ def create_app() -> Flask:
 		if cap_name not in CAPABILITY_REGISTRY:
 			flash(f'Capability "{cap_name}" not found.', 'error')
 			return render_template('index.html', capabilities=CAPABILITY_REGISTRY), 404
-		return render_template('capability.html', cap_name=cap_name, cap_info=CAPABILITY_REGISTRY[cap_name])
+		from datetime import date as _date
+		return render_template('capability.html', cap_name=cap_name, cap_info=CAPABILITY_REGISTRY[cap_name], today=_date.today().isoformat())
 
 	@app.route('/api/capabilities')
 	def list_capabilities():

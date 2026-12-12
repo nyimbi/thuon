@@ -416,6 +416,36 @@
     .main-content::-webkit-scrollbar-track { background:transparent; }
     .main-content::-webkit-scrollbar-thumb { background:var(--border-mid); border-radius:3px; }
 
+    /* ── Floating scroll navigation (top / latest) ───────────────────── */
+    #scrollNav {
+      position: fixed; right: 22px; bottom: 22px; z-index: 800;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .scroll-nav-btn {
+      width: 38px; height: 38px; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      background: var(--bg-surface); color: var(--text-primary);
+      border: 1px solid var(--border-mid); cursor: pointer;
+      font-size: 16px; font-weight: 700; font-family: inherit; line-height: 1;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.14);
+      opacity: 0; pointer-events: none; transform: translateY(6px);
+      transition: opacity .18s, transform .18s, background .12s, border-color .12s;
+    }
+    .scroll-nav-btn.visible { opacity: 1; pointer-events: auto; transform: none; }
+    .scroll-nav-btn:hover { background: var(--accent); border-color: var(--accent); color: #fff; }
+    #scrollLatestPill {
+      position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 8px);
+      z-index: 800; padding: 8px 18px; border-radius: 24px;
+      background: var(--bg-surface); color: var(--text-primary);
+      border: 1px solid var(--border-mid); cursor: pointer;
+      font-size: 12.5px; font-weight: 650; font-family: inherit;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.16);
+      opacity: 0; pointer-events: none;
+      transition: opacity .18s, transform .18s, background .12s, border-color .12s;
+    }
+    #scrollLatestPill.visible { opacity: 1; pointer-events: auto; transform: translate(-50%, 0); }
+    #scrollLatestPill:hover { background: var(--accent); border-color: var(--accent); color: #fff; }
+
     /* ── Toast ───────────────────────────────────────────────────────── */
     #toastShelf {
       position: fixed; bottom:24px; right:24px; z-index:9999;
@@ -691,6 +721,15 @@
       padding: 12px 14px; overflow: auto; max-height: 420px; margin-top: 8px; white-space: pre-wrap; word-break: break-word;
     }
     .resultdoc .rd-more { font-size: 12px; color: var(--text-muted); margin-top: 6px; }
+    .rd-ask {
+      display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0;
+      padding: 2px 10px; border-radius: 20px; font-size: 11px; font-weight: 650;
+      background: var(--accent-dim); color: var(--accent);
+      border: 1px solid var(--border-mid); cursor: pointer; font-family: inherit;
+    }
+    .rd-ask:hover { border-color: var(--accent); background: var(--accent-glow); }
+    .rd-card-head { display: flex; align-items: flex-start; gap: 10px; }
+    .rd-card-head .rd-card-title { flex: 1; min-width: 0; }
 
     /* ── Tool-call chips (chat) ──────────────────────────────────────── */
     .tool-chip {
@@ -918,6 +957,13 @@
   </div><!-- /.app-main -->
 </div><!-- /.app -->
 
+<!-- Floating scroll navigation: jump to top / latest in one click -->
+<div id="scrollNav">
+  <button type="button" class="scroll-nav-btn" id="scrollTopBtn" title="Scroll to top" aria-label="Scroll to top">↑</button>
+  <button type="button" class="scroll-nav-btn" id="scrollBottomBtn" title="Scroll to latest" aria-label="Scroll to bottom">↓</button>
+</div>
+<button type="button" id="scrollLatestPill" title="Scroll to latest">↓ Scroll to latest</button>
+
 <!-- Toast shelf -->
 <div id="toastShelf"></div>
 
@@ -1039,6 +1085,55 @@ async function markAllRead() {
 })();
 </script>
 
+/* ── Floating scroll navigation (top / latest) ──────────────────────── */
+(function () {
+  const topBtn = document.getElementById('scrollTopBtn');
+  const bottomBtn = document.getElementById('scrollBottomBtn');
+  const pill = document.getElementById('scrollLatestPill');
+  if (!topBtn || !bottomBtn || !pill) return;
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const behavior = () => reduced.matches ? 'auto' : 'smooth';
+
+  function activeScroller() {
+    const candidates = [
+      document.getElementById('capChatThread'),
+      document.getElementById('threadArea'),
+      document.getElementById('mainContent'),
+    ].filter(Boolean);
+    // Prefer the innermost actually-scrollable region that is overflowing.
+    for (const el of candidates) {
+      if (el.scrollHeight > el.clientHeight + 80) return el;
+    }
+    return document.getElementById('mainContent');
+  }
+  function update() {
+    const el = activeScroller();
+    if (!el) return;
+    const distBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    const away = distBottom > 250;
+    topBtn.classList.toggle('visible', el.scrollTop > 350);
+    bottomBtn.classList.toggle('visible', away);
+    pill.classList.toggle('visible', away);
+  }
+  let raf = null;
+  const schedule = () => { if (!raf) raf = requestAnimationFrame(() => { raf = null; update(); }); };
+  ['mainContent', 'threadArea', 'capChatThread'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener('scroll', schedule, { passive: true });
+  });
+  window.addEventListener('resize', schedule);
+  const mc = document.getElementById('mainContent');
+  if (mc && window.MutationObserver) {
+    new MutationObserver(schedule).observe(mc, { childList: true, subtree: true });
+  }
+  topBtn.addEventListener('click', () => { const el = activeScroller(); if (el) el.scrollTo({ top: 0, behavior: behavior() }); });
+  const toBottom = () => { const el = activeScroller(); if (el) el.scrollTo({ top: el.scrollHeight, behavior: behavior() }); };
+  bottomBtn.addEventListener('click', toBottom);
+  pill.addEventListener('click', toBottom);
+  update();
+})();
+</script>
+
 <script>
 /* ── Auto-open active capability group ───────────────────────────────── */
 (function() {
@@ -1154,15 +1249,38 @@ window.ThuonUI = (function () {
     const s = String(v);
     return esc(s.length > 220 ? s.slice(0, 220) + '…' : s);
   }
+  /* Per-item chat: register an item so an "Ask" button can focus chat on it. */
+  const itemStore = {};
+  let itemSeq = 0;
+  function itemLabel(it, idx) {
+    if (it === null || typeof it !== 'object') return String(it == null ? 'result' : it).slice(0, 60);
+    const keys = ['organisation', 'organization', 'name', 'title', 'id', 'candidate'];
+    for (const k of keys) { if (typeof it[k] === 'string' && it[k]) return it[k].slice(0, 60); }
+    return 'Item ' + (idx + 1);
+  }
+  function askButton(it, idx) {
+    const id = 'item-' + (++itemSeq);
+    itemStore[id] = { item: it, label: itemLabel(it, idx) };
+    return '<button type="button" class="rd-ask" data-item-id="' + id + '" title="Chat about this specific result">✦ Ask</button>';
+  }
+  if (typeof document !== 'undefined') {
+    document.addEventListener('click', e => {
+      const btn = e.target.closest ? e.target.closest('.rd-ask') : null;
+      if (!btn) return;
+      const rec = itemStore[btn.dataset.itemId];
+      if (!rec) return;
+      window.dispatchEvent(new CustomEvent('thuon:ask-item', { detail: rec }));
+    });
+  }
   function objectTable(items) {
     const keys = [];
     items.forEach(it => Object.keys(it).forEach(k => { if (!keys.includes(k)) keys.push(k); }));
     const cols = keys.slice(0, 6);
     let h = '<div class="table-wrap" tabindex="0" role="region" aria-label="Results table"><table class="rtable"><thead><tr>';
     cols.forEach(k => { h += '<th>' + esc(humanize(k)) + '</th>'; });
-    h += '</tr></thead><tbody>';
-    items.slice(0, 50).forEach(it => {
-      h += '<tr>' + cols.map(k => '<td>' + cellHtml(it[k]) + '</td>').join('') + '</tr>';
+    h += '<th aria-label="Chat about this result"></th></tr></thead><tbody>';
+    items.slice(0, 50).forEach((it, idx) => {
+      h += '<tr>' + cols.map(k => '<td>' + cellHtml(it[k]) + '</td>').join('') + '<td>' + askButton(it, idx) + '</td></tr>';
     });
     h += '</tbody></table></div>';
     if (items.length > 50) h += '<p class="rd-more">Showing 50 of ' + items.length + ' rows — see raw JSON below.</p>';
@@ -1173,7 +1291,7 @@ window.ThuonUI = (function () {
     let h = '<div class="rd-cards">';
     items.slice(0, 25).forEach((it, idx) => {
       const tk = titleKeys.find(k => typeof it[k] === 'string' && it[k]) || Object.keys(it)[0];
-      h += '<div class="rd-card"><div class="rd-card-title">' + esc(tk ? it[tk] : 'Item ' + (idx + 1)) + '</div>';
+      h += '<div class="rd-card"><div class="rd-card-head"><div class="rd-card-title">' + esc(tk ? it[tk] : 'Item ' + (idx + 1)) + '</div>' + askButton(it, idx) + '</div>';
       h += '<div class="rd-kv">';
       Object.entries(it).forEach(([k, v]) => {
         if (k === tk) return;
@@ -1196,7 +1314,7 @@ window.ThuonUI = (function () {
         return width <= 6 ? objectTable(v) : objectCards(v);
       }
       if (v.every(x => x === null || typeof x !== 'object')) {
-        return '<ul class="rd-list">' + v.slice(0, 30).map(x => '<li>' + scalarHtml(x) + '</li>').join('') + '</ul>' +
+        return '<ul class="rd-list">' + v.slice(0, 30).map((x, idx) => '<li>' + scalarHtml(x) + ' ' + askButton(x, idx) + '</li>').join('') + '</ul>' +
           (v.length > 30 ? '<p class="rd-more">…and ' + (v.length - 30) + ' more</p>' : '');
       }
       return '<ul class="rd-list">' + v.slice(0, 20).map(x => '<li>' + (x && typeof x === 'object' ? shortJson(x) : scalarHtml(x)) + '</li>').join('') + '</ul>';
