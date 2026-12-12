@@ -63,7 +63,10 @@
       <span id="projMatch" style="font-size:12px;color:var(--text-muted)" aria-live="polite"></span>
       <label style="font-size:12px;color:var(--text-muted);display:inline-flex;gap:4px;align-items:center"><input type="checkbox" id="projShowArchived"> Show archived</label>
     </div>
-    <button type="button" class="proj-new" onclick="createProjectUIPage()">+ New project</button>
+    <span style="display:flex;gap:8px;align-items:center">
+      <button type="button" class="proj-btn" id="projBulkArchiveBtn" style="display:none">🗄 Archive selected</button>
+      <button type="button" class="proj-new" onclick="createProjectUIPage()">+ New project</button>
+    </span>
   </div>
   <div id="projectsGrid"><div class="proj-empty">Loading projects…</div></div>
 </div>
@@ -107,7 +110,10 @@ async function loadProjectsPage() {
   window._projById = {};
   projects.forEach(p => { window._projById[p.id] = p; });
   if (!projects.length) {
-    grid.innerHTML = '<div class="proj-empty">No projects yet. Create one to group chats, files and schedules.</div>';
+    grid.innerHTML = '<div class="proj-empty">No projects yet. Start from a template or create a blank one.<div style="display:flex;gap:8px;justify-content:center;margin-top:12px;flex-wrap:wrap">' +
+      '<button type="button" class="proj-btn" onclick="createProjectFromTemplate(\'research\')">Research sprint</button>' +
+      '<button type="button" class="proj-btn" onclick="createProjectFromTemplate(\'client\')">Client operations</button>' +
+      '<button type="button" class="proj-btn" onclick="createProjectFromTemplate(\'rfp\')">RFP pursuit</button></div></div>';
     return;
   }
   grid.innerHTML = '';
@@ -129,6 +135,7 @@ async function loadProjectsPage() {
       '</div>' +
       '<div class="proj-actions">' +
         '<a class="proj-btn primary" href="/?project=' + p.id + '">Open in chat</a>' +
+        '<label style="display:inline-flex;gap:4px;align-items:center;font-size:12px;color:var(--text-muted)"><input type="checkbox" class="proj-select" data-selproj="' + p.id + '"> select</label>' +
         '<button type="button" class="proj-btn" onclick="toggleEdit(\'' + p.id + '\')">Edit</button>' +
         '<button type="button" class="proj-btn" onclick="duplicateProjectPage(\'' + p.id + '\')">Duplicate</button>' +
         '<button type="button" class="proj-btn" onclick="tagProjectPage(\'' + p.id + '\')" title="Tag this project (search matches tags too)">🏷 Tag</button>' +
@@ -270,6 +277,21 @@ function tagProjectPage(projectId) {
   applyProjFilter();
 }
 document.getElementById('projShowArchived')?.addEventListener('change', applyProjFilter);
+document.addEventListener('change', e => {
+  if (!e.target.classList || !e.target.classList.contains('proj-select')) return;
+  const n = document.querySelectorAll('.proj-select:checked').length;
+  const btn = document.getElementById('projBulkArchiveBtn');
+  btn.style.display = n ? '' : 'none';
+  btn.textContent = '🗄 Archive selected (' + n + ')';
+});
+document.getElementById('projBulkArchiveBtn')?.addEventListener('click', () => {
+  const ids = [...document.querySelectorAll('.proj-select:checked')].map(cb => cb.dataset.selproj);
+  if (!ids.length) return;
+  _archivedProjs = [...new Set([..._archivedProjs, ...ids])];
+  localStorage.setItem('thuon_archived_projects', JSON.stringify(_archivedProjs));
+  applyProjFilter();
+  showToast(ids.length + ' project(s) archived', '🗄');
+});
 document.addEventListener('keydown', e => {
   if (e.key === 'n' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName || '')) createProjectUIPage();
 });
@@ -304,6 +326,12 @@ async function deleteProjectPage(projectId) {
   await _j('/api/chat/projects/' + projectId + '/delete', _post({}));
   showToast('Project deleted', '✓');
   await loadProjectsPage();
+}
+async function createProjectFromTemplate(key) {
+  const p = await _j('/api/chat/projects', _post({ name: key[0].toUpperCase() + key.slice(1) + ' project', instructions: _PROJ_TEMPLATES[key] || '' }));
+  showToast('Template project created', '✓');
+  await loadProjectsPage();
+  toggleEdit(p.id);
 }
 async function createProjectUIPage() {
   const p = await _j('/api/chat/projects', _post({ name: 'Untitled project' }));

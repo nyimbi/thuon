@@ -242,6 +242,7 @@
         </p>
         {% endif %}
       </div>
+      <p style="font-size:11.5px;color:var(--text-muted);margin:0 0 10px">Safe to close mid-run and resume below — inputs are restored from this browser, and checkpoints let a failed run resume from the last good step.</p>
       <div class="pipe-form-footer">
         <button type="submit" class="pipe-run-btn" id="pipeRunBtn">
           <span class="pipe-spinner" id="pipeSpinner"></span>
@@ -394,6 +395,17 @@ try {
 
 document.getElementById('pipeForm').addEventListener('submit', async function(e) {
   e.preventDefault();
+  const _missing = [];
+  this.querySelectorAll('[required]').forEach(el => {
+    el.style.borderColor = '';
+    if (!String(el.value || '').trim()) { _missing.push(el.getAttribute('name') || 'input'); el.style.borderColor = 'var(--red)'; }
+  });
+  if (_missing.length) {
+    showToast('Missing required inputs: ' + _missing.join(', '), '⚠️');
+    const f0 = this.querySelector('[style*="--red"]');
+    if (f0) f0.focus();
+    return;
+  }
 
   const fd      = new FormData(this);
   const payload = Object.fromEntries(fd.entries());
@@ -473,6 +485,26 @@ document.getElementById('pipeForm').addEventListener('submit', async function(e)
     } else {
       // Mark all steps done
       STEPS.forEach((s, i) => setStepState(i, 'done', '✓'));
+      if (data.steps && typeof data.steps === 'object') {
+        STEPS.forEach((s, i) => {
+          const rowEl = document.getElementById('step-' + i);
+          if (!rowEl || rowEl.querySelector('.pipe-step-output')) return;
+          const key = Object.keys(data.steps).find(k => k === s.name || k === String(s.name).replace(/_/g, '-'));
+          if (!key) return;
+          const det = document.createElement('details');
+          det.className = 'pipe-step-output';
+          det.style.cssText = 'margin-top:6px;font-size:11px';
+          const payload = JSON.stringify(data.steps[key], null, 2);
+          det.innerHTML = '<summary style="cursor:pointer;color:var(--accent);font-weight:600">Step output</summary>' +
+            '<pre style="overflow:auto;max-height:240px;background:var(--bg-elevated);border:1px solid var(--border);border-radius:6px;padding:8px"></pre>' +
+            '<button type="button" class="t-btn t-btn-ghost" style="font-size:11px;padding:3px 9px;margin-top:4px">Copy step output</button>';
+          det.querySelector('pre').textContent = payload.slice(0, 6000);
+          det.querySelector('button').addEventListener('click', () => {
+            navigator.clipboard.writeText(payload).then(() => showToast('Step output copied', '✓'));
+          });
+          rowEl.querySelector('.pipe-step-info').appendChild(det);
+        });
+      }
       const savedNote = data.artifact_id ? '<p style="color:var(--green);font-size:12.5px;margin:0 0 10px">✓ Saved to your current project artifacts.</p>' : '';
       setPipeStatus('done', `Done in ${elapsed}s`);
       document.getElementById('pipeCopyBtn').style.display = 'flex';

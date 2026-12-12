@@ -453,8 +453,15 @@ function renderInspector() {
   _noteEl.value = node.note || '';
   _noteEl.addEventListener('change', () => { node.note = _noteEl.value; showToast('Note saved on node', '✓'); });
   if (window._capLastRun && window._capLastRun[node.capability]) {
+    const series = (window._capRunSeries && window._capRunSeries[node.capability]) || [];
+    const blocks = '▁▂▃▄▅▆▇█';
+    const spark = series.length ? series.slice(-12).map(v => {
+      const mx = Math.max(...series, 0.01);
+      return blocks[Math.min(blocks.length - 1, Math.floor((v / mx) * (blocks.length - 1)))];
+    }).join('') : '';
     _noteWrap.querySelector('#nodeLastRun').textContent =
-      'Last run globally: ' + new Date(window._capLastRun[node.capability] * 1000).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+      'Last run globally: ' + new Date(window._capLastRun[node.capability] * 1000).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) +
+      (spark ? ' · elapsed ' + spark + ' (oldest→newest)' : '');
   }
 }
 
@@ -853,9 +860,14 @@ document.getElementById('wfTemplateSelect')?.addEventListener('change', e => {
   else if (e.target.value === 'research') _applyChain([['deep_researcher', 'Deep research'], ['research_assistant', 'Synthesize']], 'Research pack');
   e.target.value = '';
 });
-fetch('/api/capability-runs?limit=100').then(r => r.json()).then(d => {
+fetch('/api/capability-runs?limit=200').then(r => r.json()).then(d => {
   window._capLastRun = {};
-  (d.runs || []).forEach(r => { if (!window._capLastRun[r.capability]) window._capLastRun[r.capability] = r.created_at; });
+  window._capRunSeries = {};
+  (d.runs || []).forEach(r => {
+    if (!window._capLastRun[r.capability]) window._capLastRun[r.capability] = r.created_at;
+    (window._capRunSeries[r.capability] = window._capRunSeries[r.capability] || []).push(r.elapsed || 0);
+  });
+  Object.values(window._capRunSeries).forEach(s => s.reverse());
 }).catch(() => {});
 
 document.getElementById('wfTemplate')?.addEventListener('click', () => {

@@ -408,6 +408,51 @@ def test_health_includes_uptime_and_login_backoff_shape():
     assert "'outcome'" in src  # RFP outcome phase
 
 
+def test_eleventh_tranche_affordances():
+    base = _tpl('base.html')
+    for marker in ('thuonSetDensity', 'data-theme="dark"', 'thuon_theme'):
+        assert marker in base, marker
+    caps = _tpl('capabilities.html')
+    for marker in ('capsDensityBtn', 'tier-badge', 'model_tier'):
+        assert marker in caps, marker
+    cap = _tpl('capability.html')
+    assert '{{ model_tier }} tier' in cap
+    wf = _tpl('workflow.html')
+    for marker in ('_capRunSeries', 'wfAddNote'):
+        assert marker in wf, marker
+    pipes = _tpl('pipelines.html')
+    for marker in ('pipeCatChips', 'pipePreviewModal', 'pipePreviewRun'):
+        assert marker in pipes, marker
+    pipe = _tpl('pipeline_run.html')
+    for marker in ('pipe-step-output', 'Copy step output', 'Safe to close mid-run'):
+        assert marker in pipe, marker
+    term = _tpl('terminals.html')
+    for marker in ('termMute', '_isMuted', 'thuon_muted_terms'):
+        assert marker in term, marker
+    proj = _tpl('projects.html')
+    for marker in ('createProjectFromTemplate', 'projBulkArchiveBtn', 'data-latest-art'):
+        assert marker in proj, marker
+    cal = _tpl('calendar.html')
+    for marker in ('ev-recurrence', 'add the first one'):
+        assert marker in cal, marker
+    crm = _tpl('crm.html')
+    for marker in ('dProject', 'crmExportSelBtn', 'crm-select'):
+        assert marker in crm, marker
+    mem = _tpl('memory.html')
+    for marker in ('editBtn', 'Run consolidation?', 'Prefers metric units'):
+        assert marker in mem, marker
+    rfp = _tpl('rfp_detail.html')
+    assert 'rfpNotes' in rfp and 'thuon_rfp_notes_' in rfp
+    rfps = _tpl('rfps.html')
+    for marker in ('rfpRetryBtn', 'rfpEmptyBanner', 'rfpBulkArchiveBtn'):
+        assert marker in rfps, marker
+    blog = _tpl('content_blog.html')
+    for marker in ('blogChecklist', 'blogWordCount', 'bl-seo'):
+        assert marker in blog, marker
+    kb = _tpl('company_settings.html')
+    assert "e.key.toLowerCase() === 's'" in kb
+
+
 def test_audit_lists_at_least_20_affordances_per_screen():
     doc = (ROOT / 'docs' / 'plans' / 'ux-affordances.md').read_text()
     sections = re.split(r'\n## ', doc)[1:]

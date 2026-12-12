@@ -35,6 +35,12 @@
   display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
 }
 .cap-card .cap-card-cat { margin-top: 8px; }
+.caps-grid.list-density { grid-template-columns: 1fr; }
+.caps-grid.list-density .cap-card p { -webkit-line-clamp: 1; }
+.caps-grid.list-density .cap-card { padding: 8px 12px; }
+.tier-badge { font-size: 10px; font-weight: 650; border-radius: 9px; padding: 1px 7px; border: 1px solid var(--border-mid); color: var(--text-muted); margin-left: 6px; }
+.tier-badge.fast { color: var(--green); border-color: var(--green); }
+.tier-badge.frontier { color: var(--accent); border-color: var(--accent); }
 {% endblock %}
 
 {% block content %}
@@ -55,6 +61,7 @@
   </label>
   <button type="button" class="t-btn t-btn-secondary" id="capsPinnedOnly" aria-pressed="false" title="Show only pinned capabilities" style="margin-bottom:12px">★ Pinned only</button>
   <a class="t-btn t-btn-secondary" href="/?q=Which Thuon capability should I use for what I am trying to do? Ask me a couple of questions, then recommend the best capability (or say none fits)." style="text-decoration:none;margin-bottom:12px">✦ Ask chat to pick</a>
+  <button type="button" class="t-btn t-btn-secondary" id="capsDensityBtn" aria-pressed="false" title="Toggle compact list density" style="margin-bottom:12px">☰ List</button>
   <div id="capsNoMatch" style="display:none;padding:28px;text-align:center;color:var(--text-muted);border:1px dashed var(--border-bright);border-radius:var(--r-lg);margin-bottom:24px">
     No capabilities match — <button type="button" class="inter-link" id="capsNoMatchClear" style="background:none;border:none;cursor:pointer;font:inherit;color:var(--accent);font-weight:600">clear the search</button>
   </div>
@@ -224,6 +231,26 @@ document.getElementById('capsGroups')?.addEventListener('keydown', e => {
   if (target) target.focus();
 });
 document.querySelectorAll('#capsGroups .cap-card-link').forEach(a => a.setAttribute('tabindex', '0'));
+document.getElementById('capsDensityBtn')?.addEventListener('click', e => {
+  const on = e.currentTarget.getAttribute('aria-pressed') !== 'true';
+  e.currentTarget.setAttribute('aria-pressed', on ? 'true' : 'false');
+  e.currentTarget.style.borderColor = on ? 'var(--accent)' : '';
+  e.currentTarget.style.color = on ? 'var(--accent)' : '';
+  document.querySelectorAll('.caps-grid').forEach(g => g.classList.toggle('list-density', on));
+});
+fetch('/api/capabilities').then(r => r.json()).then(d => {
+  document.querySelectorAll('#capsGroups .cap-card').forEach(card => {
+    const info = d[card.dataset.cap];
+    const tier = info && info.model_tier;
+    if (tier && tier !== 'standard') {
+      const badge = document.createElement('span');
+      badge.className = 'tier-badge ' + tier;
+      badge.textContent = tier;
+      const cat = card.querySelector('.cap-card-cat');
+      if (cat) cat.appendChild(badge);
+    }
+  });
+}).catch(() => {});
 document.getElementById('capsPinnedOnly')?.addEventListener('click', e => {
   const on = e.currentTarget.getAttribute('aria-pressed') !== 'true';
   e.currentTarget.setAttribute('aria-pressed', on ? 'true' : 'false');

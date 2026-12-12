@@ -38,6 +38,7 @@
   </div>
   <button class="cancel-btn" id="crmSortBtn" title="Sort cards A–Z by name">⇅ A–Z</button>
   <button class="cancel-btn" id="crmExportBtn" title="Download contacts as CSV">Export CSV</button>
+  <button class="cancel-btn" id="crmExportSelBtn" title="Export only ticked contacts" style="display:none">Export selected</button>
   <button class="add-btn" onclick="openModal()">+ Add Contact</button>
 </div>
 
@@ -53,6 +54,7 @@
     {% if c.phone %}<div class="crm-card-email">{{ c.phone }}</div>{% endif %}
     {% if c.notes %}<div style="font-size:11.5px;color:var(--text-muted);margin-top:6px;line-height:1.45">{{ c.notes[:140] }}{% if c.notes|length > 140 %}…{% endif %}</div>{% endif %}
     <div class="crm-touch" data-ts="{{ last_touch.get(c.id) or 0 }}" style="font-size:11.5px;margin-top:6px"></div>
+    <label style="display:inline-flex;gap:5px;align-items:center;font-size:11.5px;color:var(--text-muted);margin-right:auto"><input type="checkbox" class="crm-select" data-sel="{{ c.id }}"> select</label>
     <div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap">
       {% if c.email %}<a class="cancel-btn" style="text-decoration:none;padding:4px 10px;font-size:12px" href="mailto:{{ c.email }}">Email</a>
       <button type="button" class="cancel-btn crm-copy" data-copy="{{ c.email }}" style="padding:4px 10px;font-size:12px">Copy email</button>{% endif %}
@@ -74,6 +76,7 @@
     <label>Role</label><input id="dRole" type="text">
     <label>Organisation</label><input id="dOrg" type="text">
     <label>Notes</label><textarea id="dEditNotes" rows="2"></textarea>
+    <label>Also tag with project (appended to notes on save)</label><select id="dProject"><option value="">— none —</option></select>
     <div class="modal-actions" style="justify-content:flex-start;margin:4px 0 14px">
       <button class="cancel-btn" id="dSaveBtn">Save changes</button>
     </div>
@@ -180,6 +183,35 @@ document.getElementById('crmGrid')?.addEventListener('click', async e => {
     document.getElementById('dName').dataset.fullname = c.name || '';
   } catch (err) { document.getElementById('dBody').textContent = 'Could not load contact.'; }
 });
+fetch('/api/chat/projects').then(r => r.json()).then(d => {
+  const sel = document.getElementById('dProject');
+  if (sel) (d.projects || []).forEach(p => {
+    const o = document.createElement('option');
+    o.value = p.name; o.textContent = p.name;
+    sel.appendChild(o);
+  });
+}).catch(() => {});
+document.addEventListener('change', e => {
+  if (!e.target.classList || !e.target.classList.contains('crm-select')) return;
+  const n = document.querySelectorAll('.crm-select:checked').length;
+  const btn = document.getElementById('crmExportSelBtn');
+  btn.style.display = n ? '' : 'none';
+  btn.textContent = 'Export selected (' + n + ')';
+});
+document.getElementById('crmExportSelBtn')?.addEventListener('click', () => {
+  const rows = [['name', 'email', 'phone', 'org', 'role']];
+  document.querySelectorAll('.crm-select:checked').forEach(cb => {
+    const c = cb.closest('.crm-card');
+    if (c) rows.push([c.dataset.name || '', c.dataset.email || '', c.dataset.phone || '', c.dataset.org || '', c.dataset.role || '']);
+  });
+  const esc = v => '"' + String(v).replace(/"/g, '""') + '"';
+  const csv = rows.map(r => r.map(esc).join(',')).join('\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+  a.download = 'thuon-contacts-selected.csv'; a.click();
+  URL.revokeObjectURL(a.href);
+  showToast('Exported ' + (rows.length - 1) + ' selected contact(s)', '✓');
+});
 document.getElementById('dSaveBtn')?.addEventListener('click', async () => {
   if (!_detailId) return;
   const nameEl = document.getElementById('dName');
@@ -189,7 +221,7 @@ document.getElementById('dSaveBtn')?.addEventListener('click', async () => {
     phone: document.getElementById('dPhone').value.trim(),
     role: document.getElementById('dRole').value.trim(),
     org_name: document.getElementById('dOrg').value.trim(),
-    notes: document.getElementById('dEditNotes').value.trim(),
+    notes: document.getElementById('dEditNotes').value.trim() + (document.getElementById('dProject').value ? '\n[Project: ' + document.getElementById('dProject').value + ']' : ''),
   };
   const r = await fetch('/api/crm/contacts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   if (r.ok) { showToast('Contact updated', '✓'); setTimeout(() => location.reload(), 400); }

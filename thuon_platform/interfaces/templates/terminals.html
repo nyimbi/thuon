@@ -30,6 +30,8 @@
 .term-dot.done { background: var(--green); opacity: .75; }
 .term-dot.dead, .term-dot.killed { background: var(--red); opacity: .55; }
 .term-item.attention { border-color: var(--red); }
+.term-item.muted { opacity: .5; }
+.term-item.muted.attention { border-color: var(--border-mid); }
 body.attn-focus .term-item:not(.attention):not(.active) { opacity: .42; }
 .term-item.deleted { opacity: .65; }
 .term-pin { color: var(--accent); font-size: 10px; }
@@ -313,6 +315,7 @@ body.attn-focus .term-item:not(.attention):not(.active) { opacity: .42; }
         <span style="flex:1"></span>
         <button type="button" class="t-btn t-btn-secondary" id="termRename" title="Rename session">✎ Rename</button>
         <button type="button" class="t-btn t-btn-secondary" id="termPin" title="Pin to top of list">Pin</button>
+        <button type="button" class="t-btn t-btn-secondary" id="termMute" aria-pressed="false" title="Mute attention alerts for this session on this device">🔕 Mute</button>
         <button type="button" class="t-btn t-btn-secondary" id="termArchive" title="Archive (hide from main list)">Archive</button>
         <button type="button" class="t-btn t-btn-secondary" id="termRestart" title="Kill and resume with the recorded resume command">Restart</button>
         <button type="button" class="t-btn t-btn-secondary" id="termInterrupt" title="Send Ctrl-C">⌃C Interrupt</button>
@@ -638,6 +641,8 @@ const _compare = new Set();
 const _readonly = new URLSearchParams(location.search).get('readonly') === '1' || location.pathname.startsWith('/terminals/share/');
 const _urlSession = new URLSearchParams(location.search).get('session') || (location.pathname.startsWith('/terminals/share/') ? location.pathname.split('/').pop() : null);
 const _ATTN = ['waiting', 'error', 'stalled', 'looping'];
+function _mutedTerms() { try { return JSON.parse(localStorage.getItem('thuon_muted_terms') || '[]'); } catch (e) { return []; } }
+function _isMuted(id) { return _mutedTerms().includes(id); }
 
 const listEl = document.getElementById('termListItems');
 const screenEl = document.getElementById('termScreen');
@@ -689,7 +694,7 @@ function _listQuery() {
   return qs ? '?' + qs : '';
 }
 function _updateBadges() {
-  const waiting = _sessions.filter(s => _ATTN.includes(s.state) && !s.deleted_at).length;
+  const waiting = _sessions.filter(s => _ATTN.includes(s.state) && !s.deleted_at && !_isMuted(s.id)).length;
   const running = _sessions.filter(s => s.state === 'running' && !s.deleted_at).length;
   const badge = document.getElementById('termBadge');
   badge.textContent = waiting ? ('⚠ ' + waiting + ' need attention') : '';
@@ -764,7 +769,7 @@ function renderList() {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'term-item' + (s.id === _selected ? ' active' : '') +
-      (_ATTN.includes(s.state) ? ' attention' : '') + (deleted ? ' deleted' : '');
+      (_ATTN.includes(s.state) && !_isMuted(s.id) ? ' attention' : '') + (deleted ? ' deleted' : '') + (_isMuted(s.id) ? ' muted' : '');
     const pin = (s.pinned === 1 || s.pinned === true) ? ' <span class="term-pin">PINNED</span>' : '';
     const arch = (s.archived === 1 || s.archived === true) ? ' · archived' : '';
     btn.innerHTML = '<span class="term-dot ' + _esc(s.state || '') + '"></span>' +
@@ -801,6 +806,7 @@ function _draftKey() { return 'thuon_term_draft_' + _selected; }
 function _histKey() { return 'thuon_term_hist_' + _selected; }
 function selectSession(id) {
   _selected = id;
+  _syncMuteBtn();
   _lastScreen = '';
   _apLoadedFor = null;
   _lastState = '';
@@ -1315,6 +1321,25 @@ document.getElementById('termRename').addEventListener('click', async () => {
   if (name === null) return;
   try { await _meta({ label: name }); showToast('Renamed', '✓'); } catch (e) { showToast(e.message, '✗'); }
 });
+document.getElementById('termMute')?.addEventListener('click', () => {
+  if (!_selected) return;
+  let m = _mutedTerms();
+  const has = m.includes(_selected);
+  m = has ? m.filter(x => x !== _selected) : [...m, _selected];
+  try { localStorage.setItem('thuon_muted_terms', JSON.stringify(m)); } catch (e) {}
+  _syncMuteBtn();
+  loadSessions();
+  showToast(has ? 'Session unmuted' : 'Session muted on this device — no attention alerts', '🔕');
+});
+function _syncMuteBtn() {
+  const b = document.getElementById('termMute');
+  if (!b || !_selected) return;
+  const muted = _isMuted(_selected);
+  b.textContent = muted ? '🔔 Unmute' : '🔕 Mute';
+  b.setAttribute('aria-pressed', muted ? 'true' : 'false');
+  b.style.borderColor = muted ? 'var(--red)' : '';
+  b.style.color = muted ? 'var(--red)' : '';
+}
 document.getElementById('termPin').addEventListener('click', async () => {
   const pinned = !(_selSession().pinned === 1 || _selSession().pinned === true);
   try { await _meta({ pinned }); } catch (e) { showToast(e.message, '✗'); }

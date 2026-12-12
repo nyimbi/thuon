@@ -156,6 +156,14 @@
     </div>
     {% endif %}
 
+    <div class="rfp-card" style="margin-bottom:16px">
+      <div class="rfp-card-head">Pursuit notes <span style="font-weight:400;color:var(--text-muted);font-size:11px">(this device)</span></div>
+      <div class="rfp-card-body">
+        <textarea id="rfpNotes" rows="4" class="t-input" style="width:100%" placeholder="Team, angles, contacts, deadlines-in-discussion…"></textarea>
+        <div style="font-size:11px;color:var(--text-muted);margin-top:4px" id="rfpNotesStamp">Saved in this browser as you type.</div>
+      </div>
+    </div>
+
     <!-- Quick actions -->
     <div class="rfp-card">
       <div class="rfp-card-head">Run Capability</div>
@@ -217,6 +225,20 @@ document.getElementById('rfpOutcomeBtn')?.addEventListener('click', async () => 
   if (r.ok && !d.error) { showToast('Outcome recorded: ' + outcome, '✓'); setTimeout(() => location.reload(), 600); }
   else showToast(d.error || 'Could not record outcome', '✗');
 });
+(function () {
+  const ta = document.getElementById('rfpNotes');
+  if (!ta) return;
+  const KEY = 'thuon_rfp_notes_{{ record.id }}';
+  try { ta.value = localStorage.getItem(KEY) || ''; } catch (e) {}
+  let timer = null;
+  ta.addEventListener('input', () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      try { localStorage.setItem(KEY, ta.value); } catch (e) {}
+      document.getElementById('rfpNotesStamp').textContent = 'Saved ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    }, 400);
+  });
+})();
 document.getElementById('rfpCalBtn')?.addEventListener('click', async () => {
   const deadline = {{ (record.deadline | string)[:10] | tojson }};
   const title = {{ record.title | tojson }};

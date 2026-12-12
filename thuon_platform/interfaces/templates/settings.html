@@ -115,6 +115,16 @@
       <button type="button" class="t-btn t-btn-secondary" data-scale="1.1">Scale 110%</button>
       <span id="scaleStatus" style="font-size:12.5px;color:var(--text-muted)"></span>
     </div>
+    <div class="set-row" role="group" aria-label="Colour theme" style="margin-top:10px">
+      <button type="button" class="t-btn t-btn-secondary" data-theme-choice="system">System</button>
+      <button type="button" class="t-btn t-btn-secondary" data-theme-choice="light">Light</button>
+      <button type="button" class="t-btn t-btn-secondary" data-theme-choice="dark">Dark</button>
+    </div>
+    <div class="set-row" role="group" aria-label="Interface density" style="margin-top:10px">
+      <button type="button" class="t-btn t-btn-secondary" data-density="comfortable">Comfortable</button>
+      <button type="button" class="t-btn t-btn-secondary" data-density="compact">Compact</button>
+      <span style="font-size:12.5px;color:var(--text-muted)">Density also toggles from ⌘K → “Toggle compact density”.</span>
+    </div>
     <h3 style="font-size:13px;margin:18px 0 6px;color:var(--red)">Danger zone</h3>
     <p class="sec-note">Clear all browser-local Thuon data on this device. This cannot be undone.</p>
     <button type="button" class="t-btn t-btn-danger" id="clearLocalDataBtn">Clear local Thuon data…</button>
@@ -276,6 +286,40 @@ function _syncScaleStatus() {
     b.style.color = on ? 'var(--accent)' : '';
   });
 }
+function _syncThemeBtns() {
+  let v = 'system';
+  try { v = localStorage.getItem('thuon_theme') || 'system'; } catch (e) {}
+  document.querySelectorAll('[data-theme-choice]').forEach(b => {
+    const on = b.dataset.themeChoice === v;
+    b.style.borderColor = on ? 'var(--accent)' : '';
+    b.style.color = on ? 'var(--accent)' : '';
+  });
+}
+document.querySelectorAll('[data-theme-choice]').forEach(b => b.addEventListener('click', () => {
+  const v = b.dataset.themeChoice;
+  try {
+    if (v === 'system') localStorage.removeItem('thuon_theme');
+    else localStorage.setItem('thuon_theme', v);
+  } catch (e) {}
+  if (v === 'system') delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = v;
+  _syncThemeBtns();
+  showToast('Theme: ' + v, '✓');
+}));
+_syncThemeBtns();
+function _syncDensityBtns() {
+  const v = document.documentElement.dataset.density || 'comfortable';
+  document.querySelectorAll('[data-density]').forEach(b => {
+    const on = b.dataset.density === v;
+    b.style.borderColor = on ? 'var(--accent)' : '';
+    b.style.color = on ? 'var(--accent)' : '';
+  });
+}
+document.querySelectorAll('[data-density]').forEach(b => b.addEventListener('click', () => {
+  if (window.thuonSetDensity) window.thuonSetDensity(b.dataset.density);
+  _syncDensityBtns();
+}));
+_syncDensityBtns();
 document.querySelectorAll('[data-scale]').forEach(b => b.addEventListener('click', () => {
   if (window.thuonSetScale) window.thuonSetScale(b.dataset.scale);
   _syncScaleStatus();

@@ -73,6 +73,15 @@
     <button class="t-btn t-btn-primary" id="discover-btn" onclick="discoverRFP()">Ingest &amp; Parse</button>
   </div>
   <div id="discover-status" style="margin-top:10px;font-size:12px;color:var(--text-muted)"></div>
+  <button type="button" class="t-btn t-btn-secondary" id="rfpRetryBtn" style="display:none;margin-top:8px" onclick="discoverRFP()">↻ Retry ingest</button>
+</div>
+
+<div id="rfpEmptyBanner" style="display:none;border:1px dashed var(--border-bright);border-radius:10px;padding:16px 18px;margin-bottom:16px;font-size:13px;color:var(--text-secondary)">
+  No pursuits tracked yet. Add one by <strong>RFP URL or file path</strong> (ingest parses it), or drop a note about where you heard of it — the note becomes context for evaluation.
+</div>
+<div style="display:flex;gap:8px;margin-bottom:12px">
+  <button type="button" class="t-btn t-btn-secondary" id="rfpBulkArchiveBtn" title="Hide Lost / No-Bid cards on this device">🗄 Hide dead pursuits</button>
+  <button type="button" class="t-btn t-btn-secondary" id="rfpShowArchivedBtn" style="display:none">Show hidden</button>
 </div>
 
 <!-- Kanban -->
@@ -191,9 +200,36 @@ async function discoverRFP() {
   } catch (e) {
     showToast(e.message, '✕', 5000);
     status.textContent = 'Error: ' + e.message;
+    document.getElementById('rfpRetryBtn').style.display = '';
   } finally {
     btn.disabled = false; btn.textContent = 'Ingest & Parse';
   }
 }
+
+if (!document.querySelector('.rfp-card')) document.getElementById('rfpEmptyBanner').style.display = '';
+(function () {
+  let hidden = [];
+  try { hidden = JSON.parse(localStorage.getItem('thuon_rfp_hidden') || '[]'); } catch (e) {}
+  const _key = c => (c.querySelector('.rfp-card-title')?.textContent.trim() || '') + '|' + (c.querySelector('.rfp-deadline')?.dataset.deadline || '');
+  function applyHidden() {
+    document.querySelectorAll('.rfp-card').forEach(c => { c.style.display = hidden.includes(_key(c)) ? 'none' : ''; });
+    const b = document.getElementById('rfpShowArchivedBtn');
+    if (b) b.style.display = hidden.length ? '' : 'none';
+  }
+  document.getElementById('rfpBulkArchiveBtn')?.addEventListener('click', () => {
+    const dead = [...document.querySelectorAll('.rfp-card')].filter(c => c.className.includes('status-color-lost') || c.className.includes('status-color-no_bid'));
+    dead.forEach(c => hidden.push(_key(c)));
+    hidden = [...new Set(hidden)];
+    try { localStorage.setItem('thuon_rfp_hidden', JSON.stringify(hidden)); } catch (e) {}
+    applyHidden();
+    showToast(dead.length + ' dead pursuit(s) hidden on this device', '🗄');
+  });
+  document.getElementById('rfpShowArchivedBtn')?.addEventListener('click', () => {
+    hidden = [];
+    try { localStorage.removeItem('thuon_rfp_hidden'); } catch (e) {}
+    applyHidden();
+  });
+  applyHidden();
+})();
 </script>
 {% endblock %}

@@ -152,6 +152,12 @@ async function undoKbSave() {
 try { if (localStorage.getItem('thuon_kb_undo_{{ selected }}') !== null) document.getElementById('kb-undo-btn').style.display = ''; } catch (e) {}
 window._kbLastSaved = document.getElementById('editor')?.value ?? '';
 
+document.addEventListener('keydown', e => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+    const ed = document.getElementById('editor');
+    if (ed && document.activeElement === ed) { e.preventDefault(); saveFile(); }
+  }
+});
 async function saveFile() {
   const content = document.getElementById('editor').value;
   const filename = '{{ selected }}';

@@ -165,6 +165,7 @@
   <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
     <input class="t-input" id="pipeSearch" type="search" placeholder="Search pipelines…  ( / )" aria-label="Search pipelines" style="max-width:260px">
     <button type="button" class="t-btn t-btn-secondary" id="pipeFavOnly" aria-pressed="false">★ Favourites only</button>
+    <span id="pipeCatChips" style="display:flex;gap:6px;flex-wrap:wrap" role="group" aria-label="Filter by category"></span>
     <select class="t-input" id="pipeSort" aria-label="Sort pipelines" style="width:auto;padding:5px 8px;font-size:12px">
       <option value="default">Sort: default</option>
       <option value="name">Name A–Z</option>
@@ -209,6 +210,7 @@
   </div>
 
   <span style="display:flex;gap:8px;flex-wrap:wrap">
+  <button type="button" class="pipe-run-btn pipe-preview" data-pipe-preview="{{ pipe.name }}" style="background:var(--bg-surface);color:var(--accent);cursor:pointer;font-family:inherit" title="Preview steps and parameters">Preview</button>
   <a href="/pipeline/{{ pipe.name }}" class="pipe-run-btn">
     <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
       <polygon points="5 3 19 12 5 21 5 3"/>
@@ -228,6 +230,17 @@
   <div class="pipe-empty-hint">Add YAML files to thuon_platform/data/pipelines/</div>
 </div>
 {% endif %}
+</div>
+
+<div id="pipePreviewModal" style="display:none;position:fixed;inset:0;background:rgba(20,16,12,.45);z-index:900;align-items:center;justify-content:center;padding:24px" role="dialog" aria-modal="true" aria-label="Pipeline preview">
+  <div style="background:var(--bg-surface);border:1px solid var(--border-mid);border-radius:12px;max-width:640px;width:100%;max-height:85vh;overflow-y:auto;padding:20px 22px">
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
+      <strong id="pipePreviewTitle" style="flex:1;font-size:15px"></strong>
+      <button type="button" class="t-btn t-btn-secondary" id="pipePreviewClose">Close</button>
+    </div>
+    <div id="pipePreviewBody" style="font-size:13px"></div>
+    <div style="margin-top:14px;text-align:right"><a class="pipe-run-btn" id="pipePreviewRun" href="#">Run this pipeline →</a></div>
+  </div>
 </div>
 
 <script>
@@ -287,6 +300,87 @@
       showToast('Pipeline scheduled: ' + spec.trim(), '✓');
     } catch (e) { showToast('Schedule failed: ' + e.message, '✗'); }
   }));
+  /* Category chips derived from name/step keywords */
+  const _catRules = [
+    ['content', /blog|social|website|content|seo|writer|outliner/],
+    ['research', /research|deep|market|intel/],
+    ['rfp', /rfp|proposal|bid/],
+    ['leads', /lead|outreach|prospect/],
+  ];
+  function _catOf(card) {
+    const hay = (card.dataset.pipe + ' ' + (card.dataset.search || '')).toLowerCase();
+    for (const [name, rx] of _catRules) if (rx.test(hay)) return name;
+    return 'other';
+  }
+  let _pipeCat = 'all';
+  const _chipWrap = document.getElementById('pipeCatChips');
+  if (_chipWrap) {
+    const mk = (label, val) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 't-btn t-btn-secondary'; b.textContent = label; b.style.cssText = 'font-size:11.5px;padding:4px 10px';
+      if (val === 'all') { b.style.borderColor = 'var(--accent)'; b.style.color = 'var(--accent)'; }
+      b.addEventListener('click', () => {
+        _pipeCat = val;
+        _chipWrap.querySelectorAll('button').forEach(x => { x.style.borderColor = ''; x.style.color = ''; });
+        b.style.borderColor = 'var(--accent)'; b.style.color = 'var(--accent)';
+        apply();
+      });
+      return b;
+    };
+    _chipWrap.appendChild(mk('All', 'all'));
+    _catRules.forEach(([name]) => {
+      if (cards.some(c => _catOf(c) === name)) _chipWrap.appendChild(mk(name[0].toUpperCase() + name.slice(1), name));
+    });
+  }
+  const _applyBase = apply;
+  apply = function () {
+    cards.forEach(c => {
+      if (_pipeCat !== 'all' && _catOf(c) !== _pipeCat) c.dataset.catHide = '1'; else delete c.dataset.catHide;
+    });
+    _applyBase();
+    cards.forEach(c => { if (c.dataset.catHide) c.style.display = 'none'; });
+  };
+  /* Preview modal */
+  const _pm = document.getElementById('pipePreviewModal');
+  document.querySelectorAll('.pipe-preview').forEach(b => b.addEventListener('click', async () => {
+    const name = b.dataset.pipePreview;
+    document.getElementById('pipePreviewTitle').textContent = name.replace(/_/g, ' ');
+    document.getElementById('pipePreviewBody').innerHTML = '<span style="color:var(--text-muted)">Loading…</span>';
+    document.getElementById('pipePreviewRun').href = '/pipeline/' + encodeURIComponent(name);
+    _pm.style.display = 'flex';
+    try {
+      const d = await (await fetch('/api/workflow/' + encodeURIComponent(name))).json();
+      const steps = d.steps || [];
+      document.getElementById('pipePreviewBody').innerHTML = steps.length
+        ? steps.map((s, i) => '<div style="border:1px solid var(--border);border-radius:8px;padding:9px 12px;margin-bottom:8px">' +
+            '<strong>' + (i + 1) + '. ' + _esc(s.label || s.name || '') + '</strong> <span style="color:var(--text-muted)">(' + _esc(s.capability || '') + ')</span>' +
+            '<div style="font-size:12px;color:var(--text-muted);margin-top:3px">params: ' + _esc(Object.keys(s.params || {}).join(', ') || '—') + '</div></div>').join('')
+        : '<span style="color:var(--text-muted)">No steps found in this definition.</span>';
+    } catch (e) {
+      document.getElementById('pipePreviewBody').innerHTML = '<span style="color:var(--red)">Could not load preview: ' + _esc(e.message) + '</span>';
+    }
+  }));
+  document.getElementById('pipePreviewClose')?.addEventListener('click', () => { _pm.style.display = 'none'; });
+  _pm?.addEventListener('click', e => { if (e.target === _pm) _pm.style.display = 'none'; });
+  /* Keyboard: arrows move between cards */
+  document.querySelector('.pipe-grid')?.addEventListener('keydown', e => {
+    if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
+    const link = e.target.closest ? e.target.closest('a.pipe-run-btn') : null;
+    const card = link ? link.closest('.pipe-card') : null;
+    if (!card) return;
+    e.preventDefault();
+    const visible = cards.filter(c => c.style.display !== 'none');
+    const i = visible.indexOf(card);
+    const cols = Math.max(1, Math.round(document.querySelector('.pipe-grid').offsetWidth / Math.max(1, card.offsetWidth)));
+    let j = i;
+    if (e.key === 'ArrowRight') j = i + 1;
+    if (e.key === 'ArrowLeft') j = i - 1;
+    if (e.key === 'ArrowDown') j = i + cols;
+    if (e.key === 'ArrowUp') j = i - cols;
+    const target = visible[j] && visible[j].querySelector('a.pipe-run-btn');
+    if (target) target.focus();
+  });
+  document.querySelectorAll('.pipe-card a.pipe-run-btn, .pipe-card button.pipe-run-btn').forEach(el => el.setAttribute('tabindex', '0'));
   document.getElementById('pipeSort')?.addEventListener('change', e => {
     const mode = e.target.value;
     const grid = document.querySelector('.pipe-grid');

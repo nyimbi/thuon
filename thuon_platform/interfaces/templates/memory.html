@@ -219,6 +219,8 @@ async function searchEpisodes() {
 }
 
 async function consolidate() {
+  const uLines = _factLines('user-editor').length, mLines = _factLines('mem-editor').length;
+  if (!confirm('Run consolidation?\n\nIt will scan recent activity and rewrite USER.md (' + uLines + ' facts) and MEMORY.md (' + mLines + ' facts).\nA snapshot of both is saved first — Undo last consolidation restores it.')) return;
   try {
     localStorage.setItem('thuon_mem_snapshot', JSON.stringify({
       user: document.getElementById('user-editor').value,
@@ -268,7 +270,7 @@ function renderFacts() {
     });
   });
   if (window._factSortAZ) rows.sort((a, b) => a.line.localeCompare(b.line));
-  list.innerHTML = rows.length ? '' : '<div style="font-size:12px;color:var(--text-muted);padding:6px 0">No facts match — facts are the lines in the editors above.</div>';
+  list.innerHTML = rows.length ? '' : '<div style="font-size:12px;color:var(--text-muted);padding:6px 0">No facts match. Try adding one above, e.g. "Prefers metric units" or "Client Acme is on Eastern Time".</div>';
   rows.forEach(r => {
     const div = document.createElement('div');
     div.style.cssText = 'display:flex;gap:10px;align-items:center;font-size:12.5px;border:1px solid var(--border);border-radius:6px;padding:7px 10px';
@@ -289,6 +291,23 @@ function renderFacts() {
       showToast(has ? 'Core pin removed' : 'Pinned as core fact', '📌');
     });
     div.appendChild(pinBtn);
+    const editBtn = document.createElement('button');
+    editBtn.type = 'button'; editBtn.className = 't-btn t-btn-ghost'; editBtn.textContent = '✎';
+    editBtn.title = 'Edit this fact inline';
+    editBtn.addEventListener('click', async () => {
+      const next = prompt('Edit fact:', r.line);
+      if (next === null || !next.trim() || next.trim() === r.line) return;
+      const ed = document.getElementById(r.type === 'user' ? 'user-editor' : 'mem-editor');
+      const lines = ed.value.split('\n');
+      const idx = lines.findIndex(l => l.trim() === r.line);
+      if (idx < 0) { showToast('Fact line not found in editor', '⚠️'); return; }
+      lines[idx] = next.trim();
+      ed.value = lines.join('\n');
+      _updChars();
+      await saveMemory(r.type);
+      renderFacts();
+    });
+    div.appendChild(editBtn);
     const del = document.createElement('button');
     del.type = 'button'; del.className = 't-btn t-btn-ghost'; del.textContent = '✕';
     del.title = 'Delete this fact';

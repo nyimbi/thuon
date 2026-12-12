@@ -2000,19 +2000,28 @@ def create_app() -> Flask:
 			flash(f'Capability "{cap_name}" not found.', 'error')
 			return render_template('index.html', capabilities=CAPABILITY_REGISTRY), 404
 		from datetime import date as _date
-		return render_template('capability.html', cap_name=cap_name, cap_info=CAPABILITY_REGISTRY[cap_name], today=_date.today().isoformat())
+		from core.skill_registry import SkillRegistry as _SR
+
+		_manifest = _SR.get_instance().get(cap_name)
+		_tier = (_manifest.model_tier if _manifest else None) or CAPABILITY_REGISTRY[cap_name].get('model_tier') or 'standard'
+		return render_template('capability.html', cap_name=cap_name, cap_info=CAPABILITY_REGISTRY[cap_name], today=_date.today().isoformat(), model_tier=_tier)
 
 	@app.route('/api/capabilities')
 	def list_capabilities():
-		return jsonify({
-			name: {
+		from core.skill_registry import SkillRegistry
+
+		registry = SkillRegistry.get_instance()
+		out = {}
+		for name, cfg in CAPABILITY_REGISTRY.items():
+			manifest = registry.get(name) if registry is not None else None
+			out[name] = {
 				'description': cfg['description'],
 				'method': cfg['method'],
 				'params': cfg['params'],
 				'endpoint': f'/api/{name}',
+				'model_tier': (manifest.model_tier if manifest else None) or cfg.get('model_tier') or 'standard',
 			}
-			for name, cfg in CAPABILITY_REGISTRY.items()
-		})
+		return jsonify(out)
 
 	@app.route('/api/<cap_name>', methods=['POST'])
 	def run_capability(cap_name):
@@ -3897,6 +3906,15 @@ def create_app() -> Flask:
 					artifact_id = None
 			if artifact_id:
 				out['artifact_id'] = artifact_id
+			try:
+				from core.notification_bus import get_notification_bus
+
+				get_notification_bus().publish(
+					'pipeline_done', f'Pipeline finished: {pipe_name}',
+					body=f'{elapsed}s · {len(step_results) if isinstance(step_results, dict) else "?"} steps',
+					url=f'/pipeline/{pipe_name}')
+			except Exception:
+				pass
 			return jsonify(out)
 		except Exception as exc:
 			return jsonify({'error': str(exc), 'pipeline': pipe_name}), 500
