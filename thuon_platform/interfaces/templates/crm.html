@@ -36,6 +36,8 @@
   <div class="crm-search">
     <input type="text" id="searchInput" placeholder="Search contacts…" oninput="filterContacts(this.value)">
   </div>
+  <button class="cancel-btn" id="crmSortBtn" title="Sort cards A–Z by name">⇅ A–Z</button>
+  <button class="cancel-btn" id="crmExportBtn" title="Download contacts as CSV">Export CSV</button>
   <button class="add-btn" onclick="openModal()">+ Add Contact</button>
 </div>
 
@@ -90,6 +92,27 @@ document.addEventListener('click', async e => {
   if (!btn) return;
   try { await navigator.clipboard.writeText(btn.dataset.copy); showToast('Copied: ' + btn.dataset.copy, '✓'); }
   catch (err) { showToast('Copy failed', '✗'); }
+});
+let _crmAsc = true;
+document.getElementById('crmSortBtn')?.addEventListener('click', () => {
+  _crmAsc = !_crmAsc;
+  const grid = document.getElementById('crmGrid');
+  const cards = [...grid.querySelectorAll('.crm-card')];
+  cards.sort((a, b) => _crmAsc ? a.dataset.name.localeCompare(b.dataset.name) : b.dataset.name.localeCompare(a.dataset.name));
+  cards.forEach(c => grid.appendChild(c));
+});
+document.getElementById('crmExportBtn')?.addEventListener('click', () => {
+  const rows = [['name', 'email', 'phone', 'org', 'role']];
+  document.querySelectorAll('.crm-card').forEach(c => {
+    rows.push([c.dataset.name || '', c.dataset.email || '', c.dataset.phone || '', c.dataset.org || '', c.dataset.role || '']);
+  });
+  const esc = v => '"' + String(v).replace(/"/g, '""') + '"';
+  const csv = rows.map(r => r.map(esc).join(',')).join('\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+  a.download = 'thuon-contacts.csv'; a.click();
+  URL.revokeObjectURL(a.href);
+  showToast('Contacts exported (' + (rows.length - 1) + ')', '✓');
 });
 document.getElementById('searchInput').addEventListener('keydown', e => {
   if (e.key === 'Escape') { e.target.value = ''; filterContacts(''); }

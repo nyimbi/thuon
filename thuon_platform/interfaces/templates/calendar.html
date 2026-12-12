@@ -122,6 +122,7 @@
 
     <div class="upcoming-section">
       <div class="upcoming-head">📅 Next 30 Days</div>
+      <input class="t-input" id="calSearch" type="search" placeholder="Filter events…  ( / )" aria-label="Filter events" style="width:100%;margin-bottom:10px" />
       <div class="upcoming-body">
         {% for ev in upcoming %}
         {% set days_until = (ev.date | todelta) %}
@@ -272,5 +273,17 @@ async function syncRfp() {
 }
 
 renderCalendar(_year, _month);
+const _cs = document.getElementById('calSearch');
+function applyCalSearch() {
+  const q = (_cs.value || '').trim().toLowerCase();
+  document.querySelectorAll('.event-row').forEach(r => {
+    r.style.display = !q || r.textContent.toLowerCase().includes(q) ? '' : 'none';
+  });
+}
+_cs?.addEventListener('input', applyCalSearch);
+_cs?.addEventListener('keydown', e => { if (e.key === 'Escape') { _cs.value = ''; applyCalSearch(); } });
+document.getElementById('ev-title')?.addEventListener('keydown', e => {
+  if (e.key === 'Enter') addEvent();
+});
 </script>
 {% endblock %}

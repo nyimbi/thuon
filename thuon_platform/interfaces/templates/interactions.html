@@ -41,6 +41,11 @@
       <button type="button" class="inter-btn" data-run-filter="success">Success</button>
       <button type="button" class="inter-btn" data-run-filter="error">Error</button>
     </span>
+    <span role="group" aria-label="Date filter">
+      <button type="button" class="inter-btn" data-age-filter="all" style="border-color:var(--accent);color:var(--accent)">All time</button>
+      <button type="button" class="inter-btn" data-age-filter="today">Today</button>
+      <button type="button" class="inter-btn" data-age-filter="week">This week</button>
+    </span>
     <button type="button" class="inter-btn" id="interRefresh">↻ Refresh</button>
     <button type="button" class="inter-btn" id="interClear" style="display:none">Clear filter</button>
     <span id="interMatch" style="font-size:12px;color:var(--text-muted)" aria-live="polite"></span>
@@ -84,6 +89,7 @@ function _whenCell(ts) {
   return '<span title="' + _esc(_fmtWhen(ts)) + '">' + _rel(ts) + '</span>';
 }
 let _runStatusFilter = 'all';
+let _ageFilter = 'all';
 function applyInterFilter() {
   const q = (document.getElementById('interSearch').value || '').trim().toLowerCase();
   let shown = 0, total = 0;
@@ -91,7 +97,12 @@ function applyInterFilter() {
     total++;
     const stOk = !_runStatusFilter || _runStatusFilter === 'all' || tr.dataset.status === _runStatusFilter || !tr.dataset.status;
     const qOk = !q || tr.textContent.toLowerCase().includes(q);
-    const vis = stOk && qOk;
+    let ageOk = true;
+    if (_ageFilter !== 'all' && tr.dataset.ts) {
+      const age = Date.now() / 1000 - parseFloat(tr.dataset.ts || '0');
+      ageOk = _ageFilter === 'today' ? age < 86400 : age < 86400 * 7;
+    }
+    const vis = stOk && qOk && ageOk;
     tr.style.display = vis ? '' : 'none';
     if (vis) shown++;
   });
@@ -123,12 +134,12 @@ async function loadRuns() {
   if (!runs.length) { wrap.innerHTML = '<div class="inter-empty">No capability runs yet — <a class="inter-link" href="/capabilities">run something from a capability page</a> and it will appear here.</div>'; return; }
   let h = '<div class="inter-table"><table><thead><tr><th>When</th><th>Capability</th><th>Status</th><th>Parameters</th><th></th></tr></thead><tbody>';
   runs.forEach(run => {
-    h += '<tr data-status="' + _esc(run.status || '') + '"><td style="white-space:nowrap;color:var(--text-secondary)">' + _whenCell(run.created_at) + '</td>' +
+    h += '<tr data-status="' + _esc(run.status || '') + '" data-ts="' + (run.created_at || 0) + '"><td style="white-space:nowrap;color:var(--text-secondary)">' + _whenCell(run.created_at) + '</td>' +
       '<td><a class="inter-link" href="/capability/' + _esc(run.capability) + '?run=' + run.id + '">' + _esc(run.capability.replace(/_/g, ' ')) + '</a></td>' +
       '<td><span class="inter-status ' + (run.status === 'success' ? 'ok' : 'err') + '">' + _esc(run.status || '') + '</span></td>' +
       '<td style="color:var(--text-muted)">' + _paramsPreview(run.params) + '</td>' +
       '<td style="white-space:nowrap;text-align:right">' +
-      '<a class="inter-btn" href="/capability/' + _esc(run.capability) + '?run=' + run.id + '">Open</a>' +
+      '<a class="inter-btn" href="/capability/' + _esc(run.capability) + '?run=' + run.id + '">Open &amp; re-run</a>' +
       '<a class="inter-btn" href="/api/capability-runs/' + run.id + '/download">JSON</a>' +
       '<button type="button" class="inter-btn" onclick="copyRunLink(\'' + _esc(run.capability) + '\', \'' + run.id + '\')">Copy link</button>' +
       '<button type="button" class="inter-btn danger" onclick="deleteRun(\'' + run.id + '\')">Delete</button></td></tr>';
@@ -154,7 +165,7 @@ async function loadConvs() {
   if (!convs.length) { wrap.innerHTML = '<div class="inter-empty">No conversations yet — <a class="inter-link" href="/">start one from the home chat</a>.</div>'; return; }
   let h = '<div class="inter-table"><table><thead><tr><th>Updated</th><th>Conversation</th><th>Project</th><th></th></tr></thead><tbody>';
   convs.slice(0, 50).forEach(cv => {
-    h += '<tr><td style="white-space:nowrap;color:var(--text-secondary)">' + _whenCell(cv.updated_at) + '</td>' +
+    h += '<tr data-ts="' + (cv.updated_at || 0) + '"><td style="white-space:nowrap;color:var(--text-secondary)">' + _whenCell(cv.updated_at) + '</td>' +
       '<td><a class="inter-link" href="/?conversation=' + cv.id + '">' + _esc(cv.title || 'New conversation') + '</a></td>' +
       '<td style="color:var(--text-muted)">' + _esc(byId[cv.project_id] || '') + '</td>' +
       '<td style="text-align:right"><a class="inter-btn" href="/?conversation=' + cv.id + '">Resume</a></td></tr>';
@@ -175,7 +186,7 @@ async function loadArts() {
   if (!all.length) { wrap.innerHTML = '<div class="inter-empty">No artifacts yet — pipeline runs, long tool results and saved answers will appear here.</div>'; return; }
   let h = '<div class="inter-table"><table><thead><tr><th>When</th><th>Artifact</th><th>Kind</th><th>Project</th><th></th></tr></thead><tbody>';
   all.slice(0, 50).forEach(a => {
-    h += '<tr><td style="white-space:nowrap;color:var(--text-secondary)">' + _whenCell(a.created_at) + '</td>' +
+    h += '<tr data-ts="' + (a.created_at || 0) + '"><td style="white-space:nowrap;color:var(--text-secondary)">' + _whenCell(a.created_at) + '</td>' +
       '<td>' + _esc(a.title) + '</td>' +
       '<td style="color:var(--text-muted)">' + _esc(a.kind || '') + '</td>' +
       '<td style="color:var(--text-muted)">' + _esc(a._project_name || '') + '</td>' +
@@ -206,6 +217,11 @@ document.getElementById('interClear').addEventListener('click', () => {
   document.querySelectorAll('[data-run-filter]').forEach(b => { b.style.borderColor = b.dataset.runFilter === 'all' ? 'var(--accent)' : ''; b.style.color = b.dataset.runFilter === 'all' ? 'var(--accent)' : ''; });
   applyInterFilter();
 });
+document.querySelectorAll('[data-age-filter]').forEach(btn => btn.addEventListener('click', () => {
+  _ageFilter = btn.dataset.ageFilter;
+  document.querySelectorAll('[data-age-filter]').forEach(b => { const on = b === btn; b.style.borderColor = on ? 'var(--accent)' : ''; b.style.color = on ? 'var(--accent)' : ''; });
+  applyInterFilter();
+}));
 document.querySelectorAll('[data-run-filter]').forEach(btn => btn.addEventListener('click', () => {
   _runStatusFilter = btn.dataset.runFilter;
   document.querySelectorAll('[data-run-filter]').forEach(b => { const on = b === btn; b.style.borderColor = on ? 'var(--accent)' : ''; b.style.color = on ? 'var(--accent)' : ''; });

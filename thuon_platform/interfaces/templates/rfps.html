@@ -51,9 +51,12 @@
     <h1>RFP Tracker</h1>
     <p class="rfp-header-sub">Discover, evaluate, and respond to opportunities end-to-end</p>
   </div>
-  <button class="t-btn t-btn-primary" onclick="document.getElementById('add-rfp').scrollIntoView({behavior:'smooth'})">
-    + Add RFP
-  </button>
+  <div style="display:flex;gap:8px;align-items:center">
+    <input class="t-input" id="rfpSearch" type="search" placeholder="Filter pursuits…  ( / )" aria-label="Filter RFPs" style="width:210px" />
+    <button class="t-btn t-btn-primary" onclick="document.getElementById('add-rfp').scrollIntoView({behavior:'smooth'})">
+      + Add RFP
+    </button>
+  </div>
 </div>
 
 <!-- Quick-add form -->
@@ -97,7 +100,7 @@
         {% elif r.bid_recommendation == 'no_bid' %}<span class="rfp-badge no-bid">no-bid</span>
         {% endif %}
         {% if r.bid_score is not none %}<span class="rfp-badge score">{{ r.bid_score|int }}%</span>{% endif %}
-        {% if r.deadline %}<span class="rfp-badge">{{ r.deadline[:10] }}</span>{% endif %}
+        {% if r.deadline %}<span class="rfp-badge rfp-deadline" data-deadline="{{ r.deadline[:10] }}">{{ r.deadline[:10] }}</span>{% endif %}
       </div>
     </a>
     {% else %}
@@ -111,6 +114,32 @@
 
 {% block scripts %}
 <script>
+function _rfpCountdowns() {
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  document.querySelectorAll('.rfp-deadline').forEach(el => {
+    const d = new Date(el.dataset.deadline + 'T00:00:00');
+    if (isNaN(d)) return;
+    const days = Math.round((d - today) / 86400000);
+    if (days < 0) { el.textContent += ' · overdue'; el.style.color = 'var(--red)'; el.style.borderColor = 'var(--red)'; }
+    else if (days === 0) { el.textContent += ' · due today'; el.style.color = 'var(--red)'; el.style.borderColor = 'var(--red)'; }
+    else if (days <= 7) { el.textContent += ' · in ' + days + 'd'; el.style.color = '#b8860b'; el.style.borderColor = '#b8860b'; }
+    else el.textContent += ' · in ' + days + 'd';
+  });
+}
+_rfpCountdowns();
+const _rs = document.getElementById('rfpSearch');
+function applyRfpFilter() {
+  const q = (_rs.value || '').trim().toLowerCase();
+  document.querySelectorAll('.rfp-card').forEach(c => {
+    c.style.display = !q || c.textContent.toLowerCase().includes(q) ? '' : 'none';
+  });
+}
+_rs?.addEventListener('input', applyRfpFilter);
+_rs?.addEventListener('keydown', e => { if (e.key === 'Escape') { _rs.value = ''; applyRfpFilter(); } });
+document.getElementById('rfp-source')?.addEventListener('keydown', e => {
+  if (e.key === 'Enter') discoverRFP();
+});
+
 async function discoverRFP() {
   const src = document.getElementById('rfp-source').value.trim();
   if (!src) { showToast('Enter an RFP source URL or path', '⚠️'); return; }

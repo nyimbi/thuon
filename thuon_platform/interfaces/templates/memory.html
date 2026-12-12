@@ -68,7 +68,7 @@
       <textarea id="user-editor" spellcheck="false">{{ user_content }}</textarea>
     </div>
     <div class="mem-card-foot">
-      <span class="save-indicator" id="user-saved">✓ Saved</span>
+      <span class="save-indicator" id="user-saved">✓ Saved</span> <span id="user-chars" style="font-size:11px;color:var(--text-muted)"></span>
       <div class="quick-add">
         <input class="t-input" id="user-fact" placeholder="Add a fact…" style="font-size:12px" />
         <button class="t-btn t-btn-ghost" onclick="addUserFact()">Add</button>
@@ -89,7 +89,7 @@
       <textarea id="mem-editor" spellcheck="false">{{ mem_content }}</textarea>
     </div>
     <div class="mem-card-foot">
-      <span class="save-indicator" id="mem-saved">✓ Saved</span>
+      <span class="save-indicator" id="mem-saved">✓ Saved</span> <span id="mem-chars" style="font-size:11px;color:var(--text-muted)"></span>
       <div class="quick-add">
         <input class="t-input" id="mem-fact" placeholder="Add a fact…" style="font-size:12px" />
         <button class="t-btn t-btn-ghost" onclick="addMemFact()">Add</button>
@@ -220,6 +220,14 @@ document.getElementById('user-fact')?.addEventListener('keydown', e => {
 document.getElementById('mem-fact')?.addEventListener('keydown', e => {
   if (e.key === 'Enter') addMemFact();
 });
+function _updChars() {
+  const u = document.getElementById('user-editor'), m = document.getElementById('mem-editor');
+  if (u) document.getElementById('user-chars').textContent = u.value.length + ' chars';
+  if (m) document.getElementById('mem-chars').textContent = m.value.length + ' chars';
+}
+document.getElementById('user-editor')?.addEventListener('input', _updChars);
+document.getElementById('mem-editor')?.addEventListener('input', _updChars);
+_updChars();
 document.addEventListener('keydown', e => {
   if ((e.metaKey || e.ctrlKey) && e.key === 's') {
     e.preventDefault();

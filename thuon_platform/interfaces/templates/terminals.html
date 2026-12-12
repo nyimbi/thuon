@@ -30,6 +30,7 @@
 .term-dot.done { background: var(--green); opacity: .75; }
 .term-dot.dead, .term-dot.killed { background: var(--red); opacity: .55; }
 .term-item.attention { border-color: var(--red); }
+body.attn-focus .term-item:not(.attention):not(.active) { opacity: .42; }
 .term-item.deleted { opacity: .65; }
 .term-pin { color: var(--accent); font-size: 10px; }
 .term-item-name { font-size: 13px; font-weight: 650; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -204,6 +205,7 @@
     <span class="term-attn-count" id="termCounts"></span>
     <span style="flex:1"></span>
     <button type="button" class="t-btn t-btn-secondary" id="apPauseAll" aria-pressed="false" title="Stop all autopilot sends across sessions (monitoring and logging continue)">⏸ Pause all autopilot</button>
+    <button type="button" class="t-btn t-btn-secondary" id="attnFocusBtn" aria-pressed="false" title="Dim everything except sessions needing attention">◎ Attention focus</button>
     <button type="button" class="t-btn t-btn-secondary" id="termRefresh">↻ Refresh</button>
     <button type="button" class="t-btn t-btn-primary" id="termNewToggle">+ New session</button>
   </div>
@@ -2271,5 +2273,23 @@ document.getElementById('nfCreate').addEventListener('click', async () => {
 })();
 
 loadSessions();
+
+/* Attention focus + Alt+↑/↓ session cycling */
+document.getElementById('attnFocusBtn')?.addEventListener('click', e => {
+  const on = document.body.classList.toggle('attn-focus');
+  e.currentTarget.setAttribute('aria-pressed', on ? 'true' : 'false');
+  e.currentTarget.style.borderColor = on ? 'var(--red)' : '';
+  e.currentTarget.style.color = on ? 'var(--red)' : '';
+  showToast(on ? 'Attention focus on — idle panes dimmed' : 'Attention focus off', '◎');
+});
+document.addEventListener('keydown', e => {
+  if (!e.altKey || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return;
+  const list = _sessions.filter(s => !s.deleted_at);
+  if (!list.length) return;
+  e.preventDefault();
+  const i = list.findIndex(s => s.id === _selected);
+  const n = e.key === 'ArrowDown' ? (i + 1) % list.length : (i - 1 + list.length) % list.length;
+  selectSession(list[n].id);
+});
 </script>
 {% endblock %}

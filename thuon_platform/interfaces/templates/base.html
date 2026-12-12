@@ -2003,7 +2003,7 @@ window.ThuonShare = (function () {
     ['Show keyboard shortcuts', () => openKeys()],
     ['Toggle sidebar', () => { const b = document.getElementById('sbToggleBtn'); if (b) b.click(); }],
   ];
-  let items = [], sel = 0, caps = null;
+  let items = [], sel = 0, caps = null, convs = null;
   const backdrop = document.getElementById('cmdkBackdrop');
   const input = document.getElementById('cmdkInput');
   const list = document.getElementById('cmdkList');
@@ -2028,6 +2028,10 @@ window.ThuonShare = (function () {
       const info = caps[name] || {};
       if (match(name.replace(/_/g, ' ') + ' ' + (info.description || ''))) out.push({ label: name.replace(/_/g, ' '), kind: 'capability', run: () => { location.href = '/capability/' + name; } });
     });
+    if (convs) convs.forEach(cv => {
+      const label = cv.title || 'Untitled conversation';
+      if (match(label)) out.push({ label, kind: 'chat', run: () => { location.href = '/?conversation=' + cv.id; } });
+    });
     ACTIONS.forEach(([label, fn]) => { if (match(label)) out.push({ label, kind: 'action', run: fn }); });
     return out.slice(0, 40);
   }
@@ -2046,6 +2050,7 @@ window.ThuonShare = (function () {
   function openPalette() {
     backdrop.classList.add('open'); input.value = ''; sel = 0; render();
     if (!caps) fetch('/api/capabilities').then(r => r.json()).then(d => { caps = d; if (backdrop.classList.contains('open')) render(); }).catch(() => { caps = {}; });
+    if (!convs) fetch('/api/chat/conversations?limit=30').then(r => r.json()).then(d => { convs = d.conversations || []; if (backdrop.classList.contains('open')) render(); }).catch(() => { convs = []; });
     setTimeout(() => input.focus(), 0);
   }
   function closePalette() { backdrop.classList.remove('open'); }

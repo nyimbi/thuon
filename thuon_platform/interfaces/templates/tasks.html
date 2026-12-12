@@ -58,6 +58,7 @@
   </div>
   <div style="display:flex;gap:8px;align-items:center">
     <input class="t-input" id="taskSearch" type="search" placeholder="Filter tasks…  ( / )" aria-label="Filter tasks" style="width:200px" />
+    <button class="t-btn t-btn-secondary" id="taskSortDue" aria-pressed="false" title="Soonest due first in each column">⇅ Due soonest</button>
     <button class="t-btn t-btn-primary" onclick="focusTaskTitle()">+ Add Task</button>
   </div>
 </div>
@@ -104,7 +105,7 @@
     </div>
     <div class="task-col-body" id="col-{{ status }}">
       {% for task in by_status.get(status, []) %}
-      <div class="task-card" id="task-{{ task.id }}">
+      <div class="task-card" id="task-{{ task.id }}" data-due="{{ task.due_date or '9999-99-99' }}">
         <div class="task-card-title">{{ task.title }}</div>
         <div class="task-card-meta">
           {% set today = now_date %}
@@ -201,5 +202,16 @@ function applyTaskFilter() {
 }
 _ts?.addEventListener('input', applyTaskFilter);
 _ts?.addEventListener('keydown', e => { if (e.key === 'Escape') { _ts.value = ''; applyTaskFilter(); } });
+let _dueAsc = false;
+document.getElementById('taskSortDue')?.addEventListener('click', e => {
+  _dueAsc = !_dueAsc;
+  e.currentTarget.setAttribute('aria-pressed', _dueAsc ? 'true' : 'false');
+  document.querySelectorAll('.task-col-body').forEach(col => {
+    const cards = [...col.querySelectorAll('.task-card')];
+    cards.sort((a, b) => _dueAsc ? a.dataset.due.localeCompare(b.dataset.due) : b.dataset.due.localeCompare(a.dataset.due));
+    cards.forEach(c => col.appendChild(c));
+  });
+  showToast(_dueAsc ? 'Soonest due first' : 'Latest due first', '⇅');
+});
 </script>
 {% endblock %}

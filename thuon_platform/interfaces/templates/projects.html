@@ -115,7 +115,7 @@ async function loadProjectsPage() {
     const card = document.createElement('div');
     card.className = 'proj-card';
     card.innerHTML =
-      '<h3>' + _esc(p.name) + '</h3>' +
+      '<h3>' + _esc(p.name) + ' <button type="button" class="proj-btn" data-pinproj="' + p.id + '" title="Pin favourite project" aria-label="Pin favourite project" style="padding:1px 8px;font-size:12px">☆</button></h3>' +
       '<div class="proj-instructions">' + _esc(p.instructions && p.instructions.trim() ? p.instructions : 'No standing instructions yet.') + '</div>' +
       '<div class="proj-meta">' +
         '<span class="proj-pill" title="' + _esc(_fmtWhenAbs(p.updated_at)) + '">active ' + _relShort(p.updated_at) + '</span>' +
@@ -162,7 +162,37 @@ function applyProjFilter() {
     if (vis) shown++;
   });
   document.getElementById('projMatch').textContent = cards.length ? (shown + ' of ' + cards.length + ' projects') : '';
+  syncProjPins();
 }
+let _pinProjs = [];
+try { _pinProjs = JSON.parse(localStorage.getItem('thuon_pin_projects') || '[]'); } catch (e) {}
+function syncProjPins() {
+  document.querySelectorAll('[data-pinproj]').forEach(b => {
+    const on = _pinProjs.includes(b.dataset.pinproj);
+    b.textContent = on ? '★' : '☆';
+    b.style.color = on ? 'var(--accent)' : '';
+    b.style.borderColor = on ? 'var(--accent)' : '';
+  });
+  if (document.getElementById('projSort').value === 'recent') {
+    const grid = document.querySelector('#projectsGrid .proj-grid');
+    if (grid) {
+      const pinned = [], rest = [];
+      [...grid.querySelectorAll('.proj-card')].forEach(c => {
+        const b = c.querySelector('[data-pinproj]');
+        (b && _pinProjs.includes(b.dataset.pinproj) ? pinned : rest).push(c);
+      });
+      [...pinned, ...rest].forEach(c => grid.appendChild(c));
+    }
+  }
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest ? e.target.closest('[data-pinproj]') : null;
+  if (!b) return;
+  const id = b.dataset.pinproj;
+  _pinProjs = _pinProjs.includes(id) ? _pinProjs.filter(x => x !== id) : [..._pinProjs, id];
+  localStorage.setItem('thuon_pin_projects', JSON.stringify(_pinProjs));
+  syncProjPins();
+});
 
 function toggleEdit(projectId) {
   const ed = document.getElementById('ed-' + projectId);

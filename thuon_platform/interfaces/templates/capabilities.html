@@ -46,6 +46,13 @@
     <button type="button" class="t-btn t-btn-secondary" id="capsClear" style="display:none">Clear</button>
   </div>
   <p id="capsMatch" style="font-size:12.5px;color:var(--text-muted);margin-bottom:12px" aria-live="polite"></p>
+  <label style="font-size:12px;color:var(--text-muted);display:flex;gap:6px;align-items:center;margin-bottom:12px">Sort
+    <select class="t-input" id="capsSort" style="width:auto;padding:4px 8px;font-size:12px" aria-label="Sort capabilities">
+      <option value="default">Default (grouped)</option>
+      <option value="name">Name A–Z</option>
+      <option value="recent">Recently used first</option>
+    </select>
+  </label>
   <div id="capsNoMatch" style="display:none;padding:28px;text-align:center;color:var(--text-muted);border:1px dashed var(--border-bright);border-radius:var(--r-lg);margin-bottom:24px">
     No capabilities match — <button type="button" class="inter-link" id="capsNoMatchClear" style="background:none;border:none;cursor:pointer;font:inherit;color:var(--accent);font-weight:600">clear the search</button>
   </div>
@@ -54,12 +61,22 @@
     <h2>★ Pinned</h2>
     <div class="caps-grid" id="pinnedGrid"></div>
   </section>
+  <section class="caps-sec" id="recentSec" style="display:none">
+    <h2>Recently used</h2>
+    <div class="caps-grid" id="recentGrid"></div>
+  </section>
   <div id="capsGroups">
   {% set groups = {} %}
   {% for name, info in capabilities.items() %}
     {% set cat = category_map.get(name, 'other') %}
     {% if groups.update({cat: groups.get(cat, []) + [name]}) %}{% endif %}
   {% endfor %}
+  <nav aria-label="Jump to category" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px">
+    <a class="t-btn t-btn-secondary" href="/capabilities" style="font-size:11.5px;padding:4px 10px">All</a>
+    {% for cat in groups.keys() | sort %}
+    <a class="t-btn t-btn-secondary" href="#cat-{{ cat }}" style="font-size:11.5px;padding:4px 10px">{{ cat | title }} ({{ groups[cat]|length }})</a>
+    {% endfor %}
+  </nav>
   {% for cat in groups.keys() | sort %}
     <section class="caps-sec" data-cat="{{ cat }}" id="cat-{{ cat }}">
       <h2>{{ cat | title }} <span class="task-col-count">{{ groups[cat]|length }}</span></h2>
@@ -144,6 +161,38 @@ document.addEventListener('click', e => {
 window.addEventListener('thuon:pins-changed', () => { _syncPinButtons(); _renderPinned(); });
 _syncPinButtons();
 _renderPinned();
+
+/* Recently used: latest capability runs -> matching cards */
+let _recentCaps = [];
+fetch('/api/capability-runs?limit=100').then(r => r.json()).then(d => {
+  const seen = [];
+  (d.runs || []).forEach(r => { if (r.capability && !seen.includes(r.capability)) seen.push(r.capability); });
+  _recentCaps = seen;
+  const sec = document.getElementById('recentSec');
+  const grid = document.getElementById('recentGrid');
+  seen.slice(0, 8).forEach(name => {
+    const src = document.querySelector('#capsGroups .cap-card[data-cap="' + name + '"]');
+    if (src) grid.appendChild(src.cloneNode(true));
+  });
+  sec.style.display = grid.children.length ? '' : 'none';
+  applyCapsSort();
+}).catch(() => {});
+
+/* Sort within each grid */
+function applyCapsSort() {
+  const mode = document.getElementById('capsSort').value;
+  document.querySelectorAll('#capsGroups .caps-grid').forEach(grid => {
+    const cards = [...grid.querySelectorAll('.cap-card')];
+    if (mode === 'name') cards.sort((a, b) => a.dataset.cap.localeCompare(b.dataset.cap));
+    else if (mode === 'recent') cards.sort((a, b) => {
+      const ia = _recentCaps.indexOf(a.dataset.cap), ib = _recentCaps.indexOf(b.dataset.cap);
+      return (ia < 0 ? 999 : ia) - (ib < 0 ? 999 : ib);
+    });
+    else return;
+    cards.forEach(c => grid.appendChild(c));
+  });
+}
+document.getElementById('capsSort').addEventListener('change', applyCapsSort);
 applyCapFilter(_search.value);
 
 /* ?cat= deep link from the sidebar groups: show only that category */

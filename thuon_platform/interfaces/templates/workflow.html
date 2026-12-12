@@ -702,8 +702,7 @@ async function loadWorkflowList() {
       (d.workflows || []).map(w => '<option value="' + _esc(w) + '">' + _esc(w) + '</option>').join('');
   } catch (_) {}
 }
-document.getElementById('wfLoad').addEventListener('change', async e => {
-  const name = e.target.value;
+async function loadNamedWorkflow(name) {
   if (!name) return;
   try {
     const d = await (await fetch('/api/workflow/' + encodeURIComponent(name))).json();
@@ -729,7 +728,8 @@ document.getElementById('wfLoad').addEventListener('change', async e => {
     renderNodes(); renderInspector(); fitView();
     showToast('Loaded "' + d.name + '"', '✓');
   } catch (err) { showToast('Load failed: ' + err.message, '✗'); }
-});
+}
+document.getElementById('wfLoad').addEventListener('change', e => loadNamedWorkflow(e.target.value));
 
 document.getElementById('wfNew').addEventListener('click', () => {
   nodes = []; edges = []; selectedNode = null; selectedEdge = -1; wfInputs = {};
@@ -747,5 +747,7 @@ const _second = addNode('draft_outreach', { label: 'Draft outreach', x: 480, y: 
 if (nodes.length === 2) edges.push({ from: nodes[0].id, to: _second.id });
 selectedNode = null;
 renderNodes(); renderInspector(); loadWorkflowList(); applyView(); fitView();
+const _wfLoad = new URLSearchParams(location.search).get('load');
+if (_wfLoad) loadNamedWorkflow(_wfLoad);
 </script>
 {% endblock %}

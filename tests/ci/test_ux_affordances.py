@@ -101,6 +101,43 @@ def test_second_tranche_affordances():
         assert marker in proj, marker
 
 
+def test_third_tranche_affordances():
+    base = _tpl('base.html')
+    assert 'convs = d.conversations' in base  # palette searches chats
+    caps = _tpl('capabilities.html')
+    for marker in ('recentSec', 'capsSort', 'Jump to category'):
+        assert marker in caps, marker
+    inter = _tpl('interactions.html')
+    for marker in ('data-age-filter', 'data-ts', 'Open &amp; re-run'):
+        assert marker in inter, marker
+    tasks = _tpl('tasks.html')
+    assert 'taskSortDue' in tasks and 'data-due' in tasks
+    cal = _tpl('calendar.html')
+    assert 'calSearch' in cal and 'applyCalSearch' in cal
+    crm = _tpl('crm.html')
+    for marker in ('crmSortBtn', 'crmExportBtn', 'thuon-contacts.csv'):
+        assert marker in crm, marker
+    mem = _tpl('memory.html')
+    assert 'user-chars' in mem and '_updChars' in mem
+    settings = _tpl('settings.html')
+    assert 'pingModelBtn' in settings
+    proj = _tpl('projects.html')
+    assert 'data-pinproj' in proj and 'thuon_pin_projects' in proj
+    term = _tpl('terminals.html')
+    for marker in ('attnFocusBtn', 'attn-focus', 'ArrowDown'):
+        assert marker in term, marker
+    wf = _tpl('workflow.html')
+    assert 'loadNamedWorkflow' in wf
+    pipes = _tpl('pipelines.html')
+    assert '/workflow?load=' in pipes
+    cap = _tpl('capability.html')
+    for marker in ('copyCurlBtn', "e.key === 'Enter'"):
+        assert marker in cap, marker
+    rfps = _tpl('rfps.html')
+    for marker in ('rfpSearch', '_rfpCountdowns', 'data-deadline'):
+        assert marker in rfps, marker
+
+
 def test_audit_lists_at_least_20_affordances_per_screen():
     doc = (ROOT / 'docs' / 'plans' / 'ux-affordances.md').read_text()
     sections = re.split(r'\n## ', doc)[1:]
