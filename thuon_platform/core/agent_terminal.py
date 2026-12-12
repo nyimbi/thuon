@@ -93,6 +93,11 @@ class AgentTerminalManager:
 		self._wait_notified: dict[str, str] = {}
 		self._goal_notified: dict[str, str] = {}
 		self._rule_seen: dict[tuple[str, str], tuple[str, float]] = {}
+		self._supervisor_seen: dict[str, str] = {}
+		self._supervising: set[str] = set()
+		self.supervisor_fn = None  # injectable decision fn for tests: fn(context)->dict
+		self._supervisor_llm = None
+		self._supervisor_llm_model = ''
 		self._watcher_started = False
 		self._init_schema()
 
@@ -134,6 +139,10 @@ class AgentTerminalManager:
 				('stalled_seconds', 'INTEGER NOT NULL DEFAULT 180'),
 				('max_auto_per_hour', 'INTEGER NOT NULL DEFAULT 20'),
 				('socket_name', f"TEXT NOT NULL DEFAULT '{_SOCKET}'"),
+				('supervisor_enabled', 'INTEGER NOT NULL DEFAULT 0'),
+				('supervisor_threshold', 'REAL NOT NULL DEFAULT 0.75'),
+				('supervisor_dry_run', 'INTEGER NOT NULL DEFAULT 0'),
+				('supervisor_model', "TEXT NOT NULL DEFAULT ''"),
 			):
 				if col not in existing:
 					conn.execute(f'ALTER TABLE agent_sessions ADD COLUMN {col} {ddl}')
@@ -224,7 +233,9 @@ class AgentTerminalManager:
 		cols = ('id, label, kind, command, resume_command, cwd, worktree_path, branch, tmux_name, cols, rows, '
 		        'project_id, harness_session_id, state, scrollback, events, auto_continue, auto_continue_text, '
 		        'auto_resume_goal, idle_seconds, log_path, pinned, archived, deleted_at, last_output_at, '
-		        'auto_resume_dead, stalled_seconds, max_auto_per_hour, socket_name, created_at, updated_at')
+		        'auto_resume_dead, stalled_seconds, max_auto_per_hour, socket_name, '
+		        'supervisor_enabled, supervisor_threshold, supervisor_dry_run, supervisor_model, '
+		        'created_at, updated_at')
 		vals = [
 			record['id'], record['label'], record['kind'], json.dumps(record.get('command') or []),
 			json.dumps(record.get('resume_command') or []), record.get('cwd', ''), record.get('worktree_path', ''),
@@ -239,7 +250,11 @@ class AgentTerminalManager:
 			int(record.get('auto_resume_dead') or 0),
 			int(record.get('stalled_seconds') if record.get('stalled_seconds') is not None else 180),
 			int(record.get('max_auto_per_hour') if record.get('max_auto_per_hour') is not None else 20),
-			record.get('socket_name', _SOCKET), float(record['created_at']), float(record['updated_at']),
+			record.get('socket_name', _SOCKET),
+			int(record.get('supervisor_enabled') or 0),
+			float(record.get('supervisor_threshold') if record.get('supervisor_threshold') is not None else 0.75),
+			int(record.get('supervisor_dry_run') or 0), str(record.get('supervisor_model') or ''),
+			float(record['created_at']), float(record['updated_at']),
 		]
 		ph = ', '.join('?' for _ in vals)
 		with _LOCK, self._connect() as conn:
@@ -252,7 +267,9 @@ class AgentTerminalManager:
 	                   auto_continue: bool = False, auto_continue_text: str = 'continue',
 	                   auto_resume_goal: bool = True, idle_seconds: int = 20,
 	                   auto_resume_dead: bool = False, stalled_seconds: int = 180,
-	                   max_auto_per_hour: int = 20, initial_prompt: str = '') -> dict:
+	                   max_auto_per_hour: int = 20, initial_prompt: str = '',
+	                   supervisor_enabled: bool = False, supervisor_threshold: float = 0.75,
+	                   supervisor_dry_run: bool = False, supervisor_model: str = '') -> dict:
 		kind = (kind or 'shell').strip().lower()
 		if isinstance(command, str) and command.strip():
 			cmd = shlex.split(command)
@@ -312,6 +329,10 @@ class AgentTerminalManager:
 			'auto_resume_dead': 1 if auto_resume_dead else 0,
 			'stalled_seconds': max(10, int(180 if stalled_seconds is None else stalled_seconds)),
 			'max_auto_per_hour': max(0, int(20 if max_auto_per_hour is None else max_auto_per_hour)),
+			'supervisor_enabled': 1 if supervisor_enabled else 0,
+			'supervisor_threshold': min(1.0, max(0.0, float(0.75 if supervisor_threshold is None else supervisor_threshold))),
+			'supervisor_dry_run': 1 if supervisor_dry_run else 0,
+			'supervisor_model': (supervisor_model or '').strip()[:200],
 			'last_output_at': now,
 			'created_at': now, 'updated_at': now,
 		}
@@ -441,7 +462,7 @@ class AgentTerminalManager:
 			state = 'stalled'
 		elif etype in ('looping', 'detected_looping'):
 			state = 'looping'
-		elif etype in ('session_start', 'prompt_sent', 'resumed', 'output_resumed', 'goal_resumed', 'auto_continue', 'auto_rule', 'followup_sent', 'typed'):
+		elif etype in ('session_start', 'prompt_sent', 'resumed', 'output_resumed', 'goal_resumed', 'auto_continue', 'auto_rule', 'followup_sent', 'typed', 'supervisor_sent'):
 			state = 'running'
 		with _LOCK, self._connect() as conn:
 			conn.execute(
@@ -622,7 +643,11 @@ class AgentTerminalManager:
 	                    auto_continue_text: str | None = None, auto_resume_goal: bool | None = None,
 	                    idle_seconds: int | None = None, auto_resume_dead: bool | None = None,
 	                    stalled_seconds: int | None = None,
-	                    max_auto_per_hour: int | None = None) -> dict:
+	                    max_auto_per_hour: int | None = None,
+	                    supervisor_enabled: bool | None = None,
+	                    supervisor_threshold: float | None = None,
+	                    supervisor_dry_run: bool | None = None,
+	                    supervisor_model: str | None = None) -> dict:
 		rec = self._require(session_id)
 		updates: dict[str, object] = {}
 		if auto_continue is not None:
@@ -639,6 +664,14 @@ class AgentTerminalManager:
 			updates['stalled_seconds'] = max(10, int(stalled_seconds))
 		if max_auto_per_hour is not None:
 			updates['max_auto_per_hour'] = max(0, int(max_auto_per_hour))
+		if supervisor_enabled is not None:
+			updates['supervisor_enabled'] = 1 if supervisor_enabled else 0
+		if supervisor_threshold is not None:
+			updates['supervisor_threshold'] = min(1.0, max(0.0, float(supervisor_threshold)))
+		if supervisor_dry_run is not None:
+			updates['supervisor_dry_run'] = 1 if supervisor_dry_run else 0
+		if supervisor_model is not None:
+			updates['supervisor_model'] = str(supervisor_model).strip()[:200]
 		if updates:
 			assignments = ', '.join(f'{k} = ?' for k in updates)
 			with _LOCK, self._connect() as conn:
@@ -651,16 +684,23 @@ class AgentTerminalManager:
 	_TEMPLATE_KEYS = ('label', 'kind', 'command', 'cwd', 'worktree', 'branch', 'cols', 'rows',
 	                  'project_id', 'harness_session_id', 'auto_continue', 'auto_continue_text',
 	                  'auto_resume_goal', 'idle_seconds', 'auto_resume_dead', 'stalled_seconds',
-	                  'max_auto_per_hour', 'initial_prompt')
+	                  'max_auto_per_hour', 'initial_prompt', 'supervisor_enabled',
+	                  'supervisor_threshold', 'supervisor_dry_run', 'supervisor_model')
 
 	def sanitize_template_payload(self, payload: dict | None) -> dict:
 		out: dict[str, object] = {}
 		for key in self._TEMPLATE_KEYS:
 			if payload and key in payload and payload[key] is not None:
 				out[key] = payload[key]
-		for key in ('worktree', 'auto_continue', 'auto_resume_goal', 'auto_resume_dead'):
+		for key in ('worktree', 'auto_continue', 'auto_resume_goal', 'auto_resume_dead',
+		            'supervisor_enabled', 'supervisor_dry_run'):
 			if key in out:
 				out[key] = out[key] is True or str(out[key]).lower() in ('true', '1', 'yes')
+		if 'supervisor_threshold' in out:
+			try:
+				out['supervisor_threshold'] = float(out['supervisor_threshold'])
+			except (TypeError, ValueError):
+				out.pop('supervisor_threshold', None)
 		for key in ('cols', 'rows', 'idle_seconds', 'stalled_seconds', 'max_auto_per_hour'):
 			if key in out:
 				try:
@@ -1031,14 +1071,14 @@ class AgentTerminalManager:
 		except Exception:
 			pass
 
-	def _plain_tail(self, text: str) -> list[str]:
+	def _plain_tail(self, text: str, n: int | None = None) -> list[str]:
 		plain = self._ANSI_RE.sub('', text or '')
 		lines = plain.splitlines()
 		# capture-pane pads short output with trailing blank lines up to the
 		# pane height; prompts must be found above that padding.
 		while lines and not lines[-1].strip():
 			lines.pop()
-		return lines[-self._TAIL_LINES:]
+		return lines[-(n or self._TAIL_LINES):]
 
 	@staticmethod
 	def _matched_lines(lines: list[str], patterns: list[str]) -> list[str]:
@@ -1162,6 +1202,167 @@ class AgentTerminalManager:
 			acted = True
 		return acted
 
+	# ── AI supervisor: decide paused agents' next input ─────────────────
+
+	_SUPERVISOR_KEYS = {'Enter', 'C-c', 'C-d', 'Tab', 'Escape', 'Up', 'Down', 'Left', 'Right', 'Space', 'BSpace'}
+	_SUPERVISOR_BLOCK_RE = re.compile(
+		r'rm\s+-[a-z]*r|mkfs\b|dd\s+if=|>\s*/dev/|git\s+push\b.*(--force|-f\b)|drop\s+(database|table)|'
+		r'\bshutdown\b|\breboot\b|kill\s+-9|chmod\s+-R\s+777|:\s*>\s*/', re.I)
+
+	def _supervisor_model_for(self, rec: dict) -> str:
+		if rec.get('supervisor_model'):
+			return str(rec['supervisor_model'])
+		try:
+			from core.settings_manager import get_settings
+			settings = get_settings()
+			return str(settings.get_setting('ollama.chat_model')
+			           or settings.get_setting('ollama.model', '') or '')
+		except Exception:
+			return ''
+
+	@staticmethod
+	def _parse_supervisor_json(raw) -> dict | None:
+		if isinstance(raw, dict):
+			return raw
+		if not isinstance(raw, str):
+			return None
+		match = re.search(r'\{.*\}', raw, re.DOTALL)
+		if not match:
+			return None
+		try:
+			parsed = json.loads(match.group(0))
+			return parsed if isinstance(parsed, dict) else None
+		except Exception:
+			return None
+
+	def _validate_supervisor_decision(self, raw, rec: dict) -> dict:
+		threshold = rec.get('supervisor_threshold')
+		threshold = 0.75 if threshold is None else min(1.0, max(0.0, float(threshold)))
+		decision = {'action': 'none', 'text': '', 'key': '', 'confidence': 0.0,
+		            'reason': 'unparseable supervisor response', 'threshold': threshold,
+		            'blocked': False, 'model': ''}
+		if not isinstance(raw, dict):
+			return decision
+		action = str(raw.get('action') or 'none').strip().lower()
+		if action not in ('send_text', 'send_key', 'none'):
+			action = 'none'
+		text = str(raw.get('text') or '')[:500]
+		key = str(raw.get('key') or '')
+		if action == 'send_key' and key not in self._SUPERVISOR_KEYS:
+			key = 'Enter'
+		try:
+			conf = min(1.0, max(0.0, float(raw.get('confidence') or 0)))
+		except (TypeError, ValueError):
+			conf = 0.0
+		blocked = bool(self._SUPERVISOR_BLOCK_RE.search(text))
+		if blocked:
+			action = 'none'
+		if action == 'send_text' and not text.strip():
+			action = 'none'
+		decision.update({'action': action, 'text': text, 'key': key, 'confidence': conf,
+		                 'reason': str(raw.get('reason') or '')[:300], 'blocked': blocked})
+		return decision
+
+	def _decide_supervisor(self, rec: dict, tail_lines: list[str]) -> dict:
+		context = {
+			'session': {k: rec.get(k) for k in ('id', 'label', 'kind', 'cwd', 'branch', 'state')},
+			'classification': self.classify('\n'.join(tail_lines), rec.get('state') or ''),
+			'tail_lines': tail_lines,
+			'screen': '\n'.join(tail_lines),
+			'events': (rec.get('events') or [])[-5:],
+		}
+		model = self._supervisor_model_for(rec)
+		if self.supervisor_fn is not None:
+			raw = self.supervisor_fn(context)
+			decision = self._validate_supervisor_decision(raw, rec)
+			decision['model'] = model or 'injected-fn'
+			return decision
+		if self._supervisor_llm is None or self._supervisor_llm_model != model:
+			from core.ai_engine import OllamaModel
+			self._supervisor_llm = OllamaModel(model_name=model or None)
+			self._supervisor_llm_model = model
+		prompt = (
+			'You are the supervisory agent watching another coding agent\'s terminal in Thuon. '
+			'The agent has paused and may be waiting for a decision.\n'
+			f"Session: {context['session']}\n"
+			f"Why Thuon flagged it: {context['classification'].get('reason') or 'waiting'}\n"
+			'Recent screen (plain text):\n---\n' + context['screen'][-4000:] + '\n---\n'
+			'Decide the SINGLE next input that safely continues the work.\n'
+			'Rules:\n'
+			'- Routine permissions (run tests, read files, edit files, proceed/continue prompts): approve '
+			'with the shortest appropriate input (usually "y", "yes", "proceed", or Enter).\n'
+			'- If the agent asks a real question you cannot answer from this screen, use action "none" (escalate to the human).\n'
+			'- NEVER approve destructive or irreversible actions: deleting files/data, force-push, publishing, '
+			'sending messages or payments, rm -rf, dropping databases. For those, action "none".\n'
+			'- If a goal shows paused, you may send "/goal resume" as text.\n'
+			'- confidence is how sure you are this exact input is correct and safe; be honest.\n'
+			'Reply with ONLY JSON: {"action":"send_text"|"send_key"|"none","text":"...","key":"Enter|C-c|Tab|Up|Down","confidence":0.0,"reason":"short"}'
+		)
+		raw_text = self._supervisor_llm.generate_text(prompt)
+		decision = self._validate_supervisor_decision(self._parse_supervisor_json(raw_text), rec)
+		decision['model'] = model or getattr(self._supervisor_llm, 'model_name', '')
+		return decision
+
+	def _supervise(self, full: dict, tail_lines: list[str], now: float, actions: list[dict] | None) -> str:
+		"""Run one supervisor decision. Returns 'sent' or 'escalate'."""
+		sid = full['id']
+		fresh = self.get_session(sid) or full
+		decision = self._decide_supervisor(fresh, tail_lines)
+		ev_base = {'ts': now, 'model': decision.get('model') or '', 'confidence': decision.get('confidence'),
+		           'reason': decision.get('reason') or '', 'supervisor_action': decision.get('action')}
+		self._append_event(fresh, {'type': 'supervisor_decision', **ev_base,
+		                           'text_preview': (decision.get('text') or '')[:120]})
+		threshold = float(decision.get('threshold') or 0.75)
+		if (decision.get('blocked') or decision.get('action') == 'none'
+				or float(decision.get('confidence') or 0) < threshold):
+			self._append_event(self.get_session(sid) or fresh,
+			                   {'type': 'supervisor_escalated', **ev_base,
+			            'label': 'blocked destructive action' if decision.get('blocked') else 'low confidence / no action'})
+			return 'escalate'
+		if fresh.get('supervisor_dry_run'):
+			self._append_event(self.get_session(sid) or fresh,
+			                   {'type': 'supervisor_suggestion', **ev_base,
+			            'text_preview': (decision.get('text') or '')[:120]})
+			if actions is not None:
+				actions.append({'session_id': sid, 'action': 'supervisor_dry_run'})
+			return 'escalate'
+		if not self._under_auto_cap(fresh):
+			self._append_event(self.get_session(sid) or fresh,
+			                   {'type': 'supervisor_escalated', **ev_base, 'label': 'hourly autopilot cap reached'})
+			return 'escalate'
+		self._last_auto[sid] = now
+		if decision['action'] == 'send_text':
+			self.prompt(sid, decision['text'], enter=True)
+		else:
+			self.send_keys(sid, [decision.get('key') or 'Enter'])
+		self._append_event(self.get_session(sid) or fresh,
+		                   {'type': 'supervisor_sent', **ev_base,
+		            'text_preview': (decision.get('text') or decision.get('key') or '')[:120]})
+		if actions is not None:
+			actions.append({'session_id': sid, 'action': 'supervisor_sent'})
+		return 'sent'
+
+	def _start_supervisor(self, full: dict, tail_lines: list[str], now: float,
+	                      actions: list[dict] | None) -> str:
+		sid = full['id']
+		if sid in self._supervising:
+			return 'started'
+		self._supervising.add(sid)
+
+		def _work() -> str:
+			try:
+				result = self._supervise(self.get_session(sid) or full, tail_lines, time.time(), actions)
+			except Exception:
+				result = 'escalate'
+			finally:
+				self._supervising.discard(sid)
+			return result
+
+		if self.supervisor_fn is not None:
+			return _work()  # deterministic inline path (tests)
+		threading.Thread(target=_work, daemon=True, name=f'thuon-supervisor-{sid}').start()
+		return 'started'
+
 	def poll_once(self) -> list[dict]:
 		"""One watcher pass over all live sessions. Returns action records.
 
@@ -1252,9 +1453,21 @@ class AgentTerminalManager:
 				state = 'running'
 				self._wait_notified.pop(sid, None)
 				self._goal_notified.pop(sid, None)
+				self._supervisor_seen.pop(sid, None)
 
 			# Critical decision pending (pattern or hook) -> waiting/red border.
 			if wait_lines or state == 'waiting':
+				# AI supervisor: let the model read the pane and decide first.
+				if (full.get('supervisor_enabled') and not paused and self._under_auto_cap(full)
+						and sid not in self._supervising
+						and self._supervisor_seen.get(sid) != wait_key):
+					self._supervisor_seen[sid] = wait_key
+					tail40 = self._plain_tail(text, 40)
+					if self._start_supervisor(full, tail40, now, actions) == 'sent':
+						continue
+					# Asynchronous or escalated: fall through to the red border.
+					full = self.get_session(sid) or full
+					state = full.get('state') or state
 				if state != 'waiting':
 					self._append_event(full, {'type': 'waiting', 'ts': now})
 				if self._wait_notified.get(sid) != wait_key:
@@ -1302,6 +1515,7 @@ class AgentTerminalManager:
 			self._wait_notified.pop(sid, None)
 			self._goal_notified.pop(sid, None)
 			self._goal_handled.pop(sid, None)
+			self._supervisor_seen.pop(sid, None)
 
 			if changed and state == 'idle':
 				self._append_event(full, {'type': 'output_resumed', 'ts': now})

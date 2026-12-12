@@ -35,12 +35,18 @@ class AgentTerminal:
 	                  auto_continue: bool | str = False, auto_continue_text: str = 'continue',
 	                  auto_resume_goal: bool | str = True, idle_seconds: int | str = 20,
 	                  auto_resume_dead: bool | str = False, initial_prompt: str = '',
-	                  template_id: str = '') -> dict:
+	                  template_id: str = '', supervisor_enabled: bool | str = False,
+	                  supervisor_threshold: float | str = 0.75,
+	                  supervisor_dry_run: bool | str = False, supervisor_model: str = '') -> dict:
 		if template_id:
 			rec = self.manager.create_from_template(template_id, {
 				'label': label, 'kind': kind, 'command': command or None, 'cwd': cwd or '',
 				'worktree': _as_bool(worktree), 'branch': branch or '', 'project_id': project_id or '',
 				'initial_prompt': initial_prompt or '',
+				'supervisor_enabled': _as_bool(supervisor_enabled),
+				'supervisor_threshold': float(supervisor_threshold or 0.75),
+				'supervisor_dry_run': _as_bool(supervisor_dry_run),
+				'supervisor_model': supervisor_model or '',
 			})
 			return {'status': 'success', 'session': _summary(rec)}
 		rec = self.manager.create_session(
@@ -53,6 +59,10 @@ class AgentTerminal:
 			idle_seconds=int(20 if idle_seconds in (None, '') else idle_seconds),
 			auto_resume_dead=_as_bool(auto_resume_dead),
 			initial_prompt=initial_prompt or '',
+			supervisor_enabled=_as_bool(supervisor_enabled),
+			supervisor_threshold=float(supervisor_threshold or 0.75),
+			supervisor_dry_run=_as_bool(supervisor_dry_run),
+			supervisor_model=supervisor_model or '',
 		)
 		return {'status': 'success', 'session': _summary(rec)}
 
@@ -62,7 +72,11 @@ class AgentTerminal:
 	                     idle_seconds: int | str | None = None,
 	                     auto_resume_dead: bool | str | None = None,
 	                     stalled_seconds: int | str | None = None,
-	                     max_auto_per_hour: int | str | None = None) -> dict:
+	                     max_auto_per_hour: int | str | None = None,
+	                     supervisor_enabled: bool | str | None = None,
+	                     supervisor_threshold: float | str | None = None,
+	                     supervisor_dry_run: bool | str | None = None,
+	                     supervisor_model: str | None = None) -> dict:
 		require_text(session_id=session_id)
 		rec = self.manager.update_settings(
 			session_id,
@@ -73,6 +87,10 @@ class AgentTerminal:
 			auto_resume_dead=None if auto_resume_dead is None else _as_bool(auto_resume_dead),
 			stalled_seconds=None if stalled_seconds is None else int(stalled_seconds),
 			max_auto_per_hour=None if max_auto_per_hour is None else int(max_auto_per_hour),
+			supervisor_enabled=None if supervisor_enabled is None else _as_bool(supervisor_enabled),
+			supervisor_threshold=None if supervisor_threshold is None else float(supervisor_threshold),
+			supervisor_dry_run=None if supervisor_dry_run is None else _as_bool(supervisor_dry_run),
+			supervisor_model=supervisor_model,
 		)
 		return {'status': 'success', 'session': _summary(rec)}
 

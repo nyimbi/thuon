@@ -340,6 +340,88 @@ class TestLifecycleExtras:
 		assert mgr.get_session(rec['id'])['worktree_path'] == ''
 
 
+class TestSupervisor:
+	def _mgr(self, tmp_path, decision, pane='Proceed? [y/n]\n', **kw):
+		runner = _FakeRunner()
+		runner.pane_text = pane
+		mgr = AgentTerminalManager(tmp_path / 'db.sqlite', runner=runner)
+		rec = mgr.create_session(kind='claude', cwd=str(tmp_path), supervisor_enabled=True, **kw)
+		calls = []
+		def fn(context):
+			calls.append(context)
+			return decision
+		mgr.supervisor_fn = fn
+		return mgr, runner, rec, calls
+
+	def test_confident_decision_submitted_once(self, tmp_path):
+		mgr, runner, rec, calls = self._mgr(
+			tmp_path, {'action': 'send_text', 'text': 'y', 'confidence': 0.92, 'reason': 'routine permission'})
+		actions = mgr.poll_once()
+		assert 'supervisor_sent' in [a['action'] for a in actions]
+		sent = ' '.join(' '.join(c) for c in runner.calls if 'send-keys' in c)
+		assert 'y' in sent
+		evs = [e['type'] for e in mgr.get_session(rec['id'])['events']]
+		assert 'supervisor_decision' in evs and 'supervisor_sent' in evs
+		assert mgr.get_session(rec['id'])['state'] == 'running'
+		mgr.poll_once()
+		assert len(calls) == 1  # same paused text is not re-decided
+
+	def test_low_confidence_escalates_without_sending(self, tmp_path):
+		mgr, runner, rec, calls = self._mgr(
+			tmp_path, {'action': 'send_text', 'text': 'y', 'confidence': 0.3, 'reason': 'unsure'})
+		actions = mgr.poll_once()
+		assert 'supervisor_sent' not in [a['action'] for a in actions]
+		assert 'waiting_detected' in [a['action'] for a in actions]
+		assert mgr.get_session(rec['id'])['state'] == 'waiting'
+		assert not any('send-keys' in c for c in runner.calls)
+
+	def test_destructive_action_blocked(self, tmp_path):
+		mgr, runner, rec, calls = self._mgr(
+			tmp_path, {'action': 'send_text', 'text': 'rm -rf /', 'confidence': 0.99, 'reason': 'bad'})
+		actions = mgr.poll_once()
+		assert 'supervisor_sent' not in [a['action'] for a in actions]
+		assert mgr.get_session(rec['id'])['state'] == 'waiting'
+		assert not any('rm -rf' in ' '.join(c) for c in runner.calls)
+
+	def test_dry_run_suggests_only(self, tmp_path):
+		mgr, runner, rec, calls = self._mgr(
+			tmp_path, {'action': 'send_text', 'text': 'y', 'confidence': 0.95, 'reason': 'ok'},
+			supervisor_dry_run=True)
+		actions = mgr.poll_once()
+		assert 'supervisor_dry_run' in [a['action'] for a in actions]
+		assert not any('send-keys' in c for c in runner.calls)
+		evs = [e['type'] for e in mgr.get_session(rec['id'])['events']]
+		assert 'supervisor_suggestion' in evs
+		assert mgr.get_session(rec['id'])['state'] == 'waiting'
+
+	def test_global_pause_blocks_supervisor(self, tmp_path):
+		mgr, runner, rec, calls = self._mgr(
+			tmp_path, {'action': 'send_text', 'text': 'y', 'confidence': 0.99, 'reason': 'ok'})
+		mgr.set_autopilot_paused(True)
+		mgr.poll_once()
+		assert calls == []
+
+	def test_send_key_decision(self, tmp_path):
+		mgr, runner, rec, calls = self._mgr(
+			tmp_path, {'action': 'send_key', 'key': 'Down', 'confidence': 0.9, 'reason': 'choose second option'})
+		assert 'supervisor_sent' in [a['action'] for a in mgr.poll_once()]
+		assert any('Down' in c for c in runner.calls if 'send-keys' in c)
+
+	def test_decide_parses_noisy_llm_json(self, tmp_path):
+		mgr, runner, rec, calls = self._mgr(tmp_path, {})
+		mgr.supervisor_fn = None
+		rec = mgr.update_settings(rec['id'], supervisor_model='fake-model')
+		class _FakeLLM:
+			model_name = 'fake-model'
+			def generate_text(self, prompt):
+				return 'Sure! {"action":"send_text","text":"proceed","confidence":0.9,"reason":"looks safe"} hope that helps'
+		mgr._supervisor_llm = _FakeLLM()
+		mgr._supervisor_llm_model = 'fake-model'
+		decision = mgr._decide_supervisor(rec, ['Do you want to proceed?'])
+		assert decision['action'] == 'send_text' and decision['text'] == 'proceed'
+		assert decision['confidence'] == 0.9
+
+
 class TestCapabilityWrapper:
 	def test_wrapper_delegates(self, monkeypatch):
 		from capabilities.agent_terminal import AgentTerminal
@@ -487,7 +569,8 @@ class TestTerminalsPage:
 		               'id="panelRules"', 'id="panelMaint"', 'id="doctorBtn"', 'id="tplSave"',
 		               'id="termInspector"', 'id="directToggle"', 'nf-matrix', 'data-quick',
 		               'id="termShowTrash"', 'id="termMobileSelect"', 'id="pathMenu"',
-		               'id="snippetToggle"', 'id="snippetMenu"', 'data-snippet'):
+		               'id="snippetToggle"', 'id="snippetMenu"', 'data-snippet',
+		               'id="apSupervisor"', 'id="apSupThreshold"', 'id="apSupDry"', 'id="nfSupervisor"'):
 			assert marker in html, marker
 
 	def test_templates_rules_doctor_export_endpoints(self, tmp_path, monkeypatch):

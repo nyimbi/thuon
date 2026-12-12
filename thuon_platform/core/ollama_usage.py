@@ -37,7 +37,8 @@ _ALIASES: dict[str, tuple[str, ...]] = {
 	'eval_count': ('eval_count', 'output_tokens', 'completion_tokens'),
 	'eval_duration': ('eval_duration',),
 }
-_ATTRS = ('usage_metadata', 'response_metadata', 'llm_output', 'token_usage', 'usage', 'generations')
+_ATTRS = ('usage_metadata', 'response_metadata', 'llm_output', 'token_usage', 'usage',
+          'generations', 'generation_info', 'message')
 _WALK_MODULES = ('langchain', 'pydantic', 'litellm', 'openai', 'core', 'builtins')
 
 
@@ -105,7 +106,7 @@ def _walkable(obj) -> bool:
 	mod = type(obj).__module__ or ''
 	if mod.startswith(_WALK_MODULES):
 		return True
-	return type(obj).__name__ in ('LLMResult', 'Generation', 'ChatGeneration', 'AIMessage', 'AIMessageChunk')
+	return type(obj).__name__ in ('LLMResult', 'Generation', 'GenerationChunk', 'ChatGeneration', 'AIMessage', 'AIMessageChunk')
 
 
 def _candidates(root) -> list[Mapping]:

@@ -763,6 +763,8 @@ CAPABILITY_REGISTRY = {
 			{'name': 'auto_resume_dead', 'type': 'bool', 'required': False, 'default': False, 'description': 'Watchdog: automatically resume if the pane dies unexpectedly'},
 			{'name': 'initial_prompt', 'type': 'textarea', 'required': False, 'default': '', 'description': 'Prompt sent to the new session a few seconds after spawn'},
 			{'name': 'template_id', 'type': 'str', 'required': False, 'default': '', 'description': 'Launch template ID to spawn from (overrides win)'},
+			{'name': 'supervisor_enabled', 'type': 'bool', 'required': False, 'default': False, 'description': 'AI supervisor: when the agent pauses for a decision, a model reads the pane and submits a confident safe answer'},
+			{'name': 'supervisor_threshold', 'type': 'number', 'required': False, 'default': 0.75, 'description': 'Minimum supervisor confidence (0-1) before it may act; below that it escalates to the human'},
 		],
 		'deps': ['ai_engine', 'search_engine'],
 		'module': 'capabilities.agent_terminal',
@@ -2784,6 +2786,10 @@ def create_app() -> Flask:
 					stalled_seconds=int(body.get('stalled_seconds') if body.get('stalled_seconds') is not None else 180),
 					max_auto_per_hour=int(body.get('max_auto_per_hour') if body.get('max_auto_per_hour') is not None else 20),
 					initial_prompt=str(body.get('initial_prompt') or ''),
+					supervisor_enabled=_term_bool(body.get('supervisor_enabled'), False),
+					supervisor_threshold=float(body.get('supervisor_threshold') if body.get('supervisor_threshold') is not None else 0.75),
+					supervisor_dry_run=_term_bool(body.get('supervisor_dry_run'), False),
+					supervisor_model=str(body.get('supervisor_model') or ''),
 				)
 				kind = str(body.get('kind') or 'shell')
 				if body.get('template_id'):
@@ -2933,6 +2939,10 @@ def create_app() -> Flask:
 				auto_resume_dead=_term_bool(body.get('auto_resume_dead')),
 				stalled_seconds=body.get('stalled_seconds'),
 				max_auto_per_hour=body.get('max_auto_per_hour'),
+				supervisor_enabled=_term_bool(body.get('supervisor_enabled')),
+				supervisor_threshold=body.get('supervisor_threshold'),
+				supervisor_dry_run=_term_bool(body.get('supervisor_dry_run')),
+				supervisor_model=body.get('supervisor_model'),
 			)
 			return jsonify(rec)
 		except Exception as exc:

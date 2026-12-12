@@ -84,6 +84,21 @@ class TestExtract:
 		u = extract_usage(LLMResult())
 		assert u['prompt_eval_count'] == 50 and u['eval_count'] == 10
 
+	def test_generation_chunk_info(self):
+		# Real OllamaLLM.generate() shape: counts live in
+		# GenerationChunk.generation_info (langchain_core.outputs.generation).
+		class GenerationChunk:
+			text = 'Hi'
+			generation_info = {'model': 'deepseek-v4.1-flash', 'total_duration': 356104218,
+			                   'prompt_eval_count': 36, 'eval_count': 32}
+		class LLMResult:
+			generations = [[GenerationChunk()]]
+			llm_output = None
+		u = extract_usage(LLMResult())
+		assert u is not None
+		assert u['prompt_eval_count'] == 36 and u['eval_count'] == 32
+		assert u['total_duration'] == 356104218
+
 	def test_mock_and_plain_objects_yield_none(self):
 		assert extract_usage(MagicMock()) is None
 		assert extract_usage('just a string') is None
