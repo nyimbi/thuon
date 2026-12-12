@@ -474,8 +474,12 @@ class ChatStore:
 			)
 		return {'id': row_id, 'ts': now, **usage}
 
-	def ollama_usage_stats(self) -> dict:
-		"""Aggregates over recorded Ollama usage events (local + cloud split)."""
+	def ollama_usage_stats(self, days: int | None = None) -> dict:
+		"""Aggregates over recorded Ollama usage events (local + cloud split).
+
+		`days` optionally restricts every aggregate (except today's) to the
+		last N days.
+		"""
 		empty = {
 			'events': 0, 'prompt_tokens': 0, 'cached_tokens': 0, 'output_tokens': 0,
 			'total_tokens': 0, 'total_duration_s': 0.0, 'eval_duration_s': 0.0,
@@ -495,26 +499,31 @@ class ChatStore:
 						           COALESCE(SUM(eval_duration_ns), 0)
 						    FROM ollama_usage_events {where}""", params).fetchone()
 					return row
-				row = agg()
+				_base_where = ''
+				_base_params: tuple = ()
+				if days:
+					_base_where = 'WHERE ts >= ?'
+					_base_params = (time.time() - int(days) * 86400,)
+				row = agg(_base_where, _base_params)
 				if not row or not row[0]:
 					return empty
 				events, prompt, cached, output, total_ns, eval_ns = (int(x or 0) for x in row)
-				cloud = agg('WHERE cloud = 1')
-				local = agg('WHERE cloud = 0')
+				cloud = agg((_base_where + ' AND cloud = 1') if _base_where else 'WHERE cloud = 1', _base_params)
+				local = agg((_base_where + ' AND cloud = 0') if _base_where else 'WHERE cloud = 0', _base_params)
 				start_of_day = time.time() - (time.time() % 86400)
 				today = agg('WHERE ts >= ?', (start_of_day,))
 				by_model = conn.execute(
-					"""SELECT model, cloud, COUNT(*) AS events,
+					f"""SELECT model, cloud, COUNT(*) AS events,
 					          COALESCE(SUM(prompt_eval_count), 0) AS prompt_tokens,
 					          COALESCE(SUM(prompt_eval_cached_count), 0) AS cached_tokens,
 					          COALESCE(SUM(eval_count), 0) AS output_tokens,
 					          COALESCE(SUM(total_duration_ns), 0) AS total_ns,
 					          COALESCE(SUM(eval_duration_ns), 0) AS eval_ns
-					   FROM ollama_usage_events GROUP BY model, cloud
-					   ORDER BY (prompt_tokens + output_tokens) DESC LIMIT 12"""
+					   FROM ollama_usage_events {_base_where} GROUP BY model, cloud
+					   ORDER BY (prompt_tokens + output_tokens) DESC LIMIT 12""", _base_params
 				).fetchall()
 				by_source = conn.execute(
-					'SELECT source, COUNT(*) AS events FROM ollama_usage_events GROUP BY source ORDER BY events DESC'
+					f'SELECT source, COUNT(*) AS events FROM ollama_usage_events {_base_where} GROUP BY source ORDER BY events DESC', _base_params
 				).fetchall()
 				last = conn.execute(
 					'SELECT * FROM ollama_usage_events ORDER BY ts DESC LIMIT 1').fetchone()

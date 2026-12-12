@@ -707,6 +707,30 @@ async function runWorkflow(dry, fromId) {
       body.innerHTML = h;
       return;
     }
+    // Timeline scrubber: slide through steps, highlight + scroll to each.
+    window._wfScrubTo = (idx) => {
+      const items = [...document.querySelectorAll('#resultsBody .wf-step-result')];
+      items.forEach((el, i) => {
+        el.style.outline = i === idx ? '2px solid var(--accent)' : '';
+        el.style.opacity = i === idx ? '1' : '0.55';
+      });
+      const label = document.getElementById('wfScrubLabel');
+      if (label && items[idx]) label.textContent = 'Step ' + (idx + 1) + '/' + items.length;
+      if (items[idx]) items[idx].scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    };
+    setTimeout(() => {
+      const n = document.querySelectorAll('#resultsBody .wf-step-result').length;
+      const host = document.getElementById('resultsBody');
+      if (n > 1 && host && !document.getElementById('wfScrub')) {
+        const bar = document.createElement('div');
+        bar.style.cssText = 'display:flex;align-items:center;gap:10px;margin-bottom:10px';
+        bar.innerHTML = '<span style="font-size:11.5px;color:var(--text-muted)">Timeline</span>' +
+          '<input type="range" id="wfScrub" min="0" max="' + (n - 1) + '" value="0" style="flex:1" aria-label="Scrub execution steps">' +
+          '<span id="wfScrubLabel" style="font-size:11.5px;color:var(--text-muted)">Step 1/' + n + '</span>';
+        host.prepend(bar);
+        bar.querySelector('#wfScrub').addEventListener('input', e => window._wfScrubTo(parseInt(e.target.value, 10)));
+      }
+    }, 50);
     // Map results back onto nodes by slugified label.
     nodes.forEach(n => {
       const res = d.steps[slugify(n.label)] || d.steps[n.capability];

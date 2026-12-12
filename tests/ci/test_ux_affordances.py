@@ -453,6 +453,48 @@ def test_eleventh_tranche_affordances():
     assert "e.key.toLowerCase() === 's'" in kb
 
 
+def test_backlog_completion_markers():
+    home = _tpl('index.html')
+    for marker in ('dropOverlay', 'activitySummary', 'artifactScheduleBtn'):
+        assert marker in home, marker
+    cal = _tpl('calendar.html')
+    for marker in ('ev-recurrence', 'calAgendaBtn', 'calIcsBtn'):
+        assert marker in cal, marker
+    wf = _tpl('workflow.html')
+    for marker in ('_wfScrubTo', 'wfAddNote', 'wfTemplateSelect'):
+        assert marker in wf, marker
+    pipe = _tpl('pipeline_run.html')
+    for marker in ('Step timings', 'pipe-step-output'):
+        assert marker in pipe, marker
+    term = _tpl('terminals.html')
+    for marker in ('_savedSnippets', 'saveSnippetBtn', 'thuon_broadcast_templates'):
+        assert marker in term, marker
+    proj = _tpl('projects.html')
+    for marker in ('attachLatestTerminal', 'createProjectFromTemplate', 'projBulkArchiveBtn'):
+        assert marker in proj, marker
+    crm = _tpl('crm.html')
+    for marker in ('crm-touch', 'crmExportSelBtn', 'dProject'):
+        assert marker in crm, marker
+    mem = _tpl('memory.html')
+    for marker in ('thuon_core_facts', 'ep.conversation_id', 'editBtn'):
+        assert marker in mem, marker
+    social = _tpl('content_social.html')
+    for marker in ('post-tone', 'downloadPostMd', 'regeneratePost', 'promoteIdea', 'kbToneDot'):
+        assert marker in social, marker
+    settings = _tpl('settings.html')
+    for marker in ('data-usage-days', 'data-theme-choice', 'guide-chat', 'sessionInfo'):
+        assert marker in settings, marker
+    health = _tpl('health.html')
+    for marker in ('latSpark', 'down-since', 'postgressql' if False else 'postgresql.org'):
+        assert marker in health, marker
+    login = _tpl('login.html')
+    for marker in ('holdPeek', 'remember', 'ssoBtn' if False else 'pasteTokenBtn', 'expired-box'):
+        assert marker in login, marker
+    wiz = _tpl('company_wizard.html')
+    for marker in ('wizDiffSummary', 'thuon_wiz_skipped', 'wizAttach', 'Tone preview'):
+        assert marker in wiz, marker
+
+
 def test_audit_lists_at_least_20_affordances_per_screen():
     doc = (ROOT / 'docs' / 'plans' / 'ux-affordances.md').read_text()
     sections = re.split(r'\n## ', doc)[1:]

@@ -76,6 +76,10 @@
 </div>
 {% endif %}
 
+{% if kb_usage_top %}
+<div style="font-size:12px;color:var(--text-muted);margin-bottom:12px">Most-read KB files (7d): {% for fname, cnt in kb_usage_top %}<span title="Read {{ cnt }}× in the last 7 days via get_file()">{{ fname }} ×{{ cnt }}</span>{% if not loop.last %} · {% endif %}{% endfor %}</div>
+{% endif %}
+
 <div class="settings-layout">
   <!-- File list -->
   <div class="file-sidebar">
@@ -99,7 +103,7 @@
       </div>
     </div>
     {% if guide %}
-    <details class="guide-panel" {% if file_stats.get(selected) != 'filled' %}open{% endif %}>
+    <details class="guide-panel" open>
       <summary>What goes in {{ selected }}? Guidance &amp; example</summary>
       <p class="guide-purpose">{{ guide.purpose }}</p>
       <ul class="guide-includes">

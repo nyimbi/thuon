@@ -140,6 +140,7 @@ async function loadProjectsPage() {
         '<button type="button" class="proj-btn" onclick="duplicateProjectPage(\'' + p.id + '\')">Duplicate</button>' +
         '<button type="button" class="proj-btn" onclick="tagProjectPage(\'' + p.id + '\')" title="Tag this project (search matches tags too)">🏷 Tag</button>' +
         '<button type="button" class="proj-btn" data-archive-btn="' + p.id + '" onclick="archiveProjectPage(\'' + p.id + '\')" title="Archive (hide) this project on this device">Archive</button>' +
+        '<button type="button" class="proj-btn" onclick="attachLatestTerminal(\'' + p.id + '\')" title="Attach the most recent agent-terminal summary as an artifact in this project">⌁ Attach terminal</button>' +
         '<a class="proj-btn" href="/api/chat/projects/' + p.id + '/export.zip" title="Download conversations + artifacts as a ZIP">⬇ Export</a>' +
         '<button type="button" class="proj-btn danger" onclick="deleteProjectPage(\'' + p.id + '\')">Delete</button>' +
       '</div>' +
@@ -312,6 +313,17 @@ async function _loadLatestArtifacts() {
       }
     } catch (e) {}
   }
+}
+async function attachLatestTerminal(projectId) {
+  try {
+    const d = await _j('/api/agent-terminals');
+    const sessions = (d.sessions || []).filter(s => !s.deleted_at);
+    if (!sessions.length) { showToast('No agent terminals yet — spawn one from /terminals', '⚠️'); return; }
+    sessions.sort((a, b) => (b.last_output_at || b.created_at || 0) - (a.last_output_at || a.created_at || 0));
+    const s = sessions[0];
+    const r = await _j('/api/agent-terminals/' + s.id + '/attach-project', _post({ project_id: projectId }));
+    showToast('Attached summary of "' + (s.label || s.kind) + '" to this project', '✓');
+  } catch (e) { showToast('Attach failed: ' + e.message, '✗'); }
 }
 async function saveProjectPage(projectId) {
   await _j('/api/chat/projects/' + projectId + '/update', _post({

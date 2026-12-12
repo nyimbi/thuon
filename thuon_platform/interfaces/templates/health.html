@@ -58,7 +58,7 @@
     <div class="health-card">
       <span class="hc-label">Ollama</span>
       <span class="hc-value"><span class="hc-dot {{ 'ok' if health.ollama == 'connected' else 'err' }}"></span>{{ health.ollama }}</span>
-      <span class="hc-note">Local / cloud model server</span>
+      <span class="hc-note">Local / cloud model server{% if health.ollama_down_since %} · <span style="color:var(--red)">down since <span class="down-since" data-ts="{{ health.ollama_down_since }}"></span></span>{% endif %} · <a href="https://github.com/ollama/ollama/blob/main/docs/faq.md" target="_blank" rel="noopener" style="color:var(--accent);font-weight:600">Ollama FAQ ↗</a></span>
     </div>
     <div class="health-card">
       <span class="hc-label">Active model</span>
@@ -68,12 +68,12 @@
     <div class="health-card">
       <span class="hc-label">PostgreSQL</span>
       <span class="hc-value"><span class="hc-dot {{ 'ok' if health.postgres == 'connected' else 'err' }}"></span>{{ health.postgres }}</span>
-      <span class="hc-note">Optional — affects DB-backed capabilities (CRM, tasks, memory, RFP persistence)</span>
+      <span class="hc-note">Optional — affects DB-backed capabilities (CRM, tasks, memory, RFP persistence){% if health.postgres_down_since %} · <span style="color:var(--red)">down since <span class="down-since" data-ts="{{ health.postgres_down_since }}"></span></span>{% endif %} · <a href="https://www.postgresql.org/docs/current/runtime-config.html" target="_blank" rel="noopener" style="color:var(--accent);font-weight:600">Postgres docs ↗</a></span>
     </div>
     <div class="health-card">
       <span class="hc-label">Weaviate</span>
       <span class="hc-value"><span class="hc-dot {{ 'ok' if health.weaviate == 'connected' else 'err' }}"></span>{{ health.weaviate }}</span>
-      <span class="hc-note">Optional — affects RAG / semantic-search capabilities only</span>
+      <span class="hc-note">Optional — affects RAG / semantic-search capabilities only{% if health.weaviate_down_since %} · <span style="color:var(--red)">down since <span class="down-since" data-ts="{{ health.weaviate_down_since }}"></span></span>{% endif %} · <a href="https://weaviate.io/developers/weaviate" target="_blank" rel="noopener" style="color:var(--accent);font-weight:600">Weaviate docs ↗</a></span>
     </div>
     <div class="health-card">
       <span class="hc-label">Uptime</span>
@@ -86,6 +86,11 @@
       <span class="hc-value">{{ health.capabilities_registered }}</span>
       <span class="hc-note"><a class="inter-link" style="color:var(--accent);font-weight:600" href="/capabilities">Browse the catalog →</a></span>
     </div>
+  </div>
+  <div class="health-card" style="margin-top:14px">
+    <span class="hc-label">Health-check latency (this page)</span>
+    <canvas id="latSpark" width="640" height="64" style="width:100%;height:64px" aria-label="Sparkline of recent /health round-trip times"></canvas>
+    <span class="hc-note" id="latSparkNote">Samples appear as the page auto-refreshes or you reload.</span>
   </div>
 </div>
 {% endblock %}
@@ -114,6 +119,52 @@
     } catch (e) { showToast('Copy failed: ' + e.message, '✗'); }
   });
   document.querySelectorAll('.hc-dot').forEach(d => d.setAttribute('role', 'img'));
+  document.querySelectorAll('.down-since').forEach(el => {
+    const ts = parseFloat(el.dataset.ts || '0');
+    if (ts) el.textContent = new Date(ts * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  });
+  /* Latency sparkline + recovery watch */
+  const _samples = [];
+  function _drawSpark() {
+    const cv = document.getElementById('latSpark');
+    if (!cv || !_samples.length) return;
+    const ctx = cv.getContext('2d');
+    const W = cv.width, H = cv.height;
+    ctx.clearRect(0, 0, W, H);
+    const mx = Math.max(..._samples, 1);
+    const bw = W / 24;
+    _samples.slice(-24).forEach((v, i) => {
+      const h = Math.max(2, (v / mx) * (H - 6));
+      ctx.fillStyle = 'var(--accent)';
+      ctx.fillRect(i * bw + 1, H - h, bw - 2, h);
+    });
+    const note = document.getElementById('latSparkNote');
+    if (note) note.textContent = 'Last /health round-trips (ms): ' + _samples.slice(-8).join(', ') + ' · max ' + Math.round(mx) + 'ms';
+  }
+  async function _sampleLatency() {
+    const t0 = performance.now();
+    try {
+      const d = await (await fetch('/health', { headers: { Accept: 'application/json' } })).json();
+      _samples.push(performance.now() - t0);
+      _drawSpark();
+      const prev = sessionStorage.getItem('thuon_health_prev');
+      const cur = d.status + '|' + d.ollama + '|' + d.postgres + '|' + d.weaviate;
+      if (prev && prev !== cur) {
+        const wasDown = prev.includes('unavailable');
+        const nowOk = !cur.includes('unavailable');
+        if (wasDown && nowOk) showToast('Recovered: all services that were down are back', '✓');
+      }
+      sessionStorage.setItem('thuon_health_prev', cur);
+    } catch (e) {}
+  }
+  _sampleLatency();
+  const _origSetAuto = setAuto;
+  auto.addEventListener('change', () => {
+    if (auto.checked) {
+      const iv = setInterval(_sampleLatency, 15000);
+      window._latIv = iv;
+    } else if (window._latIv) { clearInterval(window._latIv); }
+  });
   document.getElementById('healthBundleBtn').addEventListener('click', async () => {
     try {
       const d = await (await fetch('/health')).json();

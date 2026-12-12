@@ -322,6 +322,7 @@ function setStepState(idx, state, label) {
   if (st)  st.textContent = label;
 }
 
+function _pipeEsc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
 function syntaxHL(json) {
   const esc = json.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
   return esc.replace(
@@ -485,6 +486,26 @@ document.getElementById('pipeForm').addEventListener('submit', async function(e)
     } else {
       // Mark all steps done
       STEPS.forEach((s, i) => setStepState(i, 'done', '✓'));
+      if (data.step_timings && typeof data.step_timings === 'object') {
+        const entries = Object.entries(data.step_timings).filter(([, v]) => typeof v === 'number');
+        if (entries.length) {
+          const mx = Math.max(...entries.map(([, v]) => v), 0.01);
+          const slowest = entries.reduce((a, b) => (b[1] > a[1] ? b : a))[0];
+          const host = document.getElementById('pipeResultBody');
+          const bar = document.createElement('div');
+          bar.style.cssText = 'margin:0 0 12px;border:1px solid var(--border);border-radius:8px;padding:10px 12px';
+          bar.innerHTML = '<div style="font-size:12px;font-weight:650;margin-bottom:6px">Step timings <span style="color:var(--text-muted);font-weight:400">(slowest highlighted)</span></div>' +
+            entries.map(([k, v]) => {
+              const pct = Math.max(3, Math.round((v / mx) * 100));
+              const hot = k === slowest;
+              return '<div style="display:flex;align-items:center;gap:8px;font-size:11.5px;margin:3px 0">' +
+                '<span style="width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;' + (hot ? 'color:var(--accent);font-weight:700' : '') + '">' + _pipeEsc(k) + '</span>' +
+                '<span style="flex:1;height:8px;background:var(--bg-elevated);border-radius:4px;overflow:hidden"><span style="display:block;height:100%;width:' + pct + '%;background:' + (hot ? 'var(--accent)' : 'var(--border-bright)') + '"></span></span>' +
+                '<span style="width:52px;text-align:right;color:var(--text-muted)">' + v.toFixed(2) + 's</span></div>';
+            }).join('');
+          host.prepend(bar);
+        }
+      }
       if (data.steps && typeof data.steps === 'object') {
         STEPS.forEach((s, i) => {
           const rowEl = document.getElementById('step-' + i);

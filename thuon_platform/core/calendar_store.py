@@ -117,29 +117,86 @@ class CalendarStore:
 
 	# ── queries ───────────────────────────────────────────────────────────────
 
+	def _expand(self, rows: list[dict[str, Any]], start_iso: str, end_iso: str) -> list[dict[str, Any]]:
+		"""Expand recurring events into occurrences inside [start_iso, end_iso]."""
+		from datetime import date, timedelta
+
+		def _d(s: str) -> date:
+			return date.fromisoformat(str(s)[:10])
+
+		try:
+			start, end = _d(start_iso), _d(end_iso)
+		except Exception:
+			return rows
+		out: list[dict[str, Any]] = []
+		for row in rows:
+			rec = row.get('recurrence')
+			if not rec:
+				if start_iso <= str(row.get('date') or '')[:10] <= end_iso:
+					out.append(row)
+				continue
+			try:
+				base = _d(row['date'])
+			except Exception:
+				continue
+			if base > end:
+				continue
+			cur = base
+			guard = 0
+			while cur <= end and guard < 400:
+				guard += 1
+				if cur >= start:
+					occ = dict(row)
+					occ['date'] = cur.isoformat()
+					occ['recurrence'] = rec
+					out.append(occ)
+				if rec == 'daily':
+					cur += timedelta(days=1)
+				elif rec == 'weekly':
+					cur += timedelta(days=7)
+				elif rec == 'monthly':
+					month = cur.month + 1
+					year = cur.year + (1 if month > 12 else 0)
+					month = 1 if month > 12 else month
+					day = min(cur.day, [31, 29 if year % 4 == 0 else 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1])
+					cur = date(year, month, day)
+				elif rec == 'yearly':
+					try:
+						cur = cur.replace(year=cur.year + 1)
+					except ValueError:
+						cur = cur.replace(year=cur.year + 1, day=28)
+				else:
+					break
+		out.sort(key=lambda r: (str(r.get('date') or ''), str(r.get('time') or '')))
+		return out
+
 	def upcoming(self, days: int = 30, event_type: str | None = None) -> list[dict[str, Any]]:
 		from datetime import date, timedelta
 		today  = date.today().isoformat()
 		cutoff = (date.today() + timedelta(days=days)).isoformat()
 		if event_type:
 			rows = self._db.execute(
-				'SELECT * FROM events WHERE date BETWEEN ? AND ? AND event_type=? ORDER BY date ASC',
-				(today, cutoff, event_type),
+				'SELECT * FROM events WHERE date <= ? AND event_type=? ORDER BY date ASC',
+				(cutoff, event_type),
 			).fetchall()
 		else:
 			rows = self._db.execute(
-				'SELECT * FROM events WHERE date BETWEEN ? AND ? ORDER BY date ASC',
-				(today, cutoff),
+				'SELECT * FROM events WHERE date <= ? ORDER BY date ASC',
+				(cutoff,),
 			).fetchall()
-		return [self._row(r) for r in rows]
+		return self._expand([self._row(r) for r in rows], today, cutoff)
 
 	def for_month(self, year: int, month: int) -> list[dict[str, Any]]:
-		prefix = f'{year:04d}-{month:02d}'
+		import calendar as _cal
+
+		last_day = _cal.monthrange(year, month)[1]
+		start_iso = f'{year:04d}-{month:02d}-01'
+		end_iso = f'{year:04d}-{month:02d}-{last_day:02d}'
 		rows = self._db.execute(
-			"SELECT * FROM events WHERE date LIKE ? ORDER BY date ASC, time ASC",
-			(f'{prefix}%',),
+			'SELECT * FROM events WHERE date <= ? ORDER BY date ASC, time ASC',
+			(end_iso,),
 		).fetchall()
-		return [self._row(r) for r in rows]
+		return self._expand([self._row(r) for r in rows], start_iso, end_iso)
 
 	def for_date(self, date_str: str) -> list[dict[str, Any]]:
 		rows = self._db.execute(

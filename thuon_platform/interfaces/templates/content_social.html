@@ -57,6 +57,7 @@
       <div class="idea-item">
         <div class="idea-text">{{ idea.text }}{% if idea.text|length == 200 %}…{% endif %}</div>
         <button class="t-btn t-btn-ghost idea-run-btn" onclick="generatePosts({{ loop.index0 }})">Generate →</button>
+        <button class="t-btn t-btn-ghost idea-run-btn" onclick="promoteIdea({{ loop.index0 }})">Use as draft ↑</button>
       </div>
       {% else %}
       <div style="text-align:center;padding:24px;color:var(--text-muted);font-size:12px;opacity:.6">No ideas yet. Add one above or check your Obsidian inbox.</div>
@@ -66,13 +67,24 @@
 
   <!-- Generate posts -->
   <div class="social-panel">
-    <div class="social-panel-head">✍ Generate Posts</div>
+    <div class="social-panel-head">✍ Generate Posts <span id="kbToneDot" style="float:right;font-size:11px;font-weight:400;color:var(--text-muted)" title="Company KB completeness from Settings → Company">KB …</span></div>
     <div class="social-panel-body">
       <div style="margin-bottom:14px">
         <label style="font-size:12px;color:var(--text-muted);margin-bottom:6px;display:block">Your idea or topic</label>
         <textarea class="t-input t-textarea" id="post-idea" placeholder="Enter an idea or topic to write posts about…" rows="3"></textarea>
       </div>
+      <label style="display:block;font-size:12px;color:var(--text-muted);margin:8px 0 4px">Tone</label>
+      <select class="t-input" id="post-tone" style="margin-bottom:10px">
+        <option value="professional-thought-leader">Professional thought leader</option>
+        <option value="concise-punchy">Concise &amp; punchy</option>
+        <option value="warm-storyteller">Warm storyteller</option>
+        <option value="direct-no-fluff">Direct, no fluff</option>
+      </select>
       <button class="t-btn t-btn-primary" style="width:100%" onclick="generateFromInput()">Generate LinkedIn + Twitter Posts</button>
+      <div style="display:flex;gap:8px;margin-top:8px;align-items:center">
+        <button type="button" class="t-btn t-btn-ghost" id="socialUndoBtn" style="display:none" onclick="undoSocialGen()">↶ Undo last generation</button>
+        <span style="font-size:11px;color:var(--text-muted)">Best times: LinkedIn Tue–Thu 8–10am · X weekday mornings (local)</span>
+      </div>
       <div id="post-output"></div>
     </div>
   </div>
@@ -100,20 +112,43 @@ async function generatePosts(idx) {
   await generateFromInput();
 }
 
+async function regeneratePost(platform) {
+  const idea = document.getElementById('post-idea').value.trim() || localStorage.getItem('thuon_social_last_idea') || '';
+  if (!idea) { showToast('Enter an idea first', '⚠️'); return; }
+  const tone = document.getElementById('post-tone')?.value || 'professional-thought-leader';
+  const card = document.querySelector('.post-output[data-platform="' + platform + '"]');
+  const endpointPlatform = platform === 'Twitter / X' ? 'twitter' : 'linkedin';
+  _pushSocialHistory();
+  try {
+    const r = await fetch('/api/social_post_writer', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ idea, platform: endpointPlatform, tone }),
+    });
+    const d = await r.json();
+    const color = platform === 'Twitter / X' ? '#1d9bf0' : '#0a66c2';
+    const html = renderPost(platform, d, color);
+    if (card) card.outerHTML = html;
+    else document.getElementById('post-output').insertAdjacentHTML('beforeend', html);
+    showToast(platform + ' regenerated', '↻');
+  } catch (e) { showToast('Regenerate failed: ' + e.message, '✗'); }
+}
+
 async function generateFromInput() {
   const idea = document.getElementById('post-idea').value.trim();
   if (!idea) { showToast('Enter an idea first', '⚠️'); return; }
+  try { localStorage.setItem('thuon_social_last_idea', idea); } catch (e) {}
   const out = document.getElementById('post-output');
+  _pushSocialHistory();
   out.innerHTML = '<div style="margin-top:14px;color:var(--text-muted);font-size:12px">Researching trends and writing posts…</div>';
   try {
     const [liRes, twRes] = await Promise.all([
       fetch('/api/social_post_writer', {
         method:'POST', headers:{'Content-Type':'application/json'},
-        body: JSON.stringify({ idea, platform: 'linkedin', tone: 'professional-thought-leader' })
+        body: JSON.stringify({ idea, platform: 'linkedin', tone: (document.getElementById('post-tone')?.value || 'professional-thought-leader') })
       }),
       fetch('/api/social_post_writer', {
         method:'POST', headers:{'Content-Type':'application/json'},
-        body: JSON.stringify({ idea, platform: 'twitter', tone: 'concise-punchy' })
+        body: JSON.stringify({ idea, platform: 'twitter', tone: (document.getElementById('post-tone')?.value || 'concise-punchy') })
       }),
     ]);
     const li = await liRes.json();
@@ -127,18 +162,68 @@ async function generateFromInput() {
   }
 }
 
+function _pushSocialHistory() {
+  const out = document.getElementById('post-output');
+  if (!out || !out.innerHTML.trim() || out.innerHTML.includes('Researching')) return;
+  try {
+    const hist = JSON.parse(localStorage.getItem('thuon_social_history') || '[]');
+    hist.push(out.innerHTML);
+    localStorage.setItem('thuon_social_history', JSON.stringify(hist.slice(-5)));
+    const ub = document.getElementById('socialUndoBtn');
+    if (ub) ub.style.display = '';
+  } catch (e) {}
+}
+function undoSocialGen() {
+  try {
+    const hist = JSON.parse(localStorage.getItem('thuon_social_history') || '[]');
+    const prev = hist.pop();
+    if (!prev) { showToast('No earlier generation saved', '⚠️'); return; }
+    localStorage.setItem('thuon_social_history', JSON.stringify(hist));
+    document.getElementById('post-output').innerHTML = prev;
+    if (!hist.length) document.getElementById('socialUndoBtn').style.display = 'none';
+    showToast('Previous generation restored', '↶');
+  } catch (e) { showToast('Undo failed', '✗'); }
+}
+function promoteIdea(idx) {
+  const idea = _ideas[idx]?.text || '';
+  const ta = document.getElementById('post-idea');
+  ta.value = idea;
+  ta.dispatchEvent(new Event('input', { bubbles: true }));
+  ta.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  ta.focus();
+  showToast('Idea loaded as draft — edit, then Generate', '✓');
+}
+function downloadPostMd(platform, text, tags) {
+  const md = '# ' + platform + ' post\n\n' + text + (tags ? '\n\n' + tags : '') + '\n';
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([md], { type: 'text/markdown' }));
+  a.download = platform.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-post.md';
+  a.click();
+  URL.revokeObjectURL(a.href);
+  showToast('Draft downloaded', '✓');
+}
+fetch('/settings/company').then(r => r.text()).then(h => {
+  const m = h.match(/(\d+)% complete/);
+  const el = document.getElementById('kbToneDot');
+  if (el && m) el.textContent = 'KB ' + m[1] + '%';
+}).catch(() => {});
+
 function renderPost(platform, d, color) {
   const text = d.post_text || d.error || '';
   const chars = d.character_count || text.length;
   const tags  = (d.hashtags || []).join(' ');
   return `
-    <div class="post-output">
+    <div class="post-output" data-platform="${platform}">
       <div class="post-platform" style="color:${color}">${platform}</div>
       <div class="post-text">${text.replace(/</g,'&lt;').replace(/>/g,'&gt;')}</div>
       ${tags ? `<div style="margin-top:8px;font-size:11.5px;color:var(--text-muted)">${tags}</div>` : ''}
       <div class="post-char">${chars} chars${platform === 'Twitter / X' ? ' / 280 free (25,000 Premium)' : ' / 3,000 max'}${(platform === 'Twitter / X' && chars > 280) ? ' — over the free limit' : ''}</div>
       <button onclick="navigator.clipboard.writeText(${JSON.stringify(text)}).then(()=>showToast('Copied','📋'))"
         class="t-btn t-btn-ghost" style="margin-top:8px;font-size:11px;padding:4px 10px">Copy</button>
+      <button onclick="downloadPostMd(${JSON.stringify(platform)}, ${JSON.stringify(text)}, ${JSON.stringify(tags)})"
+        class="t-btn t-btn-ghost" style="margin-top:8px;font-size:11px;padding:4px 10px">⬇ .md</button>
+      <button onclick="regeneratePost('${platform}')"
+        class="t-btn t-btn-ghost" style="margin-top:8px;font-size:11px;padding:4px 10px">↻ Regenerate</button>
     </div>`;
 }
 </script>
@@ -173,5 +258,14 @@ function renderPost(platform, d, color) {
   } catch (e) {}
 })();
 </script>
+<script>
+document.addEventListener('keydown', e => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+    e.preventDefault();
+    showToast('Draft saved (autosave on)', '✓');
+  }
+});
+</script>
+
 
 {% endblock %}

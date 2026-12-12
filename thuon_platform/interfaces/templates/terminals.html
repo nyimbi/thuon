@@ -444,6 +444,8 @@ body.attn-focus .term-item:not(.attention):not(.active) { opacity: .42; }
             <button type="button" class="snippet-item" role="menuitem" data-snippet="Pause and summarise: what is done, blocked, and uncertain?">Summarise status</button>
             <button type="button" class="snippet-item" role="menuitem" data-snippet="Explain the current blocker and propose the smallest safe way forward.">Explain blocker</button>
             <button type="button" class="snippet-item" role="menuitem" data-snippet="Continue.">Continue</button>
+            <div id="savedSnippetWrap"></div>
+            <button type="button" class="snippet-item" role="menuitem" id="saveSnippetBtn" style="border-top:1px solid var(--border);font-weight:650">＋ Save current prompt as template…</button>
           </div>
         </div>
         <button type="button" class="t-btn t-btn-secondary" id="termAttachBtn" title="Upload a file and insert its server path into the prompt">Attach file</button>
@@ -1176,6 +1178,46 @@ function setSnippetOpen(open) {
 snippetToggle.addEventListener('click', e => {
   e.stopPropagation();
   setSnippetOpen(snippetMenu.hidden);
+});
+function _savedSnippets() {
+  try { return JSON.parse(localStorage.getItem('thuon_broadcast_templates') || '{}'); } catch (e) { return {}; }
+}
+function _renderSavedSnippets() {
+  const wrap = document.getElementById('savedSnippetWrap');
+  if (!wrap) return;
+  const saved = _savedSnippets();
+  wrap.innerHTML = '';
+  Object.entries(saved).forEach(([name, text]) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'snippet-item'; b.setAttribute('role', 'menuitem');
+    b.textContent = 'Template: ' + name;
+    b.dataset.snippet = text;
+    b.title = text;
+    wrap.appendChild(b);
+    const del = document.createElement('button');
+    del.type = 'button'; del.className = 'snippet-item'; del.textContent = '✕ delete “' + name + '”';
+    del.title = 'Delete this saved template';
+    del.addEventListener('click', ev => {
+      ev.stopPropagation();
+      const s = _savedSnippets(); delete s[name];
+      localStorage.setItem('thuon_broadcast_templates', JSON.stringify(s));
+      _renderSavedSnippets();
+    });
+    wrap.appendChild(del);
+  });
+}
+_renderSavedSnippets();
+document.getElementById('saveSnippetBtn')?.addEventListener('click', () => {
+  const text = (promptEl.value || '').trim();
+  if (!text) { showToast('Type or paste a prompt first, then save it as a template', '⚠️'); return; }
+  const name = prompt('Template name:', 'Broadcast: ' + text.slice(0, 32));
+  if (!name || !name.trim()) return;
+  const all = _savedSnippets();
+  all[name.trim()] = text;
+  localStorage.setItem('thuon_broadcast_templates', JSON.stringify(all));
+  _renderSavedSnippets();
+  setSnippetOpen(false);
+  showToast('Template saved: ' + name.trim(), '✓');
 });
 snippetMenu.addEventListener('click', e => {
   const item = e.target.closest('[data-snippet]');

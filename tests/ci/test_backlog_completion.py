@@ -1,0 +1,122 @@
+"""Completion evidence for the final UX-backlog tranches (goal round 2).
+
+Covers the server behaviours behind the last audit items: calendar
+recurrence expansion, the daily task-reminder job, the usage-stats
+day window, and the company-KB read log. Marker-level UI coverage for
+these screens lives in test_ux_affordances.py.
+"""
+import os
+import sys
+import time
+from datetime import date, timedelta
+from unittest.mock import MagicMock, patch
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..', 'thuon_platform'))
+
+
+class TestCalendarRecurrence:
+	def _store(self, tmp_path):
+		from core.calendar_store import CalendarStore
+		return CalendarStore(tmp_path / 'cal.db')
+
+	def test_weekly_expands_into_month_and_upcoming(self, tmp_path):
+		store = self._store(tmp_path)
+		base = date.today() - timedelta(days=14)
+		store.create('Weekly sync', base.isoformat(), 'meeting', recurrence='weekly')
+		month = store.for_month(date.today().year, date.today().month)
+		occ = [e['date'] for e in month if e['title'] == 'Weekly sync']
+		assert len(occ) >= 3
+		assert occ == sorted(occ)
+		up = store.upcoming(days=30)
+		assert any(e['title'] == 'Weekly sync' for e in up)
+
+	def test_monthly_clamps_day(self, tmp_path):
+		store = self._store(tmp_path)
+		# Jan 31 monthly -> Feb 28 (2026 not a leap year), then Mar 28... anchored monthly on 31st clamps per-step
+		store.create('Month-end', '2026-01-31', 'review', recurrence='monthly')
+		rows = store._expand(
+			[{'title': 'Month-end', 'date': '2026-01-31', 'recurrence': 'monthly', 'event_type': 'review', '_type_meta': {}}],
+			'2026-01-01', '2026-04-30')
+		dates = [r['date'] for r in rows]
+		assert dates[0] == '2026-01-31'
+		assert '2026-02-28' in dates
+
+	def test_non_recurring_unchanged(self, tmp_path):
+		store = self._store(tmp_path)
+		store.create('One-off', date.today().isoformat(), 'milestone')
+		month = store.for_month(date.today().year, date.today().month)
+		assert [e['title'] for e in month] == ['One-off']
+
+
+class TestTaskReminderJob:
+	def test_publishes_when_due_or_overdue(self, tmp_path, monkeypatch):
+		from core import scheduler
+		from core.task_store import TaskStore
+
+		store = TaskStore(tmp_path / 'tasks.db')
+		today = date.today().isoformat()
+		yesterday = (date.today() - timedelta(days=1)).isoformat()
+		store.create('Due today task', due_date=today)
+		store.create('Overdue task', due_date=yesterday)
+
+		published = []
+		fake_bus = MagicMock()
+		fake_bus.publish.side_effect = lambda **kw: published.append(kw)
+
+		with patch.dict(sys.modules, {}), \
+		     patch('core.task_store.get_task_store', return_value=store), \
+		     patch('core.notification_bus.get_notification_bus', return_value=fake_bus):
+			scheduler._job_task_reminders()
+
+		assert len(published) == 1
+		assert published[0]['event'] == 'tasks_due'
+		assert '1 today' in published[0]['title']
+		assert '1 overdue' in published[0]['title']
+
+	def test_silent_when_nothing_due(self, tmp_path):
+		from core import scheduler
+		from core.task_store import TaskStore
+
+		store = TaskStore(tmp_path / 'tasks.db')
+		store.create('Future task', due_date=(date.today() + timedelta(days=5)).isoformat())
+		fake_bus = MagicMock()
+		with patch('core.task_store.get_task_store', return_value=store), \
+		     patch('core.notification_bus.get_notification_bus', return_value=fake_bus):
+			scheduler._job_task_reminders()
+		fake_bus.publish.assert_not_called()
+
+
+class TestUsageWindow:
+	def test_days_window_restricts_aggregates(self, tmp_path):
+		from core.chat_store import ChatStore
+
+		store = ChatStore(tmp_path / 'chat.db', tmp_path / 'atts')
+		conn = store._connect()
+		old_ts = time.time() - 20 * 86400
+		with conn:
+			conn.execute(
+				"INSERT INTO ollama_usage_events (model, cloud, prompt_eval_count, eval_count, ts) VALUES (?,0,10,5,?)",
+				('m-old', old_ts))
+			conn.execute(
+				"INSERT INTO ollama_usage_events (model, cloud, prompt_eval_count, eval_count, ts) VALUES (?,0,100,50,?)",
+				('m-new', time.time()))
+		all_stats = store.ollama_usage_stats()
+		assert all_stats['events'] == 2
+		week = store.ollama_usage_stats(days=7)
+		assert week['events'] == 1
+		assert week['prompt_tokens'] == 100
+		assert [m['model'] for m in week['by_model']] == ['m-new']
+
+
+class TestKbUsageLog:
+	def test_get_file_logs_and_counts(self, tmp_path):
+		from core.company_profile import CompanyProfile
+
+		(tmp_path / 'profile.md').write_text('# Acme\nDetailed profile content here.\n')
+		profile = CompanyProfile(tmp_path)
+		content = profile.get_file('profile.md')
+		assert 'Acme' in content
+		profile.get_file('profile.md')
+		counts = profile.kb_usage_counts(days=7)
+		assert counts.get('profile.md') == 2
+		assert (tmp_path / '.kb_usage.jsonl').is_file()

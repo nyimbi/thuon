@@ -85,6 +85,8 @@
     <div class="wiz-input-row" id="wizInputRow">
       <textarea id="wizInput" rows="2" placeholder="Type your answer… (Enter to send, Shift+Enter for a new line)"></textarea>
       <button type="button" class="t-btn t-btn-secondary" id="wizSkip">Skip</button>
+      <button type="button" class="t-btn t-btn-secondary" id="wizAttach" title="Attach a text/markdown file; its contents will be added to your next answer">📎 Attach doc</button>
+      <input type="file" id="wizFile" accept=".md,.txt,text/plain,text/markdown" hidden>
       <button type="button" class="t-btn t-btn-primary" id="wizSend">Send</button>
     </div>
     <p class="wiz-settle">Type <strong>skip</strong> any time. Anything you skip stays blank — you can fill it in later on the Company KB page.</p>
@@ -232,6 +234,7 @@ async function handleWebsite(url) {
     thinking.remove();
     const npages = (d.pages_fetched || []).length;
     if (d.warnings && d.warnings.length) sysSay('Fetch notes: ' + d.warnings.join('; '));
+    (d.pages_fetched || []).forEach(pg => sysSay('✓ fetched ' + pg));
     if (found.length > 1 || (found.length === 1 && found[0] !== 'website')) {
       sysSay('Fetched ' + npages + ' page(s), ' + (d.text_chars || 0) + ' chars. Pulled: ' + found.join(', '));
       aiSay('Here is what I picked up:\n' + found.map(k => '• ' + k.replace(/_/g, ' ') + ': ' + String(fields[k]).slice(0, 120)).join('\n') + '\n\nI will skip questions already answered — correct anything wrong in the review step.');
@@ -253,6 +256,11 @@ async function submitAnswer() {
   input.value = '';
   input.style.height = 'auto';
   const skipped = !text || /^skip$/i.test(text);
+  try {
+    const sk = JSON.parse(localStorage.getItem('thuon_wiz_skipped') || '[]');
+    const nextSk = skipped ? [...new Set([...sk, q.key])] : sk.filter(k => k !== q.key);
+    localStorage.setItem('thuon_wiz_skipped', JSON.stringify(nextSk));
+  } catch (e) {}
   if (skipped) {
     if (q.required && !wasEditing) {
       aiSay('I do need that one — it titles every generated file. What should I put?', q.hint, qIndex);
@@ -273,6 +281,19 @@ async function submitAnswer() {
   }
   ask();
 }
+document.getElementById('wizAttach')?.addEventListener('click', () => document.getElementById('wizFile').click());
+document.getElementById('wizFile')?.addEventListener('change', async e => {
+  const f = e.target.files && e.target.files[0];
+  if (!f) return;
+  if (f.size > 200 * 1024) { showToast('File too large (max 200KB)', '⚠️'); return; }
+  try {
+    const text = await f.text();
+    input.value = (input.value ? input.value + '\n\n' : '') + '--- Attached: ' + f.name + ' ---\n' + text.slice(0, 6000);
+    input.dispatchEvent(new Event('input'));
+    showToast('Attached ' + f.name + ' — it will be part of your next answer', '✓');
+  } catch (err) { showToast('Could not read file', '✗'); }
+  e.target.value = '';
+});
 document.getElementById('wizSend').addEventListener('click', submitAnswer);
 document.getElementById('wizSkip').addEventListener('click', () => { input.value = 'skip'; submitAnswer(); });
 input.addEventListener('keydown', e => {
@@ -291,11 +312,41 @@ function showReview() {
   review.style.display = 'block';
   const host = document.getElementById('reviewFields');
   host.innerHTML = '';
+  let _skipped = [];
+  try { _skipped = JSON.parse(localStorage.getItem('thuon_wiz_skipped') || '[]'); } catch (e) {}
+  const _missingReq = QUESTIONS.filter(q => q.required && !(answers[q.key] || '').trim());
+  const _banner = document.createElement('div');
+  _banner.style.cssText = 'border:1px solid var(--border-mid);border-radius:8px;padding:10px 12px;margin-bottom:12px;font-size:12.5px';
+  _banner.innerHTML = '<strong>Before generating:</strong> ' +
+    (_missingReq.length ? '<span style="color:var(--red)">Missing required: ' + _missingReq.map(q => _esc(q.key.replace(/_/g, ' '))).join(', ') + '.</span> ' : '<span style="color:var(--green)">All required answered.</span> ') +
+    '<span id="wizDiffSummary" style="color:var(--text-muted)">Checking current KB state…</span>';
+  if ((answers.style_notes || '').trim()) {
+    const tp = document.createElement('div');
+    tp.style.cssText = 'margin-top:8px;font-style:italic;color:var(--text-secondary)';
+    tp.textContent = 'Tone preview — proposals will follow your notes: “' + String(answers.style_notes).trim().slice(0, 160) + '”';
+    _banner.appendChild(tp);
+  }
+  host.appendChild(_banner);
+  (async function _diffSummary() {
+    const el = document.getElementById('wizDiffSummary');
+    if (!el) return;
+    const names = ['profile.md', 'services.md', 'differentiators.md', 'target_customers.md', 'past_performance.md', 'pricing.md', 'compliance_boilerplate.md', 'bid_criteria.md', 'capabilities.md'];
+    const parts = [];
+    for (const n of names) {
+      try {
+        const h = await (await fetch('/settings/company?file=' + encodeURIComponent(n))).text();
+        const m = h.match(/<textarea id="editor"[^>]*>([\s\S]*?)<\/textarea>/);
+        const len = m ? m[1].trim().length : 0;
+        parts.push(n.replace('.md', '') + ': ' + (len > 120 ? 'filled (' + len + ' chars) — will be regenerated' : 'stub — will be created'));
+      } catch (e) { parts.push(n + ': unknown'); }
+    }
+    el.textContent = 'Current KB: ' + parts.join(' · ');
+  })();
   QUESTIONS.filter(q => q.key !== 'website').forEach(q => {
     const wrap = document.createElement('div');
     wrap.className = 'rev-field';
     const val = answers[q.key] || '';
-    wrap.innerHTML = '<label>' + _esc(q.key.replace(/_/g, ' ')) +
+    wrap.innerHTML = '<label>' + _esc(q.key.replace(/_/g, ' ')) + (_skipped.includes(q.key) && !val ? ' <span style="font-size:10px;background:var(--bg-elevated);border:1px solid var(--border-mid);border-radius:8px;padding:1px 7px;color:var(--text-muted)">skipped</span>' : '') +
       (q.hint ? '<span class="hint">' + _esc(q.hint) + '</span>' : '') + '</label>' +
       (q.long
         ? '<textarea class="t-input t-textarea" rows="3" data-key="' + q.key + '">' + _esc(val) + '</textarea>'

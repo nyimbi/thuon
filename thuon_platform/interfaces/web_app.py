@@ -1644,6 +1644,7 @@ def create_app() -> Flask:
 		_secret = secrets.token_hex(32)
 		logger.warning('flask.secret_key unset; using an ephemeral per-process key')
 	app.secret_key = _secret
+	app.permanent_session_lifetime = 30 * 24 * 3600  # 'remember this device'
 	# Same-origin only. Thuon's API includes capabilities that SSH into the
 	# fleet as root; a wildcard CORS policy lets any page in the browser drive
 	# them. Opt into extra origins explicitly via flask.cors_origins.
@@ -1696,7 +1697,10 @@ def create_app() -> Flask:
 		if supplied and hmac.compare_digest(supplied, _auth_token):
 			return None
 		if request.method == 'GET' and request.accept_mimetypes.accept_html and not request.path.startswith('/api/'):
-			return redirect(url_for('login', next=request.path))
+			_kwargs = {'next': request.path}
+			if session.get('thuon_token'):
+				_kwargs['expired'] = '1'
+			return redirect(url_for('login', **_kwargs))
 		return jsonify({'error': 'unauthorized'}), 401
 
 	@app.route('/login', methods=['GET', 'POST'])
@@ -1704,6 +1708,7 @@ def create_app() -> Flask:
 		import time as _time
 
 		error = ''
+		expired = request.args.get('expired') == '1'
 		attempts = app.config.setdefault('login_attempts', {})
 		ip = request.headers.get('X-Forwarded-For', request.remote_addr or 'local')
 		now = _time.time()
@@ -1717,12 +1722,18 @@ def create_app() -> Flask:
 			if hmac.compare_digest(supplied, _auth_token):
 				attempts.pop(ip, None)
 				session['thuon_token'] = _auth_token
+				if request.form.get('remember'):
+					session.permanent = True
 				nxt = request.args.get('next') or '/'
 				# Only ever redirect within this app.
 				return redirect(nxt if nxt.startswith('/') and not nxt.startswith('//') else '/')
 			recent.append(now)
 			error = 'Invalid token'
-		return render_template('login.html', error=error)
+		return render_template(
+			'login.html', error=error, expired=expired,
+			sso_url=os.environ.get('THUON_SSO_URL') or settings.get_setting('flask.sso_url', ''),
+			passkey_options_url=os.environ.get('THUON_PASSKEY_OPTIONS_URL') or settings.get_setting('flask.passkey_options_url', ''),
+		)
 
 	# Bootstrap unified skill registry from both hardcoded dicts + SKILL.md discovery
 	from core.skill_registry import SkillRegistry
@@ -2122,7 +2133,12 @@ def create_app() -> Flask:
 	def usage_stats():
 		from core.chat_store import get_chat_store
 		from core.job_scheduler import get_job_store
+		_days = request.args.get('days')
 		stats = get_chat_store().usage_stats()
+		try:
+			stats['ollama'] = get_chat_store().ollama_usage_stats(days=int(_days) if _days else None)
+		except Exception:
+			pass
 		try:
 			jobs = get_job_store().list()
 			stats['schedules_total'] = len(jobs)
@@ -2245,6 +2261,14 @@ def create_app() -> Flask:
 			'weaviate': 'connected' if svc.get('rag_engine') else 'unavailable',
 			'capabilities_registered': len(CAPABILITY_REGISTRY),
 		}
+		_failures = app.config.setdefault('health_down_since', {})
+		for _svc, _key in (('ollama', 'ollama'), ('postgres', 'postgres'), ('weaviate', 'weaviate')):
+			_is_up = status.get(_key) == 'connected'
+			if _is_up:
+				_failures.pop(_svc, None)
+			else:
+				_failures.setdefault(_svc, time.time())
+				status[f'{_key}_down_since'] = int(_failures[_svc])
 		try:
 			from core.chat_store import get_chat_store
 			_u = get_chat_store().ollama_usage_stats()
@@ -3842,10 +3866,22 @@ def create_app() -> Flask:
 		try:
 			from core.pipeline_checkpoint_store import get_checkpoint_store
 
+			_durations: dict[str, list[float]] = {}
 			for run in get_checkpoint_store().list_runs(limit=300):
 				name = run.get('pipeline_name')
-				if name and name not in last_runs:
+				if not name:
+					continue
+				if name not in last_runs:
 					last_runs[name] = {'started_at': run.get('started_at'), 'status': run.get('status')}
+				try:
+					dur = float(run.get('updated_at') or 0) - float(run.get('started_at') or 0)
+					if dur > 0:
+						_durations.setdefault(name, []).append(dur)
+				except Exception:
+					pass
+			for name, ds in _durations.items():
+				if name in last_runs and ds:
+					last_runs[name]['avg_s'] = round(sum(ds[:5]) / len(ds[:5]), 1)
 		except Exception:
 			pass
 		return render_template('pipelines.html', pipelines=specs, last_runs=last_runs)
@@ -3892,6 +3928,18 @@ def create_app() -> Flask:
 			step_results = runner.run(spec, body)
 			elapsed = round(time.time() - t0, 2)
 			out = {'pipeline': pipe_name, 'steps': step_results, 'elapsed': elapsed}
+			_run_id = getattr(runner, 'last_run_id', None)
+			if _run_id:
+				out['run_id'] = _run_id
+				try:
+					from core.pipeline_checkpoint_store import get_checkpoint_store as _gcs
+
+					_timings = _gcs().get_step_results(_run_id)
+					out['step_timings'] = {
+						n: round(float(d.get('elapsed') or 0), 3) for n, d in _timings.items()
+					}
+				except Exception:
+					pass
 			artifact_id = None
 			if project_id:
 				try:
@@ -4107,11 +4155,12 @@ def create_app() -> Flask:
 				mtimes[f] = (profile._dir / f).stat().st_mtime
 			except Exception:
 				pass
+		kb_usage_top = sorted(profile.kb_usage_counts(days=7).items(), key=lambda kv: -kv[1])[:5]
 		return render_template('company_settings.html',
 		                       files=files, selected=selected, content=content,
 		                       guides=KB_GUIDES, guide=KB_GUIDES.get(selected),
 		                       file_stats=stats, stub_count=stub_count,
-		                       file_mtimes=mtimes)
+		                       file_mtimes=mtimes, kb_usage_top=kb_usage_top)
 
 	@app.route('/settings/company/export.zip')
 	def company_kb_export():
@@ -4685,6 +4734,18 @@ def create_app() -> Flask:
 			)
 		except Exception as exc:
 			return jsonify({'error': str(exc)}), 500
+		try:
+			import json as _json
+
+			from core.bundle import writable_data_dir as _wdd
+
+			_log = _wdd() / 'kb_contributions.jsonl'
+			with _log.open('a', encoding='utf-8') as fh:
+				fh.write(_json.dumps({'ts': time.time(), 'file': file_name, 'contributor': contributor}) + '\n')
+			result['queue_position'] = sum(1 for _ in _log.read_text(encoding='utf-8', errors='replace').splitlines() if _.strip())
+			result['ref'] = _log.name[:-6] + '-' + str(result['queue_position'])
+		except Exception:
+			pass
 		return jsonify(result)
 
 	# ── Pipeline resume ─────────────────────────────────────────────────────────

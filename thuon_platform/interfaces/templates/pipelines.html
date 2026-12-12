@@ -193,6 +193,7 @@
         <button type="button" class="pipe-fav" data-fav="{{ pipe.name }}" title="Favourite this pipeline" aria-label="Favourite {{ pipe.name }}" style="background:none;border:1px solid var(--border-mid);border-radius:50%;width:26px;height:26px;cursor:pointer;font-size:13px;line-height:1;color:var(--text-muted);margin-left:6px">☆</button></h3>
       <span class="pipe-step-chip">{{ pipe.steps | length }} step{{ 's' if pipe.steps | length != 1 }}</span>
       {% if last_runs.get(pipe.name) %}<span class="pipe-step-chip pipe-last-run" data-ts="{{ last_runs[pipe.name].started_at }}">last run…</span>{% endif %}
+      {% if (last_runs.get(pipe.name) or {}).get('avg_s') %}<span class="pipe-step-chip" title="Average duration of the last 5 checkpointed runs">avg ~{{ last_runs[pipe.name].avg_s }}s</span>{% endif %}
       <p class="pipe-desc">{{ pipe.description or 'No description.' }}</p>
     </div>
   </div>

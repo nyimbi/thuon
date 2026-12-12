@@ -1844,6 +1844,24 @@ const _LANGS = {
   fr: { label: 'Français', chat: 'Chat', workflows: 'Flux de travail', capabilities: 'Capacités', all_capabilities: 'Toutes les capacités', pipelines: 'Pipelines', workflow_builder: 'Créateur de flux', projects: 'Projets', tasks: 'Tâches', calendar: 'Calendrier', memory: 'Mémoire', interactions: 'Interactions', company_kb: 'Base de connaissances', workspace: 'Espace de travail', settings: '⚙ Paramètres', usage_billing: 'Utilisation + facturation', mobile_app: 'Télécharger l\'app mobile', feedback: 'Retours', user_guide: 'Guide utilisateur', language: 'Langue', system_health: 'Santé du système', sign_out: 'Se déconnecter', local_mode: 'Mode local — aucune connexion requise' },
   sw: { label: 'Kiswahili', chat: 'Chat', workflows: 'Mtiririko wa kazi', capabilities: 'Uwezo', all_capabilities: 'Uwezo wote', pipelines: 'Pipelines', workflow_builder: 'Kiundaji cha mtiririko', projects: 'Miradi', tasks: 'Kazi', calendar: 'Kalenda', memory: 'Kumbukumbu', interactions: 'Mwingiliano', company_kb: 'Hifadhi ya kampuni', workspace: 'Eneo la kazi', settings: '⚙ Mipangilio', usage_billing: 'Matumizi + bili', mobile_app: 'Pakua programu ya simu', feedback: 'Maoni', user_guide: 'Mwongozo wa mtumiaji', language: 'Lugha', system_health: 'Afya ya mfumo', sign_out: 'Toka (sign out)', local_mode: 'Hali ya ndani — hakuna kuingia kunakohitajika' },
 };
+const _AUTO_I18N = {
+  es: { 'Settings': 'Ajustes', 'Tasks': 'Tareas', 'Calendar': 'Calendario', 'Memory': 'Memoria', 'Projects': 'Proyectos', 'Capabilities': 'Capacidades', 'Interactions': 'Interacciones', 'System Health': 'Salud del sistema', 'Active model': 'Modelo activo', 'Usage + billing': 'Uso y facturación', 'Account & sign-in': 'Cuenta y acceso', 'Appearance & device data': 'Apariencia y datos del dispositivo', 'Company Knowledge Base': 'Base de conocimiento de la empresa', 'Add Task': '+ Añadir tarea', 'Open in chat': 'Abrir en el chat', 'Save': 'Guardar', 'Cancel': 'Cancelar', 'Delete': 'Eliminar', 'Add': 'Añadir', 'New project': '+ Nuevo proyecto', 'Run Pipeline': 'Ejecutar pipeline', 'Refresh': 'Actualizar' },
+  sw: { 'Settings': 'Mipangilio', 'Tasks': 'Kazi', 'Calendar': 'Kalenda', 'Memory': 'Kumbukumbu', 'Projects': 'Miradi', 'Capabilities': 'Uwezo', 'Interactions': 'Mwingiliano', 'System Health': 'Afya ya mfumo', 'Active model': 'Muundo unaotumika', 'Usage + billing': 'Matumizi + bili', 'Account & sign-in': 'Akaunti na kuingia', 'Company Knowledge Base': 'Hifadhi ya kampuni', 'Add Task': '+ Ongeza kazi', 'Open in chat': 'Fungua kwenye gumzo', 'Save': 'Hifadhi', 'Cancel': 'Ghairi', 'Delete': 'Futa', 'Add': 'Ongeza', 'New project': '+ Mradi mpya', 'Run Pipeline': 'Endesha pipeline', 'Refresh': 'Onyesha upya' },
+  de: { 'Settings': 'Einstellungen', 'Tasks': 'Aufgaben', 'Calendar': 'Kalender', 'Memory': 'Speicher', 'Projects': 'Projekte', 'Capabilities': 'Funktionen', 'Interactions': 'Interaktionen', 'System Health': 'Systemstatus', 'Active model': 'Aktives Modell', 'Usage + billing': 'Nutzung + Abrechnung', 'Save': 'Speichern', 'Cancel': 'Abbrechen', 'Delete': 'Löschen', 'Add': 'Hinzufügen', 'Refresh': 'Aktualisieren' },
+  fr: { 'Settings': 'Paramètres', 'Tasks': 'Tâches', 'Calendar': 'Calendrier', 'Memory': 'Mémoire', 'Projects': 'Projets', 'Capabilities': 'Capacités', 'Interactions': 'Interactions', 'System Health': 'Santé du système', 'Active model': 'Modèle actif', 'Usage + billing': 'Utilisation + facturation', 'Save': 'Enregistrer', 'Cancel': 'Annuler', 'Delete': 'Supprimer', 'Add': 'Ajouter', 'Refresh': 'Actualiser' },
+};
+function _applyAutoLang(code) {
+  const dict = _AUTO_I18N[code];
+  const main = document.querySelector('.main-content');
+  if (!main) return;
+  main.querySelectorAll('h1, h2, h3, button, th, label').forEach(el => {
+    if (el.dataset.en === undefined) el.dataset.en = el.textContent.trim();
+    const en = el.dataset.en;
+    if (!en) return;
+    if (code === 'en') { if (el.textContent.trim() !== en) el.textContent = en; return; }
+    if (dict && dict[en]) el.textContent = dict[en];
+  });
+}
 function _applyLang(code) {
   const dict = _LANGS[code] || _LANGS.en;
   document.documentElement.lang = code;
@@ -1851,6 +1869,7 @@ function _applyLang(code) {
     const key = el.dataset.i18n;
     if (dict[key]) el.textContent = dict[key];
   });
+  _applyAutoLang(code);
   const cur = document.getElementById('langCurrent');
   if (cur) cur.textContent = dict.label;
   try { localStorage.setItem('thuon_lang', code); } catch (_) {}
@@ -1882,7 +1901,7 @@ function _applyLang(code) {
   if (lt && ll) lt.addEventListener('click', e => { e.stopPropagation(); ll.style.display = ll.style.display === 'none' ? 'block' : 'none'; });
   document.querySelectorAll('.lang-opt').forEach(b => b.addEventListener('click', () => {
     _applyLang(b.dataset.lang);
-    showToast('Language: ' + _LANGS[b.dataset.lang].label + ' (sidebar & menus; deeper pages follow)', '✓');
+    showToast('Language: ' + _LANGS[b.dataset.lang].label + ' (chrome + page headings; long-form copy stays in your chosen reply language)', '✓');
   }));
   let saved0 = 'en';
   try { saved0 = localStorage.getItem('thuon_lang') || 'en'; } catch (_) {}

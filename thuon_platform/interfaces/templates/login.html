@@ -27,7 +27,12 @@
 			background: #7c6af7; color: white; border: 0; border-radius: 8px;
 			font: inherit; font-weight: 600;
 		}
-		.error { margin-top: 12px; color: #f87171; font-size: 13px; }
+		.error { margin-top: 12px; color: #f87171; font-size: 13px; min-height: 1.35em; }
+		.expired-box { margin: 0 0 12px; padding: 10px 12px; border: 1px solid #8a6418; border-radius: 8px; color: #f5c451; font-size: 12.5px; }
+		.alt-auth { margin-top: 10px; display: grid; gap: 8px; }
+		.alt-auth button { margin-top: 0; background: none; border: 1px solid #333; color: #e6e6e6; font-weight: 500; }
+		@media (prefers-color-scheme: light) { .expired-box { color: #8a6418; } .alt-auth button { color: #1c1814; border-color: #ccc; } }
+		@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 		.hint { margin-top: 8px; color: #f5c451; font-size: 12px; min-height: 1.2em; }
 		.show-row { display:flex; align-items:center; gap:6px; margin-top:8px; font-size:12px; color:#9a9a9a; }
 		.show-row input { width:auto; accent-color:#7c6af7; }
@@ -47,17 +52,51 @@
 <body>
 	<form method="post">
 		<h1>Thuon</h1>
-		<p>This instance requires an access token.</p>
+		<p data-l18n="sub">This instance requires an access token.</p>
+		{% if expired %}<div class="expired-box" role="status">Session expired or signed out. Your browser-local work (drafts, pins, presets) is kept — sign in again to continue.</div>{% endif %}
 		<label for="token" style="position:absolute;left:-9999px">Access token</label>
 		<input type="password" id="token" name="token" placeholder="Access token" autocomplete="current-password" aria-describedby="capsHint loginError"{% if error %} aria-invalid="true"{% endif %} autofocus required>
-		<div class="show-row"><input type="checkbox" id="showToken"><label for="showToken">Show token</label></div>
+		<div class="show-row"><input type="checkbox" id="showToken"><label for="showToken">Show token</label>
+		<button type="button" id="holdPeek" style="margin:0;width:auto;min-height:28px;padding:3px 10px;background:none;border:1px solid #333;color:#cfcfcf;font-size:11.5px;font-weight:400" title="Press and hold to peek">hold to peek</button></div>
+		<div class="show-row"><input type="checkbox" id="remember" name="remember" value="1"><label for="remember">Remember this device (30 days)</label></div>
 		<div class="hint" id="capsHint" aria-live="polite"></div>
 		<button type="button" class="paste-btn" id="pasteTokenBtn">Paste token from clipboard</button>
+		{% if sso_url %}<div class="alt-auth"><button type="button" id="ssoBtn">Sign in with SSO</button></div>{% endif %}
+		{% if passkey_options_url %}<div class="alt-auth"><button type="button" id="passkeyBtn">Sign in with passkey</button></div>{% endif %}
 		<button type="submit">Unlock</button>
 		<div class="help">Where is my token? It is the <code>THUON_AUTH_TOKEN</code> value set in the Thuon server environment (see Settings → Account on the server machine). It is used only as this sign-in credential.</div>
 		{% if error %}<div class="error" id="loginError" role="alert">{{ error }}</div>{% endif %}
 	</form>
 	<script>
+		document.getElementById('holdPeek').addEventListener('pointerdown', () => { document.getElementById('token').type = 'text'; });
+		['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => document.getElementById('holdPeek').addEventListener(ev, () => {
+			if (!document.getElementById('showToken').checked) document.getElementById('token').type = 'password';
+		}));
+		{% if sso_url %}
+		document.getElementById('ssoBtn').addEventListener('click', () => { location.href = {{ sso_url | tojson }}; });
+		{% endif %}
+		{% if passkey_options_url %}
+		document.getElementById('passkeyBtn').addEventListener('click', async () => {
+			try {
+				const opts = await (await fetch({{ passkey_options_url | tojson }})).json();
+				const cred = await navigator.credentials.get({ publicKey: opts.publicKey || opts });
+				document.getElementById('capsHint').textContent = cred ? 'Passkey asserted — if your server is configured for passkey login, post the assertion to its verify endpoint.' : 'Passkey cancelled';
+			} catch (e) { document.getElementById('capsHint').textContent = 'Passkey failed: ' + e.message; }
+		});
+		{% endif %}
+		(function applyLoginLang() {
+			let code = 'en';
+			try { code = localStorage.getItem('thuon_lang') || 'en'; } catch (e) {}
+			const dict = {
+				es: { sub: 'Esta instancia requiere un token de acceso.' },
+				sw: { sub: 'Huduma hii inahitaji tokeni ya ufikiaji.' },
+				de: { sub: 'Diese Instanz erfordert ein Zugriffstoken.' },
+				fr: { sub: 'Cette instance nécessite un jeton d\'accès.' },
+			}[code];
+			if (!dict) return;
+			document.querySelectorAll('[data-l18n]').forEach(el => { if (dict[el.dataset.l18n]) el.textContent = dict[el.dataset.l18n]; });
+		})();
+
 		document.getElementById('showToken').addEventListener('change', e => {
 			document.getElementById('token').type = e.target.checked ? 'text' : 'password';
 			e.target.closest('form').querySelector('input[type="text"],input[type="password"]').focus();

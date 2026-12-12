@@ -53,6 +53,12 @@
   <section class="set-sec" id="usage">
     <h2>Usage + billing</h2>
     <p class="sec-note" id="usageNote">Local-first: Thuon does not bill per token. If your active model is a <code>:cloud</code> model, usage is billed by that provider (e.g. your Ollama Cloud subscription); local models cost only electricity.</p>
+    <div class="set-row" role="group" aria-label="Usage range" style="margin-bottom:12px">
+      <button type="button" class="t-btn t-btn-secondary" data-usage-days="7">Last 7 days</button>
+      <button type="button" class="t-btn t-btn-secondary" data-usage-days="30">Last 30 days</button>
+      <button type="button" class="t-btn t-btn-secondary" data-usage-days="0">All time</button>
+      <span id="usageRangeNote" style="font-size:12px;color:var(--text-muted)">Ollama token figures follow the selected range; workspace counts are all-time.</span>
+    </div>
     <div class="stat-grid" id="usageStats"><div class="stat-card"><div class="stat-val">…</div><div class="stat-lbl">Loading</div></div></div>
     <h3 style="font-size:13px;margin-bottom:6px">Most-run capabilities</h3>
     <div id="usageTop"><p style="color:var(--text-muted);font-size:12.5px">Loading…</p></div>
@@ -177,11 +183,11 @@
 })();
 
 /* ── Usage ─────────────────────────────────────────────────────────────── */
-(async function loadUsage() {
+window._reloadUsage = async function (days) {
   const grid = document.getElementById('usageStats');
   const top = document.getElementById('usageTop');
   try {
-    const d = await (await fetch('/api/usage')).json();
+    const d = await (await fetch('/api/usage' + (days ? '?days=' + days : ''))).json();
     const ou = d.ollama || {};
     const fmtN = n => (n || 0).toLocaleString();
     const cards = [
@@ -222,7 +228,8 @@
   } catch (e) {
     grid.innerHTML = '<div class="stat-card"><div class="stat-val">—</div><div class="stat-lbl">Usage unavailable: ' + _esc(e.message) + '</div></div>';
   }
-})();
+};
+window._reloadUsage(0);
 
 /* ── Account / sign-in state ───────────────────────────────────────────── */
 (async function loadAuth() {
@@ -286,6 +293,28 @@ function _syncScaleStatus() {
     b.style.color = on ? 'var(--accent)' : '';
   });
 }
+let _usageDays = 0;
+document.querySelectorAll('[data-usage-days]').forEach(b => b.addEventListener('click', () => {
+  _usageDays = parseInt(b.dataset.usageDays, 10) || 0;
+  document.querySelectorAll('[data-usage-days]').forEach(x => {
+    const on = x === b;
+    x.style.borderColor = on ? 'var(--accent)' : '';
+    x.style.color = on ? 'var(--accent)' : '';
+  });
+  if (typeof window._reloadUsage === 'function') window._reloadUsage(_usageDays);
+}));
+(function mobileCallout() {
+  const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || window.innerWidth < 760;
+  if (!isMobile) return;
+  const sec = document.getElementById('mobile');
+  if (!sec) return;
+  const div = document.createElement('div');
+  div.style.cssText = 'border:1px solid var(--accent);border-radius:8px;padding:12px 14px;margin-bottom:14px;font-size:13px';
+  div.innerHTML = '<strong>You appear to be on a phone.</strong> Thuon is fully usable here — open the <a href="/" style="color:var(--accent);font-weight:700">home chat</a> or <a href="/terminals" style="color:var(--accent);font-weight:700">Terminals</a> now. ' +
+    'To add Thuon to your home screen: browser menu → “Add to Home Screen”.';
+  sec.prepend(div);
+})();
+
 function _syncThemeBtns() {
   let v = 'system';
   try { v = localStorage.getItem('thuon_theme') || 'system'; } catch (e) {}

@@ -38,6 +38,33 @@ def _job_rfp_discovery() -> None:
 	log.info('rfp_discovery job ran')
 
 
+def _job_task_reminders() -> None:
+	from core.notification_bus import get_notification_bus
+	from core.task_store import get_task_store
+
+	store = get_task_store()
+	stats = store.stats()
+	due_today = 0
+	overdue = int(stats.get('overdue') or 0)
+	try:
+		from datetime import date
+
+		today = date.today().isoformat()
+		for task in store.all(include_completed=False):
+			if str(task.get('due_date') or '')[:10] == today:
+				due_today += 1
+	except Exception:
+		pass
+	if overdue or due_today:
+		get_notification_bus().publish(
+			event='tasks_due',
+			title=f'Tasks due: {due_today} today, {overdue} overdue',
+			body='Open Tasks to triage today\'s board.',
+			url='/tasks',
+		)
+	log.info('task_reminders job ran (today=%s overdue=%s)', due_today, overdue)
+
+
 def _job_blog_suggestions() -> None:
 	from core.notification_bus import get_notification_bus
 	bus = get_notification_bus()
@@ -123,6 +150,7 @@ def start(app=None) -> None:
 	schedule.every(interval_h).hours.do(lambda: _run_job('rfp_discovery', _job_rfp_discovery))
 	schedule.every(1).hours.do(lambda: _run_job('kb_reload', _job_kb_reload))
 	schedule.every().day.at(f'{social_h:02d}:00').do(lambda: _run_job('social_daily', _job_social_daily))
+	schedule.every().day.at('08:00').do(lambda: _run_job('task_reminders', _job_task_reminders))
 
 	_day_map = {
 		'monday': schedule.every().monday,

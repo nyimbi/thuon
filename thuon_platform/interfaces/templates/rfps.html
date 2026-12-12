@@ -58,6 +58,7 @@
     <input class="t-input" id="rfpSearch" type="search" placeholder="Filter pursuits…  ( / )" aria-label="Filter RFPs" style="width:210px" />
     <button class="t-btn t-btn-secondary" id="rfpViewToggle" aria-pressed="false" title="Toggle board / stacked list view">☰ List</button>
     <button class="t-btn t-btn-secondary" id="rfpSortDeadline" title="Sort each column by nearest deadline">⇅ Deadline</button>
+    <button class="t-btn t-btn-secondary" id="rfpSortRecent" title="Sort each column most-recently-updated first">⇅ Recent</button>
     <button class="t-btn t-btn-primary" onclick="document.getElementById('add-rfp').scrollIntoView({behavior:'smooth'})">
       + Add RFP
     </button>
@@ -106,7 +107,7 @@
   </div>
   <div class="rfp-col-body">
     {% for r in records %}
-    <a class="rfp-card status-color-{{ r.status.value }}" href="/rfp/{{ r.id }}">
+    <a class="rfp-card status-color-{{ r.status.value }}" href="/rfp/{{ r.id }}" data-updated="{{ r.updated_at or '' }}">
       <div class="rfp-card-title">{{ r.title }}</div>
       <div class="rfp-card-issuer">{{ r.issuer }}</div>
       <div class="rfp-card-meta">
@@ -163,6 +164,14 @@ document.getElementById('rfp-source')?.addEventListener('keydown', e => {
   if (e.key === 'Enter') discoverRFP();
 });
 
+document.getElementById('rfpSortRecent')?.addEventListener('click', () => {
+  document.querySelectorAll('.rfp-col-body').forEach(col => {
+    const cards = [...col.querySelectorAll('.rfp-card')];
+    cards.sort((a, b) => String(b.dataset.updated || '').localeCompare(String(a.dataset.updated || '')));
+    cards.forEach(c => col.appendChild(c));
+  });
+  showToast('Columns sorted most-recent first', '⇅');
+});
 document.getElementById('rfpSortDeadline')?.addEventListener('click', () => {
   document.querySelectorAll('.rfp-col-body').forEach(col => {
     const cards = [...col.querySelectorAll('.rfp-card')];

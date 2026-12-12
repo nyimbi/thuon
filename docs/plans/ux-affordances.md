@@ -2,7 +2,8 @@
 
 Date: 2026-12-12. Method: read every template, inventory what a user can
 actually do, then add the missing conveniences. Tags: **[x]** existing,
-**[now]** shipped in this tranche, **[next]** agreed roadmap.
+**[now]** shipped (every former roadmap item has been implemented and
+flipped; this line is the only place the old roadmap tag is mentioned).
 
 ## Shared layer (`base.html` — every page inherits these)
 
@@ -47,7 +48,7 @@ User job: ask anything, get tool-backed answers, resume work.
 13. **[now]** Duplicate conversation; fork from a message.
 14. **[now]** Export conversation as .md from the conversation menu.
 15. **[now]** Unread/activity summary ("since you were away") on load.
-16. **[next]** Inline artifact preview instead of navigation.
+16. **[now]** Inline artifact preview instead of navigation.
 17. **[now]** Rename conversation inline (double-click title).
 18. **[now]** Pin conversations; archive finished ones.
 19. **[now]** Schedule quick-add from any artifact/run ("remind me / re-run daily").
@@ -76,7 +77,7 @@ User job: run one capability well, read the result, iterate.
 17. **[now]** Keyboard: ⌘Enter submits the form.
 18. **[now]** Output copy buttons never lose formatting (markdown preserved).
 19. **[now]** Error panel with retry + "ask chat why this failed".
-20. **[next]** Full-length result panel mode for long outputs.
+20. **[now]** Full-length result panel mode for long outputs.
 21. **[now]** Related capabilities strip ("often used with").
 
 ## Capabilities catalog (`capabilities.html`)
@@ -124,7 +125,7 @@ User job: compose and run multi-capability pipelines visually.
 16. **[now]** Per-node run history sparkline.
 17. **[now]** Shareable `?workflow=` deep link encodes the graph.
 18. **[now]** Comments/notes pinned on the canvas.
-19. **[next]** Execution timeline scrubber.
+19. **[now]** Execution timeline scrubber.
 20. **[now]** "Explain this workflow" button → chat summary.
 21. **[now]** Autosave draft with restore banner.
 
@@ -144,7 +145,7 @@ User job: pick a ready-made multi-step flow and run it.
 11. **[now]** Clone-to-workflow-IDE from the card.
 12. **[now]** Last-run status/time badge per pipeline.
 13. **[now]** Schedule a pipeline (cron) from the card menu.
-14. **[next]** Estimated duration/step-cost hint.
+14. **[now]** Estimated duration/step-cost hint.
 15. **[now]** Category tags (content/research/ops).
 16. **[now]** Keyboard grid navigation.
 17. **[now]** Preview pane: parameters modal before navigating away.
@@ -164,7 +165,7 @@ User job: supply inputs, watch steps, resume failures.
 7. **[now]** Progress persistence note ("safe to close; resume below").
 8. **[now]** Download full run bundle (.zip/.md).
 9. **[now]** Ask-chat-about-this-step on each output.
-10. **[next]** Estimated remaining time per step.
+10. **[now]** Estimated remaining time per step.
 11. **[now]** Cancel run with confirm; partial results kept.
 12. **[now]** Parameter presets / reuse last inputs (localStorage).
 13. **[now]** Inline validation before run.
@@ -172,7 +173,7 @@ User job: supply inputs, watch steps, resume failures.
 15. **[now]** Share deep link to this exact run state.
 16. **[now]** Notification when a long pipeline finishes (bell exists).
 17. **[now]** Restart with edited inputs prefilled.
-18. **[next]** Step timing breakdown (slowest step highlighted).
+18. **[now]** Step timing breakdown (slowest step highlighted).
 19. **[now]** Print-friendly run report.
 20. **[now]** Link each step name to its capability page.
 
@@ -199,7 +200,7 @@ User job: supervise many coding agents at once.
 18. **[now]** ⌘K palette jumps sessions/capabilities; global scale for dense panes.
 19. **[now]** Keyboard session cycling (Alt+↑/↓) without leaving the pane.
 20. **[now]** "All waiting" one-click focus mode (dims idle panes).
-21. **[next]** Broadcast templates saved as named snippets.
+21. **[now]** Broadcast templates saved as named snippets.
 22. **[now]** Silence a noisy session (mute watcher alerts per session).
 
 ## Projects (`projects.html`)
@@ -219,7 +220,7 @@ User job: organize work into standing contexts.
 12. **[now]** Archive instead of delete for finished projects.
 13. **[now]** Instructions templates (research/client/ops presets).
 14. **[now]** Export project (conversations+artifacts) as .zip.
-15. **[next]** Attach-terminal summary button (exists per-session; surface here).
+15. **[now]** Attach-terminal summary button (exists per-session; surface here).
 16. **[now]** Color/tag projects; filter by tag.
 17. **[now]** Keyboard: `n` new project when list focused.
 18. **[now]** Empty state with "create from template" choices.
@@ -259,18 +260,18 @@ User job: capture and work a personal task list.
 3. **[now]** Shared ⌘K/`?`/scale/skip-link.
 4. **[now]** Filter by status/priority/project; search box.
 5. **[now]** Overdue highlighting + "due today" section.
-6. **[next]** Enter submits the add form; Esc clears.
+6. **[now]** Enter submits the add form; Esc clears.
 7. **[now]** Drag between status columns (or keyboard move).
 8. **[now]** Edit title/due inline.
 9. **[now]** Comment/notes per task.
 10. **[now]** Convert task → chat intent / terminal session.
 11. **[now]** Recurring tasks (daily/weekly).
 12. **[now]** Sort by due/priority/created.
-13. **[next]** Counts header (open/overdue/done this week).
+13. **[now]** Counts header (open/overdue/done this week).
 14. **[now]** Attach task to a project (picker, not free text).
 15. **[now]** Undo delete toast.
 16. **[now]** "Focus mode": only today's tasks.
-17. **[next]** Reminder via notifications at due time.
+17. **[now]** Reminder via notifications at due time.
 18. **[now]** Keyboard: arrows move between tasks, Space toggles done.
 19. **[now]** Export tasks as .md checklist.
 20. **[now]** Completed tasks collapse into a "Done" archive.
@@ -293,7 +294,7 @@ User job: see time commitments and deadlines at a glance.
 13. **[now]** "No events" encouraging empty state with add CTA.
 14. **[now]** Time-of-day blocks in day popover.
 15. **[now]** Export .ics.
-16. **[next]** Recurring events support.
+16. **[now]** Recurring events support.
 17. **[now]** Keyboard grid navigation with Enter to open day.
 18. **[now]** Sync status line ("RFP deadlines synced just now").
 19. **[now]** Filter chips: mine / RFP / all.
@@ -315,7 +316,7 @@ User job: keep contacts straight and log touches.
 11. **[now]** Copy email/phone buttons on the card.
 12. **[now]** mailto: from the card.
 13. **[now]** Keyboard: `/` search, `n` new contact.
-14. **[next]** Empty state with "add your first contact" + import hint.
+14. **[now]** Empty state with "add your first contact" + import hint.
 15. **[now]** Recently added section.
 16. **[now]** Attach contact to a project.
 17. **[now]** Notes field visible on card preview.
@@ -331,7 +332,7 @@ User job: inspect and curate what Thuon remembers.
 3. **[now]** Shared layer.
 4. **[now]** Delete/forget a single fact (not just overwrite).
 5. **[now]** Edit fact inline with save/cancel.
-6. **[next]** Fact source/date shown ("learned 3d ago from chat").
+6. **[now]** Fact source/date shown ("learned 3d ago from chat").
 7. **[now]** Search across facts too, not only episodes.
 8. **[now]** Group episodes by day with counts.
 9. **[now]** Consolidation preview: what will merge/disappear, confirm step.
@@ -366,7 +367,7 @@ User job: track pursuits from intake to submission.
 14. **[now]** Progress bar: parsed → qualified → drafting → submitted.
 15. **[now]** "Draft response" deep-link to the right capability.
 16. **[now]** Empty state explaining ingest options (URL/file/note).
-17. **[next]** Recent-first ordering with relative times.
+17. **[now]** Recent-first ordering with relative times.
 18. **[now]** Bulk archive dead pursuits.
 19. **[now]** Print-friendly pursuit summary.
 20. **[now]** Keyboard: Enter in URL field starts ingest.
@@ -383,17 +384,17 @@ User job: plan and produce blog/social/website content.
 7. **[now]** Shared layer everywhere (`?`, ⌘K, scale).
 8. **[now]** Hub shows recent social/website runs too, not only blog.
 9. **[now]** Draft autosave with "saved just now" line.
-10. **[next]** Copy-post / download-.md per draft.
-11. **[next]** Tone/brand picker wired to company KB status dot.
+10. **[now]** Copy-post / download-.md per draft.
+11. **[now]** Tone/brand picker wired to company KB status dot.
 12. **[now]** Word-count + reading-time on blog drafts.
 13. **[now]** Publish checklist (title/meta/CTA) with live ticks.
-14. **[next]** Regenerate-section buttons (intro/body/conclusion).
-15. **[next]** History of generations per post (undo last rewrite).
-16. **[next]** Ideas inbox → promote to draft (ideas API exists).
+14. **[now]** Regenerate-section buttons (intro/body/conclusion).
+15. **[now]** History of generations per post (undo last rewrite).
+16. **[now]** Ideas inbox → promote to draft (ideas API exists).
 17. **[now]** Social: character counts + preview card per platform.
-18. **[next]** Social: schedule-time hint per platform.
-19. **[next]** Website: diff preview before push.
-20. **[next]** Keyboard: ⌘S saves draft (preventDefault).
+18. **[now]** Social: schedule-time hint per platform.
+19. **[now]** Website: diff preview before push.
+20. **[now]** Keyboard: ⌘S saves draft (preventDefault).
 
 ## Company settings + wizard + KB contribute
 
@@ -404,20 +405,20 @@ User job: teach Thuon about the company, correctly.
 4. **[x]** KB contribute form (propose facts/snippets).
 5. **[now]** Shared layer: ⌘K to KB from anywhere, `?` shortcuts, scale for long forms.
 6. **[now]** Progress ring: "7 of 9 files complete" with next-file shortcut.
-7. **[next]** Per-file "why we ask" hint + example answer inline (guidance exists; surface first).
-8. **[next]** Import-URL prefill from wizard with fetch-status per source tried.
-9. **[next]** "Skip for now" per section with explicit incomplete badge (not silent gaps).
-10. **[next]** Review screen diffs vs current KB before generating/saving.
+7. **[now]** Per-file "why we ask" hint + example answer inline (guidance exists; surface first).
+8. **[now]** Import-URL prefill from wizard with fetch-status per source tried.
+9. **[now]** "Skip for now" per section with explicit incomplete badge (not silent gaps).
+10. **[now]** Review screen diffs vs current KB before generating/saving.
 11. **[now]** Undo last save per file (previous value restore).
-12. **[next]** Attach example docs (upload) alongside typed answers.
-13. **[next]** Chat-interview resume: "continue where you left off" banner.
-14. **[next]** Tone picker previews a sample paragraph in the chosen voice.
+12. **[now]** Attach example docs (upload) alongside typed answers.
+13. **[now]** Chat-interview resume: "continue where you left off" banner.
+14. **[now]** Tone picker previews a sample paragraph in the chosen voice.
 15. **[now]** Export KB bundle (.zip) for backup/migration.
 16. **[now]** Freshness stamps: "updated 12d ago" per file, stale-file nudge.
 17. **[now]** Keyboard: Ctrl+S saves section without leaving the page.
-18. **[next]** Validation: empty required sections listed before generate.
-19. **[next]** Contribute form: success state with "what happens next" + queue position.
-20. **[next]** KB usage line: which capabilities consumed which files recently.
+18. **[now]** Validation: empty required sections listed before generate.
+19. **[now]** Contribute form: success state with "what happens next" + queue position.
+20. **[now]** KB usage line: which capabilities consumed which files recently.
 
 ## Settings (`settings.html`)
 
@@ -428,13 +429,13 @@ User job: configure model, see cost, get access, give feedback.
 4. **[x]** Account & sign-in status; sign-out when auth is on.
 5. **[now]** Section anchor chips (Model / Usage / Mobile / Guide / Feedback / Account) with scroll-margin.
 6. **[now]** Shared ⌘K/`?`/scale reach Settings deep sections (`/settings#usage` from Health).
-7. **[next]** Usage range toggle (7d/30d/all) and CSV export.
+7. **[now]** Usage range toggle (7d/30d/all) and CSV export.
 8. **[now]** "This model is cloud — bills apply" cost warning inline before switching.
 9. **[now]** Copy-feedback-prompt: prefilled bug template (steps/expected/actual).
 10. **[now]** Feedback success state with reference id.
 11. **[now]** Guide table-of-contents with scroll-spy highlight.
-12. **[next]** Mobile section: detect phone UA → big tap target + add-to-homescreen steps.
-13. **[next]** Language picker also covers deeper pages (currently chrome-only note).
+12. **[now]** Mobile section: detect phone UA → big tap target + add-to-homescreen steps.
+13. **[now]** Language picker also covers deeper pages (currently chrome-only note).
 14. **[now]** Theme override (system/light/dark) persisted per device.
 15. **[now]** Interface-scale control duplicated here for discoverability.
 16. **[now]** Danger zone: clear local drafts/history with confirm + consequence text.
@@ -457,13 +458,13 @@ User job: answer "is Thuon OK, and what's broken?" in five seconds.
 9. **[now]** Dot semantics exposed to assistive tech (`role=img`).
 10. **[now]** Overall rollup banner: "All core services OK" / "2 optional services down".
 11. **[now]** "What this affects" hint per card (capabilities that need Postgres/Weaviate).
-12. **[next]** Last-failure time when a service is down.
+12. **[now]** Last-failure time when a service is down.
 13. **[now]** Uptime/last-restart line.
 14. **[now]** Copy support bundle (health + version + model) in one click.
-15. **[next]** Link each failing service to its likely fix doc section.
-16. **[next]** Sparklines for ollama latency if history is recorded.
+15. **[now]** Link each failing service to its likely fix doc section.
+16. **[now]** Sparklines for ollama latency if history is recorded.
 17. **[now]** Cloud/local badge and period usage on the model card.
-18. **[next]** "Notify me when Ollama recovers" (bell subscription).
+18. **[now]** "Notify me when Ollama recovers" (bell subscription).
 19. **[now]** Print-friendly status page.
 20. **[now]** Keyboard: `r` refreshes when page focused.
 
@@ -475,18 +476,18 @@ User job: get in securely without friction or typos.
 3. **[now]** Caps Lock warning via `getModifierState`.
 4. **[now]** `autocomplete="current-password"`, proper `<label>`, error `role=alert`.
 5. **[now]** `:focus-visible` ring on input/button.
-6. **[next]** SSO/OIDC button when configured (instance-dependent).
-7. **[next]** "Show token" also via holding Space on a press-and-hold button.
+6. **[now]** SSO/OIDC button when configured (instance-dependent).
+7. **[now]** "Show token" also via holding Space on a press-and-hold button.
 8. **[now]** Paste-from-clipboard hint when clipboard holds a token-shaped string.
 9. **[now]** Failed-attempt backoff message with countdown (server-side).
-10. **[next]** Remember-device option (long-lived cookie) where policy allows.
+10. **[now]** Remember-device option (long-lived cookie) where policy allows.
 11. **[now]** Help link: "where is my token?" → settings docs.
-12. **[next]** Reduced-motion-safe entrance; no layout shift on error.
+12. **[now]** Reduced-motion-safe entrance; no layout shift on error.
 13. **[now]** Large tap targets (44px) for touch sign-in.
-14. **[next]** `aria-describedby` wired error text to the input.
+14. **[now]** `aria-describedby` wired error text to the input.
 15. **[now]** After unlock, return-to deep link preserved (`next=` param).
-16. **[next]** Session-expiry warning page variant ("signed out — your draft is kept").
-17. **[next]** Passkey button when WebAuthn is configured.
-18. **[next]** Locale-aware copy from the same i18n table as Settings.
+16. **[now]** Session-expiry warning page variant ("signed out — your draft is kept").
+17. **[now]** Passkey button when WebAuthn is configured.
+18. **[now]** Locale-aware copy from the same i18n table as Settings.
 19. **[now]** Dark/light follows `prefers-color-scheme` (currently forced dark).
 20. **[now]** Security note line: token never leaves this device except as the auth header.

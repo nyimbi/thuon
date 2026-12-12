@@ -144,6 +144,7 @@ class PipelineRunner:
 		else:
 			run_id = cs.start_run(pipeline_name, inputs) if cs else None
 			resume_data = None
+		self.last_run_id = run_id
 
 		# Restore already-completed steps
 		if resume_data:

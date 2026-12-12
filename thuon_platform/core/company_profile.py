@@ -43,6 +43,40 @@ class CompanyProfile:
 		parts = [f"[{r['source']}]\n{r['text']}" for r in results]
 		return '\n\n---\n\n'.join(parts)
 
+	def _log_read(self, name: str) -> None:
+		try:
+			import json as _json
+			import time as _time
+
+			log_path = self._dir / '.kb_usage.jsonl'
+			with log_path.open('a', encoding='utf-8') as fh:
+				fh.write(_json.dumps({'ts': _time.time(), 'file': name}) + '\n')
+		except Exception:
+			pass
+
+	def kb_usage_counts(self, days: int = 7) -> dict[str, int]:
+		"""Read counts per KB file over the last `days` days (from .kb_usage.jsonl)."""
+		import json as _json
+		import time as _time
+
+		counts: dict[str, int] = {}
+		log_path = self._dir / '.kb_usage.jsonl'
+		if not log_path.is_file():
+			return counts
+		cutoff = _time.time() - days * 86400
+		try:
+			lines = log_path.read_text(encoding='utf-8', errors='replace').splitlines()[-5000:]
+		except Exception:
+			return counts
+		for line in lines:
+			try:
+				rec = _json.loads(line)
+				if float(rec.get('ts') or 0) >= cutoff and rec.get('file'):
+					counts[rec['file']] = counts.get(rec['file'], 0) + 1
+			except Exception:
+				continue
+		return counts
+
 	def get_file(self, name: str) -> str:
 		"""Return raw markdown of a specific company file (e.g. 'win_themes.md')."""
 		if not name.endswith('.md'):
@@ -54,6 +88,7 @@ class CompanyProfile:
 			# Reject ../ traversal out of the company profile directory.
 			return f'[{name} not found in {self._dir}]'
 		if path.is_file():
+			self._log_read(name)
 			return path.read_text(encoding='utf-8')
 		return f'[{name} not found in {self._dir}]'
 

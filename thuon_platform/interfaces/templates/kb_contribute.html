@@ -127,6 +127,12 @@ function showVerdict(d) {
     document.getElementById('verdictSuggestions').innerHTML = '<strong>Suggestions:</strong><ul>' + d.suggestions.map(s => '<li>' + s + '</li>').join('') + '</ul>';
   }
   document.getElementById('verdictNote').textContent = d.reviewer_notes || '';
+  if (d.queue_position) {
+    const q = document.createElement('div');
+    q.style.cssText = 'margin-top:8px;font-size:12px;color:var(--text-muted)';
+    q.textContent = 'Logged as contribution #' + d.queue_position + (d.ref ? ' (ref ' + d.ref + ')' : '') + ' — approved contributions merge immediately; others stay in the log for the KB owner.';
+    box.appendChild(q);
+  }
   box.scrollIntoView({ behavior: 'smooth' });
 }
 </script>

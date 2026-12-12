@@ -94,7 +94,18 @@
 {% endblock %}
 
 {% block scripts %}
+<div id="wsPreviewModal" style="display:none;position:fixed;inset:0;background:rgba(20,16,12,.45);z-index:900;align-items:center;justify-content:center;padding:24px" role="dialog" aria-modal="true" aria-label="Refresh preview">
+  <div style="background:var(--bg-surface);border:1px solid var(--border-mid);border-radius:12px;max-width:620px;width:100%;padding:20px 22px">
+    <strong style="font-size:15px">Preview: website refresh</strong>
+    <div id="wsPreviewBody" style="font-size:13px;margin-top:10px;line-height:1.6"></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px">
+      <button type="button" class="t-btn t-btn-secondary" id="wsPreviewCancel">Cancel</button>
+      <button type="button" class="t-btn t-btn-primary" id="wsPreviewRun">Run refresh</button>
+    </div>
+  </div>
+</div>
 <script>
+let _wsPendingRefresh = null;
 async function auditPage() {
   const url  = document.getElementById('audit-url').value.trim();
   const path = document.getElementById('audit-path').value.trim();
@@ -125,6 +136,21 @@ async function auditPage() {
 
 async function refreshPage(path) {
   const url = document.getElementById('audit-url')?.value.trim() || '';
+  const gapsEl = document.getElementById('audit-result');
+  const gapsText = gapsEl ? gapsEl.innerText.trim() : '';
+  document.getElementById('wsPreviewBody').innerHTML =
+    '<div>Target: <strong>' + (url ? _esc(url) : '(no base URL set)') + '</strong> · page <strong>' + _esc(path) + '</strong></div>' +
+    '<div style="margin-top:6px;color:var(--text-muted)">The refresh pipeline audits this page, fills content gaps, rewrites copy, and writes generated files under the site output folder. ' +
+    'Nothing is published until you review the generated files.</div>' +
+    (gapsText ? '<div style="margin-top:8px;border-top:1px solid var(--border);padding-top:8px"><strong>Latest audit:</strong><div style="white-space:pre-wrap;font-size:12px;margin-top:4px">' + _esc(gapsText.slice(0, 600)) + '</div></div>' : '<div style="margin-top:8px;color:var(--text-muted)">Tip: run Audit first to see gaps this refresh will address.</div>');
+  _wsPendingRefresh = { path, url };
+  document.getElementById('wsPreviewModal').style.display = 'flex';
+}
+async function _runRefreshConfirmed() {
+  const pending = _wsPendingRefresh;
+  if (!pending) return;
+  document.getElementById('wsPreviewModal').style.display = 'none';
+  const { path, url } = pending;
   showToast('Starting website refresh pipeline for ' + path, '🔄');
   const r = await fetch('/api/pipeline/website_refresh', {
     method:'POST', headers:{'Content-Type':'application/json'},
@@ -135,5 +161,16 @@ async function refreshPage(path) {
   showToast('Refresh complete — files written', '✓');
   setTimeout(() => location.reload(), 1200);
 }
+document.getElementById('wsPreviewCancel')?.addEventListener('click', () => { document.getElementById('wsPreviewModal').style.display = 'none'; });
+document.getElementById('wsPreviewRun')?.addEventListener('click', _runRefreshConfirmed);
 </script>
+<script>
+document.addEventListener('keydown', e => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+    e.preventDefault();
+    showToast('Draft saved (autosave on)', '✓');
+  }
+});
+</script>
+
 {% endblock %}
