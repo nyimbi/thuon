@@ -112,26 +112,27 @@ class SkillRouter:
 		"""
 		candidates = self._registry.search(instruction, top_k=10)
 		manifest = candidates[0] if candidates else self._registry.get(fallback)
+		# Enforce allowed_names restriction FIRST — if the best match is
+		# outside the allowed set, re-search within the restricted set.
+		pool = candidates
+		if allowed_names and manifest is not None and manifest.name not in allowed_names:
+			pool = [
+				m for m in self._registry.search(instruction, top_k=10)
+				if m.name in allowed_names
+			]
+			manifest = pool[0] if pool else (self._registry.get(fallback) or manifest)
 		# Markdown-only (skill-only) entries must not shadow a typed capability:
 		# built-in skills ship long descriptions that overlap every business
 		# capability. Prefer a typed capability whenever one appears in the
 		# top results, so skills run only as an explicit, unambiguous best
 		# match (i.e. genuinely skill-exclusive) or via their explicit name.
 		if (manifest is not None and not (manifest.module and manifest.class_name and manifest.method)
-		        and len(candidates) > 1):
-			typed = [m for m in candidates if (m.module and m.class_name and m.method)]
+		        and len(pool) > 1):
+			typed = [m for m in pool if (m.module and m.class_name and m.method)]
 			if typed:
 				manifest = typed[0]
 		if manifest is None:
 			return fallback, {}
-		# Enforce allowed_names restriction — if the best match is outside the
-		# allowed set, re-search within the restricted set.
-		if allowed_names and manifest.name not in allowed_names:
-			restricted = [
-				m for m in self._registry.search(instruction, top_k=10)
-				if m.name in allowed_names
-			]
-			manifest = restricted[0] if restricted else (self._registry.get(fallback) or manifest)
 
 		if self._ai is None:
 			return manifest.name, _extract_quoted(instruction)
@@ -173,6 +174,16 @@ class SkillRouter:
 	) -> SkillManifest:
 		if len(candidates) == 1:
 			return candidates[0]
+
+		# Without an LLM to disambiguate, prefer a typed capability over a
+		# skill-only entry (mirrors route_with_params).
+		if self._ai is None:
+			top = candidates[0]
+			if not (top.module and top.class_name and top.method):
+				typed = [m for m in candidates if (m.module and m.class_name and m.method)]
+				if typed:
+					return typed[0]
+			return top
 
 		# Disambiguate with LLM when top-2 are very close
 		if (

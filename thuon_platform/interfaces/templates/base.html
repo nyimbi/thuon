@@ -251,6 +251,63 @@
       border-top: 1px solid var(--border);
       padding: 6px 0;
     }
+    .sb-toggle-btn {
+      margin-left: auto; flex-shrink: 0; width: 24px; height: 24px;
+      background: none; border: 1px solid var(--border-mid); border-radius: 6px;
+      color: var(--text-secondary); cursor: pointer; font-size: 13px; line-height: 1; font-family: inherit;
+    }
+    .sb-toggle-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+    /* Collapsed sidebar: icon rail */
+    html.sb-collapsed .sidebar { width: 68px; }
+    html.sb-collapsed .sb-logo-name,
+    html.sb-collapsed .sb-item-text,
+    html.sb-collapsed .sb-section-label,
+    html.sb-collapsed .sb-group-label,
+    html.sb-collapsed .sb-group-count,
+    html.sb-collapsed .sb-cap-search,
+    html.sb-collapsed .sb-subitem,
+    html.sb-collapsed #sbPinnedSec { display: none !important; }
+    html.sb-collapsed .sb-header { flex-direction: column; gap: 7px; padding: 10px 0; height: auto; }
+    html.sb-collapsed .sb-toggle-btn { margin-left: 0; }
+    html.sb-collapsed .sb-item { justify-content: center; padding: 8px 0; margin: 1px 8px; }
+    html.sb-collapsed .sb-group-summary { justify-content: center; padding: 8px 0; }
+    html.sb-collapsed .sb-group-cat-icon { font-size: 16px; }
+    html.sb-collapsed .sb-group-chevron { display: none; }
+    html.sb-collapsed .sb-collapse-head { justify-content: center; padding-left: 0; padding-right: 0; }
+
+    /* Bottom-left account menu */
+    .sb-userwrap { position: relative; padding: 2px 6px; }
+    .user-btn { width: calc(100% - 4px); border: none; background: none; font-family: inherit; text-align: left; }
+    .user-avatar {
+      width: 28px; height: 28px; border-radius: 50%; flex-shrink: 0;
+      background: var(--accent); color: #fff; font-weight: 700; font-size: 13px;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .user-btn-sub { display: block; font-size: 10.5px; color: var(--text-muted); font-weight: 400; }
+    .user-menu {
+      position: absolute; left: 6px; right: 6px; bottom: calc(100% + 6px); z-index: 650;
+      background: var(--bg-surface); border: 1px solid var(--border-mid); border-radius: var(--r-lg);
+      box-shadow: 0 14px 40px rgba(0,0,0,.2); padding: 8px; animation: fadeUp .14s ease-out;
+    }
+    .user-menu-head {
+      display: flex; align-items: center; gap: 10px; padding: 8px 8px 10px;
+      border-bottom: 1px solid var(--border); margin-bottom: 6px;
+    }
+    .user-menu-item {
+      display: block; padding: 8px 10px; border-radius: var(--r-sm);
+      color: var(--text-primary); font-size: 13px; text-decoration: none;
+    }
+    a.user-menu-item:hover { background: var(--bg-hover); }
+    .user-menu-item.static { color: var(--text-muted); font-size: 12px; cursor: default; }
+    .user-menu-divider { height: 1px; background: var(--border); margin: 6px 4px; }
+    .share-menu {
+      position: absolute; top: calc(100% + 6px); right: 0; width: 230px; z-index: 650;
+      background: var(--bg-surface); border: 1px solid var(--border-mid); border-radius: var(--r-lg);
+      box-shadow: 0 12px 36px rgba(0,0,0,.18); padding: 6px; animation: fadeUp .14s ease-out;
+    }
+    .share-item { display: block; width: 100%; text-align: left; background: none; border: none; cursor: pointer; font-family: inherit; }
+    button.share-item:hover { background: var(--bg-hover); }
 
     /* ── Main area ───────────────────────────────────────────────────── */
     .app-main {
@@ -308,8 +365,35 @@
       border: 1px solid var(--border-mid);
       font-size: 11.5px;
       color: var(--text-secondary);
-      cursor: default;
+      cursor: pointer;
+      font-family: inherit;
     }
+    button.health-pill:hover { border-color: var(--accent); color: var(--text-primary); }
+    .model-menu {
+      position: absolute; top: calc(100% + 6px); right: 0; width: 340px; max-width: 86vw;
+      max-height: 62vh; overflow-y: auto; z-index: 600;
+      background: var(--bg-surface); border: 1px solid var(--border-mid); border-radius: var(--r-lg);
+      box-shadow: 0 12px 36px rgba(0,0,0,.18); padding: 8px;
+    }
+    .model-menu-head {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 6px 8px 8px; font-size: 12px; font-weight: 650; color: var(--text-primary);
+      border-bottom: 1px solid var(--border); margin-bottom: 6px;
+    }
+    .model-menu-head a { color: var(--accent); font-weight: 600; font-size: 11.5px; text-decoration: none; }
+    .model-item {
+      display: flex; align-items: center; gap: 8px; width: 100%; text-align: left;
+      padding: 7px 9px; border: none; background: none; cursor: pointer; border-radius: var(--r-sm);
+      color: var(--text-secondary); font-size: 12.5px; font-family: inherit;
+    }
+    .model-item:hover:not(:disabled) { background: var(--bg-hover); color: var(--text-primary); }
+    .model-item:disabled { opacity: .5; cursor: not-allowed; }
+    .model-item .mi-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .model-item .mi-badge { font-size: 10px; font-weight: 650; padding: 1px 7px; border-radius: 10px; border: 1px solid var(--border-mid); color: var(--text-muted); flex-shrink: 0; }
+    .model-item .mi-badge.cloud { color: var(--accent); border-color: var(--accent); }
+    .model-item .mi-badge.current { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .model-menu-note { padding: 6px 8px; font-size: 11px; color: var(--text-muted); line-height: 1.5; }
+    .model-group-label { padding: 8px 9px 3px; font-size: 10px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--text-muted); }
     .health-dot {
       width: 6px; height: 6px;
       border-radius: 50%;
@@ -791,6 +875,7 @@
 
     {% block extra_styles %}{% endblock %}
   </style>
+  <script>try{if(localStorage.getItem('thuon_sb_collapsed')==='1')document.documentElement.classList.add('sb-collapsed');}catch(e){}</script>
 </head>
 <body>
 
@@ -818,6 +903,7 @@
     <div class="sb-header">
       <a href="/" class="sb-logo-mark">T</a>
       <span class="sb-logo-name">Thuon</span>
+      <button type="button" class="sb-toggle-btn" id="sbToggle" title="Collapse sidebar" aria-label="Collapse sidebar" aria-expanded="true">«</button>
     </div>
 
     <div class="sb-scroll">
@@ -827,7 +913,7 @@
           <svg class="sb-item-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>
           </svg>
-          <span class="sb-item-text">Chat</span>
+          <span class="sb-item-text" data-i18n="chat">Chat</span>
         </a>
       </div>
 
@@ -839,7 +925,7 @@
 
       <!-- Workflows -->
       <details class="sb-section sb-collapse" id="sb-sec-workflows" open>
-        <summary class="sb-section-label sb-collapse-head"><span>Workflows</span><svg class="sb-collapse-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></summary>
+        <summary class="sb-section-label sb-collapse-head"><span data-i18n="workflows">Workflows</span><svg class="sb-collapse-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></summary>
         <a href="/rfps" class="sb-item {% if current_path.startswith('/rfp') %}active{% endif %}">
           <svg class="sb-item-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/>
@@ -856,19 +942,19 @@
           <svg class="sb-item-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <polyline points="13 2 13 9 19 9"/><path d="M13 2L3 12h7v10l11-10h-8V2z"/>
           </svg>
-          <span class="sb-item-text">Pipelines</span>
+          <span class="sb-item-text" data-i18n="pipelines">Pipelines</span>
         </a>
         <a href="/workflow" class="sb-item {% if current_path == '/workflow' %}active{% endif %}">
           <svg class="sb-item-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="5" cy="6" r="2.5"/><circle cx="19" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M7 7.5l3.5 8M17 7.5l-3.5 8M7.5 6h9"/>
           </svg>
-          <span class="sb-item-text">Workflow builder</span>
+          <span class="sb-item-text" data-i18n="workflow_builder">Workflow builder</span>
         </a>
       </details>
 
       <!-- Capabilities — grouped by category -->
       <details class="sb-section sb-collapse" id="sb-sec-capabilities" open>
-        <summary class="sb-section-label sb-collapse-head"><span>Capabilities</span><svg class="sb-collapse-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></summary>
+        <summary class="sb-section-label sb-collapse-head"><span data-i18n="capabilities">Capabilities</span><svg class="sb-collapse-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></summary>
         <div class="sb-cap-search">
           <input type="search" id="sbCapSearch" class="t-input" style="font-size:12px;padding:6px 9px" placeholder="Search capabilities…" aria-label="Search capabilities">
         </div>
@@ -877,7 +963,7 @@
             <rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/>
             <rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>
           </svg>
-          <span class="sb-item-text">All capabilities</span>
+          <span class="sb-item-text" data-i18n="all_capabilities">All capabilities</span>
         </a>
         {% for cat, caps in sidebar_groups %}
         <details class="sb-group" id="sg-{{ cat }}">
@@ -902,54 +988,81 @@
 
       <!-- Workspace -->
       <details class="sb-section sb-collapse" id="sb-sec-workspace" open>
-        <summary class="sb-section-label sb-collapse-head"><span>Workspace</span><svg class="sb-collapse-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></summary>
+        <summary class="sb-section-label sb-collapse-head"><span data-i18n="workspace">Workspace</span><svg class="sb-collapse-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></summary>
         <a href="/projects" class="sb-item {% if current_path == '/projects' %}active{% endif %}">
           <svg class="sb-item-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
           </svg>
-          <span class="sb-item-text">Projects</span>
+          <span class="sb-item-text" data-i18n="projects">Projects</span>
         </a>
         <a href="/tasks" class="sb-item {% if current_path == '/tasks' %}active{% endif %}">
           <svg class="sb-item-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/>
           </svg>
-          <span class="sb-item-text">Tasks</span>
+          <span class="sb-item-text" data-i18n="tasks">Tasks</span>
         </a>
         <a href="/calendar" class="sb-item {% if current_path == '/calendar' %}active{% endif %}">
           <svg class="sb-item-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>
           </svg>
-          <span class="sb-item-text">Calendar</span>
+          <span class="sb-item-text" data-i18n="calendar">Calendar</span>
         </a>
         <a href="/memory" class="sb-item {% if current_path == '/memory' %}active{% endif %}">
           <svg class="sb-item-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/>
           </svg>
-          <span class="sb-item-text">Memory</span>
+          <span class="sb-item-text" data-i18n="memory">Memory</span>
         </a>
         <a href="/interactions" class="sb-item {% if current_path == '/interactions' %}active{% endif %}">
           <svg class="sb-item-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
           </svg>
-          <span class="sb-item-text">Interactions</span>
+          <span class="sb-item-text" data-i18n="interactions">Interactions</span>
         </a>
         <a href="/settings/company" class="sb-item {% if current_path.startswith('/settings') %}active{% endif %}">
           <svg class="sb-item-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <path d="M4 19.5A2.5 2.5 0 016.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z"/>
           </svg>
-          <span class="sb-item-text">Company KB</span>
+          <span class="sb-item-text" data-i18n="company_kb">Company KB</span>
         </a>
       </details>
     </div>
 
-    <!-- Sidebar footer -->
+    <!-- Sidebar footer: account menu (bottom-left, like Claude/ChatGPT) -->
     <div class="sb-footer">
-      <a href="/health" class="sb-item {% if current_path == '/health' %}active{% endif %}">
-        <svg class="sb-item-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-          <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
-        </svg>
-        <span class="sb-item-text">Health</span>
-      </a>
+      <div class="sb-userwrap">
+        <div id="userMenu" class="user-menu" style="display:none" role="menu" aria-label="Account menu">
+          <div class="user-menu-head">
+            <span class="user-avatar">T</span>
+            <span style="min-width:0">
+              <span style="display:block;font-weight:650;font-size:13px;color:var(--text-primary)">Local user</span>
+              <span id="userMenuSub" style="display:block;font-size:11px;color:var(--text-muted)">Local workspace</span>
+            </span>
+          </div>
+          <a class="user-menu-item" href="/settings" data-i18n="settings">⚙ Settings</a>
+          <a class="user-menu-item" href="/settings#usage" data-i18n="usage_billing">Usage + billing</a>
+          <a class="user-menu-item" href="/settings#mobile" data-i18n="mobile_app">Download mobile app</a>
+          <a class="user-menu-item" href="/settings#feedback" data-i18n="feedback">Feedback</a>
+          <a class="user-menu-item" href="/settings#guide" data-i18n="user_guide">User guide</a>
+          <button type="button" class="user-menu-item" id="langToggle" style="background:none;border:none;width:100%;text-align:left;cursor:pointer;font-family:inherit"><span data-i18n="language">Language</span>: <span id="langCurrent">English</span> <span style="float:right;color:var(--text-muted)">›</span></button>
+          <div id="langList" style="display:none;padding-left:10px">
+            <button type="button" class="user-menu-item lang-opt" data-lang="en" style="background:none;border:none;width:100%;text-align:left;cursor:pointer;font-family:inherit">English</button>
+            <button type="button" class="user-menu-item lang-opt" data-lang="es" style="background:none;border:none;width:100%;text-align:left;cursor:pointer;font-family:inherit">Español</button>
+            <button type="button" class="user-menu-item lang-opt" data-lang="de" style="background:none;border:none;width:100%;text-align:left;cursor:pointer;font-family:inherit">Deutsch</button>
+            <button type="button" class="user-menu-item lang-opt" data-lang="fr" style="background:none;border:none;width:100%;text-align:left;cursor:pointer;font-family:inherit">Français</button>
+            <button type="button" class="user-menu-item lang-opt" data-lang="sw" style="background:none;border:none;width:100%;text-align:left;cursor:pointer;font-family:inherit">Kiswahili</button>
+          </div>
+          <a class="user-menu-item" href="/health" data-i18n="system_health">System health</a>
+          <div class="user-menu-divider"></div>
+          <a class="user-menu-item" id="userSignOut" href="/logout" style="display:none" data-i18n="sign_out">Sign out</a>
+          <span class="user-menu-item static" id="userLocalMode" data-i18n="local_mode">Local mode — no sign-in needed</span>
+        </div>
+        <button type="button" class="sb-item user-btn" id="userMenuBtn" aria-haspopup="true" aria-expanded="false">
+          <span class="user-avatar">T</span>
+          <span class="sb-item-text user-btn-label">Local user<span class="user-btn-sub" id="userBtnSub">Local workspace</span></span>
+          <span class="sb-item-text" style="margin-left:auto;color:var(--text-muted)">›</span>
+        </button>
+      </div>
     </div>
   </aside>
 
@@ -967,11 +1080,34 @@
       <div class="tb-spacer"></div>
 
       <div class="tb-right">
-        <!-- Health / model status pill -->
-        <a href="/health" class="health-pill" id="healthPill" title="Ollama status — click for system health" style="text-decoration:none">
-          <span class="health-dot" id="healthDot"></span>
-          <span id="healthText" style="font-size:11.5px">Model</span>
-        </a>
+        <!-- Active model pill: click to switch models -->
+        <div style="position:relative">
+          <button type="button" class="health-pill" id="modelPill" title="Active model — click to switch" aria-haspopup="true" aria-expanded="false">
+            <span class="health-dot" id="healthDot"></span>
+            <span id="healthText" style="font-size:11.5px">Model</span>
+            <span style="font-size:9px;color:var(--text-muted)">▾</span>
+          </button>
+          <div id="modelMenu" class="model-menu" style="display:none" role="menu" aria-label="Switch active model">
+            <div class="model-menu-head"><span>Active model</span><a href="/health">System health →</a></div>
+            <div id="modelList"><div class="model-menu-note">Loading models…</div></div>
+            <div class="model-menu-note">Applies to new capability and chat calls immediately; saved to config.yaml.</div>
+          </div>
+        </div>
+
+        <!-- Share current result (top-right, like Claude/ChatGPT) -->
+        <div style="position:relative">
+          <button type="button" class="health-pill" id="shareBtn" title="Share this result" aria-haspopup="true" aria-expanded="false">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+            <span style="font-size:11.5px;font-weight:600">Share</span>
+          </button>
+          <div id="shareMenu" class="share-menu" style="display:none" role="menu" aria-label="Share this result">
+            <button type="button" class="user-menu-item share-item" data-share="link">Copy link</button>
+            <button type="button" class="user-menu-item share-item" data-share="md">Copy as markdown</button>
+            <button type="button" class="user-menu-item share-item" data-share="json">Download result (.json)</button>
+            <button type="button" class="user-menu-item share-item" data-share="mdfile">Download result (.md)</button>
+            <a class="user-menu-item" id="shareEmail" href="mailto:">Share by email</a>
+          </div>
+        </div>
 
         <!-- Bell -->
         <button class="tb-bell" id="bellBtn" onclick="toggleBellPanel(event)" aria-label="Notifications">
@@ -1053,7 +1189,7 @@ function _esc(s) {
 async function checkHealth() {
   const dot = document.getElementById('healthDot');
   const txt = document.getElementById('healthText');
-  const pill = document.getElementById('healthPill');
+  const pill = document.getElementById('modelPill');
   try {
     const r = await fetch('/health', { headers: { 'Accept': 'application/json' } });
     const d = await r.json();
@@ -1062,7 +1198,7 @@ async function checkHealth() {
     dot.className = 'health-dot ' + (ok ? 'ok' : 'err');
     txt.textContent = ok ? (d.model ? String(d.model).split(':')[0] : 'Ollama') : 'Offline';
     if (pill) pill.title = 'Ollama: ' + (ollamaVal || 'unknown') + ' · Model: ' + (d.model || '—') +
-      ' · ' + (d.capabilities_registered || '?') + ' capabilities — click for system health';
+      ' · ' + (d.capabilities_registered || '?') + ' capabilities — click to switch model';
   } catch(_) {
     dot.className = 'health-dot err';
     txt.textContent = 'Offline';
@@ -1070,6 +1206,77 @@ async function checkHealth() {
 }
 checkHealth();
 setInterval(checkHealth, 60000);
+
+/* ── Model switcher ─────────────────────────────────────────────────────── */
+(function () {
+  const pill = document.getElementById('modelPill');
+  const menu = document.getElementById('modelMenu');
+  const list = document.getElementById('modelList');
+  if (!pill || !menu || !list) return;
+  let loaded = false;
+  function fmtSize(bytes) {
+    if (!bytes) return '';
+    return (bytes / (1024 * 1024 * 1024)).toFixed(1) + ' GB';
+  }
+  async function loadModels() {
+    list.innerHTML = '<div class="model-menu-note">Loading models…</div>';
+    try {
+      const r = await fetch('/api/models');
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
+      list.innerHTML = '';
+      let lastKind = null;
+      (d.models || []).forEach(m => {
+        if (m.kind !== lastKind) {
+          lastKind = m.kind;
+          const lab = document.createElement('div');
+          lab.className = 'model-group-label';
+          lab.textContent = m.kind === 'chat' ? 'Chat / agent models' : 'Embedding models (not for chat)';
+          list.appendChild(lab);
+        }
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'model-item';
+        btn.disabled = m.kind !== 'chat';
+        btn.innerHTML = '<span class="mi-name">' + _esc(m.name) + '</span>' +
+          (m.size ? '<span class="mi-badge">' + fmtSize(m.size) + '</span>' : '') +
+          (m.cloud ? '<span class="mi-badge cloud">cloud</span>' : '') +
+          (m.name === d.current ? '<span class="mi-badge current">current</span>' : '');
+        if (m.kind === 'chat') btn.addEventListener('click', () => switchModel(m.name));
+        list.appendChild(btn);
+      });
+      loaded = true;
+    } catch (e) {
+      list.innerHTML = '<div class="model-menu-note">Could not list models: ' + _esc(e.message) + '</div>';
+    }
+  }
+  async function switchModel(name) {
+    try {
+      const r = await fetch('/api/settings/model', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: name }),
+      });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
+      document.getElementById('healthText').textContent = String(name).split(':')[0];
+      showToast('Active model: ' + name, '✓');
+      menu.style.display = 'none';
+      pill.setAttribute('aria-expanded', 'false');
+      loaded = false;
+      checkHealth();
+    } catch (e) { showToast('Model switch failed: ' + e.message, '✗'); }
+  }
+  pill.addEventListener('click', e => {
+    e.stopPropagation();
+    const open = menu.style.display !== 'none';
+    menu.style.display = open ? 'none' : 'block';
+    pill.setAttribute('aria-expanded', open ? 'false' : 'true');
+    if (!open && !loaded) loadModels();
+  });
+  document.addEventListener('click', e => {
+    if (!menu.contains(e.target)) { menu.style.display = 'none'; pill.setAttribute('aria-expanded', 'false'); }
+  });
+})();
 
 /* ── Notification strip ─────────────────────────────────────────────── */
 let _stripTimer = null;
@@ -1516,6 +1723,152 @@ window.ThuonPins = (function () {
   });
   renderSidebar();
   return { get, isPinned, toggle, renderSidebar };
+})();
+</script>
+
+<script>
+/* ── Collapsible sidebar (icon rail), persisted ────────────────────────── */
+(function () {
+  const btn = document.getElementById('sbToggle');
+  function sync() {
+    const collapsed = document.documentElement.classList.contains('sb-collapsed');
+    if (btn) {
+      btn.textContent = collapsed ? '»' : '«';
+      btn.title = collapsed ? 'Expand sidebar' : 'Collapse sidebar';
+      btn.setAttribute('aria-expanded', String(!collapsed));
+    }
+  }
+  if (btn) btn.addEventListener('click', () => {
+    const collapsed = document.documentElement.classList.toggle('sb-collapsed');
+    try { localStorage.setItem('thuon_sb_collapsed', collapsed ? '1' : '0'); } catch (_) {}
+    sync();
+  });
+  document.addEventListener('click', e => {
+    if (document.documentElement.classList.contains('sb-collapsed') &&
+        e.target.closest && e.target.closest('.sb-group-summary')) {
+      document.documentElement.classList.remove('sb-collapsed');
+      try { localStorage.setItem('thuon_sb_collapsed', '0'); } catch (_) {}
+      sync();
+    }
+  });
+  sync();
+})();
+
+/* ── Bottom-left account menu + language ───────────────────────────────── */
+const _LANGS = {
+  en: { label: 'English', chat: 'Chat', workflows: 'Workflows', capabilities: 'Capabilities', all_capabilities: 'All capabilities', pipelines: 'Pipelines', workflow_builder: 'Workflow builder', projects: 'Projects', tasks: 'Tasks', calendar: 'Calendar', memory: 'Memory', interactions: 'Interactions', company_kb: 'Company KB', workspace: 'Workspace', settings: '⚙ Settings', usage_billing: 'Usage + billing', mobile_app: 'Download mobile app', feedback: 'Feedback', user_guide: 'User guide', language: 'Language', system_health: 'System health', sign_out: 'Sign out', local_mode: 'Local mode — no sign-in needed' },
+  es: { label: 'Español', chat: 'Chat', workflows: 'Flujos de trabajo', capabilities: 'Capacidades', all_capabilities: 'Todas las capacidades', pipelines: 'Pipelines', workflow_builder: 'Constructor de flujos', projects: 'Proyectos', tasks: 'Tareas', calendar: 'Calendario', memory: 'Memoria', interactions: 'Interacciones', company_kb: 'Base de conocimiento', workspace: 'Espacio de trabajo', settings: '⚙ Ajustes', usage_billing: 'Uso y facturación', mobile_app: 'Descargar app móvil', feedback: 'Comentarios', user_guide: 'Guía del usuario', language: 'Idioma', system_health: 'Salud del sistema', sign_out: 'Cerrar sesión', local_mode: 'Modo local — no hace falta iniciar sesión' },
+  de: { label: 'Deutsch', chat: 'Chat', workflows: 'Workflows', capabilities: 'Funktionen', all_capabilities: 'Alle Funktionen', pipelines: 'Pipelines', workflow_builder: 'Workflow-Builder', projects: 'Projekte', tasks: 'Aufgaben', calendar: 'Kalender', memory: 'Speicher', interactions: 'Interaktionen', company_kb: 'Firmenwissen', workspace: 'Arbeitsbereich', settings: '⚙ Einstellungen', usage_billing: 'Nutzung + Abrechnung', mobile_app: 'Mobile App herunterladen', feedback: 'Feedback', user_guide: 'Benutzerhandbuch', language: 'Sprache', system_health: 'Systemstatus', sign_out: 'Abmelden', local_mode: 'Lokaler Modus — keine Anmeldung nötig' },
+  fr: { label: 'Français', chat: 'Chat', workflows: 'Flux de travail', capabilities: 'Capacités', all_capabilities: 'Toutes les capacités', pipelines: 'Pipelines', workflow_builder: 'Créateur de flux', projects: 'Projets', tasks: 'Tâches', calendar: 'Calendrier', memory: 'Mémoire', interactions: 'Interactions', company_kb: 'Base de connaissances', workspace: 'Espace de travail', settings: '⚙ Paramètres', usage_billing: 'Utilisation + facturation', mobile_app: 'Télécharger l\'app mobile', feedback: 'Retours', user_guide: 'Guide utilisateur', language: 'Langue', system_health: 'Santé du système', sign_out: 'Se déconnecter', local_mode: 'Mode local — aucune connexion requise' },
+  sw: { label: 'Kiswahili', chat: 'Chat', workflows: 'Mtiririko wa kazi', capabilities: 'Uwezo', all_capabilities: 'Uwezo wote', pipelines: 'Pipelines', workflow_builder: 'Kiundaji cha mtiririko', projects: 'Miradi', tasks: 'Kazi', calendar: 'Kalenda', memory: 'Kumbukumbu', interactions: 'Mwingiliano', company_kb: 'Hifadhi ya kampuni', workspace: 'Eneo la kazi', settings: '⚙ Mipangilio', usage_billing: 'Matumizi + bili', mobile_app: 'Pakua programu ya simu', feedback: 'Maoni', user_guide: 'Mwongozo wa mtumiaji', language: 'Lugha', system_health: 'Afya ya mfumo', sign_out: 'Toka (sign out)', local_mode: 'Hali ya ndani — hakuna kuingia kunakohitajika' },
+};
+function _applyLang(code) {
+  const dict = _LANGS[code] || _LANGS.en;
+  document.documentElement.lang = code;
+  document.querySelectorAll('[data-i18n]').forEach(el => {
+    const key = el.dataset.i18n;
+    if (dict[key]) el.textContent = dict[key];
+  });
+  const cur = document.getElementById('langCurrent');
+  if (cur) cur.textContent = dict.label;
+  try { localStorage.setItem('thuon_lang', code); } catch (_) {}
+}
+(function () {
+  const btn = document.getElementById('userMenuBtn');
+  const menu = document.getElementById('userMenu');
+  if (!btn || !menu) return;
+  let langInit = false;
+  btn.addEventListener('click', async e => {
+    e.stopPropagation();
+    const open = menu.style.display !== 'none';
+    menu.style.display = open ? 'none' : 'block';
+    btn.setAttribute('aria-expanded', open ? 'false' : 'true');
+    if (!open) {
+      try {
+        const d = await (await fetch('/api/auth-state')).json();
+        document.getElementById('userSignOut').style.display = d.auth_enabled ? '' : 'none';
+        document.getElementById('userLocalMode').style.display = d.auth_enabled ? 'none' : '';
+      } catch (_) {}
+      if (!langInit) { langInit = true; let saved = 'en'; try { saved = localStorage.getItem('thuon_lang') || 'en'; } catch (_) {} _applyLang(saved); }
+    }
+  });
+  document.addEventListener('click', e => {
+    if (!e.target.closest('.sb-userwrap')) menu.style.display = 'none';
+  });
+  const lt = document.getElementById('langToggle');
+  const ll = document.getElementById('langList');
+  if (lt && ll) lt.addEventListener('click', e => { e.stopPropagation(); ll.style.display = ll.style.display === 'none' ? 'block' : 'none'; });
+  document.querySelectorAll('.lang-opt').forEach(b => b.addEventListener('click', () => {
+    _applyLang(b.dataset.lang);
+    showToast('Language: ' + _LANGS[b.dataset.lang].label + ' (sidebar & menus; deeper pages follow)', '✓');
+  }));
+  let saved0 = 'en';
+  try { saved0 = localStorage.getItem('thuon_lang') || 'en'; } catch (_) {}
+  if (saved0 !== 'en') _applyLang(saved0);
+})();
+
+/* ── Share this result (top-right) ─────────────────────────────────────── */
+window.ThuonShare = (function () {
+  let provider = null;
+  return {
+    set(fn) { provider = fn; },
+    get() {
+      try { const v = provider ? provider() : null; if (v) return v; } catch (_) {}
+      return { url: location.href, title: document.title, markdown: document.title + '\n' + location.href, jsonText: '' };
+    },
+  };
+})();
+(function () {
+  const btn = document.getElementById('shareBtn');
+  const menu = document.getElementById('shareMenu');
+  if (!btn || !menu) return;
+  function download(name, text, mime) {
+    const blob = new Blob([text], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = name; a.click();
+    URL.revokeObjectURL(url);
+  }
+  btn.addEventListener('click', e => {
+    e.stopPropagation();
+    const open = menu.style.display !== 'none';
+    menu.style.display = open ? 'none' : 'block';
+    btn.setAttribute('aria-expanded', open ? 'false' : 'true');
+    if (!open) {
+      const ctx = window.ThuonShare.get();
+      const body = (ctx.markdown || ctx.url || '').slice(0, 3500);
+      document.getElementById('shareEmail').href =
+        'mailto:?subject=' + encodeURIComponent(ctx.title || 'Shared from Thuon') + '&body=' + encodeURIComponent(body);
+    }
+  });
+  document.addEventListener('click', e => {
+    if (!e.target.closest('#shareBtn') && !e.target.closest('#shareMenu')) menu.style.display = 'none';
+  });
+  menu.querySelectorAll('[data-share]').forEach(item => {
+    item.addEventListener('click', async () => {
+      const ctx = window.ThuonShare.get();
+      const action = item.dataset.share;
+      menu.style.display = 'none';
+      try {
+        if (action === 'link') {
+          await navigator.clipboard.writeText(ctx.url);
+          showToast('Link copied', '✓');
+        } else if (action === 'md') {
+          if (!ctx.markdown) { showToast('Nothing to copy yet — run something first', '✗'); return; }
+          await navigator.clipboard.writeText(ctx.markdown);
+          showToast('Markdown copied', '✓');
+        } else if (action === 'json') {
+          if (!ctx.jsonText) { showToast('No result data to download yet', '✗'); return; }
+          download('thuon-result.json', ctx.jsonText, 'application/json');
+          showToast('Downloaded result (.json)', '✓');
+        } else if (action === 'mdfile') {
+          if (!ctx.markdown) { showToast('No result data to download yet', '✗'); return; }
+          download('thuon-result.md', ctx.markdown, 'text/markdown');
+          showToast('Downloaded result (.md)', '✓');
+        }
+      } catch (err) { showToast('Share failed: ' + err.message, '✗'); }
+    });
+  });
 })();
 </script>
 

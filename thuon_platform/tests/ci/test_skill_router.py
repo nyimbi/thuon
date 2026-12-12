@@ -15,7 +15,9 @@ from core.skill_router import SkillRouter, _score_gap
 # ── Fixtures ──────────────────────────────────────────────────────────────────
 
 @pytest.fixture(autouse=True)
-def reset_registry():
+def reset_registry(monkeypatch):
+	# Hermetic: seeded entries only, no real SKILL.md discovery/merge noise.
+	monkeypatch.setattr('core.skill_registry._SKILL_DIRS', [])
 	SkillRegistry.reset()
 	yield
 	SkillRegistry.reset()

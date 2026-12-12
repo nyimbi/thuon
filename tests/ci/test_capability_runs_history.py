@@ -109,4 +109,5 @@ class TestSidebarAudit:
 		assert 'href="/capabilities"' in home  # All capabilities entry (groups render in full)
 		# Health pill parses the string form of ollama status and shows the model.
 		assert "d.ollama === 'connected'" in home
-		assert 'href="/health" class="health-pill"' in home
+		assert 'id="modelPill"' in home
+		assert 'href="/health"' in home

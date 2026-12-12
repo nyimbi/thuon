@@ -1021,7 +1021,7 @@ function appendRun(data, elapsed, httpStatus, payload, opts) {
     if (ci) ci.focus();
   });
   resultStack.appendChild(block);
-  runs.push({ n, data, elapsed, httpStatus, params: payload || {}, timeStr });
+  runs.push({ n, data, elapsed, httpStatus, params: payload || {}, timeStr, runId: opts.runId || (data && data._run_id) || '' });
   lastRawData = data;
   if (typeof updateExportAllBtn === 'function') updateExportAllBtn();
   if (!opts.noScroll) {
@@ -1489,6 +1489,7 @@ async function restoreRuns() {
     list.reverse().forEach(run => {
       appendRun(run.result, run.elapsed, run.http_status, run.params || {}, {
         noScroll: true,
+        runId: run.id,
         timeStr: run.created_at ? new Date(run.created_at * 1000).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : undefined,
       });
     });
@@ -1515,6 +1516,25 @@ restoreRuns();
   window.addEventListener('thuon:pins-changed', sync);
   sync();
 })();
+
+/* Share provider: link restores this exact run; downloads carry the result */
+if (window.ThuonShare) {
+  window.ThuonShare.set(() => {
+    const latest = runs[runs.length - 1];
+    const data = latest ? latest.data : lastRawData;
+    if (!data) return null;
+    const runId = (latest && latest.runId) || data._run_id || '';
+    const url = new URL(location.pathname, location.origin);
+    if (runId) url.searchParams.set('run', runId);
+    const textVal = data.formatted_text || data.summary || data.content || data.text || '';
+    return {
+      url: url.toString(),
+      title: document.title,
+      markdown: textVal || ('# ' + CAP_NAME.replace(/_/g, ' ') + ' result\n\n```json\n' + JSON.stringify(data, null, 2) + '\n```'),
+      jsonText: JSON.stringify(_exportPayload(), null, 2),
+    };
+  });
+}
 
 /* ── Keyboard: Enter in text inputs submits ──────────────────────────── */
 form.querySelectorAll('input').forEach(inp => {

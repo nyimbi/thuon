@@ -771,6 +771,7 @@ class Thuon:
 		SkillRegistry.get_instance().augment_cli(_REGISTRY)
 		from core.skill_registry import SkillRegistry
 		router = SkillRouter(ai_engine=self._get_dep('ai_engine'))
+		# The facade can only instantiate _REGISTRY + custom caps; web-only
+		# capabilities route via /api/do and MCP, not here.
 		allowed = set(_REGISTRY) | set(self._custom_caps)
-		allowed |= {m.name for m in SkillRegistry.get_instance().all() if m.body}
 		return router.route_with_params(instruction, allowed_names=allowed)

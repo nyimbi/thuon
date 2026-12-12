@@ -659,6 +659,32 @@ class TestCapabilityProxyStream:
 # ── #1 Natural language dispatch (routing only, no live LLM) ────────────────
 
 class TestRouting:
+	def setup_method(self):
+		# Hermetic registry state: rebuild exactly like create_app does so
+		# routing does not depend on mutations from earlier tests.
+		from core.skill_registry import SkillRegistry
+		from interfaces.web_app import CAPABILITY_REGISTRY, _CATEGORY_MAP
+		SkillRegistry.reset()
+		registry = SkillRegistry.get_instance()
+		registry.bootstrap(CAPABILITY_REGISTRY, _CATEGORY_MAP)
+		try:
+			from thuon import _REGISTRY
+			registry.augment_cli(_REGISTRY)
+		except Exception:
+			pass
+
+	def teardown_method(self):
+		from core.skill_registry import SkillRegistry
+		SkillRegistry.reset()
+		try:
+			from interfaces.web_app import CAPABILITY_REGISTRY, _CATEGORY_MAP
+			registry = SkillRegistry.get_instance()
+			registry.bootstrap(CAPABILITY_REGISTRY, _CATEGORY_MAP)
+			from thuon import _REGISTRY
+			registry.augment_cli(_REGISTRY)
+		except Exception:
+			pass
+
 	def test_keyword_fallback_research(self):
 		from thuon import Thuon
 		t = Thuon()

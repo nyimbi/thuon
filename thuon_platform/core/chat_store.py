@@ -413,6 +413,28 @@ class ChatStore:
 
 	# ── Capability run history (restore stacks, export all) ───────────────
 
+	def usage_stats(self) -> dict:
+		"""Aggregate counts for the Settings → Usage view."""
+		start_of_day = time.time() - (time.time() % 86400)
+		with self._connect() as conn:
+			def count(sql, params=()):
+				row = conn.execute(sql, params).fetchone()
+				return row[0] if row else 0
+			top = conn.execute(
+				'SELECT capability, COUNT(*) AS n FROM capability_runs GROUP BY capability ORDER BY n DESC LIMIT 8'
+			).fetchall()
+			att_bytes = count('SELECT COALESCE(SUM(size), 0) FROM attachments')
+			return {
+				'capability_runs_total': count('SELECT COUNT(*) FROM capability_runs'),
+				'capability_runs_today': count('SELECT COUNT(*) FROM capability_runs WHERE created_at >= ?', (start_of_day,)),
+				'top_capabilities': [{'capability': r[0], 'runs': r[1]} for r in top],
+				'projects': count('SELECT COUNT(*) FROM projects'),
+				'conversations': count('SELECT COUNT(*) FROM conversations'),
+				'artifacts': count('SELECT COUNT(*) FROM artifacts'),
+				'attachments': count('SELECT COUNT(*) FROM attachments'),
+				'attachments_bytes': att_bytes or 0,
+			}
+
 	def record_capability_run(self, capability: str, params: dict, result, status: str = 'success',
 	                          elapsed: float | None = None, http_status: int | None = None,
 	                          project_id: str = '') -> dict | None:

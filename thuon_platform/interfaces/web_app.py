@@ -15,6 +15,7 @@ import logging
 import re
 import secrets
 import time
+from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
@@ -2041,6 +2042,141 @@ def create_app() -> Flask:
 			})
 			_record_run(cap_name, body, {'error': str(exc)}, 'error', elapsed, 500)
 			return jsonify({'error': str(exc), 'capability': cap_name}), 500
+
+	@app.route('/api/auth-state', methods=['GET'])
+	def auth_state():
+		return jsonify({'auth_enabled': bool(_auth_token)})
+
+	@app.route('/logout', methods=['GET', 'POST'])
+	def logout():
+		session.pop('thuon_token', None)
+		return redirect(url_for('login', next='/') if _auth_token else '/')
+
+	@app.route('/api/feedback', methods=['POST'])
+	def submit_feedback():
+		body = request.get_json(force=True, silent=True) or {}
+		message = str(body.get('message') or '').strip()[:5000]
+		if not message:
+			return jsonify({'error': 'message is required'}), 400
+		contact = str(body.get('contact') or '').strip()[:200]
+		from core.bundle import writable_data_dir
+		fb_dir = writable_data_dir() / 'feedback'
+		fb_dir.mkdir(parents=True, exist_ok=True)
+		stamp = time.strftime('%Y%m%d-%H%M%S')
+		path = fb_dir / f'{stamp}.md'
+		path.write_text(
+			f'# Feedback\n\nContact: {contact or "(none)"}\n\n{message}\n',
+			encoding='utf-8',
+		)
+		return jsonify({'saved': str(path)}), 201
+
+	@app.route('/api/usage', methods=['GET'])
+	def usage_stats():
+		from core.chat_store import get_chat_store
+		from core.job_scheduler import get_job_store
+		stats = get_chat_store().usage_stats()
+		try:
+			jobs = get_job_store().list()
+			stats['schedules_total'] = len(jobs)
+			stats['schedules_enabled'] = sum(1 for j in jobs if j.get('enabled'))
+		except Exception:
+			stats['schedules_total'] = 0
+			stats['schedules_enabled'] = 0
+		stats['model'] = str(get_settings().get_setting('ollama.model', ''))
+		stats['billing'] = 'Local-first: Thuon does not bill per token. Cloud models are billed by their provider (e.g. your Ollama Cloud subscription); local models cost only electricity.'
+		return jsonify(stats)
+
+	@app.route('/settings')
+	def settings_page():
+		return render_template('settings.html')
+
+	@app.route('/api/models', methods=['GET'])
+	def list_models():
+		import requests as _requests
+		settings = get_settings()
+		endpoint = str(settings.get_setting('ollama.endpoint', 'http://localhost:11434')).rstrip('/')
+		current = str(settings.get_setting('ollama.model', ''))
+		try:
+			resp = _requests.get(endpoint + '/api/tags', timeout=10)
+			resp.raise_for_status()
+			raw = resp.json().get('models') or []
+		except Exception as exc:
+			return jsonify({'error': f'Ollama unreachable: {exc}', 'models': [], 'current': current}), 502
+		models = []
+		for m in raw:
+			name = str(m.get('name') or '')
+			if not name:
+				continue
+			lower = name.lower()
+			kind = 'embedding' if any(k in lower for k in ('embed', 'bge-', 'nomic', 'paraphrase', 'minilm')) else 'chat'
+			models.append({
+				'name': name,
+				'size': m.get('size'),
+				'modified_at': m.get('modified_at', ''),
+				'kind': kind,
+				'cloud': name.endswith(':cloud'),
+			})
+		models.sort(key=lambda m: (m['kind'] != 'chat', not m['cloud'], m['name']))
+		return jsonify({'models': models, 'current': current, 'ollama': 'connected'})
+
+	def _persist_ollama_model(name: str) -> bool:
+		"""Update ollama.model/chat_model in config.yaml preserving comments."""
+		settings = get_settings()
+		path = getattr(settings, 'settings_file_path', None)
+		if path is None:
+			return False
+		try:
+			lines = Path(path).read_text(encoding='utf-8').splitlines()
+		except Exception:
+			return False
+		in_ollama = False
+		changed = False
+		for i, line in enumerate(lines):
+			if re.match(r'^ollama:\s*$', line):
+				in_ollama = True
+				continue
+			if in_ollama and re.match(r'^[A-Za-z_][\w-]*:', line):
+				break
+			if in_ollama:
+				m = re.match(r'^(\s*)(model|chat_model):(\s*).*$', line)
+				if m:
+					lines[i] = f"{m.group(1)}{m.group(2)}: '{name}'"
+					changed = True
+		if not changed:
+			return False
+		Path(path).write_text('\n'.join(lines) + '\n', encoding='utf-8')
+		settings.settings.setdefault('ollama', {})['model'] = name
+		settings.settings['ollama']['chat_model'] = name
+		return True
+
+	@app.route('/api/settings/model', methods=['POST'])
+	def set_model():
+		import requests as _requests
+		body = request.get_json(force=True, silent=True) or {}
+		model = str(body.get('model') or '').strip()
+		if not model:
+			return jsonify({'error': 'model is required'}), 400
+		settings = get_settings()
+		previous = str(settings.get_setting('ollama.model', ''))
+		endpoint = str(settings.get_setting('ollama.endpoint', 'http://localhost:11434')).rstrip('/')
+		try:
+			resp = _requests.get(endpoint + '/api/tags', timeout=10)
+			resp.raise_for_status()
+			available = {str(m.get('name') or '') for m in (resp.json().get('models') or [])}
+		except Exception as exc:
+			return jsonify({'error': f'Ollama unreachable: {exc}'}), 502
+		if model not in available:
+			return jsonify({'error': f'model {model!r} is not installed/available on Ollama'}), 400
+		if not _persist_ollama_model(model):
+			return jsonify({'error': 'failed to persist model to config.yaml'}), 500
+		# Invalidate cached AI engine so the next call uses the new model.
+		try:
+			_services['ai_engine'] = OllamaModel()
+			if _services.get('rag_engine') is not None and _services.get('kg_manager') is not None:
+				_services['rag_engine'] = RAGEngine(_services['ai_engine'], _services['kg_manager'])
+		except Exception:
+			_services.pop('ai_engine', None)
+		return jsonify({'model': model, 'previous': previous})
 
 	@app.route('/health')
 	def health():

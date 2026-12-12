@@ -264,8 +264,19 @@ class SkillRegistry:
 		"""
 		BM25-lite keyword search over name + description + keywords.
 		Returns up to top_k manifests ranked by token overlap score.
+		Matching is whole-token (not substring) with stopwords removed,
+		so "ict" does not match "friction" and "for" does not match "forces".
 		"""
-		tokens = set(re.findall(r'\w+', query.lower()))
+		_stop = {'the', 'a', 'an', 'in', 'on', 'for', 'of', 'to', 'and', 'or', 'e', 'i'}
+
+		def _stem(tok: str) -> str:
+			if len(tok) > 4 and tok.endswith('ies'):
+				return tok[:-3] + 'y'
+			if len(tok) > 3 and tok.endswith('s') and not tok.endswith('ss'):
+				return tok[:-1]
+			return tok
+
+		tokens = {_stem(t) for t in re.findall(r'\w+', query.lower()) if t not in _stop}
 		if not tokens:
 			return []
 
@@ -276,7 +287,9 @@ class SkillRegistry:
 				+ m.description + ' '
 				+ ' '.join(m.keywords)
 			).lower()
-			score = sum(1.0 for t in tokens if t in haystack)
+			hay_tokens = {_stem(t) for t in re.findall(r'\w+', haystack)}
+			name_tokens = {_stem(t) for t in re.findall(r'\w+', m.name.replace('_', ' ').lower())}
+			score = sum(1.0 for t in tokens if t in hay_tokens) + 2.0 * len(tokens & name_tokens)
 			if score:
 				scores.append((score, m))
 
@@ -442,6 +455,11 @@ def _parse_skill_md(path: Path) -> SkillManifest:
 		raw_params = []
 	params = [SkillParam(**p) for p in raw_params if isinstance(p, dict)]
 
+	keywords_raw = fm.get('keywords') or []
+	if isinstance(keywords_raw, str):
+		keywords = [k.strip() for k in keywords_raw.split(',') if k.strip()]
+	else:
+		keywords = list(keywords_raw)
 	return SkillManifest(
 		name=name,
 		description=str(fm.get('description', '')),
@@ -449,7 +467,7 @@ def _parse_skill_md(path: Path) -> SkillManifest:
 		class_name=str(thuon_ns.get('class') or fm.get('class') or ''),
 		method=str(thuon_ns.get('method') or fm.get('method') or ''),
 		deps=list(thuon_ns.get('deps') or fm.get('deps') or []),
-		keywords=list(fm.get('keywords') or []),
+		keywords=keywords,
 		category=str(thuon_ns.get('category') or fm.get('category') or 'general'),
 		params=params,
 		example=str(fm.get('example') or ''),

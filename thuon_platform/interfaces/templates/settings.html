@@ -1,0 +1,196 @@
+{% extends "base.html" %}
+{% block title %}Settings — Thuon{% endblock %}
+{% block breadcrumb %}<span class="tb-bc-current">Settings</span>{% endblock %}
+
+{% block extra_styles %}
+.set-wrap { max-width: 920px; margin: 0 auto; padding: 26px 28px 48px; }
+.set-wrap h1 { font-family: var(--heading-font); font-size: 22px; letter-spacing: -.02em; margin-bottom: 6px; }
+.set-sub { color: var(--text-secondary); font-size: 13.5px; margin-bottom: 24px; max-width: 640px; }
+.set-sec { border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-surface); padding: 20px 22px; margin-bottom: 18px; }
+.set-sec h2 { font-family: var(--heading-font); font-size: 15px; margin-bottom: 4px; }
+.set-sec .sec-note { font-size: 12.5px; color: var(--text-muted); line-height: 1.6; margin-bottom: 14px; }
+.set-sec code { font-family: 'JetBrains Mono', monospace; font-size: 11.5px; background: var(--bg-elevated); padding: 1px 6px; border-radius: 4px; }
+.set-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.set-row select { min-width: 300px; }
+.stat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; margin-bottom: 14px; }
+.stat-card { border: 1px solid var(--border); border-radius: var(--r-md); padding: 14px 16px; background: var(--bg-elevated); }
+.stat-val { font-family: var(--heading-font); font-size: 22px; font-weight: 750; line-height: 1.1; }
+.stat-lbl { font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: .06em; margin-top: 3px; }
+.set-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.set-table td { padding: 7px 10px; border-top: 1px solid var(--border); }
+.set-table td:first-child { color: var(--text-secondary); width: 45%; }
+.set-steps { margin: 0 0 6px; padding-left: 1.4em; font-size: 13px; line-height: 1.8; color: var(--text-secondary); }
+.set-steps code { font-family: 'JetBrains Mono', monospace; font-size: 11.5px; background: var(--bg-elevated); padding: 1px 6px; border-radius: 4px; }
+{% endblock %}
+
+{% block content %}
+<div class="set-wrap">
+  <h1>Settings</h1>
+  <p class="set-sub">Local workspace configuration — model, usage, mobile access and sign-in. Everything stays on this machine unless you point a model at the cloud.</p>
+
+  <section class="set-sec" id="model">
+    <h2>Active model</h2>
+    <p class="sec-note">The model serving capability calls and chat. Changes apply immediately and persist in <code>config.yaml</code> (<code>ollama.model</code>). You can also switch from the model pill in the top bar.</p>
+    <div class="set-row">
+      <select class="t-input" id="settingsModelSelect" aria-label="Active model"><option value="">Loading models…</option></select>
+      <button type="button" class="t-btn t-btn-primary" id="settingsModelSave">Switch model</button>
+      <span id="settingsModelStatus" style="font-size:12.5px;color:var(--text-muted)"></span>
+    </div>
+  </section>
+
+  <section class="set-sec" id="usage">
+    <h2>Usage + billing</h2>
+    <p class="sec-note" id="usageNote">Local-first: Thuon does not bill per token. If your active model is a <code>:cloud</code> model, usage is billed by that provider (e.g. your Ollama Cloud subscription); local models cost only electricity.</p>
+    <div class="stat-grid" id="usageStats"><div class="stat-card"><div class="stat-val">…</div><div class="stat-lbl">Loading</div></div></div>
+    <h3 style="font-size:13px;margin-bottom:6px">Most-run capabilities</h3>
+    <div id="usageTop"><p style="color:var(--text-muted);font-size:12.5px">Loading…</p></div>
+  </section>
+
+  <section class="set-sec" id="mobile">
+    <h2>Download mobile app</h2>
+    <p class="sec-note">Native iOS/Android apps are on the roadmap. Until then, Thuon ships a phone-sized companion shell you can try on your device:</p>
+    <ol class="set-steps">
+      <li>On this Mac, start the mobile interface: <code>uv run python thuon_platform/main.py mobile</code></li>
+      <li>Open Thuon on your phone's browser on the same network (or via your usual tunnel/SSH forward).</li>
+      <li>Your projects, chats, runs and artifacts are the same ones shown here — it is the same server.</li>
+    </ol>
+    <p class="sec-note">Tip: if you expose the web UI beyond loopback, enable token auth first (next section) — capabilities can run with real privileges.</p>
+  </section>
+
+  <section class="set-sec" id="guide">
+    <h2>User guide</h2>
+    <p class="sec-note">The short version of Thuon:</p>
+    <ol class="set-steps">
+      <li><strong>Chat</strong> (home) — ask in plain words; the model picks tools, runs them, and explains results. Click ✦ Ask on any result row to interrogate that one item.</li>
+      <li><strong>Capabilities</strong> — every tool has a form page with stacked, persisted runs, a bottom chat about the result, and per-item Ask. Star favourites to pin them at the top.</li>
+      <li><strong>Workflow builder</strong> — drag capabilities from the sidebar onto a canvas, connect ports, dry-run to validate, run, and save as a reusable pipeline.</li>
+      <li><strong>Projects</strong> — group chats, files, artifacts and schedules; project instructions steer every chat turn.</li>
+      <li><strong>Company KB wizard</strong> — interview or website-import to fill the knowledge base that proposals quote from.</li>
+      <li><strong>Interactions</strong> — everything you ran, said or saved, resumable with one click.</li>
+      <li><strong>Building your own</strong> — see <code>docs/creating-capabilities.md</code> in the repo, or use the <em>New Capability Builder</em> capability from chat.</li>
+    </ol>
+  </section>
+
+  <section class="set-sec" id="feedback">
+    <h2>Feedback</h2>
+    <p class="sec-note">Tell us what is broken, missing or delightful. Notes are saved locally under <code>data/feedback/</code> on this machine.</p>
+    <label for="fbContact" style="display:block;font-size:12px;font-weight:650;color:var(--text-secondary);margin-bottom:5px">Contact (optional)</label>
+    <input class="t-input" id="fbContact" type="text" placeholder="email or handle" style="max-width:420px;margin-bottom:12px">
+    <label for="fbMessage" style="display:block;font-size:12px;font-weight:650;color:var(--text-secondary);margin-bottom:5px">Your feedback</label>
+    <textarea class="t-input t-textarea" id="fbMessage" rows="4" placeholder="What happened? What did you expect?"></textarea>
+    <div style="margin-top:12px;display:flex;gap:10px;align-items:center">
+      <button type="button" class="t-btn t-btn-primary" id="fbSend">Send feedback</button>
+      <span id="fbStatus" style="font-size:12.5px;color:var(--text-muted)"></span>
+    </div>
+  </section>
+
+  <section class="set-sec" id="account">
+    <h2>Account &amp; sign-in</h2>
+    <p class="sec-note" id="authStatus">Checking sign-in status…</p>
+    <div class="set-row">
+      <a class="t-btn t-btn-secondary" href="/health" style="text-decoration:none">System health</a>
+      <a class="t-btn t-btn-secondary" href="/settings/company" style="text-decoration:none">Company KB</a>
+      <button type="button" class="t-btn t-btn-danger" id="signOutBtn" style="display:none">Sign out</button>
+    </div>
+    <p class="sec-note" style="margin-top:14px">To require a sign-in token (recommended before exposing Thuon beyond this machine): set <code>THUON_AUTH_TOKEN</code> in the server environment and restart. Clients then send <code>X-API-Token: &lt;token&gt;</code> (or sign in at <code>/login</code>).</p>
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+/* ── Model select ──────────────────────────────────────────────────────── */
+(async function initModelSelect() {
+  const sel = document.getElementById('settingsModelSelect');
+  const status = document.getElementById('settingsModelStatus');
+  try {
+    const d = await (await fetch('/api/models')).json();
+    sel.innerHTML = (d.models || []).filter(m => m.kind === 'chat')
+      .map(m => '<option value="' + _esc(m.name) + '"' + (m.name === d.current ? ' selected' : '') + '>' + _esc(m.name) + (m.cloud ? ' (cloud)' : '') + '</option>').join('');
+    status.textContent = 'Current: ' + (d.current || '—');
+  } catch (e) { status.textContent = 'Could not list models: ' + e.message; }
+  document.getElementById('settingsModelSave').addEventListener('click', async () => {
+    const model = sel.value;
+    if (!model) return;
+    status.textContent = 'Switching…';
+    try {
+      const r = await fetch('/api/settings/model', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model }),
+      });
+      const body = await r.json();
+      if (!r.ok) throw new Error(body.error || ('HTTP ' + r.status));
+      status.textContent = 'Active model: ' + model;
+      showToast('Active model: ' + model, '✓');
+      if (document.getElementById('healthText')) document.getElementById('healthText').textContent = String(model).split(':')[0];
+    } catch (e) { status.textContent = 'Failed: ' + e.message; }
+  });
+})();
+
+/* ── Usage ─────────────────────────────────────────────────────────────── */
+(async function loadUsage() {
+  const grid = document.getElementById('usageStats');
+  const top = document.getElementById('usageTop');
+  try {
+    const d = await (await fetch('/api/usage')).json();
+    const cards = [
+      [d.capability_runs_total, 'Capability runs (all time)'],
+      [d.capability_runs_today, 'Runs today'],
+      [d.projects, 'Projects'],
+      [d.conversations, 'Conversations'],
+      [d.artifacts, 'Artifacts'],
+      [(d.schedules_enabled || 0) + ' / ' + (d.schedules_total || 0), 'Schedules enabled'],
+      [d.attachments, 'Attachments'],
+      [((d.attachments_bytes || 0) / 1024 / 1024).toFixed(1) + ' MB', 'Attachment storage'],
+    ];
+    grid.innerHTML = cards.map(([v, l]) =>
+      '<div class="stat-card"><div class="stat-val">' + _esc(v) + '</div><div class="stat-lbl">' + _esc(l) + '</div></div>').join('');
+    top.innerHTML = (d.top_capabilities || []).length
+      ? '<table class="set-table">' + d.top_capabilities.map(t =>
+          '<tr><td>' + _esc(t.capability) + '</td><td style="text-align:right">' + t.runs + ' runs</td></tr>').join('') + '</table>'
+      : '<p style="color:var(--text-muted);font-size:12.5px">No runs recorded yet.</p>';
+    if (d.model) document.getElementById('usageNote').textContent =
+      'Active model: ' + d.model + '. ' + d.billing;
+  } catch (e) {
+    grid.innerHTML = '<div class="stat-card"><div class="stat-val">—</div><div class="stat-lbl">Usage unavailable: ' + _esc(e.message) + '</div></div>';
+  }
+})();
+
+/* ── Account / sign-in state ───────────────────────────────────────────── */
+(async function loadAuth() {
+  const note = document.getElementById('authStatus');
+  const btn = document.getElementById('signOutBtn');
+  try {
+    const d = await (await fetch('/api/auth-state')).json();
+    if (d.auth_enabled) {
+      note.textContent = 'Token sign-in is enabled for this Thuon instance. You are signed in for this browser session.';
+      btn.style.display = '';
+    } else {
+      note.textContent = 'Local mode — no account or sign-in is configured. Thuon trusts anyone who can reach this server, so keep it on loopback unless you set a token.';
+    }
+  } catch (_) {
+    note.textContent = 'Could not check sign-in status.';
+  }
+})();
+document.getElementById('signOutBtn').addEventListener('click', () => { location.href = '/logout'; });
+
+/* ── Feedback ──────────────────────────────────────────────────────────── */
+document.getElementById('fbSend').addEventListener('click', async () => {
+  const status = document.getElementById('fbStatus');
+  const message = document.getElementById('fbMessage').value.trim();
+  if (!message) { status.textContent = 'Write something first.'; return; }
+  status.textContent = 'Sending…';
+  try {
+    const r = await fetch('/api/feedback', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message, contact: document.getElementById('fbContact').value.trim() }),
+    });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
+    document.getElementById('fbMessage').value = '';
+    status.textContent = 'Saved — thank you!';
+    showToast('Feedback saved', '✓');
+  } catch (e) { status.textContent = 'Failed: ' + e.message; }
+});
+</script>
+{% endblock %}
