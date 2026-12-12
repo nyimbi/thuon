@@ -450,6 +450,7 @@ sources alone?).
 | `research_world_class_deep_research.md` | 0 (no URLs in original) | bibliographic refs; claims unresolved |
 | `deep-research-engines/` | 7 of 7 | PFCT form complete |
 | `small-model-optimization.md` | none cited (moved from `docs/`) | note only |
+| `agent-terminal-management/` | 48 of 48 | PFCT form complete |
 | `markdown-skills/README.md` | none cited | not a research document |
 
 Every topic has `sources/raw/`, `sources/md/`, per-source extracts,

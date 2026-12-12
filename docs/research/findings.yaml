@@ -243,3 +243,142 @@ claims:
   sources: []
   strength: measured
   status: supported
+- id: F-AGENTTERM-01
+  statement: "T3 Code (pingdotgg/t3code, MIT) is a TypeScript monorepo where one server (\"environment\") owns provider processes, terminals, Git, checkpoints and durable state, with web/desktop/mobile clients over authenticated RPC showing the same threads."
+  sources:
+  - raw-githubusercontent-com-pingdotgg-t3code-main-readme-md
+  - raw-githubusercontent-com-pingdotgg-t3code-main-docs-internals-01-architecture-md
+  strength: reported
+  status: supported
+- id: F-AGENTTERM-02
+  statement: "T3 does not drive agents by scraping TUIs: Claude runs via the Agent SDK over pipe-stdio child processes and Codex via one shared app-server JSON-RPC process multiplexing all threads; orchestration is event-sourced (commands -> events -> projections + outbox), threads survive provider-process death, and lost-process effects are retired rather than replayed."
+  sources:
+  - raw-githubusercontent-com-pingdotgg-t3code-main-apps-server-src-orchestration-v2-adapters-claudeadapterv2-ts
+  - raw-githubusercontent-com-pingdotgg-t3code-main-apps-server-src-orchestration-v2-adapters-codexadapterv2-ts
+  - raw-githubusercontent-com-pingdotgg-t3code-main-docs-internals-03-providers-md
+  strength: reported
+  status: supported
+- id: F-AGENTTERM-03
+  statement: "T3 user terminals are server-owned node-pty PTYs (Manager.ts) with tmux/screen/zellij environment variables stripped; scrollback is persisted server-side (5,000 lines / 8 MiB, 250 ms debounced writes), multiple viewers share one PTY sized to the smallest viewer with a single terminal-query reply owner."
+  sources:
+  - raw-githubusercontent-com-pingdotgg-t3code-main-apps-server-src-terminal-manager-ts
+  - raw-githubusercontent-com-pingdotgg-t3code-main-docs-user-terminal-md
+  strength: reported
+  status: supported
+- id: F-AGENTTERM-04
+  statement: "T3 PTY processes do not survive server shutdown (SIGHUP -> SIGTERM -> SIGKILL escalation on scope close); reopening a terminal creates a new shell inheriting persisted scrollback, and client reconnect is supervisor-owned with jittered backoff and no automatic replay of mutations."
+  sources:
+  - raw-githubusercontent-com-pingdotgg-t3code-main-apps-server-src-terminal-manager-ts
+  - raw-githubusercontent-com-pingdotgg-t3code-main-docs-internals-09-connection-runtime-md
+  strength: reported
+  status: supported
+- id: F-AGENTTERM-05
+  statement: "tmux has the richest programmatic terminal surface: control mode (-CC) with %output/%begin/%end notifications, capture-pane -p -e -S/-E, pipe-pane (one pipe per pane), send-keys -l, resize-pane and refresh-client -C sizing; sessions survive client disconnect but die with the tmux server."
+  sources:
+  - man7-org-tmux-1
+  strength: reported
+  status: supported
+- id: F-AGENTTERM-06
+  statement: "Zellij is the only researched substrate with built-in session resurrection: it serializes layout, commands and optionally pane viewports every ~60s and re-runs commands on restore (set-resurrect-command can encode harness resume commands); live process state is not restored, and subscribe streams the rendered viewport, not raw bytes."
+  sources:
+  - zellij-dev-session-resurrection
+  - zellij-dev-programmatic-control
+  strength: reported
+  status: supported
+- id: F-AGENTTERM-07
+  statement: "node-pty/ConPTY persist nothing (closing the pseudo-console terminates attached clients) and xterm.js is rendering-only: onData must be forwarded to a backing PTY and onResize to its resize endpoint."
+  sources:
+  - raw-githubusercontent-com-microsoft-node-pty-main-readme-md
+  - devblogs-microsoft-com-conpty
+  - xtermjs-org-terminal-api
+  strength: reported
+  status: supported
+- id: F-AGENTTERM-08
+  statement: "Claude Code offers structured control without scraping: headless -p with stream-json events (system/init ... result), lifecycle hooks incl. Stop/PermissionRequest/PreToolUse/SessionEnd over stdin or HTTP, --continue/--resume by session id, and SIGINT/interrupt() vs SIGTERM exit 143 semantics."
+  sources:
+  - code-claude-com-headless
+  - code-claude-com-hooks
+  strength: reported
+  status: supported
+- id: F-AGENTTERM-09
+  statement: "Codex offers two structured surfaces — codex exec --json (JSONL events, exec resume) and the app-server JSON-RPC (thread/start|resume|fork, turn/start|steer|interrupt, item/permissions/requestApproval) — with verbatim caveats that the websocket transport is experimental/unsupported and unauthenticated off-loopback by default."
+  sources:
+  - developers-openai-com-codex-app-server
+  - developers-openai-com-codex-non-interactive
+  strength: reported
+  status: supported
+- id: F-AGENTTERM-10
+  statement: "OpenCode exposes the richest HTTP harness API (session prompt/interrupt/fork/import/export, /api/event with session.execution.*/session.idle/permission.*, plus its own PTY and persistent-PTY prototype routes) but its docs label it an Experimental HttpApi with visible v1 churn; no explicit resume verb was found."
+  sources:
+  - opencode-ai-docs-build-api
+  strength: reported
+  status: supported
+- id: F-AGENTTERM-11
+  statement: "Aider documents no JSON event stream, interrupt or resume API (its Python Coder API is verbatim \"not officially supported\"); Goose documents --output-format stream-json and named-session resume (goose run -n NAME -r) but no interrupt API. Both are terminal-substrate-only for a manager."
+  sources:
+  - aider-chat-scripting
+  - raw-githubusercontent-com-aaif-goose-main-running-tasks-md
+  strength: reported
+  status: supported
+- id: F-AGENTTERM-12
+  statement: "The multi-harness landscape converged on worktree-per-session: Conductor, Vibe Kanban, Paradev, Emdash, Nimbalyst and Claude Squad each give an agent its own git worktree/branch with terminal and diff surfaces; Crystal was deprecated into Nimbalyst and AgentAPI archived."
+  sources:
+  - raw-githubusercontent-com-bloopai-vibe-kanban-main-readme-md
+  - raw-githubusercontent-com-paradevai-paradev-main-readme-md
+  - raw-githubusercontent-com-generalaction-emdash-main-readme-md
+  - raw-githubusercontent-com-nimbalyst-nimbalyst-main-readme-md
+  - raw-githubusercontent-com-smtg-ai-claude-squad-main-readme-md
+  - conductor-build-multiple-claude-code-sessions
+  strength: reported
+  status: supported
+- id: F-AGENTTERM-13
+  statement: "cmux differs by managing panes/tabs in a libghostty multiplexer (any terminal agent, notification rings) rather than worktree lifecycle; ccmanager is a self-contained TUI that explicitly avoids tmux and detects per-agent busy/waiting/idle state."
+  sources:
+  - raw-githubusercontent-com-manaflow-ai-cmux-main-readme-md
+  - raw-githubusercontent-com-kbwo-ccmanager-main-readme-md
+  strength: reported
+  status: supported
+- id: F-AGENTTERM-14
+  statement: "Orca claims cross-platform worktree fleet management with coordinator/worker orchestration and mobile clients (MIT), but its ~176k GitHub stars are anomalous against every peer (next largest ~29k) and are treated as contested, not as adoption evidence."
+  sources:
+  - raw-githubusercontent-com-stablyai-orca-main-readme-md
+  strength: reported
+  status: unresolved
+- id: F-AGENTTERM-15
+  statement: "A git worktree is a separate checkout with its own HEAD/index/branch sharing object store and .git/config; it is not a sandbox — Claude Code productises one worktree per session and does not copy .env into it unless .worktreeinclude matches."
+  sources:
+  - raw-githubusercontent-com-git-git-master-documentation-git-worktree-adoc
+  - code-claude-com-worktrees-md
+  strength: reported
+  status: supported
+- id: F-AGENTTERM-16
+  statement: "Harness sandboxing splits permission (whether a tool may run) from confinement (what it can touch while running): Claude states its Bash sandbox counts as convenience, not a security boundary, and covers Bash only, while Codex pairs Seatbelt/bubblewrap confinement with workspace-write + on-request approvals."
+  sources:
+  - code-claude-com-sandboxing-md
+  - code-claude-com-sandbox-reference-md
+  - developers-openai-com-codex-sandboxing
+  strength: reported
+  status: supported
+- id: F-AGENTTERM-17
+  statement: "Exposing shell/agent control over HTTP needs CSRF synchronizer tokens and no state-changing GETs (OWASP), with session cookies auto-sent by browsers making tokenless mutations forgeable from other origins."
+  sources:
+  - raw-githubusercontent-com-owasp-cheatsheetseries-master-csrf-md
+  strength: reported
+  status: supported
+- id: F-AGENTTERM-18
+  statement: "tmux-resurrect/continuum restore session tree, layout, working directories and commands (continuum autosaves every 15 minutes and restores on server start), but pane contents only when opted in and live agent process state never — resume of an in-flight turn requires the harness-level resume mechanism."
+  sources:
+  - raw-githubusercontent-com-tmux-plugins-tmux-resurrect-master-readme-md
+  - raw-githubusercontent-com-tmux-plugins-tmux-continuum-master-readme-md
+  strength: reported
+  status: supported
+- id: F-AGENTTERM-19
+  statement: "Thuon today has no PTY/tmux session layer: terminal execution is one-shot subprocess (code_writer._run_agent, tools.python_executor, linux_admin_assistant shell-outs) with no persistent sessions, output capture buffers, or attach/detach; grep for pty/tmux/node-pty/xterm across capabilities/core/tools/skills returns only substring accidents."
+  sources:
+  strength: measured
+  status: supported
+- id: F-AGENTTERM-20
+  statement: "Thuon already owns adjacent seams a terminal manager needs: pipeline checkpoint store with step persistence and resume, user schedules daemon (jobs.db), chat/run persistence (chat_store.db), MCP tool exposure, same-origin/Host guards, and opt-in token auth."
+  sources:
+  strength: measured
+  status: supported

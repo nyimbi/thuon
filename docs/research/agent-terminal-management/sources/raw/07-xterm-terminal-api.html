@@ -1,0 +1,1479 @@
+<!DOCTYPE html>
+<html>
+
+  <link href="/images/favicon.png" rel="shortcut icon">
+
+  <head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+
+  <title>Terminal</title>
+  <meta name="description" content="Class: Terminal">
+
+  <!-- Social media cards start -->
+  <meta name="twitter:card" content="summary" />
+  
+  <meta property="og:url" content="http://xtermjs.org/docs/api/terminal/classes/terminal/" />
+  <meta property="og:title" content="Terminal" />
+  <meta property="og:description" content="Class: Terminal" />
+  <!-- Social media cards end -->
+
+  <link rel="shortcut icon" type="image/png" href="/images/favicon.png" />
+  <link rel="stylesheet" href="/css/bootstrap.min.css" />
+  <link href="/css/fonts.css" rel='stylesheet' type='text/css'>
+  <link rel="stylesheet" href="/css/main.css">
+  <link rel="canonical" href="http://xtermjs.org/docs/api/terminal/classes/terminal/">
+  <script src="/js/vendor/jquery-3.1.1.slim.min.js"></script>
+  <link rel="stylesheet" href="/css/fontawesome.css">
+</head>
+
+
+  <body>
+    <div class="site-wrapper">
+      <nav class="navbar navbar-default">
+  <div class="container">
+    <div class="navbar-header">
+      <span class="navbar-brand breadcrumbs">
+        <a href="/">xterm.js</a>
+        
+      </span>
+    </div>
+    <ul class="nav navbar-nav navbar-right">
+      <li><a href="/docs">Docs</a></li>
+      <li>
+        <a href="https://github.com/xtermjs/xterm.js">
+        	<i class="fa-brands fa-github"></i>
+        </a>
+      </li>
+    </ul>
+  </div><!-- /.container-fluid -->
+</nav>
+      <main>
+        <section>
+          <div class="container">
+            <header>
+  
+</header>
+
+<article class="docs-content"><h1 id="class-terminal">Class: Terminal</h1>
+
+<p>The class that represents an xterm.js terminal.</p>
+
+<h2 id="hierarchy">Hierarchy</h2>
+
+<ul>
+  <li><strong>Terminal</strong></li>
+</ul>
+
+<h2 id="implements">Implements</h2>
+
+<ul>
+  <li><a href="/docs/api/terminal/interfaces/idisposable/">IDisposable</a></li>
+</ul>
+
+<h2 id="index">Index</h2>
+
+<h3 id="constructors">Constructors</h3>
+
+<ul>
+  <li><a href="/docs/api/terminal/classes/terminal/#constructor">constructor</a></li>
+</ul>
+
+<h3 id="properties">Properties</h3>
+
+<ul>
+  <li><a href="/docs/api/terminal/classes/terminal/#readonly-buffer">buffer</a></li>
+  <li><a href="/docs/api/terminal/classes/terminal/#readonly-cols">cols</a></li>
+  <li><a href="/docs/api/terminal/classes/terminal/#readonly-element">element</a></li>
+  <li><a href="/docs/api/terminal/classes/terminal/#readonly-markers">markers</a></li>
+  <li><a href="/docs/api/terminal/classes/terminal/#readonly-modes">modes</a></li>
+  <li><a href="/docs/api/terminal/classes/terminal/#onbell">onBell</a></li>
+  <li><a href="/docs/api/terminal/classes/terminal/#onbinary">onBinary</a></li>
+  <li><a href="/docs/api/terminal/classes/terminal/#oncursormove">onCursorMove</a></li>
+  <li><a href="/docs/api/terminal/classes/terminal/#ondata">onData</a></li>
+  <li><a href="/docs/api/terminal/classes/terminal/#onkey">onKey</a></li>
+  <li><a href="/docs/api/terminal/classes/terminal/#onlinefeed">onLineFeed</a></li>
+  <li><a href="/docs/api/terminal/classes/terminal/#onrender">onRender</a></li>
+  <li><a href="/docs/api/terminal/classes/terminal/#onresize">onResize</a></li>
+  <li><a href="/docs/api/terminal/classes/terminal/#onscroll">onScroll</a></li>
+  <li><a href="/docs/api/terminal/classes/terminal/#onselectionchange">onSelectionChange</a></li>
+  <li><a href="/docs/api/terminal/classes/terminal/#ontitlechange">onTitleChange</a></li>
+  <li><a href="/docs/api/terminal/classes/terminal/#onwriteparsed">onWriteParsed</a></li>
+  <li><a href="/docs/api/terminal/classes/terminal/#options">options</a></li>
+  <li><a href="/docs/api/terminal/classes/terminal/#readonly-parser">parser</a></li>
+  <li><a href="/docs/api/terminal/classes/terminal/#readonly-rows">rows</a></li>
+  <li><a href="/docs/api/terminal/classes/terminal/#readonly-textarea">textarea</a></li>
+  <li><a href="/docs/api/terminal/classes/terminal/#readonly-unicode">unicode</a></li>
+  <li><a href="/docs/api/terminal/classes/terminal/#static-strings">strings</a></li>
+</ul>
+
+<h3 id="methods">Methods</h3>
+
+<ul>
+  <li><a href="/docs/api/terminal/classes/terminal/#attachcustomkeyeventhandler">attachCustomKeyEventHandler</a></li>
+  <li><a href="/docs/api/terminal/classes/terminal/#attachcustomwheeleventhandler">attachCustomWheelEventHandler</a></li>
+  <li><a href="/docs/api/terminal/classes/terminal/#blur">blur</a></li>
+  <li><a href="/docs/api/terminal/classes/terminal/#clear">clear</a></li>
+  <li><a href="/docs/api/terminal/classes/terminal/#clearselection">clearSelection</a></li>
+  <li><a href="/docs/api/terminal/classes/terminal/#cleartextureatlas">clearTextureAtlas</a></li>
+  <li><a href="/docs/api/terminal/classes/terminal/#deregistercharacterjoiner">deregisterCharacterJoiner</a></li>
+  <li><a href="/docs/api/terminal/classes/terminal/#dispose">dispose</a></li>
+  <li><a href="/docs/api/terminal/classes/terminal/#focus">focus</a></li>
+  <li><a href="/docs/api/terminal/classes/terminal/#getselection">getSelection</a></li>
+  <li><a href="/docs/api/terminal/classes/terminal/#getselectionposition">getSelectionPosition</a></li>
+  <li><a href="/docs/api/terminal/classes/terminal/#hasselection">hasSelection</a></li>
+  <li><a href="/docs/api/terminal/classes/terminal/#input">input</a></li>
+  <li><a href="/docs/api/terminal/classes/terminal/#loadaddon">loadAddon</a></li>
+  <li><a href="/docs/api/terminal/classes/terminal/#open">open</a></li>
+  <li><a href="/docs/api/terminal/classes/terminal/#paste">paste</a></li>
+  <li><a href="/docs/api/terminal/classes/terminal/#refresh">refresh</a></li>
+  <li><a href="/docs/api/terminal/classes/terminal/#registercharacterjoiner">registerCharacterJoiner</a></li>
+  <li><a href="/docs/api/terminal/classes/terminal/#registerdecoration">registerDecoration</a></li>
+  <li><a href="/docs/api/terminal/classes/terminal/#registerlinkprovider">registerLinkProvider</a></li>
+  <li><a href="/docs/api/terminal/classes/terminal/#registermarker">registerMarker</a></li>
+  <li><a href="/docs/api/terminal/classes/terminal/#reset">reset</a></li>
+  <li><a href="/docs/api/terminal/classes/terminal/#resize">resize</a></li>
+  <li><a href="/docs/api/terminal/classes/terminal/#scrolllines">scrollLines</a></li>
+  <li><a href="/docs/api/terminal/classes/terminal/#scrollpages">scrollPages</a></li>
+  <li><a href="/docs/api/terminal/classes/terminal/#scrolltobottom">scrollToBottom</a></li>
+  <li><a href="/docs/api/terminal/classes/terminal/#scrolltoline">scrollToLine</a></li>
+  <li><a href="/docs/api/terminal/classes/terminal/#scrolltotop">scrollToTop</a></li>
+  <li><a href="/docs/api/terminal/classes/terminal/#select">select</a></li>
+  <li><a href="/docs/api/terminal/classes/terminal/#selectall">selectAll</a></li>
+  <li><a href="/docs/api/terminal/classes/terminal/#selectlines">selectLines</a></li>
+  <li><a href="/docs/api/terminal/classes/terminal/#write">write</a></li>
+  <li><a href="/docs/api/terminal/classes/terminal/#writeln">writeln</a></li>
+</ul>
+
+<h2 id="constructors-1">Constructors</h2>
+
+<h3 id="constructor">constructor</h3>
+
+<p>+ <strong>new Terminal</strong>(<code class="language-plaintext highlighter-rouge">options?</code>: <a href="/docs/api/terminal/interfaces/iterminaloptions/">ITerminalOptions</a> &amp; <a href="/docs/api/terminal/interfaces/iterminalinitonlyoptions/">ITerminalInitOnlyOptions</a>): <em><a href="/docs/api/terminal/classes/terminal/">Terminal</a></em></p>
+
+<p><em>Defined in <a href="https://github.com/xtermjs/xterm.js/blob/6.0.0/typings/xterm.d.ts#L904">xterm.d.ts:904</a></em></p>
+
+<p>Creates a new <code class="language-plaintext highlighter-rouge">Terminal</code> object.</p>
+
+<p><strong>Parameters:</strong></p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Name</th>
+      <th>Type</th>
+      <th>Description</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">options?</code></td>
+      <td><a href="/docs/api/terminal/interfaces/iterminaloptions/">ITerminalOptions</a> &amp; <a href="/docs/api/terminal/interfaces/iterminalinitonlyoptions/">ITerminalInitOnlyOptions</a></td>
+      <td>An object containing a set of options.</td>
+    </tr>
+  </tbody>
+</table>
+
+<p><strong>Returns:</strong> <em><a href="/docs/api/terminal/classes/terminal/">Terminal</a></em></p>
+
+<h2 id="properties-1">Properties</h2>
+
+<h3 id="readonly-buffer"><code class="language-plaintext highlighter-rouge">Readonly</code> buffer</h3>
+
+<p>• <strong>buffer</strong>: <em><a href="/docs/api/terminal/interfaces/ibuffernamespace/">IBufferNamespace</a></em></p>
+
+<p><em>Defined in <a href="https://github.com/xtermjs/xterm.js/blob/6.0.0/typings/xterm.d.ts#L841">xterm.d.ts:841</a></em></p>
+
+<p>Access to the terminal’s normal and alt buffer.</p>
+
+<hr />
+
+<h3 id="readonly-cols"><code class="language-plaintext highlighter-rouge">Readonly</code> cols</h3>
+
+<p>• <strong>cols</strong>: <em>number</em></p>
+
+<p><em>Defined in <a href="https://github.com/xtermjs/xterm.js/blob/6.0.0/typings/xterm.d.ts#L836">xterm.d.ts:836</a></em></p>
+
+<p>The number of columns in the terminal’s viewport. Use
+<code class="language-plaintext highlighter-rouge">ITerminalOptions.cols</code> to set this in the constructor and
+<code class="language-plaintext highlighter-rouge">Terminal.resize</code> for when the terminal exists.</p>
+
+<hr />
+
+<h3 id="readonly-element"><code class="language-plaintext highlighter-rouge">Readonly</code> element</h3>
+
+<table>
+  <tbody>
+    <tr>
+      <td>• <strong>element</strong>: *HTMLElement</td>
+      <td>undefined*</td>
+    </tr>
+  </tbody>
+</table>
+
+<p><em>Defined in <a href="https://github.com/xtermjs/xterm.js/blob/6.0.0/typings/xterm.d.ts#L817">xterm.d.ts:817</a></em></p>
+
+<p>The element containing the terminal.</p>
+
+<hr />
+
+<h3 id="readonly-markers"><code class="language-plaintext highlighter-rouge">Readonly</code> markers</h3>
+
+<p>• <strong>markers</strong>: <em>ReadonlyArray‹<a href="/docs/api/terminal/interfaces/imarker/">IMarker</a>›</em></p>
+
+<p><em>Defined in <a href="https://github.com/xtermjs/xterm.js/blob/6.0.0/typings/xterm.d.ts#L847">xterm.d.ts:847</a></em></p>
+
+<p>(EXPERIMENTAL) Get all markers registered against the buffer. If the alt
+buffer is active this will always return [].</p>
+
+<hr />
+
+<h3 id="readonly-modes"><code class="language-plaintext highlighter-rouge">Readonly</code> modes</h3>
+
+<p>• <strong>modes</strong>: <em><a href="/docs/api/terminal/interfaces/imodes/">IModes</a></em></p>
+
+<p><em>Defined in <a href="https://github.com/xtermjs/xterm.js/blob/6.0.0/typings/xterm.d.ts#L863">xterm.d.ts:863</a></em></p>
+
+<p>Gets the terminal modes as set by SM/DECSET.</p>
+
+<hr />
+
+<h3 id="onbell">onBell</h3>
+
+<p>• <strong>onBell</strong>: <em><a href="/docs/api/terminal/interfaces/ievent/">IEvent</a>‹void›</em></p>
+
+<p><em>Defined in <a href="https://github.com/xtermjs/xterm.js/blob/6.0.0/typings/xterm.d.ts#L917">xterm.d.ts:917</a></em></p>
+
+<p>Adds an event listener for when the bell is triggered.</p>
+
+<p><strong><code class="language-plaintext highlighter-rouge">returns</code></strong> an <code class="language-plaintext highlighter-rouge">IDisposable</code> to stop listening.</p>
+
+<hr />
+
+<h3 id="onbinary">onBinary</h3>
+
+<p>• <strong>onBinary</strong>: <em><a href="/docs/api/terminal/interfaces/ievent/">IEvent</a>‹string›</em></p>
+
+<p><em>Defined in <a href="https://github.com/xtermjs/xterm.js/blob/6.0.0/typings/xterm.d.ts#L928">xterm.d.ts:928</a></em></p>
+
+<p>Adds an event listener for when a binary event fires. This is used to
+enable non UTF-8 conformant binary messages to be sent to the backend.
+Currently this is only used for a certain type of mouse reports that
+happen to be not UTF-8 compatible.
+The event value is a JS string, pass it to the underlying pty as
+binary data, e.g. <code class="language-plaintext highlighter-rouge">pty.write(Buffer.from(data, 'binary'))</code>.</p>
+
+<p><strong><code class="language-plaintext highlighter-rouge">returns</code></strong> an <code class="language-plaintext highlighter-rouge">IDisposable</code> to stop listening.</p>
+
+<hr />
+
+<h3 id="oncursormove">onCursorMove</h3>
+
+<p>• <strong>onCursorMove</strong>: <em><a href="/docs/api/terminal/interfaces/ievent/">IEvent</a>‹void›</em></p>
+
+<p><em>Defined in <a href="https://github.com/xtermjs/xterm.js/blob/6.0.0/typings/xterm.d.ts#L934">xterm.d.ts:934</a></em></p>
+
+<p>Adds an event listener for the cursor moves.</p>
+
+<p><strong><code class="language-plaintext highlighter-rouge">returns</code></strong> an <code class="language-plaintext highlighter-rouge">IDisposable</code> to stop listening.</p>
+
+<hr />
+
+<h3 id="ondata">onData</h3>
+
+<p>• <strong>onData</strong>: <em><a href="/docs/api/terminal/interfaces/ievent/">IEvent</a>‹string›</em></p>
+
+<p><em>Defined in <a href="https://github.com/xtermjs/xterm.js/blob/6.0.0/typings/xterm.d.ts#L943">xterm.d.ts:943</a></em></p>
+
+<p>Adds an event listener for when a data event fires. This happens for
+example when the user types or pastes into the terminal. The event value
+is whatever <code class="language-plaintext highlighter-rouge">string</code> results, in a typical setup, this should be passed
+on to the backing pty.</p>
+
+<p><strong><code class="language-plaintext highlighter-rouge">returns</code></strong> an <code class="language-plaintext highlighter-rouge">IDisposable</code> to stop listening.</p>
+
+<hr />
+
+<h3 id="onkey">onKey</h3>
+
+<p>• <strong>onKey</strong>: <em><a href="/docs/api/terminal/interfaces/ievent/">IEvent</a>‹object›</em></p>
+
+<p><em>Defined in <a href="https://github.com/xtermjs/xterm.js/blob/6.0.0/typings/xterm.d.ts#L951">xterm.d.ts:951</a></em></p>
+
+<p>Adds an event listener for when a key is pressed. The event value
+contains the string that will be sent in the data event as well as the
+DOM event that triggered it.</p>
+
+<p><strong><code class="language-plaintext highlighter-rouge">returns</code></strong> an <code class="language-plaintext highlighter-rouge">IDisposable</code> to stop listening.</p>
+
+<hr />
+
+<h3 id="onlinefeed">onLineFeed</h3>
+
+<p>• <strong>onLineFeed</strong>: <em><a href="/docs/api/terminal/interfaces/ievent/">IEvent</a>‹void›</em></p>
+
+<p><em>Defined in <a href="https://github.com/xtermjs/xterm.js/blob/6.0.0/typings/xterm.d.ts#L957">xterm.d.ts:957</a></em></p>
+
+<p>Adds an event listener for when a line feed is added.</p>
+
+<p><strong><code class="language-plaintext highlighter-rouge">returns</code></strong> an <code class="language-plaintext highlighter-rouge">IDisposable</code> to stop listening.</p>
+
+<hr />
+
+<h3 id="onrender">onRender</h3>
+
+<p>• <strong>onRender</strong>: <em><a href="/docs/api/terminal/interfaces/ievent/">IEvent</a>‹object›</em></p>
+
+<p><em>Defined in <a href="https://github.com/xtermjs/xterm.js/blob/6.0.0/typings/xterm.d.ts#L965">xterm.d.ts:965</a></em></p>
+
+<p>Adds an event listener for when rows are rendered. The event value
+contains the start row and end rows of the rendered area (ranges from <code class="language-plaintext highlighter-rouge">0</code>
+to <code class="language-plaintext highlighter-rouge">Terminal.rows - 1</code>).</p>
+
+<p><strong><code class="language-plaintext highlighter-rouge">returns</code></strong> an <code class="language-plaintext highlighter-rouge">IDisposable</code> to stop listening.</p>
+
+<hr />
+
+<h3 id="onresize">onResize</h3>
+
+<p>• <strong>onResize</strong>: <em><a href="/docs/api/terminal/interfaces/ievent/">IEvent</a>‹object›</em></p>
+
+<p><em>Defined in <a href="https://github.com/xtermjs/xterm.js/blob/6.0.0/typings/xterm.d.ts#L983">xterm.d.ts:983</a></em></p>
+
+<p>Adds an event listener for when the terminal is resized. The event value
+contains the new size.</p>
+
+<p><strong><code class="language-plaintext highlighter-rouge">returns</code></strong> an <code class="language-plaintext highlighter-rouge">IDisposable</code> to stop listening.</p>
+
+<hr />
+
+<h3 id="onscroll">onScroll</h3>
+
+<p>• <strong>onScroll</strong>: <em><a href="/docs/api/terminal/interfaces/ievent/">IEvent</a>‹number›</em></p>
+
+<p><em>Defined in <a href="https://github.com/xtermjs/xterm.js/blob/6.0.0/typings/xterm.d.ts#L990">xterm.d.ts:990</a></em></p>
+
+<p>Adds an event listener for when a scroll occurs. The event value is the
+new position of the viewport.</p>
+
+<p><strong><code class="language-plaintext highlighter-rouge">returns</code></strong> an <code class="language-plaintext highlighter-rouge">IDisposable</code> to stop listening.</p>
+
+<hr />
+
+<h3 id="onselectionchange">onSelectionChange</h3>
+
+<p>• <strong>onSelectionChange</strong>: <em><a href="/docs/api/terminal/interfaces/ievent/">IEvent</a>‹void›</em></p>
+
+<p><em>Defined in <a href="https://github.com/xtermjs/xterm.js/blob/6.0.0/typings/xterm.d.ts#L996">xterm.d.ts:996</a></em></p>
+
+<p>Adds an event listener for when a selection change occurs.</p>
+
+<p><strong><code class="language-plaintext highlighter-rouge">returns</code></strong> an <code class="language-plaintext highlighter-rouge">IDisposable</code> to stop listening.</p>
+
+<hr />
+
+<h3 id="ontitlechange">onTitleChange</h3>
+
+<p>• <strong>onTitleChange</strong>: <em><a href="/docs/api/terminal/interfaces/ievent/">IEvent</a>‹string›</em></p>
+
+<p><em>Defined in <a href="https://github.com/xtermjs/xterm.js/blob/6.0.0/typings/xterm.d.ts#L1003">xterm.d.ts:1003</a></em></p>
+
+<p>Adds an event listener for when an OSC 0 or OSC 2 title change occurs.
+The event value is the new title.</p>
+
+<p><strong><code class="language-plaintext highlighter-rouge">returns</code></strong> an <code class="language-plaintext highlighter-rouge">IDisposable</code> to stop listening.</p>
+
+<hr />
+
+<h3 id="onwriteparsed">onWriteParsed</h3>
+
+<p>• <strong>onWriteParsed</strong>: <em><a href="/docs/api/terminal/interfaces/ievent/">IEvent</a>‹void›</em></p>
+
+<p><em>Defined in <a href="https://github.com/xtermjs/xterm.js/blob/6.0.0/typings/xterm.d.ts#L976">xterm.d.ts:976</a></em></p>
+
+<p>Adds an event listener for when data has been parsed by the terminal,
+after <a href="/docs/api/terminal/classes/terminal/#write">write</a> is called. This event is useful to listen for any
+changes in the buffer.</p>
+
+<p>This fires at most once per frame, after data parsing completes. Note
+that this can fire when there are still writes pending if there is a lot
+of data.</p>
+
+<hr />
+
+<h3 id="options">options</h3>
+
+<p>• <strong>options</strong>: <em><a href="/docs/api/terminal/interfaces/iterminaloptions/">ITerminalOptions</a></em></p>
+
+<p><em>Defined in <a href="https://github.com/xtermjs/xterm.js/blob/6.0.0/typings/xterm.d.ts#L899">xterm.d.ts:899</a></em></p>
+
+<p>Gets or sets the terminal options. This supports setting multiple
+options.</p>
+
+<p><strong><code class="language-plaintext highlighter-rouge">example</code></strong> Get a single option</p>
+<div class="language-ts highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="nx">console</span><span class="p">.</span><span class="nx">log</span><span class="p">(</span><span class="nx">terminal</span><span class="p">.</span><span class="nx">options</span><span class="p">.</span><span class="nx">fontSize</span><span class="p">);</span>
+</code></pre></div></div>
+
+<p><strong><code class="language-plaintext highlighter-rouge">example</code></strong> Set a single option:</p>
+<div class="language-ts highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="nx">terminal</span><span class="p">.</span><span class="nx">options</span><span class="p">.</span><span class="nx">fontSize</span> <span class="o">=</span> <span class="mi">12</span><span class="p">;</span>
+</code></pre></div></div>
+<p>Note that for options that are object, a new object must be used in order
+to take effect as a reference comparison will be done:</p>
+<div class="language-ts highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="kd">const</span> <span class="nx">newValue</span> <span class="o">=</span> <span class="nx">terminal</span><span class="p">.</span><span class="nx">options</span><span class="p">.</span><span class="nx">theme</span><span class="p">;</span>
+<span class="nx">newValue</span><span class="p">.</span><span class="nx">background</span> <span class="o">=</span> <span class="dl">'</span><span class="s1">#000000</span><span class="dl">'</span><span class="p">;</span>
+
+<span class="c1">// This won't work</span>
+<span class="nx">terminal</span><span class="p">.</span><span class="nx">options</span><span class="p">.</span><span class="nx">theme</span> <span class="o">=</span> <span class="nx">newValue</span><span class="p">;</span>
+
+<span class="c1">// This will work</span>
+<span class="nx">terminal</span><span class="p">.</span><span class="nx">options</span><span class="p">.</span><span class="nx">theme</span> <span class="o">=</span> <span class="p">{</span> <span class="p">...</span><span class="nx">newValue</span> <span class="p">};</span>
+</code></pre></div></div>
+
+<p><strong><code class="language-plaintext highlighter-rouge">example</code></strong> Set multiple options</p>
+<div class="language-ts highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="nx">terminal</span><span class="p">.</span><span class="nx">options</span> <span class="o">=</span> <span class="p">{</span>
+  <span class="na">fontSize</span><span class="p">:</span> <span class="mi">12</span><span class="p">,</span>
+  <span class="na">fontFamily</span><span class="p">:</span> <span class="dl">'</span><span class="s1">Courier New</span><span class="dl">'</span>
+<span class="p">};</span>
+</code></pre></div></div>
+
+<hr />
+
+<h3 id="readonly-parser"><code class="language-plaintext highlighter-rouge">Readonly</code> parser</h3>
+
+<p>• <strong>parser</strong>: <em><a href="/docs/api/terminal/interfaces/iparser/">IParser</a></em></p>
+
+<p><em>Defined in <a href="https://github.com/xtermjs/xterm.js/blob/6.0.0/typings/xterm.d.ts#L852">xterm.d.ts:852</a></em></p>
+
+<p>Get the parser interface to register custom escape sequence handlers.</p>
+
+<hr />
+
+<h3 id="readonly-rows"><code class="language-plaintext highlighter-rouge">Readonly</code> rows</h3>
+
+<p>• <strong>rows</strong>: <em>number</em></p>
+
+<p><em>Defined in <a href="https://github.com/xtermjs/xterm.js/blob/6.0.0/typings/xterm.d.ts#L829">xterm.d.ts:829</a></em></p>
+
+<p>The number of rows in the terminal’s viewport. Use
+<code class="language-plaintext highlighter-rouge">ITerminalOptions.rows</code> to set this in the constructor and
+<code class="language-plaintext highlighter-rouge">Terminal.resize</code> for when the terminal exists.</p>
+
+<hr />
+
+<h3 id="readonly-textarea"><code class="language-plaintext highlighter-rouge">Readonly</code> textarea</h3>
+
+<table>
+  <tbody>
+    <tr>
+      <td>• <strong>textarea</strong>: *HTMLTextAreaElement</td>
+      <td>undefined*</td>
+    </tr>
+  </tbody>
+</table>
+
+<p><em>Defined in <a href="https://github.com/xtermjs/xterm.js/blob/6.0.0/typings/xterm.d.ts#L822">xterm.d.ts:822</a></em></p>
+
+<p>The textarea that accepts input for the terminal.</p>
+
+<hr />
+
+<h3 id="readonly-unicode"><code class="language-plaintext highlighter-rouge">Readonly</code> unicode</h3>
+
+<p>• <strong>unicode</strong>: <em><a href="/docs/api/terminal/interfaces/iunicodehandling/">IUnicodeHandling</a></em></p>
+
+<p><em>Defined in <a href="https://github.com/xtermjs/xterm.js/blob/6.0.0/typings/xterm.d.ts#L858">xterm.d.ts:858</a></em></p>
+
+<p>(EXPERIMENTAL) Get the Unicode handling interface
+to register and switch Unicode version.</p>
+
+<hr />
+
+<h3 id="static-strings"><code class="language-plaintext highlighter-rouge">Static</code> strings</h3>
+
+<p>▪ <strong>strings</strong>: <em><a href="/docs/api/terminal/interfaces/ilocalizablestrings/">ILocalizableStrings</a></em></p>
+
+<p><em>Defined in <a href="https://github.com/xtermjs/xterm.js/blob/6.0.0/typings/xterm.d.ts#L904">xterm.d.ts:904</a></em></p>
+
+<p>Natural language strings that can be localized.</p>
+
+<h2 id="methods-1">Methods</h2>
+
+<h3 id="attachcustomkeyeventhandler">attachCustomKeyEventHandler</h3>
+
+<p>▸ <strong>attachCustomKeyEventHandler</strong>(<code class="language-plaintext highlighter-rouge">customKeyEventHandler</code>: function): <em>void</em></p>
+
+<p><em>Defined in <a href="https://github.com/xtermjs/xterm.js/blob/6.0.0/typings/xterm.d.ts#L1072">xterm.d.ts:1072</a></em></p>
+
+<p>Attaches a custom key event handler which is run before keys are
+processed, giving consumers of xterm.js ultimate control as to what keys
+should be processed by the terminal and what keys should not.</p>
+
+<p><strong><code class="language-plaintext highlighter-rouge">example</code></strong> A custom keymap that overrides the backspace key</p>
+<div class="language-ts highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="kd">const</span> <span class="nx">keymap</span> <span class="o">=</span> <span class="p">[</span>
+  <span class="p">{</span> <span class="dl">"</span><span class="s2">key</span><span class="dl">"</span><span class="p">:</span> <span class="dl">"</span><span class="s2">Backspace</span><span class="dl">"</span><span class="p">,</span> <span class="dl">"</span><span class="s2">shiftKey</span><span class="dl">"</span><span class="p">:</span> <span class="kc">false</span><span class="p">,</span> <span class="dl">"</span><span class="s2">mapCode</span><span class="dl">"</span><span class="p">:</span> <span class="mi">8</span> <span class="p">},</span>
+  <span class="p">{</span> <span class="dl">"</span><span class="s2">key</span><span class="dl">"</span><span class="p">:</span> <span class="dl">"</span><span class="s2">Backspace</span><span class="dl">"</span><span class="p">,</span> <span class="dl">"</span><span class="s2">shiftKey</span><span class="dl">"</span><span class="p">:</span> <span class="kc">true</span><span class="p">,</span> <span class="dl">"</span><span class="s2">mapCode</span><span class="dl">"</span><span class="p">:</span> <span class="mi">127</span> <span class="p">}</span>
+<span class="p">];</span>
+<span class="nx">term</span><span class="p">.</span><span class="nx">attachCustomKeyEventHandler</span><span class="p">(</span><span class="nx">ev</span> <span class="o">=&gt;</span> <span class="p">{</span>
+  <span class="k">if</span> <span class="p">(</span><span class="nx">ev</span><span class="p">.</span><span class="kd">type</span> <span class="o">===</span> <span class="dl">'</span><span class="s1">keydown</span><span class="dl">'</span><span class="p">)</span> <span class="p">{</span>
+    <span class="k">for</span> <span class="p">(</span><span class="kd">let</span> <span class="nx">i</span> <span class="k">in</span> <span class="nx">keymap</span><span class="p">)</span> <span class="p">{</span>
+      <span class="k">if</span> <span class="p">(</span><span class="nx">keymap</span><span class="p">[</span><span class="nx">i</span><span class="p">].</span><span class="nx">key</span> <span class="o">==</span> <span class="nx">ev</span><span class="p">.</span><span class="nx">key</span> <span class="o">&amp;&amp;</span> <span class="nx">keymap</span><span class="p">[</span><span class="nx">i</span><span class="p">].</span><span class="nx">shiftKey</span> <span class="o">==</span> <span class="nx">ev</span><span class="p">.</span><span class="nx">shiftKey</span><span class="p">)</span> <span class="p">{</span>
+        <span class="nx">socket</span><span class="p">.</span><span class="nx">send</span><span class="p">(</span><span class="nb">String</span><span class="p">.</span><span class="nx">fromCharCode</span><span class="p">(</span><span class="nx">keymap</span><span class="p">[</span><span class="nx">i</span><span class="p">].</span><span class="nx">mapCode</span><span class="p">));</span>
+        <span class="k">return</span> <span class="kc">false</span><span class="p">;</span>
+      <span class="p">}</span>
+    <span class="p">}</span>
+  <span class="p">}</span>
+<span class="p">});</span>
+</code></pre></div></div>
+
+<p><strong>Parameters:</strong></p>
+
+<p>▪ <strong>customKeyEventHandler</strong>: <em>function</em></p>
+
+<p>The custom KeyboardEvent handler to attach.
+This is a function that takes a KeyboardEvent, allowing consumers to stop
+propagation and/or prevent the default action. The function returns
+whether the event should be processed by xterm.js.</p>
+
+<p>▸ (<code class="language-plaintext highlighter-rouge">event</code>: KeyboardEvent): <em>boolean</em></p>
+
+<p><strong>Parameters:</strong></p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Name</th>
+      <th>Type</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">event</code></td>
+      <td>KeyboardEvent</td>
+    </tr>
+  </tbody>
+</table>
+
+<p><strong>Returns:</strong> <em>void</em></p>
+
+<hr />
+
+<h3 id="attachcustomwheeleventhandler">attachCustomWheelEventHandler</h3>
+
+<p>▸ <strong>attachCustomWheelEventHandler</strong>(<code class="language-plaintext highlighter-rouge">customWheelEventHandler</code>: function): <em>void</em></p>
+
+<p><em>Defined in <a href="https://github.com/xtermjs/xterm.js/blob/6.0.0/typings/xterm.d.ts#L1094">xterm.d.ts:1094</a></em></p>
+
+<p>Attaches a custom wheel event handler which is run before keys are
+processed, giving consumers of xterm.js control over whether to proceed
+or cancel terminal wheel events.</p>
+
+<p><strong><code class="language-plaintext highlighter-rouge">example</code></strong> A handler that prevents all wheel events while ctrl is held from
+being processed.</p>
+<div class="language-ts highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="nx">term</span><span class="p">.</span><span class="nx">attachCustomWheelEventHandler</span><span class="p">(</span><span class="nx">ev</span> <span class="o">=&gt;</span> <span class="p">{</span>
+  <span class="k">if</span> <span class="p">(</span><span class="nx">ev</span><span class="p">.</span><span class="nx">ctrlKey</span><span class="p">)</span> <span class="p">{</span>
+    <span class="k">return</span> <span class="kc">false</span><span class="p">;</span>
+  <span class="p">}</span>
+  <span class="k">return</span> <span class="kc">true</span><span class="p">;</span>
+<span class="p">});</span>
+</code></pre></div></div>
+
+<p><strong>Parameters:</strong></p>
+
+<p>▪ <strong>customWheelEventHandler</strong>: <em>function</em></p>
+
+<p>The custom WheelEvent handler to attach.
+This is a function that takes a WheelEvent, allowing consumers to stop
+propagation and/or prevent the default action. The function returns
+whether the event should be processed by xterm.js.</p>
+
+<p>▸ (<code class="language-plaintext highlighter-rouge">event</code>: WheelEvent): <em>boolean</em></p>
+
+<p><strong>Parameters:</strong></p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Name</th>
+      <th>Type</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">event</code></td>
+      <td>WheelEvent</td>
+    </tr>
+  </tbody>
+</table>
+
+<p><strong>Returns:</strong> <em>void</em></p>
+
+<hr />
+
+<h3 id="blur">blur</h3>
+
+<p>▸ <strong>blur</strong>(): <em>void</em></p>
+
+<p><em>Defined in <a href="https://github.com/xtermjs/xterm.js/blob/6.0.0/typings/xterm.d.ts#L1008">xterm.d.ts:1008</a></em></p>
+
+<p>Unfocus the terminal.</p>
+
+<p><strong>Returns:</strong> <em>void</em></p>
+
+<hr />
+
+<h3 id="clear">clear</h3>
+
+<p>▸ <strong>clear</strong>(): <em>void</em></p>
+
+<p><em>Defined in <a href="https://github.com/xtermjs/xterm.js/blob/6.0.0/typings/xterm.d.ts#L1238">xterm.d.ts:1238</a></em></p>
+
+<p>Clear the entire buffer, making the prompt line the new first line.</p>
+
+<p><strong>Returns:</strong> <em>void</em></p>
+
+<hr />
+
+<h3 id="clearselection">clearSelection</h3>
+
+<p>▸ <strong>clearSelection</strong>(): <em>void</em></p>
+
+<p><em>Defined in <a href="https://github.com/xtermjs/xterm.js/blob/6.0.0/typings/xterm.d.ts#L1178">xterm.d.ts:1178</a></em></p>
+
+<p>Clears the current terminal selection.</p>
+
+<p><strong>Returns:</strong> <em>void</em></p>
+
+<hr />
+
+<h3 id="cleartextureatlas">clearTextureAtlas</h3>
+
+<p>▸ <strong>clearTextureAtlas</strong>(): <em>void</em></p>
+
+<p><em>Defined in <a href="https://github.com/xtermjs/xterm.js/blob/6.0.0/typings/xterm.d.ts#L1291">xterm.d.ts:1291</a></em></p>
+
+<p>Clears the texture atlas of the webgl renderer if it’s active. Doing
+this will force a redraw of all glyphs which can workaround issues
+causing the texture to become corrupt, for example Chromium/Nvidia has an
+issue where the texture gets messed up when resuming the OS from sleep.</p>
+
+<p><strong>Returns:</strong> <em>void</em></p>
+
+<hr />
+
+<h3 id="deregistercharacterjoiner">deregisterCharacterJoiner</h3>
+
+<p>▸ <strong>deregisterCharacterJoiner</strong>(<code class="language-plaintext highlighter-rouge">joinerId</code>: number): <em>void</em></p>
+
+<p><em>Defined in <a href="https://github.com/xtermjs/xterm.js/blob/6.0.0/typings/xterm.d.ts#L1140">xterm.d.ts:1140</a></em></p>
+
+<p>(EXPERIMENTAL) Deregisters the character joiner if one was registered.
+NOTE: character joiners are only used by the webgl renderer.</p>
+
+<p><strong>Parameters:</strong></p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Name</th>
+      <th>Type</th>
+      <th>Description</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">joinerId</code></td>
+      <td>number</td>
+      <td>The character joiner’s ID (returned after register)</td>
+    </tr>
+  </tbody>
+</table>
+
+<p><strong>Returns:</strong> <em>void</em></p>
+
+<hr />
+
+<h3 id="dispose">dispose</h3>
+
+<p>▸ <strong>dispose</strong>(): <em>void</em></p>
+
+<p><em>Implementation of <a href="/docs/api/terminal/interfaces/idisposable/">IDisposable</a></em></p>
+
+<p><em>Defined in <a href="https://github.com/xtermjs/xterm.js/blob/6.0.0/typings/xterm.d.ts#L1205">xterm.d.ts:1205</a></em></p>
+
+<p><strong>Returns:</strong> <em>void</em></p>
+
+<hr />
+
+<h3 id="focus">focus</h3>
+
+<p>▸ <strong>focus</strong>(): <em>void</em></p>
+
+<p><em>Defined in <a href="https://github.com/xtermjs/xterm.js/blob/6.0.0/typings/xterm.d.ts#L1013">xterm.d.ts:1013</a></em></p>
+
+<p>Focus the terminal.</p>
+
+<p><strong>Returns:</strong> <em>void</em></p>
+
+<hr />
+
+<h3 id="getselection">getSelection</h3>
+
+<p>▸ <strong>getSelection</strong>(): <em>string</em></p>
+
+<p><em>Defined in <a href="https://github.com/xtermjs/xterm.js/blob/6.0.0/typings/xterm.d.ts#L1168">xterm.d.ts:1168</a></em></p>
+
+<p>Gets the terminal’s current selection, this is useful for implementing
+copy behavior outside of xterm.js.</p>
+
+<p><strong>Returns:</strong> <em>string</em></p>
+
+<hr />
+
+<h3 id="getselectionposition">getSelectionPosition</h3>
+
+<table>
+  <tbody>
+    <tr>
+      <td>▸ <strong>getSelectionPosition</strong>(): *<a href="/docs/api/terminal/interfaces/ibufferrange/">IBufferRange</a></td>
+      <td>undefined*</td>
+    </tr>
+  </tbody>
+</table>
+
+<p><em>Defined in <a href="https://github.com/xtermjs/xterm.js/blob/6.0.0/typings/xterm.d.ts#L1173">xterm.d.ts:1173</a></em></p>
+
+<p>Gets the selection position or undefined if there is no selection.</p>
+
+<table>
+  <tbody>
+    <tr>
+      <td><strong>Returns:</strong> *<a href="/docs/api/terminal/interfaces/ibufferrange/">IBufferRange</a></td>
+      <td>undefined*</td>
+    </tr>
+  </tbody>
+</table>
+
+<hr />
+
+<h3 id="hasselection">hasSelection</h3>
+
+<p>▸ <strong>hasSelection</strong>(): <em>boolean</em></p>
+
+<p><em>Defined in <a href="https://github.com/xtermjs/xterm.js/blob/6.0.0/typings/xterm.d.ts#L1162">xterm.d.ts:1162</a></em></p>
+
+<p>Gets whether the terminal has an active selection.</p>
+
+<p><strong>Returns:</strong> <em>boolean</em></p>
+
+<hr />
+
+<h3 id="input">input</h3>
+
+<p>▸ <strong>input</strong>(<code class="language-plaintext highlighter-rouge">data</code>: string, <code class="language-plaintext highlighter-rouge">wasUserInput?</code>: boolean): <em>void</em></p>
+
+<p><em>Defined in <a href="https://github.com/xtermjs/xterm.js/blob/6.0.0/typings/xterm.d.ts#L1025">xterm.d.ts:1025</a></em></p>
+
+<p>Input data to application side. The data is treated the same way input
+typed into the terminal would (ie. the <a href="/docs/api/terminal/classes/terminal/#ondata">onData</a> event will fire).</p>
+
+<p><strong>Parameters:</strong></p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Name</th>
+      <th>Type</th>
+      <th>Description</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">data</code></td>
+      <td>string</td>
+      <td>The data to forward to the application.</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">wasUserInput?</code></td>
+      <td>boolean</td>
+      <td>Whether the input is genuine user input. This is true by default and triggers additionalbehavior like focus or selection clearing. Set this to false if the data sent should not be treated like user input would, for example passing an escape sequence to the application.</td>
+    </tr>
+  </tbody>
+</table>
+
+<p><strong>Returns:</strong> <em>void</em></p>
+
+<hr />
+
+<h3 id="loadaddon">loadAddon</h3>
+
+<p>▸ <strong>loadAddon</strong>(<code class="language-plaintext highlighter-rouge">addon</code>: <a href="/docs/api/terminal/interfaces/iterminaladdon/">ITerminalAddon</a>): <em>void</em></p>
+
+<p><em>Defined in <a href="https://github.com/xtermjs/xterm.js/blob/6.0.0/typings/xterm.d.ts#L1302">xterm.d.ts:1302</a></em></p>
+
+<p>Loads an addon into this instance of xterm.js.</p>
+
+<p><strong>Parameters:</strong></p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Name</th>
+      <th>Type</th>
+      <th>Description</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">addon</code></td>
+      <td><a href="/docs/api/terminal/interfaces/iterminaladdon/">ITerminalAddon</a></td>
+      <td>The addon to load.</td>
+    </tr>
+  </tbody>
+</table>
+
+<p><strong>Returns:</strong> <em>void</em></p>
+
+<hr />
+
+<h3 id="open">open</h3>
+
+<p>▸ <strong>open</strong>(<code class="language-plaintext highlighter-rouge">parent</code>: HTMLElement): <em>void</em></p>
+
+<p><em>Defined in <a href="https://github.com/xtermjs/xterm.js/blob/6.0.0/typings/xterm.d.ts#L1043">xterm.d.ts:1043</a></em></p>
+
+<p>Opens the terminal within an element. This should also be called if the
+xterm.js element ever changes browser window.</p>
+
+<p><strong>Parameters:</strong></p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Name</th>
+      <th>Type</th>
+      <th>Description</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">parent</code></td>
+      <td>HTMLElement</td>
+      <td>The element to create the terminal within. This element must be visible (have dimensions) when <code class="language-plaintext highlighter-rouge">open</code> is called as several DOM- based measurements need to be performed when this function is called.</td>
+    </tr>
+  </tbody>
+</table>
+
+<p><strong>Returns:</strong> <em>void</em></p>
+
+<hr />
+
+<h3 id="paste">paste</h3>
+
+<p>▸ <strong>paste</strong>(<code class="language-plaintext highlighter-rouge">data</code>: string): <em>void</em></p>
+
+<p><em>Defined in <a href="https://github.com/xtermjs/xterm.js/blob/6.0.0/typings/xterm.d.ts#L1275">xterm.d.ts:1275</a></em></p>
+
+<p>Writes text to the terminal, performing the necessary transformations for
+pasted text.</p>
+
+<p><strong>Parameters:</strong></p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Name</th>
+      <th>Type</th>
+      <th>Description</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">data</code></td>
+      <td>string</td>
+      <td>The text to write to the terminal.</td>
+    </tr>
+  </tbody>
+</table>
+
+<p><strong>Returns:</strong> <em>void</em></p>
+
+<hr />
+
+<h3 id="refresh">refresh</h3>
+
+<p>▸ <strong>refresh</strong>(<code class="language-plaintext highlighter-rouge">start</code>: number, <code class="language-plaintext highlighter-rouge">end</code>: number): <em>void</em></p>
+
+<p><em>Defined in <a href="https://github.com/xtermjs/xterm.js/blob/6.0.0/typings/xterm.d.ts#L1283">xterm.d.ts:1283</a></em></p>
+
+<p>Tells the renderer to refresh terminal content between two rows
+(inclusive) at the next opportunity.</p>
+
+<p><strong>Parameters:</strong></p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Name</th>
+      <th>Type</th>
+      <th>Description</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">start</code></td>
+      <td>number</td>
+      <td>The row to start from (between 0 and this.rows - 1).</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">end</code></td>
+      <td>number</td>
+      <td>The row to end at (between start and this.rows - 1).</td>
+    </tr>
+  </tbody>
+</table>
+
+<p><strong>Returns:</strong> <em>void</em></p>
+
+<hr />
+
+<h3 id="registercharacterjoiner">registerCharacterJoiner</h3>
+
+<p>▸ <strong>registerCharacterJoiner</strong>(<code class="language-plaintext highlighter-rouge">handler</code>: function): <em>number</em></p>
+
+<p><em>Defined in <a href="https://github.com/xtermjs/xterm.js/blob/6.0.0/typings/xterm.d.ts#L1133">xterm.d.ts:1133</a></em></p>
+
+<p>(EXPERIMENTAL) Registers a character joiner, allowing custom sequences of
+characters to be rendered as a single unit. This is useful in particular
+for rendering ligatures and graphemes, among other things.</p>
+
+<p>Each registered character joiner is called with a string of text
+representing a portion of a line in the terminal that can be rendered as
+a single unit. The joiner must return a sorted array, where each entry is
+itself an array of length two, containing the start (inclusive) and end
+(exclusive) index of a substring of the input that should be rendered as
+a single unit. When multiple joiners are provided, the results of each
+are collected. If there are any overlapping substrings between them, they
+are combined into one larger unit that is drawn together.</p>
+
+<p>All character joiners that are registered get called every time a line is
+rendered in the terminal, so it is essential for the handler function to
+run as quickly as possible to avoid slowdowns when rendering. Similarly,
+joiners should strive to return the smallest possible substrings to
+render together, since they aren’t drawn as optimally as individual
+characters.</p>
+
+<p>NOTE: character joiners are only used by the webgl renderer.</p>
+
+<p><strong>Parameters:</strong></p>
+
+<p>▪ <strong>handler</strong>: <em>function</em></p>
+
+<p>The function that determines character joins. It is called
+with a string of text that is eligible for joining and returns an array
+where each entry is an array containing the start (inclusive) and end
+(exclusive) indexes of ranges that should be rendered as a single unit.</p>
+
+<p>▸ (<code class="language-plaintext highlighter-rouge">text</code>: string): <em>[][]</em></p>
+
+<p><strong>Parameters:</strong></p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Name</th>
+      <th>Type</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">text</code></td>
+      <td>string</td>
+    </tr>
+  </tbody>
+</table>
+
+<p><strong>Returns:</strong> <em>number</em></p>
+
+<p>The ID of the new joiner, this can be used to deregister</p>
+
+<hr />
+
+<h3 id="registerdecoration">registerDecoration</h3>
+
+<table>
+  <tbody>
+    <tr>
+      <td>▸ <strong>registerDecoration</strong>(<code class="language-plaintext highlighter-rouge">decorationOptions</code>: <a href="/docs/api/terminal/interfaces/idecorationoptions/">IDecorationOptions</a>): *<a href="/docs/api/terminal/interfaces/idecoration/">IDecoration</a></td>
+      <td>undefined*</td>
+    </tr>
+  </tbody>
+</table>
+
+<p><em>Defined in <a href="https://github.com/xtermjs/xterm.js/blob/6.0.0/typings/xterm.d.ts#L1157">xterm.d.ts:1157</a></em></p>
+
+<p>(EXPERIMENTAL) Adds a decoration to the terminal using</p>
+
+<p><strong><code class="language-plaintext highlighter-rouge">throws</code></strong> when options include a negative x offset.</p>
+
+<p><strong>Parameters:</strong></p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Name</th>
+      <th>Type</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">decorationOptions</code></td>
+      <td><a href="/docs/api/terminal/interfaces/idecorationoptions/">IDecorationOptions</a></td>
+    </tr>
+  </tbody>
+</table>
+
+<table>
+  <tbody>
+    <tr>
+      <td><strong>Returns:</strong> *<a href="/docs/api/terminal/interfaces/idecoration/">IDecoration</a></td>
+      <td>undefined*</td>
+    </tr>
+  </tbody>
+</table>
+
+<hr />
+
+<h3 id="registerlinkprovider">registerLinkProvider</h3>
+
+<p>▸ <strong>registerLinkProvider</strong>(<code class="language-plaintext highlighter-rouge">linkProvider</code>: <a href="/docs/api/terminal/interfaces/ilinkprovider/">ILinkProvider</a>): <em><a href="/docs/api/terminal/interfaces/idisposable/">IDisposable</a></em></p>
+
+<p><em>Defined in <a href="https://github.com/xtermjs/xterm.js/blob/6.0.0/typings/xterm.d.ts#L1102">xterm.d.ts:1102</a></em></p>
+
+<p>Registers a link provider, allowing a custom parser to be used to match
+and handle links. Multiple link providers can be used, they will be asked
+in the order in which they are registered.</p>
+
+<p><strong>Parameters:</strong></p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Name</th>
+      <th>Type</th>
+      <th>Description</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">linkProvider</code></td>
+      <td><a href="/docs/api/terminal/interfaces/ilinkprovider/">ILinkProvider</a></td>
+      <td>The link provider to use to detect links.</td>
+    </tr>
+  </tbody>
+</table>
+
+<p><strong>Returns:</strong> <em><a href="/docs/api/terminal/interfaces/idisposable/">IDisposable</a></em></p>
+
+<hr />
+
+<h3 id="registermarker">registerMarker</h3>
+
+<p>▸ <strong>registerMarker</strong>(<code class="language-plaintext highlighter-rouge">cursorYOffset?</code>: number): <em><a href="/docs/api/terminal/interfaces/imarker/">IMarker</a></em></p>
+
+<p><em>Defined in <a href="https://github.com/xtermjs/xterm.js/blob/6.0.0/typings/xterm.d.ts#L1147">xterm.d.ts:1147</a></em></p>
+
+<p>Adds a marker to the normal buffer and returns it.</p>
+
+<p><strong>Parameters:</strong></p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Name</th>
+      <th>Type</th>
+      <th>Description</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">cursorYOffset?</code></td>
+      <td>number</td>
+      <td>The y position offset of the marker from the cursor.</td>
+    </tr>
+  </tbody>
+</table>
+
+<p><strong>Returns:</strong> <em><a href="/docs/api/terminal/interfaces/imarker/">IMarker</a></em></p>
+
+<p>The new marker or undefined.</p>
+
+<hr />
+
+<h3 id="reset">reset</h3>
+
+<p>▸ <strong>reset</strong>(): <em>void</em></p>
+
+<p><em>Defined in <a href="https://github.com/xtermjs/xterm.js/blob/6.0.0/typings/xterm.d.ts#L1296">xterm.d.ts:1296</a></em></p>
+
+<p>Perform a full reset (RIS, aka ‘\x1bc’).</p>
+
+<p><strong>Returns:</strong> <em>void</em></p>
+
+<hr />
+
+<h3 id="resize">resize</h3>
+
+<p>▸ <strong>resize</strong>(<code class="language-plaintext highlighter-rouge">columns</code>: number, <code class="language-plaintext highlighter-rouge">rows</code>: number): <em>void</em></p>
+
+<p><em>Defined in <a href="https://github.com/xtermjs/xterm.js/blob/6.0.0/typings/xterm.d.ts#L1034">xterm.d.ts:1034</a></em></p>
+
+<p>Resizes the terminal. It’s best practice to debounce calls to resize,
+this will help ensure that the pty can respond to the resize event
+before another one occurs.</p>
+
+<p><strong>Parameters:</strong></p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Name</th>
+      <th>Type</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">columns</code></td>
+      <td>number</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">rows</code></td>
+      <td>number</td>
+    </tr>
+  </tbody>
+</table>
+
+<p><strong>Returns:</strong> <em>void</em></p>
+
+<hr />
+
+<h3 id="scrolllines">scrollLines</h3>
+
+<p>▸ <strong>scrollLines</strong>(<code class="language-plaintext highlighter-rouge">amount</code>: number): <em>void</em></p>
+
+<p><em>Defined in <a href="https://github.com/xtermjs/xterm.js/blob/6.0.0/typings/xterm.d.ts#L1211">xterm.d.ts:1211</a></em></p>
+
+<p>Scroll the display of the terminal</p>
+
+<p><strong>Parameters:</strong></p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Name</th>
+      <th>Type</th>
+      <th>Description</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">amount</code></td>
+      <td>number</td>
+      <td>The number of lines to scroll down (negative scroll up).</td>
+    </tr>
+  </tbody>
+</table>
+
+<p><strong>Returns:</strong> <em>void</em></p>
+
+<hr />
+
+<h3 id="scrollpages">scrollPages</h3>
+
+<p>▸ <strong>scrollPages</strong>(<code class="language-plaintext highlighter-rouge">pageCount</code>: number): <em>void</em></p>
+
+<p><em>Defined in <a href="https://github.com/xtermjs/xterm.js/blob/6.0.0/typings/xterm.d.ts#L1217">xterm.d.ts:1217</a></em></p>
+
+<p>Scroll the display of the terminal by a number of pages.</p>
+
+<p><strong>Parameters:</strong></p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Name</th>
+      <th>Type</th>
+      <th>Description</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">pageCount</code></td>
+      <td>number</td>
+      <td>The number of pages to scroll (negative scrolls up).</td>
+    </tr>
+  </tbody>
+</table>
+
+<p><strong>Returns:</strong> <em>void</em></p>
+
+<hr />
+
+<h3 id="scrolltobottom">scrollToBottom</h3>
+
+<p>▸ <strong>scrollToBottom</strong>(): <em>void</em></p>
+
+<p><em>Defined in <a href="https://github.com/xtermjs/xterm.js/blob/6.0.0/typings/xterm.d.ts#L1227">xterm.d.ts:1227</a></em></p>
+
+<p>Scrolls the display of the terminal to the bottom.</p>
+
+<p><strong>Returns:</strong> <em>void</em></p>
+
+<hr />
+
+<h3 id="scrolltoline">scrollToLine</h3>
+
+<p>▸ <strong>scrollToLine</strong>(<code class="language-plaintext highlighter-rouge">line</code>: number): <em>void</em></p>
+
+<p><em>Defined in <a href="https://github.com/xtermjs/xterm.js/blob/6.0.0/typings/xterm.d.ts#L1233">xterm.d.ts:1233</a></em></p>
+
+<p>Scrolls to a line within the buffer.</p>
+
+<p><strong>Parameters:</strong></p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Name</th>
+      <th>Type</th>
+      <th>Description</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">line</code></td>
+      <td>number</td>
+      <td>The 0-based line index to scroll to.</td>
+    </tr>
+  </tbody>
+</table>
+
+<p><strong>Returns:</strong> <em>void</em></p>
+
+<hr />
+
+<h3 id="scrolltotop">scrollToTop</h3>
+
+<p>▸ <strong>scrollToTop</strong>(): <em>void</em></p>
+
+<p><em>Defined in <a href="https://github.com/xtermjs/xterm.js/blob/6.0.0/typings/xterm.d.ts#L1222">xterm.d.ts:1222</a></em></p>
+
+<p>Scrolls the display of the terminal to the top.</p>
+
+<p><strong>Returns:</strong> <em>void</em></p>
+
+<hr />
+
+<h3 id="select">select</h3>
+
+<p>▸ <strong>select</strong>(<code class="language-plaintext highlighter-rouge">column</code>: number, <code class="language-plaintext highlighter-rouge">row</code>: number, <code class="language-plaintext highlighter-rouge">length</code>: number): <em>void</em></p>
+
+<p><em>Defined in <a href="https://github.com/xtermjs/xterm.js/blob/6.0.0/typings/xterm.d.ts#L1186">xterm.d.ts:1186</a></em></p>
+
+<p>Selects text within the terminal.</p>
+
+<p><strong>Parameters:</strong></p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Name</th>
+      <th>Type</th>
+      <th>Description</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">column</code></td>
+      <td>number</td>
+      <td>The column the selection starts at.</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">row</code></td>
+      <td>number</td>
+      <td>The row the selection starts at.</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">length</code></td>
+      <td>number</td>
+      <td>The length of the selection.</td>
+    </tr>
+  </tbody>
+</table>
+
+<p><strong>Returns:</strong> <em>void</em></p>
+
+<hr />
+
+<h3 id="selectall">selectAll</h3>
+
+<p>▸ <strong>selectAll</strong>(): <em>void</em></p>
+
+<p><em>Defined in <a href="https://github.com/xtermjs/xterm.js/blob/6.0.0/typings/xterm.d.ts#L1191">xterm.d.ts:1191</a></em></p>
+
+<p>Selects all text within the terminal.</p>
+
+<p><strong>Returns:</strong> <em>void</em></p>
+
+<hr />
+
+<h3 id="selectlines">selectLines</h3>
+
+<p>▸ <strong>selectLines</strong>(<code class="language-plaintext highlighter-rouge">start</code>: number, <code class="language-plaintext highlighter-rouge">end</code>: number): <em>void</em></p>
+
+<p><em>Defined in <a href="https://github.com/xtermjs/xterm.js/blob/6.0.0/typings/xterm.d.ts#L1198">xterm.d.ts:1198</a></em></p>
+
+<p>Selects text in the buffer between 2 lines.</p>
+
+<p><strong>Parameters:</strong></p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Name</th>
+      <th>Type</th>
+      <th>Description</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">start</code></td>
+      <td>number</td>
+      <td>The 0-based line index to select from (inclusive).</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">end</code></td>
+      <td>number</td>
+      <td>The 0-based line index to select to (inclusive).</td>
+    </tr>
+  </tbody>
+</table>
+
+<p><strong>Returns:</strong> <em>void</em></p>
+
+<hr />
+
+<h3 id="write">write</h3>
+
+<table>
+  <tbody>
+    <tr>
+      <td>▸ <strong>write</strong>(<code class="language-plaintext highlighter-rouge">data</code>: string</td>
+      <td>Uint8Array, <code class="language-plaintext highlighter-rouge">callback?</code>: function): <em>void</em></td>
+    </tr>
+  </tbody>
+</table>
+
+<p><em>Defined in <a href="https://github.com/xtermjs/xterm.js/blob/6.0.0/typings/xterm.d.ts#L1253">xterm.d.ts:1253</a></em></p>
+
+<p>Write data to the terminal.</p>
+
+<p>Note that the change will not be reflected in the <a href="/docs/api/terminal/classes/terminal/#readonly-buffer">buffer</a>
+immediately as the data is processed asynchronously. Provide a
+{@link callback} to know when the data was processed.</p>
+
+<p><strong>Parameters:</strong></p>
+
+<table>
+  <tbody>
+    <tr>
+      <td>▪ <strong>data</strong>: *string</td>
+      <td>Uint8Array*</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>The data to write to the terminal. This can either be raw
+bytes given as Uint8Array from the pty or a string. Raw bytes will always
+be treated as UTF-8 encoded, string data as UTF-16.</p>
+
+<p>▪<code class="language-plaintext highlighter-rouge">Optional</code>  <strong>callback</strong>: <em>function</em></p>
+
+<p>Optional callback that fires when the data was processed
+by the parser. This callback must be provided and awaited in order for
+<a href="/docs/api/terminal/classes/terminal/#readonly-buffer">buffer</a> to reflect the change in the write.</p>
+
+<p>▸ (): <em>void</em></p>
+
+<p><strong>Returns:</strong> <em>void</em></p>
+
+<hr />
+
+<h3 id="writeln">writeln</h3>
+
+<table>
+  <tbody>
+    <tr>
+      <td>▸ <strong>writeln</strong>(<code class="language-plaintext highlighter-rouge">data</code>: string</td>
+      <td>Uint8Array, <code class="language-plaintext highlighter-rouge">callback?</code>: function): <em>void</em></td>
+    </tr>
+  </tbody>
+</table>
+
+<p><em>Defined in <a href="https://github.com/xtermjs/xterm.js/blob/6.0.0/typings/xterm.d.ts#L1268">xterm.d.ts:1268</a></em></p>
+
+<p>Writes data to the terminal, followed by a break line character (\n).</p>
+
+<p>Note that the change will not be reflected in the <a href="/docs/api/terminal/classes/terminal/#readonly-buffer">buffer</a>
+immediately as the data is processed asynchronously. Provide a
+{@link callback} to know when the data was processed.</p>
+
+<p><strong>Parameters:</strong></p>
+
+<table>
+  <tbody>
+    <tr>
+      <td>▪ <strong>data</strong>: *string</td>
+      <td>Uint8Array*</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>The data to write to the terminal. This can either be raw
+bytes given as Uint8Array from the pty or a string. Raw bytes will always
+be treated as UTF-8 encoded, string data as UTF-16.</p>
+
+<p>▪<code class="language-plaintext highlighter-rouge">Optional</code>  <strong>callback</strong>: <em>function</em></p>
+
+<p>Optional callback that fires when the data was processed
+by the parser. This callback must be provided and awaited in order for
+<a href="/docs/api/terminal/classes/terminal/#readonly-buffer">buffer</a> to reflect the change in the write.</p>
+
+<p>▸ (): <em>void</em></p>
+
+<p><strong>Returns:</strong> <em>void</em></p>
+</article>
+
+<script>
+	$('h1, h2, h3, h4, h5, h6').each(function (i, el) {
+    var i = document.createElement('i'),
+        a = document.createElement('a');
+    $(i).addClass('fa fa-link');
+    $(a).addClass('anchor');
+    $(a).attr('href', '#' + $(el).attr('id'));
+    $(a).attr('title', $(el).text());
+    $(a).append(i);
+    el.prepend(a);
+  });
+</script>
+
+          </div>
+        </section>
+      </main>
+      <footer>
+	Proudly brought to you by <a href="https://www.sourcelair.com/">SourceLair</a> and the <a href="https://github.com/xtermjs/xterm.js/graphs/contributors">xterm.js authors</a>.
+</footer>
+
+    </div>
+  </body>
+</html>
