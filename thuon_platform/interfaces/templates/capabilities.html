@@ -83,8 +83,8 @@
 {% block scripts %}
 <script>
 const _search = document.getElementById('capsSearch');
-_search.addEventListener('input', () => {
-  const q = _search.value.trim().toLowerCase();
+function applyCapFilter(q) {
+  q = (q || '').trim().toLowerCase();
   document.querySelectorAll('.cap-card').forEach(card => {
     card.style.display = !q || card.dataset.search.includes(q) ? '' : 'none';
   });
@@ -92,7 +92,13 @@ _search.addEventListener('input', () => {
     const any = sec.querySelector('.cap-card:not([style*="none"])');
     sec.style.display = any ? '' : 'none';
   });
-});
+}
+_search.addEventListener('input', () => applyCapFilter(_search.value));
+/* ?q= deep link from the sidebar capability search */
+(function () {
+  const q = new URLSearchParams(location.search).get('q');
+  if (q) { _search.value = q; applyCapFilter(q); }
+})();
 /* Pinning: ★ toggles, Pinned section mirrors pinned cards at the top */
 function _syncPinButtons() {
   document.querySelectorAll('.pin-btn[data-pin]').forEach(btn => {

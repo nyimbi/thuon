@@ -156,6 +156,8 @@
     }
     details.sb-collapse[open] .sb-collapse-chevron { transform: rotate(90deg); }
 
+    .sb-cap-search { padding: 2px 14px 8px; }
+
     .sb-item {
       display: flex;
       align-items: center;
@@ -844,6 +846,9 @@
       <!-- Capabilities — grouped by category -->
       <details class="sb-section sb-collapse" id="sb-sec-capabilities" open>
         <summary class="sb-section-label sb-collapse-head"><span>Capabilities</span><svg class="sb-collapse-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></summary>
+        <div class="sb-cap-search">
+          <input type="search" id="sbCapSearch" class="t-input" style="font-size:12px;padding:6px 9px" placeholder="Search capabilities…" aria-label="Search capabilities">
+        </div>
         <a href="/capabilities" class="sb-item {% if current_path == '/capabilities' %}active{% endif %}" style="font-weight:600">
           <svg class="sb-item-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/>
@@ -1198,6 +1203,31 @@ async function markAllRead() {
 </script>
 
 <script>
+/* ── Sidebar capability search: live-filters the grouped links ───────── */
+(function () {
+  const input = document.getElementById('sbCapSearch');
+  if (!input) return;
+  input.addEventListener('input', () => {
+    const q = input.value.trim().toLowerCase();
+    document.querySelectorAll('.sb-group').forEach(group => {
+      let anyVisible = false;
+      group.querySelectorAll('.sb-subitem').forEach(item => {
+        const hay = (item.textContent + ' ' + item.getAttribute('href')).toLowerCase();
+        const show = !q || hay.includes(q);
+        item.style.display = show ? '' : 'none';
+        if (show) anyVisible = true;
+      });
+      group.style.display = anyVisible ? '' : 'none';
+      if (q) group.open = true;
+    });
+  });
+  input.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && input.value.trim()) {
+      location.href = '/capabilities?q=' + encodeURIComponent(input.value.trim());
+    }
+  });
+})();
+
 /* ── Auto-open active capability group ───────────────────────────────── */
 (function() {
   const active = document.querySelector('.sb-subitem.active');

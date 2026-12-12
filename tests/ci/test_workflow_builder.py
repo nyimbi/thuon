@@ -127,5 +127,10 @@ class TestWorkflowPageAndPins:
 		home = client.get('/').get_data(as_text=True)
 		assert 'id="sbPinnedSec"' in home
 		assert 'ThuonPins' in home
+		assert 'id="sbCapSearch"' in home
+		assert 'Search capabilities…' in home
+		assert "location.href = '/capabilities?q='" in home
+		caps_q = client.get('/capabilities?q=lead').get_data(as_text=True)
+		assert 'applyCapFilter' in caps_q
 		cap = client.get('/capability/lead_discovery').get_data(as_text=True)
 		assert 'id="pinCapBtn"' in cap
