@@ -146,6 +146,20 @@ def _run_actions(page, actions: list[dict], t0: float | None = None) -> list[str
 	return notes
 
 
+def _goto_lenient(page, url: str) -> None:
+	"""Navigate waiting for `load` up to 30s; on timeout proceed with the
+	partially-loaded page instead of discarding the whole recording.
+	Subsequent actions auto-wait for their elements, so a page whose
+	load event fires late still gets its clicks/fills once the DOM is
+	usable. Non-timeout navigation errors propagate."""
+	try:
+		page.goto(url, wait_until='load', timeout=30000)
+	except Exception as exc:
+		if type(exc).__name__ == 'TimeoutError' or 'timeout' in str(exc).lower():
+			return
+		raise
+
+
 def _validate_url(url: str) -> str:
 	url = str(url or '').strip()
 	parsed = urlparse(url)
@@ -602,7 +616,7 @@ class DemoCapture:
 			try:
 				page = browser.new_page(viewport={'width': width, 'height': height})
 				for label, url in shots:
-					page.goto(url, wait_until='load', timeout=30000)
+					_goto_lenient(page, url)
 					page.wait_for_timeout(400)
 					if actions:
 						_run_actions(page, actions)
@@ -638,7 +652,7 @@ class DemoCapture:
 					ctx = browser.new_context(record_video_dir=str(out_dir), record_video_size={'width': 1280, 'height': 800})
 					page = ctx.new_page()
 					_vid_t0 = time.time()
-					page.goto(url, wait_until='load', timeout=30000)
+					_goto_lenient(page, url)
 					page.wait_for_timeout(400)
 					started = time.time()
 					if actions:
