@@ -4085,11 +4085,17 @@ def create_app() -> Flask:
 		entry = _connector_config_entry(connector_id)
 		if entry is None:
 			return jsonify({'error': f'unknown connector {connector_id!r}'}), 404
+		cap = entry.get('capability', '')
+		provider = {'google_workspace': 'google', 'microsoft_graph': 'microsoft'}.get(cap, '')
 		return jsonify({
 			'status': 'success', 'id': connector_id, 'name': entry.get('name', ''),
-			'capability': entry.get('capability', ''),
+			'capability': cap,
 			'configured': bool(entry.get('configured')),
 			'fields': entry.get('config_fields') or [],
+			'help_links': entry.get('help_links') or [],
+			'install_hint': entry.get('install_hint') or '',
+			'connect_url': f'/api/connectors/{provider}/login?next=/connectors' if provider else '',
+			'redirect_path': f'/api/connectors/{provider}/callback' if provider else '',
 		})
 
 	@app.route('/api/connectors/<connector_id>/config', methods=['POST'])
@@ -4135,6 +4141,66 @@ def create_app() -> Flask:
 			'configured': bool(fresh.get('configured')),
 			'fields': fresh.get('config_fields') or [],
 		})
+
+	@app.route('/api/connectors/<connector_id>/verify', methods=['POST'])
+	def connector_verify(connector_id: str):
+		"""Live-check a connector: configured? reachable with those credentials?
+
+		For capability-backed connectors this makes the cheapest real read
+		(one message / one channel / one meeting). Tap-only entries never
+		call the vendor — they only report credential presence.
+		"""
+		entry = _connector_config_entry(connector_id)
+		if entry is None:
+			return jsonify({'error': f'unknown connector {connector_id!r}'}), 404
+		cap = entry.get('capability', '')
+		configured = bool(entry.get('configured'))
+		base = {'id': connector_id, 'name': entry.get('name', ''), 'capability': cap, 'configured': configured}
+		if not configured:
+			return jsonify({**base, 'status': 'success', 'ok': False,
+			                'detail': 'Not configured yet — add credentials with Configure.'})
+		try:
+			if cap == 'google_workspace':
+				from capabilities.connectors import GoogleWorkspaceCap
+
+				r = GoogleWorkspaceCap().gmail_list(max_results=1)
+				if r.get('status') != 'success':
+					return jsonify({**base, 'status': 'success', 'ok': False, 'detail': str(r.get('error') or r)[:300]})
+				items = r.get('messages') or []
+				return jsonify({**base, 'status': 'success', 'ok': True,
+				                'detail': f'Gmail reachable ({len(items)} message(s) in sample).'})
+			if cap == 'microsoft_graph':
+				from capabilities.connectors import MicrosoftGraphCap
+
+				r = MicrosoftGraphCap().mail_list(top=1)
+				if r.get('status') != 'success':
+					return jsonify({**base, 'status': 'success', 'ok': False, 'detail': str(r.get('error') or r)[:300]})
+				items = r.get('value') or []
+				return jsonify({**base, 'status': 'success', 'ok': True,
+				                'detail': f'Microsoft Graph reachable ({len(items)} message(s) in sample).'})
+			if cap == 'slack_api':
+				from capabilities.connectors import SlackApiCap
+
+				r = SlackApiCap().channels_list(limit=1)
+				if r.get('status') != 'success':
+					return jsonify({**base, 'status': 'success', 'ok': False, 'detail': str(r.get('error') or r)[:300]})
+				items = r.get('channels') or []
+				return jsonify({**base, 'status': 'success', 'ok': True,
+				                'detail': f'Slack reachable ({len(items)} channel(s) in sample).'})
+			if cap == 'zoom_meetings':
+				from capabilities.connectors import ZoomCap
+
+				r = ZoomCap().list_meetings(page_size=1)
+				if r.get('status') != 'success':
+					return jsonify({**base, 'status': 'success', 'ok': False, 'detail': str(r.get('error') or r)[:300]})
+				items = r.get('meetings') or []
+				return jsonify({**base, 'status': 'success', 'ok': True,
+				                'detail': f'Zoom reachable ({len(items)} meeting(s) in sample).'})
+		except Exception as exc:
+			return jsonify({**base, 'status': 'success', 'ok': False, 'detail': f'verify failed: {exc}'[:300]})
+		hint = entry.get('install_hint') or ''
+		detail = 'Credentials present.' + (f' Install the tap first: {hint}.' if hint else ' Run a sync to confirm end-to-end.')
+		return jsonify({**base, 'status': 'success', 'ok': True, 'detail': detail})
 
 	@app.route('/capabilities')
 	def capabilities_page():

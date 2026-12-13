@@ -555,3 +555,72 @@ class TestCatalogConfigFields:
         assert by_id['netsuite']['config_fields'][0]['name'] == 'THUON_NS_ACCOUNT_ID'
         assert by_id['netsuite']['configured'] is False  # credential not present yet
         assert by_id['singer-taps-runner']['config_fields'] == []
+
+
+class TestConnectorAffordances:
+    def test_help_links_and_install_hints_in_merge(self):
+        import json
+
+        from core.connectors import build_connector_catalog
+
+        entries = json.load(open(os.path.join(
+            os.path.dirname(__file__), '..', '..', 'thuon_platform', 'data', 'connectors.json')))
+        merged = build_connector_catalog(entries, {
+            'google_workspace': {'configured': False}, 'microsoft_graph': {'configured': False},
+            'slack_api': {'configured': False}, 'zoom_meetings': {'configured': False},
+            'singer_tap': {'configured': True}})
+        by_id = {e['id']: e for e in merged}
+        google_urls = ' '.join(l['url'] for l in by_id['gmail']['help_links'])
+        assert 'console.cloud.google.com/apis/credentials' in google_urls
+        assert 'gmail.googleapis.com' in google_urls
+        assert any('portal.azure.com' in l['url'] for l in by_id['microsoft-graph-mail']['help_links'])
+        assert by_id['salesforce']['install_hint'] == 'pip install tap-salesforce'
+        assert any('hub.meltano.com/extractors/tap-salesforce' in l['url'] for l in by_id['salesforce']['help_links'])
+        assert any('api.slack.com/apps/new' in l['url'] for l in by_id['slack-api']['help_links'])
+        assert any('marketplace.zoom.us' in l['url'] for l in by_id['zoom-meetings']['help_links'])
+
+    def _client(self, monkeypatch, tmp_path):
+        for var in ('THUON_ZOOM_ACCOUNT_ID', 'THUON_ZOOM_CLIENT_ID', 'THUON_ZOOM_CLIENT_SECRET',
+                    'THUON_ZOOM_ACCESS_TOKEN', 'THUON_SF_CLIENT_ID', 'THUON_SF_CLIENT_SECRET',
+                    'THUON_SF_REFRESH_TOKEN', 'THUON_SF_INSTANCE_URL'):
+            monkeypatch.delenv(var, raising=False)
+        from unittest.mock import MagicMock, patch
+
+        with patch('interfaces.web_app.OllamaModel', return_value=MagicMock(generate_text=lambda *a, **k: '{}')), \
+             patch('interfaces.web_app.DuckDuckGoSearch', return_value=MagicMock(search=lambda *a, **k: [])), \
+             patch('interfaces.web_app.DatabaseHandler'), \
+             patch('interfaces.web_app.KnowledgeGraphManager'), \
+             patch('interfaces.web_app.RAGEngine'), \
+             patch('interfaces.web_app.TemplateManager'):
+            from interfaces.web_app import create_app
+
+            app = create_app()
+            app.config['TESTING'] = True
+            return app.test_client()
+
+    def test_verify_unconfigured_guides_without_network(self, monkeypatch, tmp_path):
+        client = self._client(monkeypatch, tmp_path)
+        body = client.post('/api/connectors/zoom-meetings/verify').get_json()
+        assert body['configured'] is False
+        assert body['ok'] is False
+        assert 'Configure' in body['detail']
+        assert client.post('/api/connectors/nope/verify').status_code == 404
+
+    def test_verify_tap_only_with_credentials_needs_no_network(self, monkeypatch, tmp_path):
+        client = self._client(monkeypatch, tmp_path)
+        for var in ('THUON_SF_CLIENT_ID', 'THUON_SF_CLIENT_SECRET', 'THUON_SF_REFRESH_TOKEN', 'THUON_SF_INSTANCE_URL'):
+            monkeypatch.setenv(var, 'x')
+        body = client.post('/api/connectors/salesforce/verify').get_json()
+        assert body['configured'] is True
+        assert body['ok'] is True
+        assert 'tap-salesforce' in body['detail']  # tells the operator to install the tap
+
+    def test_config_get_carries_help_and_connect_url(self, monkeypatch, tmp_path):
+        client = self._client(monkeypatch, tmp_path)
+        body = client.get('/api/connectors/gmail/config').get_json()
+        assert any('console.cloud.google.com' in l['url'] for l in body['help_links'])
+        assert body['connect_url'] == '/api/connectors/google/login?next=/connectors'
+        assert body['redirect_path'] == '/api/connectors/google/callback'
+        body = client.get('/api/connectors/salesforce/config').get_json()
+        assert body['install_hint'] == 'pip install tap-salesforce'
+        assert body['connect_url'] == ''

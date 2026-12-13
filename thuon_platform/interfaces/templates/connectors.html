@@ -35,6 +35,15 @@ dialog.conn-dialog::backdrop { background: rgba(0,0,0,.55); }
 .conn-src.on { color: var(--green); border-color: var(--green); }
 .conn-dlg-actions { display: flex; gap: 8px; align-items: center; margin-top: 18px; flex-wrap: wrap; }
 .conn-dlg-actions .spacer { flex: 1; }
+.conn-help { margin: 0 0 14px; font-size: 12px; line-height: 1.9; }
+.conn-help a { color: var(--accent); font-weight: 600; }
+.conn-redirect { display: flex; gap: 8px; align-items: center; margin: 0 0 14px; flex-wrap: wrap; }
+.conn-redirect code { font-family: 'JetBrains Mono', monospace; font-size: 11.5px; background: var(--bg-input, var(--border)); padding: 5px 9px; border-radius: 8px; word-break: break-all; }
+.conn-copy { font-size: 11px; font-weight: 650; padding: 4px 10px; border-radius: 8px; border: 1px solid var(--border-mid); background: transparent; color: var(--text-secondary); cursor: pointer; font-family: inherit; }
+.conn-copy:hover { border-color: var(--accent); color: var(--accent); }
+.conn-install { font-family: 'JetBrains Mono', monospace; font-size: 11.5px; }
+#connVerifyResult { font-size: 12.5px; margin: 12px 0 0; display: none; }
+
 
 {% endblock %}
 
@@ -49,7 +58,7 @@ dialog.conn-dialog::backdrop { background: rgba(0,0,0,.55); }
     {% elif google_oauth_ready %}
     <a class="t-btn t-btn-primary" href="/api/connectors/google/login" style="text-decoration:none">Connect Google (sign in)</a>
     {% else %}
-    <span style="font-size:12px;color:var(--text-muted)">Google OAuth client not configured — set <code>THUON_GOOGLE_CLIENT_ID/SECRET</code> to enable one-click Connect.</span>
+    <span style="font-size:12px;color:var(--text-muted)">Google OAuth client not configured — set <code>THUON_GOOGLE_CLIENT_ID/SECRET</code> to enable one-click Connect.</span> <button type="button" class="t-btn t-btn-secondary" id="googleConfigureBtn">Configure Google…</button>
     {% endif %}
     {% if microsoft_connected %}
     <span class="conn-pill ok" style="font-size:12px;padding:4px 12px">✓ Microsoft connected</span>
@@ -57,7 +66,7 @@ dialog.conn-dialog::backdrop { background: rgba(0,0,0,.55); }
     {% elif microsoft_oauth_ready %}
     <a class="t-btn t-btn-primary" href="/api/connectors/microsoft/login" style="text-decoration:none">Connect Microsoft (sign in)</a>
     {% else %}
-    <span style="font-size:12px;color:var(--text-muted)">Microsoft OAuth client not configured — set <code>THUON_MS_CLIENT_ID/SECRET</code> (Azure app registration) to enable one-click Connect.</span>
+    <span style="font-size:12px;color:var(--text-muted)">Microsoft OAuth client not configured — set <code>THUON_MS_CLIENT_ID/SECRET</code> (Azure app registration) to enable one-click Connect.</span> <button type="button" class="t-btn t-btn-secondary" id="microsoftConfigureBtn">Configure Microsoft…</button>
     {% endif %}
     <input class="t-input" id="connSearch" type="search" placeholder="Search connectors…  ( / )" aria-label="Search connectors" style="max-width:300px">
     <span id="connCats" style="display:flex;gap:6px;flex-wrap:wrap" role="group" aria-label="Filter by category"></span>
@@ -70,12 +79,21 @@ dialog.conn-dialog::backdrop { background: rgba(0,0,0,.55); }
     <form method="dialog" class="conn-dlg-body" id="connConfigForm">
       <h2 id="connDialogTitle">Configure connector</h2>
       <p class="conn-dlg-note">Values are saved on this server only (private 0600 file, never committed). A value already set in the server environment always wins and cannot be edited here. Leave a field blank to keep its saved value.</p>
+      <div class="conn-help" id="connHelp"></div>
+      <div class="conn-redirect" id="connRedirectRow" style="display:none">
+        <span style="font-size:12px;color:var(--text-secondary)">Redirect URI to register:</span>
+        <code id="connRedirectUri"></code>
+        <button type="button" class="conn-copy" id="connCopyRedirect">Copy</button>
+      </div>
       <div id="connFields"></div>
+      <p id="connVerifyResult" role="status"></p>
       <p class="conn-dlg-note" id="connDialogErr" role="alert" style="color:var(--red,#e5484d);display:none"></p>
       <div class="conn-dlg-actions">
         <button type="button" class="t-btn t-btn-secondary" id="connClearStored">Clear saved</button>
         <span class="spacer"></span>
         <button type="button" class="t-btn t-btn-secondary" id="connDialogCancel">Cancel</button>
+        <button type="button" class="t-btn t-btn-secondary" id="connVerifyBtn">Verify connection</button>
+        <button type="button" class="t-btn t-btn-primary" id="connSaveConnectBtn" style="display:none">Save &amp; sign in…</button>
         <button type="submit" class="t-btn t-btn-primary" id="connDialogSave">Save credentials</button>
       </div>
     </form>
@@ -86,6 +104,10 @@ dialog.conn-dialog::backdrop { background: rgba(0,0,0,.55); }
 {% block scripts %}
 <script>
 const _CONN = {{ connectors | tojson }};
+const _GOOGLE_OAUTH_READY = {{ google_oauth_ready | tojson }};
+const _GOOGLE_CONNECTED = {{ google_connected | tojson }};
+const _MICROSOFT_OAUTH_READY = {{ microsoft_oauth_ready | tojson }};
+const _MICROSOFT_CONNECTED = {{ microsoft_connected | tojson }};
 let _cat = 'all';
 function _renderCats() {
   const wrap = document.getElementById('connCats');
@@ -129,6 +151,19 @@ function _renderConn() {
     if (c.config_fields && c.config_fields.length) {
       const foot = document.createElement('div');
       foot.className = 'conn-foot';
+      const connectFor = c.capability === 'google_workspace' && _GOOGLE_OAUTH_READY && !_GOOGLE_CONNECTED
+        ? ['/api/connectors/google/login?next=/connectors', 'Connect Google']
+        : c.capability === 'microsoft_graph' && _MICROSOFT_OAUTH_READY && !_MICROSOFT_CONNECTED
+          ? ['/api/connectors/microsoft/login?next=/connectors', 'Connect Microsoft']
+          : null;
+      if (connectFor) {
+        const cBtn = document.createElement('a');
+        cBtn.href = connectFor[0];
+        cBtn.className = 't-btn t-btn-primary';
+        cBtn.style.textDecoration = 'none';
+        cBtn.textContent = connectFor[1];
+        foot.appendChild(cBtn);
+      }
       const cfgBtn = document.createElement('button');
       cfgBtn.type = 'button';
       cfgBtn.className = 'conn-configure';
@@ -203,6 +238,37 @@ function _openConfig(c) {
   });
   const clearBtn = document.getElementById('connClearStored');
   clearBtn.style.display = (c.config_fields || []).some(f => f.source === 'stored') ? '' : 'none';
+  const help = document.getElementById('connHelp');
+  help.textContent = '';
+  (c.help_links || []).forEach(l => {
+    const a = document.createElement('a');
+    a.href = l.url; a.target = '_blank'; a.rel = 'noopener';
+    a.textContent = l.label + ' ↗';
+    help.appendChild(a);
+    help.appendChild(document.createTextNode('  ·  '));
+  });
+  if (c.install_hint) {
+    const code = document.createElement('code');
+    code.className = 'conn-install';
+    code.textContent = c.install_hint;
+    help.appendChild(code);
+  }
+  help.style.display = (help.textContent.trim() || (c.help_links || []).length) ? '' : 'none';
+  const provider = c.capability === 'google_workspace' ? 'google'
+    : c.capability === 'microsoft_graph' ? 'microsoft' : '';
+  const redirectRow = document.getElementById('connRedirectRow');
+  if (provider) {
+    document.getElementById('connRedirectUri').textContent =
+      window.location.origin + '/api/connectors/' + provider + '/callback';
+    redirectRow.style.display = '';
+  } else {
+    redirectRow.style.display = 'none';
+  }
+  document.getElementById('connSaveConnectBtn').style.display = provider ? '' : 'none';
+  document.getElementById('connSaveConnectBtn').textContent =
+    'Save & sign in to ' + (provider === 'google' ? 'Google' : 'Microsoft') + '…';
+  const verifyOut = document.getElementById('connVerifyResult');
+  verifyOut.style.display = 'none'; verifyOut.textContent = '';
   const dlg = document.getElementById('connDialog');
   if (typeof dlg.showModal === 'function') { dlg.showModal(); }
   const first = wrap.querySelector('input:not([disabled])');
@@ -220,22 +286,79 @@ document.getElementById('connClearStored').addEventListener('click', async () =>
   showToast('Saved credentials cleared', '✓');
   location.reload();
 });
-document.getElementById('connConfigForm').addEventListener('submit', async e => {
-  e.preventDefault();
-  if (!_cfgConnector) return;
+async function _saveConfig() {
   const values = {};
   document.querySelectorAll('#connFields input:not([disabled])').forEach(inp => {
     const v = inp.value.trim();
     if (v) values[inp.name] = v;
   });
   const err = document.getElementById('connDialogErr');
-  if (!Object.keys(values).length) { err.textContent = 'Type at least one value, or close — blank fields keep their saved value.'; err.style.display = ''; return; }
+  if (!Object.keys(values).length) return { saved: false, empty: true };
   const r = await fetch('/api/connectors/' + encodeURIComponent(_cfgConnector.id) + '/config', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ values }) });
   const data = await r.json().catch(() => ({}));
-  if (!r.ok) { err.textContent = data.error || ('Save failed (' + r.status + ')'); err.style.display = ''; return; }
+  if (!r.ok) {
+    err.textContent = data.error || ('Save failed (' + r.status + ')');
+    err.style.display = '';
+    return { saved: false };
+  }
+  return { saved: true };
+}
+document.getElementById('connConfigForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  if (!_cfgConnector) return;
+  const err = document.getElementById('connDialogErr');
+  const res = await _saveConfig();
+  if (res.empty) {
+    err.textContent = 'Type at least one value, or close — blank fields keep their saved value.';
+    err.style.display = '';
+    return;
+  }
+  if (!res.saved) return;
   showToast(_cfgConnector.name + ' credentials saved', '✓');
   location.reload();
+});
+document.getElementById('connSaveConnectBtn').addEventListener('click', async () => {
+  if (!_cfgConnector) return;
+  const provider = _cfgConnector.capability === 'google_workspace' ? 'google' : 'microsoft';
+  const res = await _saveConfig();
+  if (!res.saved && !res.empty) return;
+  showToast('Opening ' + (provider === 'google' ? 'Google' : 'Microsoft') + ' sign-in — permissions are pre-set…', '✓');
+  window.location.assign('/api/connectors/' + provider + '/login?next=/connectors');
+});
+document.getElementById('connCopyRedirect').addEventListener('click', async () => {
+  const uri = document.getElementById('connRedirectUri').textContent;
+  try {
+    await navigator.clipboard.writeText(uri);
+    showToast('Redirect URI copied', '✓');
+  } catch (_) {
+    const range = document.createRange();
+    range.selectNodeContents(document.getElementById('connRedirectUri'));
+    const sel = window.getSelection();
+    sel.removeAllRanges(); sel.addRange(range);
+    showToast('Redirect URI selected — copy it manually', '⚠');
+  }
+});
+document.getElementById('connVerifyBtn').addEventListener('click', async () => {
+  if (!_cfgConnector) return;
+  const out = document.getElementById('connVerifyResult');
+  out.style.display = '';
+  out.textContent = 'Verifying…';
+  try {
+    const r = await fetch('/api/connectors/' + encodeURIComponent(_cfgConnector.id) + '/verify', { method: 'POST' });
+    const data = await r.json().catch(() => ({}));
+    out.textContent = (data.ok ? '✓ ' : '⚠ ') + (data.detail || ('verify failed (' + r.status + ')'));
+  } catch (exc) {
+    out.textContent = '⚠ verify failed: ' + exc;
+  }
+});
+document.getElementById('googleConfigureBtn')?.addEventListener('click', () => {
+  const c = _CONN.find(x => x.id === 'gmail');
+  if (c) _openConfig(c);
+});
+document.getElementById('microsoftConfigureBtn')?.addEventListener('click', () => {
+  const c = _CONN.find(x => x.id === 'microsoft-graph-mail');
+  if (c) _openConfig(c);
 });
 _renderCats();
 _renderConn();

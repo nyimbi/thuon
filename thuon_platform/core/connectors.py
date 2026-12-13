@@ -851,6 +851,50 @@ CAPABILITY_CONFIG_FIELDS: dict[str, list[tuple[str, bool, str]]] = {
 _ENV_TOKEN_RE = __import__('re').compile(r'THUON_[A-Z0-9_]+')
 
 
+# Deep links that take the operator straight to the console page where
+# each credential is minted — the "where do I get this?" friction is
+# half of connector setup. (Redirect URIs are rendered by the UI from
+# the live origin; OAuth scopes are pre-set in our authorization URLs.)
+HELP_LINKS_BY_CAP: dict[str, list[tuple[str, str]]] = {
+	'google_workspace': [
+		('Create OAuth credentials (Google Cloud Console)', 'https://console.cloud.google.com/apis/credentials'),
+		('Enable the Gmail API', 'https://console.cloud.google.com/apis/library/gmail.googleapis.com'),
+		('Enable the Google Calendar API', 'https://console.cloud.google.com/apis/library/calendar-json.googleapis.com'),
+		('Set up the OAuth consent screen', 'https://console.cloud.google.com/apis/credentials/consent'),
+	],
+	'microsoft_graph': [
+		('Register an app (Azure portal)', 'https://portal.azure.com/#blade/Microsoft_AAD_RegisteredApps/RegisteredAppsList'),
+		('Microsoft Graph permissions reference', 'https://learn.microsoft.com/en-us/graph/permissions-reference'),
+	],
+	'slack_api': [
+		('Create a Slack app', 'https://api.slack.com/apps/new'),
+		('Slack app console (OAuth & Permissions → bot token)', 'https://api.slack.com/apps'),
+	],
+	'zoom_meetings': [
+		('Zoom Marketplace — build a server-to-server OAuth app', 'https://marketplace.zoom.us/'),
+	],
+	'singer_tap': [
+		('Meltano Hub — browse Singer taps', 'https://hub.meltano.com/'),
+	],
+}
+
+_TAP_NAME_RE = __import__('re').compile(r'tap-[a-z0-9][a-z0-9-]*')
+
+
+def _install_hint_for(entry: dict) -> str:
+	m = _TAP_NAME_RE.search(str(entry.get('tap') or ''))
+	return f'pip install {m.group(0)}' if m else ''
+
+
+def _help_links_for(entry: dict, cap: str | None) -> list[dict]:
+	links: list[dict] = [{'label': label, 'url': url} for label, url in HELP_LINKS_BY_CAP.get(cap or '', [])]
+	m = _TAP_NAME_RE.search(str(entry.get('tap') or ''))
+	if cap is None and m:
+		links.append({'label': f'{m.group(0)} on Meltano Hub',
+		              'url': f'https://hub.meltano.com/extractors/{m.group(0)}'})
+	return links
+
+
 def _parsed_env_tokens(entry: dict) -> list[str]:
 	seen: list[str] = []
 	for raw in entry.get('auth_env') or []:
@@ -888,6 +932,8 @@ def build_connector_catalog(json_entries: list[dict], cap_statuses: dict[str, di
 		merged = dict(entry)
 		cap = by_cap.get(str(entry.get('id') or ''))
 		merged['config_fields'] = _config_fields_for(entry, cap)
+		merged['help_links'] = _help_links_for(entry, cap)
+		merged['install_hint'] = _install_hint_for(entry)
 		if cap:
 			merged['capability'] = cap
 			merged['thuon_status'] = 'available'
@@ -906,6 +952,8 @@ def build_connector_catalog(json_entries: list[dict], cap_statuses: dict[str, di
 			'streams': ['per-tap catalog'], 'auth_env': ['per-tap config (env-assembled)'],
 			'quota': 'Per-tap/vendor limits.', 'maturity': 'substrate', 'thuon_status': 'available',
 			'capability': 'singer_tap', 'configured': True, 'config_fields': [],
+			'help_links': [{'label': label, 'url': url} for label, url in HELP_LINKS_BY_CAP['singer_tap']],
+			'install_hint': '',
 			'notes': 'Runs any installed Singer tap via the singer_tap capability: discover catalogs, sync records+state to JSONL artifacts.',
 		})
 	return out
