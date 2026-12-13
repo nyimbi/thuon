@@ -330,3 +330,104 @@ class TestTtsEngines:
         else:
             # say unavailable on this platform: honest error, still structured
             assert out['status'] == 'error'
+
+
+class TestZoomMeetings:
+    def test_create_and_list_with_account_credentials(self, monkeypatch):
+        monkeypatch.setenv('THUON_ZOOM_ACCOUNT_ID', 'acc-1')
+        monkeypatch.setenv('THUON_ZOOM_CLIENT_ID', 'cid')
+        monkeypatch.setenv('THUON_ZOOM_CLIENT_SECRET', 'csecret')
+        monkeypatch.delenv('THUON_ZOOM_ACCESS_TOKEN', raising=False)
+        from core.connectors import ZoomClient
+
+        seen = []
+
+        def handler(method, url, kw):
+            seen.append((method, url))
+            if 'zoom.us/oauth/token' in url:
+                assert kw['data']['grant_type'] == 'account_credentials'
+                return FakeResp(200, {'access_token': 'ztok', 'expires_in': 3600})
+            if method == 'POST' and '/meetings' in url:
+                assert kw['json']['topic'] == 'Board review'
+                return FakeResp(201, {'id': 123456789, 'join_url': 'https://zoom.us/j/123456789'})
+            if method == 'GET' and '/recordings' in url:
+                return FakeResp(200, {'meetings': [{'uuid': 'r1'}]})
+            raise AssertionError(f'unexpected {method} {url}')
+
+        client = ZoomClient(session=FakeSession(handler))
+        created = client.create_meeting('Board review', start_time='2026-12-20T09:00:00Z', duration_min=45)
+        assert created['status'] == 'success' and created['join_url'].endswith('123456789')
+        recs = client.list_recordings()
+        assert recs['meetings'][0]['uuid'] == 'r1'
+
+    def test_unconfigured_errors_cleanly(self, monkeypatch):
+        for var in ('THUON_ZOOM_ACCOUNT_ID', 'THUON_ZOOM_CLIENT_ID', 'THUON_ZOOM_CLIENT_SECRET', 'THUON_ZOOM_ACCESS_TOKEN'):
+            monkeypatch.delenv(var, raising=False)
+        from core.connectors import ZoomClient
+
+        out = ZoomClient(session=FakeSession(lambda *a: FakeResp())).list_meetings()
+        assert out['status'] == 'error' and 'not configured' in out['error']
+
+
+class TestMeetAndTeamsMeetings:
+    def test_google_meet_conference_payload(self, monkeypatch):
+        _google_env(monkeypatch)
+        from core.connectors import GoogleWorkspace
+
+        captured = {}
+
+        def handler(method, url, kw):
+            if 'oauth2' in url:
+                return FakeResp(200, {'access_token': 't', 'expires_in': 3600})
+            captured['method'] = method
+            captured['params'] = kw.get('params') or {}
+            captured['json'] = kw.get('json') or {}
+            return FakeResp(200, {'id': 'ev1', 'hangoutLink': 'https://meet.google.com/abc-defg-hij',
+                                  'conferenceData': {'entryPoints': [{'uri': 'https://meet.google.com/abc-defg-hij'}]}})
+
+        client = GoogleWorkspace(session=FakeSession(handler))
+        out = client.calendar_create_meeting('Sprint review', '2026-12-20T09:00:00Z', '2026-12-20T09:30:00Z')
+        assert out['meet_link'] == 'https://meet.google.com/abc-defg-hij'
+        assert captured['params'].get('conferenceDataVersion') == '1'
+        assert captured['json']['conferenceData']['createRequest']['conferenceSolutionKey'] == {'type': 'hangoutMeet'}
+
+    def test_ms_online_meeting_create(self, monkeypatch):
+        monkeypatch.setenv('THUON_MS_ACCESS_TOKEN', 'ms-tok')
+
+        def handler(method, url, kw):
+            assert kw['json']['subject'] == 'Quarterly review'
+            assert kw['json']['attendees'][0]['emailAddress']['address'] == 'a@example.com'
+            return FakeResp(201, {'id': 'om-1', 'joinWebUrl': 'https://teams.microsoft.com/om-1'})
+
+        from core.connectors import MicrosoftGraph
+
+        out = MicrosoftGraph(session=FakeSession(handler)).online_meeting_create(
+            'Quarterly review', '2026-12-20T09:00:00Z', '2026-12-20T10:00:00Z', attendees='a@example.com')
+        assert out['status'] == 'success' and out['joinWebUrl'].endswith('om-1')
+
+
+class TestCatalogMerge:
+    def test_capability_status_overrides_catalog(self):
+        from core.connectors import build_connector_catalog
+
+        entries = [
+            {'id': 'gmail', 'name': 'Gmail', 'thuon_status': 'catalogued'},
+            {'id': 'netsuite', 'name': 'NetSuite', 'thuon_status': 'catalogued'},
+        ]
+        merged = build_connector_catalog(entries, {'google_workspace': {'configured': True}, 'singer_tap': {'configured': True}})
+        by_id = {e['id']: e for e in merged}
+        assert by_id['gmail']['thuon_status'] == 'available'
+        assert by_id['gmail']['configured'] is True
+        assert by_id['gmail']['capability'] == 'google_workspace'
+        assert by_id['netsuite']['thuon_status'] == 'catalogued'
+        assert 'configured' not in by_id['netsuite']
+        assert by_id['singer-taps-runner']['capability'] == 'singer_tap'
+
+    def test_unconfigured_capability_still_available_unconfigured(self):
+        from core.connectors import build_connector_catalog
+
+        merged = build_connector_catalog(
+            [{'id': 'zoom-meetings', 'name': 'Zoom', 'thuon_status': 'catalogued'}],
+            {'zoom_meetings': {'configured': False}})
+        assert merged[0]['thuon_status'] == 'available'
+        assert merged[0]['configured'] is False

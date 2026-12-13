@@ -268,6 +268,48 @@ class GoogleWorkspace:
 			return {'status': 'error', 'error': 'nothing to update (summary/start/end/description)'}
 		return self._request('PATCH', f'{self.CAL_BASE}/calendars/{quote(calendar_id or "primary", safe="")}/events/{quote(str(event_id), safe="")}', json=body)
 
+	def calendar_create_meeting(self, summary: str, start: str, end: str,
+	                            calendar_id: str = 'primary', description: str = '') -> dict:
+		"""Create a Calendar event with a Google Meet conference attached."""
+		if not str(summary or '').strip() or not str(start or '').strip() or not str(end or '').strip():
+			return {'status': 'error', 'error': 'summary, start and end (ISO datetimes) are required'}
+		import time as _time
+		import uuid as _uuid
+
+		body: dict[str, Any] = {
+			'summary': summary,
+			'start': {'dateTime': start},
+			'end': {'dateTime': end},
+			'conferenceData': {
+				'createRequest': {
+					'requestId': f'thuon-{int(_time.time())}-{_uuid.uuid4().hex[:8]}',
+					'conferenceSolutionKey': {'type': 'hangoutMeet'},
+				},
+			},
+		}
+		if description:
+			body['description'] = description
+		out = self._request('POST', f'{self.CAL_BASE}/calendars/{quote(calendar_id or "primary", safe="")}/events',
+		                    params={'conferenceDataVersion': '1'}, json=body)
+		if out.get('status') == 'success':
+			out['meet_link'] = (out.get('conferenceData') or {}).get('entryPoints', [{}])[0].get('uri', '') if (out.get('conferenceData') or {}).get('entryPoints') else out.get('hangoutLink', '')
+		return out
+
+	def calendar_list_meetings(self, time_min: str = '', time_max: str = '', max_results: int = 50) -> dict:
+		"""List upcoming events that carry a Meet link (hangoutLink/conferenceData)."""
+		out = self.calendar_list_events(time_min=time_min, time_max=time_max, max_results=max_results)
+		if out.get('status') != 'success':
+			return out
+		meetings = []
+		for ev in out.get('items') or []:
+			link = ev.get('hangoutLink') or ''
+			if not link and ev.get('conferenceData'):
+				eps = (ev.get('conferenceData') or {}).get('entryPoints') or []
+				link = eps[0].get('uri', '') if eps else ''
+			if link:
+				meetings.append({**ev, 'meet_link': link})
+		return {'status': 'success', 'meetings': meetings, 'count': len(meetings)}
+
 	def calendar_delete_event(self, event_id: str, calendar_id: str = 'primary') -> dict:
 		if not str(event_id or '').strip():
 			return {'status': 'error', 'error': 'event_id is required'}
@@ -302,7 +344,7 @@ def microsoft_client_configured() -> bool:
 
 
 MS_SCOPES = (
-	'offline_access User.Read Mail.ReadWrite Calendars.ReadWrite Team.ReadBasic.All'
+	'offline_access User.Read Mail.ReadWrite Calendars.ReadWrite Team.ReadBasic.All OnlineMeetings.ReadWrite'
 )
 
 
@@ -485,6 +527,23 @@ class MicrosoftGraph:
 			return {'status': 'success', 'deleted': event_id}
 		return out
 
+	# ── Teams meetings ──
+	def online_meeting_create(self, subject: str, start: str, end: str, attendees: str = '') -> dict:
+		if not str(subject or '').strip() or not str(start or '').strip() or not str(end or '').strip():
+			return {'status': 'error', 'error': 'subject, start and end (ISO datetimes) are required'}
+		payload: dict[str, Any] = {
+			'subject': subject,
+			'startDateTime': start,
+			'endDateTime': end,
+		}
+		people = [a.strip() for a in str(attendees or '').split(',') if a.strip()]
+		if people:
+			payload['attendees'] = [{'emailAddress': {'address': a}} for a in people]
+		return self._request('POST', '/me/onlineMeetings', json_body=payload)
+
+	def online_meetings_list(self, top: int = 25) -> dict:
+		return self._request('GET', '/me/onlineMeetings', params={'$top': max(1, min(int(top or 25), 100))})
+
 	# ── Teams directory (read) ──
 	def teams_list(self, top: int = 50) -> dict:
 		return self._request('GET', '/teams', params={'$top': max(1, min(int(top or 50), 250))})
@@ -540,3 +599,161 @@ class SlackApi:
 		return {'status': 'success', 'messages': [
 			{'user': m.get('user'), 'text': (m.get('text') or '')[:500], 'ts': m.get('ts')}
 			for m in (out['result'].get('messages') or [])]}
+
+
+class ZoomClient:
+	"""Zoom meetings/recordings via server-to-server OAuth (account credentials).
+
+	Env: THUON_ZOOM_ACCOUNT_ID, THUON_ZOOM_CLIENT_ID, THUON_ZOOM_CLIENT_SECRET
+	(or a pre-minted THUON_ZOOM_ACCESS_TOKEN, which wins when set).
+	"""
+
+	BASE = 'https://api.zoom.us/v2'
+
+	def __init__(self, session: requests.Session | None = None):
+		self.session = session or _session()
+		self._token: str | None = None
+		self._expires_at = 0.0
+
+	def configured(self) -> bool:
+		return bool(_env('THUON_ZOOM_ACCESS_TOKEN')
+		            or (_env('THUON_ZOOM_ACCOUNT_ID') and _env('THUON_ZOOM_CLIENT_ID')
+		                and _env('THUON_ZOOM_CLIENT_SECRET')))
+
+	def status(self) -> dict:
+		return {'configured': self.configured(),
+		        'env': ['THUON_ZOOM_ACCOUNT_ID', 'THUON_ZOOM_CLIENT_ID', 'THUON_ZOOM_CLIENT_SECRET',
+		                'or THUON_ZOOM_ACCESS_TOKEN']}
+
+	def access_token(self) -> str:
+		preset = _env('THUON_ZOOM_ACCESS_TOKEN')
+		if preset:
+			return preset
+		if self._token and time.time() < self._expires_at - 60:
+			return self._token
+		import base64 as _b64
+
+		basic = _b64.b64encode(f"{_env('THUON_ZOOM_CLIENT_ID')}:{_env('THUON_ZOOM_CLIENT_SECRET')}".encode()).decode()
+		resp = self.session.post(
+			'https://zoom.us/oauth/token',
+			data={'grant_type': 'account_credentials', 'account_id': _env('THUON_ZOOM_ACCOUNT_ID')},
+			headers={'Authorization': f'Basic {basic}'}, timeout=20)
+		if resp.status_code != 200:
+			raise ConnectorError(f'Zoom token exchange failed ({resp.status_code}): {resp.text[:200]}')
+		data = resp.json()
+		self._token = str(data.get('access_token') or '')
+		self._expires_at = time.time() + int(data.get('expires_in') or 3600)
+		return self._token
+
+	def _guard(self) -> str | None:
+		if self.configured():
+			return None
+		return ('Zoom not configured. Set THUON_ZOOM_ACCOUNT_ID, THUON_ZOOM_CLIENT_ID and '
+		        'THUON_ZOOM_CLIENT_SECRET (Zoom Marketplace server-to-server OAuth app), '
+		        'or THUON_ZOOM_ACCESS_TOKEN.')
+
+	def _request(self, method: str, path: str, params: dict | None = None, json_body: Any = None) -> dict:
+		guard = self._guard()
+		if guard:
+			return {'status': 'error', 'error': guard}
+		try:
+			resp = self.session.request(method, f'{self.BASE}{path}', params=params, json=json_body,
+			                            headers={'Authorization': f'Bearer {self.access_token()}'}, timeout=30)
+		except ConnectorError as exc:
+			return {'status': 'error', 'error': str(exc)}
+		except Exception as exc:
+			return {'status': 'error', 'error': f'request failed: {exc}'}
+		if resp.status_code == 429:
+			return {'status': 'error', 'error': f'rate limited (429): {resp.text[:200]}',
+			        'retry_after': resp.headers.get('Retry-After', '')}
+		if resp.status_code >= 400:
+			return {'status': 'error', 'error': f'{method} {path} -> {resp.status_code}: {resp.text[:300]}'}
+		try:
+			body = resp.json()
+		except Exception:
+			body = {}
+		if resp.status_code == 204:
+			return {'status': 'success', 'deleted': True}
+		return {'status': 'success', **(body if isinstance(body, dict) else {'result': body})}
+
+	def list_meetings(self, user_id: str = 'me', type: str = 'scheduled', page_size: int = 30) -> dict:
+		return self._request('GET', f'/users/{quote(user_id or "me", safe="")}/meetings',
+		                     params={'type': type, 'page_size': max(1, min(int(page_size or 30), 300))})
+
+	def create_meeting(self, topic: str, start_time: str = '', duration_min: int = 60,
+	                   user_id: str = 'me', agenda: str = '') -> dict:
+		if not str(topic or '').strip():
+			return {'status': 'error', 'error': 'topic is required'}
+		body: dict[str, Any] = {'topic': topic, 'type': 2 if start_time else 1,
+		                        'duration': max(1, min(int(duration_min or 60), 1440))}
+		if start_time:
+			body['start_time'] = start_time
+		if agenda:
+			body['agenda'] = agenda
+		return self._request('POST', f'/users/{quote(user_id or "me", safe="")}/meetings', json_body=body)
+
+	def get_meeting(self, meeting_id: str) -> dict:
+		if not str(meeting_id or '').strip():
+			return {'status': 'error', 'error': 'meeting_id is required'}
+		return self._request('GET', f'/meetings/{quote(str(meeting_id), safe="")}')
+
+	def delete_meeting(self, meeting_id: str) -> dict:
+		if not str(meeting_id or '').strip():
+			return {'status': 'error', 'error': 'meeting_id is required'}
+		out = self._request('DELETE', f'/meetings/{quote(str(meeting_id), safe="")}')
+		if out.get('status') == 'success':
+			return {'status': 'success', 'deleted': meeting_id}
+		return out
+
+	def list_recordings(self, from_date: str = '', to_date: str = '', user_id: str = 'me') -> dict:
+		params: dict[str, Any] = {'page_size': 100}
+		if from_date: params['from'] = from_date
+		if to_date: params['to'] = to_date
+		return self._request('GET', f'/users/{quote(user_id or "me", safe="")}/recordings', params=params)
+
+
+# ── Catalog merge: capabilities are the executable truth; the JSON file is
+# tap/substrate metadata only. Status always comes from live checks. ──
+
+CAP_TO_CONNECTOR_IDS = {
+	'google_workspace': ['gmail', 'google-calendar', 'google-meet'],
+	'microsoft_graph': ['microsoft-graph-mail', 'microsoft-graph-calendar', 'microsoft-teams', 'microsoft-teams-meetings'],
+	'slack_api': ['slack-api'],
+	'zoom_meetings': ['zoom-meetings'],
+	'singer_tap': ['singer-taps-runner'],
+}
+
+
+def build_connector_catalog(json_entries: list[dict], cap_statuses: dict[str, dict]) -> list[dict]:
+	"""Merge catalog metadata with live capability status.
+
+	cap_statuses: capability name -> {'configured': bool} (from each cap's status()).
+	Capability-backed entries get status='available' + configured flag;
+	tap-only entries keep their catalogued status. Singer runner pseudo-entry
+	is appended when singer_tap is registered.
+	"""
+	by_cap: dict[str, str] = {}
+	for cap, ids in CAP_TO_CONNECTOR_IDS.items():
+		for cid in ids:
+			by_cap[cid] = cap
+	out: list[dict] = []
+	for entry in json_entries:
+		if not isinstance(entry, dict):
+			continue
+		merged = dict(entry)
+		cap = by_cap.get(str(entry.get('id') or ''))
+		if cap:
+			merged['capability'] = cap
+			merged['thuon_status'] = 'available'
+			merged['configured'] = bool((cap_statuses.get(cap) or {}).get('configured'))
+		out.append(merged)
+	if 'singer_tap' in cap_statuses and not any(e.get('id') == 'singer-taps-runner' for e in out):
+		out.append({
+			'id': 'singer-taps-runner', 'name': 'Singer taps (any installed tap)',
+			'category': 'integration', 'substrate': 'singer-tap', 'tap': '(any tap-* executable)',
+			'streams': ['per-tap catalog'], 'auth_env': ['per-tap config (env-assembled)'],
+			'quota': 'Per-tap/vendor limits.', 'maturity': 'substrate', 'thuon_status': 'available',
+			'capability': 'singer_tap', 'configured': True,
+			'notes': 'Runs any installed Singer tap via the singer_tap capability: discover catalogs, sync records+state to JSONL artifacts.',
+		})
+	return out

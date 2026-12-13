@@ -1,0 +1,29 @@
+name: schedule_meeting
+description: Schedule a Google Meet (or Zoom) meeting, then email the join link to attendees
+
+steps:
+  - name: meet
+    capability: google_workspace
+    method: calendar_create_meeting
+    params:
+      summary: "{input.summary}"
+      start: "{input.start}"
+      end: "{input.end}"
+      description: "{input.description}"
+
+  # Zoom variant instead of the step above:
+  # - name: meet
+  #   capability: zoom_meetings
+  #   method: create_meeting
+  #   params:
+  #     topic: "{input.summary}"
+  #     start_time: "{input.start}"
+  #     duration_min: 30
+
+  - name: announce
+    capability: google_workspace
+    method: gmail_send
+    params:
+      to: "{input.attendees}"
+      subject: "Meeting: {input.summary}"
+      body: "Join us here: {steps.meet.meet_link}\n\n{input.description}"

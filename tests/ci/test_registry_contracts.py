@@ -153,6 +153,35 @@ def test_every_pipeline_step_resolves():
 			if cap not in REGISTRY:
 				problems.append(f'{label}: capability {cap!r} is not registered')
 				continue
+			method = str(step.get('method') or '').strip()
+			if method:
+				# Per-step method dispatch (connectors): the registry declares
+				# only the default method's params, so validate against the
+				# named method's own signature instead — same contract, the
+				# method is the real callable the runner will invoke.
+				cfg = REGISTRY[cap]
+				if not cfg.get('module'):
+					problems.append(f'{label}: capability {cap!r} has no module to resolve method {method!r}')
+					continue
+				cls = getattr(importlib.import_module(cfg['module']), cfg['class'])
+				fn = getattr(cls, method, None)
+				if fn is None or not callable(fn):
+					problems.append(f'{label}: {cfg["class"]} has no method {method!r}')
+					continue
+				if _accepts_kwargs(fn):
+					continue
+				sig = inspect.signature(fn)
+				accepted = {pn for pn, prm in sig.parameters.items()
+				            if pn != 'self' and prm.kind not in (prm.VAR_KEYWORD, prm.VAR_POSITIONAL)}
+				for key in params:
+					if key not in accepted:
+						problems.append(f'{label}: param {key!r} not accepted by {cap}.{method}')
+				for pname, prm in sig.parameters.items():
+					if pname == 'self' or prm.kind in (prm.VAR_KEYWORD, prm.VAR_POSITIONAL):
+						continue
+					if prm.default is inspect.Parameter.empty and pname not in params:
+						problems.append(f'{label}: missing required param {pname!r} for {cap}.{method}')
+				continue
 			declared = {p['name']: p for p in REGISTRY[cap]['params']}
 			for key in params:
 				if key not in declared:

@@ -201,7 +201,17 @@ class PipelineRunner:
 				t0 = time.monotonic()
 				try:
 					proxy  = getattr(self._platform, cap_name)
-					result = proxy(**params)
+					# Optional per-step method: capabilities with several
+					# methods (connectors!) name which one to call — e.g.
+					# capability: google_workspace, method: calendar_create_meeting.
+					step_method = str(step.get('method') or '').strip()
+					if step_method:
+						fn = getattr(proxy, step_method, None)
+						if not callable(fn):
+							raise ValueError(f'capability {cap_name!r} has no method {step_method!r}')
+						result = fn(**params)
+					else:
+						result = proxy(**params)
 					elapsed = time.monotonic() - t0
 				except Exception as exc:
 					elapsed = time.monotonic() - t0

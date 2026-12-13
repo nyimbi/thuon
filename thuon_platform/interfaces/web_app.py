@@ -1121,6 +1121,19 @@ CAPABILITY_REGISTRY = {
 		'module': 'capabilities.app_demo',
 		'class': 'AppDemo',
 	},
+	'zoom_meetings': {
+		'description': 'Two-way Zoom connector: list/create/get/delete meetings (join_url returned) and list cloud recordings, via server-to-server OAuth (THUON_ZOOM_ACCOUNT_ID/CLIENT_ID/CLIENT_SECRET) or a preset access token.',
+		'method': 'list_meetings',
+		'params': [
+			{'name': 'user_id', 'type': 'str', 'required': False, 'default': 'me', 'description': 'Zoom user id (me = token owner)'},
+			{'name': 'type', 'type': 'str', 'required': False, 'default': 'scheduled', 'description': 'scheduled|live|upcoming'},
+			{'name': 'page_size', 'type': 'int', 'required': False, 'default': 30, 'description': 'Page size (1-300)'},
+		],
+		'deps': [],
+		'connector': {'substrate': 'vendor-api', 'apps': ['zoom-meetings']},
+		'module': 'capabilities.connectors',
+		'class': 'ZoomCap',
+	},
 	'google_workspace': {
 		'description': 'Two-way Google Workspace connector: Gmail list/get/send/modify/trash and Google Calendar list/create/update/delete via env OAuth (THUON_GOOGLE_CLIENT_ID/SECRET/REFRESH_TOKEN). Quota-aware (429 + Retry-After surfaced).',
 		'method': 'gmail_list',
@@ -1129,6 +1142,7 @@ CAPABILITY_REGISTRY = {
 			{'name': 'max_results', 'type': 'int', 'required': False, 'default': 20, 'description': 'Max messages (1-100)'},
 		],
 		'deps': [],
+		'connector': {'substrate': 'vendor-api', 'apps': ['gmail', 'google-calendar', 'google-meet']},
 		'module': 'capabilities.connectors',
 		'class': 'GoogleWorkspaceCap',
 	},
@@ -1141,6 +1155,7 @@ CAPABILITY_REGISTRY = {
 			{'name': 'query', 'type': 'str', 'required': False, 'default': '', 'description': 'KQL search text'},
 		],
 		'deps': [],
+		'connector': {'substrate': 'vendor-api', 'apps': ['microsoft-graph-mail', 'microsoft-graph-calendar', 'microsoft-teams', 'microsoft-teams-meetings']},
 		'module': 'capabilities.connectors',
 		'class': 'MicrosoftGraphCap',
 	},
@@ -1152,6 +1167,7 @@ CAPABILITY_REGISTRY = {
 			{'name': 'limit', 'type': 'int', 'required': False, 'default': 100, 'description': 'Max channels (1-1000)'},
 		],
 		'deps': [],
+		'connector': {'substrate': 'vendor-api', 'apps': ['slack-api']},
 		'module': 'capabilities.connectors',
 		'class': 'SlackApiCap',
 	},
@@ -1718,6 +1734,7 @@ _CATEGORY_MAP = {
 	'whisper_transcriber': 'data',
 	'python_executor':    'dev',
 	'app_demo':           'dev',
+	'zoom_meetings':      'data',
 	'google_workspace':   'data',
 	'microsoft_graph':    'data',
 	'slack_api':          'data',
@@ -3928,6 +3945,24 @@ def create_app() -> Flask:
 			connectors = _json.loads(catalog_path.read_text(encoding='utf-8'))
 		except Exception:
 			connectors = []
+		# Capabilities are the executable truth: merge live configured-status
+		# onto catalog entries (single source of truth = the registry).
+		try:
+			from core.connectors import GoogleWorkspace, MicrosoftGraph, SlackApi, ZoomClient, build_connector_catalog
+
+			_statuses = {
+				'google_workspace': GoogleWorkspace().status(),
+				'microsoft_graph': MicrosoftGraph().status(),
+				'slack_api': SlackApi().status(),
+				'zoom_meetings': ZoomClient().status(),
+				'singer_tap': {'configured': True},
+			}
+			connectors = build_connector_catalog(
+				connectors if isinstance(connectors, list) else [],
+				{cap: {'configured': bool(s.get('configured'))} for cap, s in _statuses.items()
+				 if cap in CAPABILITY_REGISTRY})
+		except Exception:
+			pass
 		from core.connectors import google_client_configured, google_refresh_token
 		from core.connectors import microsoft_client_configured, microsoft_refresh_token
 

@@ -87,7 +87,7 @@
     "quota": "Per-user quotas; sync via events.list with syncToken (delta) preferred over polling.",
     "maturity": "vendor",
     "thuon_status": "available",
-    "notes": "No mature Singer tap verified in this research; thin vendor-API connector (read+write) if pursued. Curated Codex plugin exists locally as UX reference only."
+    "notes": "No mature Singer tap verified in this research; thin vendor-API connector (read+write) if pursued. Curated Codex plugin exists locally as UX reference only. Meet: see google-meet connector (conference events)."
   },
   {
     "id": "microsoft-graph-mail",
@@ -362,5 +362,64 @@
     "maturity": "listed",
     "thuon_status": "catalogued",
     "notes": "Metadata-first sync; content download on demand only (bytes are expensive)."
+  },
+  {
+    "id": "zoom-meetings",
+    "name": "Zoom Meetings",
+    "category": "meetings",
+    "substrate": "vendor-api",
+    "tap": null,
+    "streams": [
+      "meetings.scheduled",
+      "recordings"
+    ],
+    "auth_env": [
+      "THUON_ZOOM_ACCOUNT_ID",
+      "THUON_ZOOM_CLIENT_ID",
+      "THUON_ZOOM_CLIENT_SECRET"
+    ],
+    "quota": "Zoom rate limits per account feature; 429 surfaces Retry-After.",
+    "maturity": "vendor",
+    "thuon_status": "available",
+    "notes": "Server-to-server OAuth (account credentials). Two-way: list/create/get/delete meetings (join_url returned), cloud recordings list."
+  },
+  {
+    "id": "google-meet",
+    "name": "Google Meet (via Calendar)",
+    "category": "meetings",
+    "substrate": "vendor-api",
+    "tap": null,
+    "streams": [
+      "events.with_conference"
+    ],
+    "auth_env": [
+      "THUON_GOOGLE_CLIENT_ID",
+      "THUON_GOOGLE_CLIENT_SECRET",
+      "THUON_GOOGLE_REFRESH_TOKEN (or Connect Google)"
+    ],
+    "quota": "Calendar API quotas; conference creation via conferenceDataVersion=1.",
+    "maturity": "vendor",
+    "thuon_status": "available",
+    "notes": "Meet links minted as Calendar conferenceData (hangoutMeet); list_meetings filters events carrying a Meet link. Standalone Meet Spaces API needs extra scope/org."
+  },
+  {
+    "id": "microsoft-teams-meetings",
+    "name": "Teams Meetings (Graph onlineMeetings)",
+    "category": "meetings",
+    "substrate": "vendor-api",
+    "tap": null,
+    "streams": [
+      "onlineMeetings"
+    ],
+    "auth_env": [
+      "THUON_MS_CLIENT_ID",
+      "THUON_MS_CLIENT_SECRET",
+      "THUON_MS_TENANT_ID",
+      "or Connect Microsoft"
+    ],
+    "quota": "Graph throttling; OnlineMeetings.ReadWrite delegated scope required (reconnect after scope added).",
+    "maturity": "vendor",
+    "thuon_status": "available",
+    "notes": "Create/list online meetings with join URLs and attendee invites."
   }
 ]

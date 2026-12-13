@@ -1,8 +1,8 @@
 # Thuon Platform — Capability Catalog
 
-117 capabilities across 9 business categories (plus the skills meta-tools). This
+118 capabilities across 9 business categories (plus the skills meta-tools). This
 catalog gives every capability a full entry: the 36 core business capabilities
-are documented inline by category, and the remaining 81 appear under
+are documented inline by category, and the remaining 82 appear under
 [Additional capabilities](#additional-capabilities) at the end.
 `CAPABILITY_REGISTRY` in `thuon_platform/interfaces/web_app.py` is the source of
 truth for both the web UI and the pipeline runner.
@@ -4220,3 +4220,25 @@ curl -X POST http://localhost:5000/api/whisper_transcriber \
   -H "Content-Type: application/json" \
   -d '{"file_path": "/data/calls/discovery-call.mp3", "model_size": "small"}'
 ```
+
+### `zoom_meetings`
+
+Two-way Zoom connector over server-to-server OAuth
+(`THUON_ZOOM_ACCOUNT_ID/CLIENT_ID/CLIENT_SECRET`, or a preset
+`THUON_ZOOM_ACCESS_TOKEN`): list/get/create/delete meetings (create returns
+`join_url`) and list cloud recordings. Google Meet lives on
+`google_workspace.calendar_create_meeting/list_meetings` (Calendar
+conferenceData); Teams online meetings on `microsoft_graph`
+(OnlineMeetings.ReadWrite).
+
+**Dependencies:** none (requests)
+
+**Parameters (list_meetings):**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `user_id` | str | no | `'me'` | Zoom user id |
+| `type` | str | no | `'scheduled'` | scheduled \| live \| upcoming |
+| `page_size` | int | no | `30` | 1-300, clamped |
+
+**Output schema:** pass-through Zoom payloads on success (`meetings`, `join_url`, `id`); `{status: error, error, retry_after?}` on failure.

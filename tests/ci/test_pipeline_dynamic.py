@@ -119,6 +119,63 @@ class TestDynamicPipeline:
 			runner.run_dynamic('anything')
 
 
+class _FakeGoogleWorkspace:
+	def __init__(self):
+		self.calls = []
+
+	def calendar_create_meeting(self, summary, start, end, calendar_id='primary', description=''):
+		self.calls.append(('calendar_create_meeting', {'summary': summary, 'start': start, 'end': end}))
+		return {'status': 'success', 'meet_link': 'https://meet.google.com/abc-defg-hij'}
+
+	def gmail_send(self, to, subject, body='', cc=''):
+		self.calls.append(('gmail_send', {'to': to, 'subject': subject, 'body': body}))
+		return {'status': 'success', 'id': 'msg-1'}
+
+
+class _SchedulingPlatform:
+	def __init__(self):
+		self.google_workspace = _FakeGoogleWorkspace()
+
+
+def test_pipeline_step_method_dispatch_schedules_meet_and_emails_link():
+	"""A `method:` step calls that named method, and later steps can
+	interpolate its result ({steps.meet.meet_link}) — the schedule-a-Meet
+	pipeline shape, with Zoom/Teams as drop-in methods on their caps."""
+	platform = _SchedulingPlatform()
+	runner = PipelineRunner(platform, checkpoint_store=_NoopStore())
+	spec = {
+		'name': 'schedule_meeting',
+		'steps': [
+			{'name': 'meet', 'capability': 'google_workspace', 'method': 'calendar_create_meeting',
+			 'params': {'summary': '{input.summary}', 'start': '{input.start}', 'end': '{input.end}',
+			            'description': '{input.description}'}},
+			{'name': 'announce', 'capability': 'google_workspace', 'method': 'gmail_send',
+			 'params': {'to': '{input.attendees}', 'subject': 'Meeting: {input.summary}',
+			            'body': 'Join: {steps.meet.meet_link}'}},
+		],
+	}
+	result = runner.run(spec, {
+		'summary': 'Sprint review', 'start': '2026-12-20T09:00:00Z', 'end': '2026-12-20T09:30:00Z',
+		'description': 'Weekly', 'attendees': 'team@example.com',
+	})
+	calls = platform.google_workspace.calls
+	assert calls[0][0] == 'calendar_create_meeting'
+	assert calls[0][1]['summary'] == 'Sprint review'
+	assert calls[1][0] == 'gmail_send'
+	assert calls[1][1]['body'] == 'Join: https://meet.google.com/abc-defg-hij'
+	assert result is not None
+
+
+def test_pipeline_step_unknown_method_raises():
+	platform = _SchedulingPlatform()
+	runner = PipelineRunner(platform, checkpoint_store=_NoopStore())
+	spec = {'name': 'bad', 'steps': [
+		{'name': 'meet', 'capability': 'google_workspace', 'method': 'nope_method', 'params': {}},
+	]}
+	with pytest.raises(ValueError, match='has no method'):
+		runner.run(spec, {})
+
+
 def test_pipeline_planner_registered_in_facade():
 	from thuon import _REGISTRY
 

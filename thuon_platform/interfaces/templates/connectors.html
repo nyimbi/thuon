@@ -23,7 +23,7 @@
 {% block content %}
 <div class="conn-wrap">
   <h1>Connectors</h1>
-  <p class="conn-sub">Every external application Thuon can connect to — built-in (works now), Singer/Meltano taps (adopted substrate), or vendor APIs (thin hand-rolled clients where no tap qualifies). Credentials always come from the environment, never from stored config. Research: <a class="inter-link" style="color:var(--accent);font-weight:600" href="/settings/company">see the connector research synthesis</a> in <code>docs/research/connectors-and-codex-capture/</code>.</p>
+  <p class="conn-sub">Every external application Thuon can connect to — built-in (works now), Singer/Meltano taps (adopted substrate), or vendor APIs (thin hand-rolled clients where no tap qualifies). Connectors are capabilities: this page is a live view over the registry (configured state is checked at request time) plus tap-only catalog entries. Research: <a class="inter-link" style="color:var(--accent);font-weight:600" href="/settings/company">see the connector research synthesis</a> in <code>docs/research/connectors-and-codex-capture/</code>.</p>
   <div class="conn-tools">
     {% if google_connected %}
     <span class="conn-pill ok" style="font-size:12px;padding:4px 12px">✓ Google connected</span>
@@ -78,9 +78,11 @@ function _renderConn() {
     shown++;
     const card = document.createElement('div');
     card.className = 'conn-card';
-    const statusPill = c.thuon_status === 'available'
-      ? '<span class="conn-pill ok">available now</span>'
-      : '<span class="conn-pill">catalogued</span>';
+    const statusPill = c.configured
+      ? '<span class="conn-pill ok">configured ✓</span>'
+      : c.thuon_status === 'available'
+        ? '<span class="conn-pill ok">available — sign in</span>'
+        : '<span class="conn-pill">catalogued</span>';
     const subLabel = { 'builtin': 'built-in', 'singer-tap': 'Singer tap', 'vendor-api': 'vendor API' }[c.substrate] || c.substrate;
     card.innerHTML = '<h3></h3><div class="conn-meta">' + statusPill +
       '<span class="conn-pill">' + subLabel + '</span>' +
