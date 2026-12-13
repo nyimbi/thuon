@@ -207,6 +207,7 @@
 <script>
 const _CAPS = {{ capabilities | tojson }};
 const _CATS = {{ category_map | tojson }};
+const _METHODS = {{ capability_methods | tojson }};
 const _CAT_CLR = { research:'#7c6af7', content:'#e07856', strategy:'#a855f7', analytics:'#d97706', hr:'#2e9e77', risk:'#d95555', data:'#4a90d9', dev:'#64748b', sysadmin:'#14b8a6', other:'#8a8175' };
 
 let nodes = [];       // {id,label,capability,x,y,paramsText,output,outputOk}
@@ -228,13 +229,20 @@ function humanize(s) { return String(s).replace(/_/g, ' ').replace(/\b\w/g, c =>
 function nodeById(id) { return nodes.find(n => n.id === id); }
 
 /* ── Node creation (dragged from sidebar, added programmatically) ─────── */
-function defaultParams(cap) {
+function _paramDefs(cap, method) {
+  const ms = _METHODS[cap];
+  if (ms && method && ms[method]) return ms[method];
+  return ((_CAPS[cap] || {}).params || []);
+}
+function methodParams(node) { return _paramDefs(node.capability, node.method); }
+function defaultParamsFor(cap, method) {
   const out = {};
-  ((_CAPS[cap] || {}).params || []).forEach(p => {
+  _paramDefs(cap, method).forEach(p => {
     if (p.default !== undefined && p.default !== '' && !(Array.isArray(p.default) && !p.default.length)) out[p.name] = p.default;
   });
   return out;
 }
+function defaultParams(cap) { return defaultParamsFor(cap, ((_CAPS[cap] || {}).method || '')); }
 function addNode(capability, opts) {
   opts = opts || {};
   nodeSeq++;
@@ -243,9 +251,10 @@ function addNode(capability, opts) {
     id: 'n' + nodeSeq,
     label: opts.label || humanize(capability),
     capability,
+    method: opts.method || ((_CAPS[capability] || {}).method || ''),
     x: opts.x != null ? opts.x : 90 + (n % 4) * 60,
     y: opts.y != null ? opts.y : 80 + (n % 6) * 44,
-    params: opts.params ? { ...opts.params } : defaultParams(capability),
+    params: opts.params ? { ...opts.params } : defaultParamsFor(capability, opts.method || ((_CAPS[capability] || {}).method || '')),
     output: '', outputOk: false,
   };
   nodes.push(node);
@@ -320,7 +329,7 @@ function renderNodes() {
     el.innerHTML =
       '<div class="wf-node-head"><span class="wf-drag" title="Drag to move">⠿</span>' +
       '<span class="wf-node-title">' + _esc(node.label) + '</span>' +
-      '<span class="wf-node-cap">' + _esc(node.capability) + '</span>' +
+      '<span class="wf-node-cap">' + _esc(node.capability + (node.method && node.method !== ((_CAPS[node.capability] || {}).method) ? '.' + node.method : '')) + '</span>' +
       '<button type="button" class="wf-node-del" title="Delete node">×</button></div>' +
       '<div class="wf-node-body"><span>' + _esc(paramsSummary(node)) + '</span>' +
       (node.output ? '<span class="wf-node-out' + (node.outputOk ? ' ok' : '') + '">' + _esc(node.output) + '</span>' : '') + '</div>' +
@@ -333,8 +342,9 @@ function renderNodes() {
 }
 function paramsSummary(node) {
   const keys = Object.keys(node.params || {});
-  if (!keys.length) return 'no params';
-  return keys.length + ' params: ' + keys.slice(0, 3).join(', ');
+  const pre = node.method && node.method !== ((_CAPS[node.capability] || {}).method) ? node.method + ' · ' : '';
+  if (!keys.length) return pre + 'no params';
+  return pre + keys.length + ' params: ' + keys.slice(0, 3).join(', ');
 }
 function syncDeleteBtn() {
   document.getElementById('wfDeleteSel').disabled = !(selectedNode || selectedEdge >= 0);
@@ -382,7 +392,7 @@ function renderInspector() {
   const ins = edges.filter(e => e.to === node.id).map(e => (nodeById(e.from) || {}).label || e.from);
   const outs = edges.filter(e => e.from === node.id).map(e => (nodeById(e.to) || {}).label || e.to);
   const todayStr = new Date().toISOString().slice(0, 10);
-  const fieldsHtml = ((_CAPS[node.capability] || {}).params || []).map(p => {
+  const fieldsHtml = methodParams(node).map(p => {
     const has = node.params && p.name in node.params;
     const val = has ? node.params[p.name] : p.default;
     let input = '';
@@ -416,8 +426,12 @@ function renderInspector() {
       input +
       (p.description ? '<div style="font-size:11px;color:var(--text-muted);margin-top:3px">' + _esc(p.description) + '</div>' : '');
   }).join('');
+  const _methods = _METHODS[node.capability];
+  const methodsHtml = _methods ? '<label for="nodeMethod">Method (connector operation)</label>' +
+    '<select id="nodeMethod">' + Object.keys(_methods).map(m => '<option value="' + _esc(m) + '"' + (m === node.method ? ' selected' : '') + '>' + _esc(m) + '</option>').join('') + '</select>' +
+    '<div class="insp-help">Reads (e.g. <code>gmail_list</code>) feed later steps via <code>{steps.' + _esc(slugify(node.label)) + '.&lt;key&gt;}</code>; writes (<code>gmail_send</code>, <code>calendar_create_meeting</code>, <code>create_meeting</code>) consume them. Switching method resets params to that method\'s fields.</div>' : '';
   host.innerHTML = '<h3>Node</h3><div class="insp-sub">' + _esc(node.capability) + '</div>' +
-    '<label for="nodeLabel">Label</label><input type="text" id="nodeLabel" value="' + _esc(node.label) + '">' +
+    '<label for="nodeLabel">Label</label><input type="text" id="nodeLabel" value="' + _esc(node.label) + '">' + methodsHtml +
     '<div id="nodeParamsForm">' + (fieldsHtml || '<div class="insp-sub">This capability takes no parameters.</div>') + '</div>' +
     '<div class="insp-err" id="nodeParamsErr"></div>' +
     '<div class="insp-conns">' + (ins.length ? 'Inputs from: ' + _esc(ins.join(', ')) : 'No inputs') + '<br>' +
@@ -429,6 +443,13 @@ function renderInspector() {
     const el = nodeLayer.querySelector('[data-id="' + node.id + '"] .wf-node-title');
     if (el) el.textContent = node.label;
     renderEdges();
+  });
+  const _methodSel = document.getElementById('nodeMethod');
+  if (_methodSel) _methodSel.addEventListener('change', () => {
+    node.method = _methodSel.value;
+    node.params = defaultParamsFor(node.capability, node.method);
+    renderNodes();
+    renderInspector();
   });
   host.querySelectorAll('[data-param]').forEach(field => {
     field.addEventListener('input', () => {
@@ -484,7 +505,7 @@ function collectFormParams(node) {
   return out;
 }
 function validateNodeParams(node) {
-  const missing = ((node.capability === '__note__' ? [] : ((_CAPS[node.capability] || {}).params || [])))
+  const missing = ((node.capability === '__note__' ? [] : methodParams(node)))
     .filter(p => p.required && (node.params[p.name] === undefined || node.params[p.name] === '' || (Array.isArray(node.params[p.name]) && !node.params[p.name].length)))
     .map(p => p.name);
   const err = document.getElementById('nodeParamsErr');
@@ -646,7 +667,7 @@ function collect(strict, fromId) {
   if (strict !== false) {
     const missingAll = [];
     nodes.forEach(n => {
-      const missing = ((n.capability === '__note__' ? [] : ((_CAPS[n.capability] || {}).params || [])))
+      const missing = ((n.capability === '__note__' ? [] : methodParams(n)))
         .filter(p => p.required && (n.params[p.name] === undefined || n.params[p.name] === '' || (Array.isArray(n.params[p.name]) && !n.params[p.name].length)))
         .map(p => n.label + ': ' + p.name);
       missingAll.push(...missing);
@@ -654,7 +675,7 @@ function collect(strict, fromId) {
     if (missingAll.length) throw new Error('Missing required params — ' + missingAll.join('; '));
   }
   const pool = (fromId ? nodes.filter(n => _downstreamIds(fromId).has(n.id)) : nodes).filter(n => n.capability !== '__note__');
-  return pool.map(n => ({ id: n.id, label: n.label, capability: n.capability, params: { ...n.params } }));
+  return pool.map(n => ({ id: n.id, label: n.label, capability: n.capability, ...(n.method && n.method !== ((_CAPS[n.capability] || {}).method) ? { method: n.method } : {}), params: { ...n.params } }));
 }
 function summarize(result) {
   if (!result || typeof result !== 'object') return String(result == null ? 'done' : result).slice(0, 110);
@@ -801,6 +822,7 @@ async function loadNamedWorkflow(name) {
       if (!_CAPS[s.capability]) { _skippedUnknown++; return; }
       const lay = layoutByLabel[slugify(s.name)] || {};
       addNode(s.capability, {
+        method: s.method || '',
         label: humanize(s.name),
         x: lay.x != null ? lay.x : 90 + i * 300,
         y: lay.y != null ? lay.y : 100 + (i % 2) * 140,
@@ -831,14 +853,14 @@ document.getElementById('wfRunFrom')?.addEventListener('click', () => { if (sele
 document.getElementById('wfDupNode')?.addEventListener('click', () => {
   const src = nodeById(selectedNode);
   if (!src) return;
-  const copy = addNode(src.capability, { label: src.label + ' copy', x: src.x + 40, y: src.y + 40, params: JSON.parse(JSON.stringify(src.params || {})) });
+  const copy = addNode(src.capability, { method: src.method || '', label: src.label + ' copy', x: src.x + 40, y: src.y + 40, params: JSON.parse(JSON.stringify(src.params || {})) });
   selectNode(copy.id);
   showToast('Duplicated: ' + src.label, '⧉');
 });
 document.getElementById('wfValidate')?.addEventListener('click', () => {
   const issues = [];
   nodes.forEach(n => {
-    const missing = ((_CAPS[n.capability] || {}).params || []).filter(p => p.required && (n.params[p.name] === undefined || n.params[p.name] === '' || (Array.isArray(n.params[p.name]) && !n.params[p.name].length))).map(p => p.name);
+    const missing = methodParams(n).filter(p => p.required && (n.params[p.name] === undefined || n.params[p.name] === '' || (Array.isArray(n.params[p.name]) && !n.params[p.name].length))).map(p => p.name);
     if (missing.length) issues.push(n.label + ': missing required ' + missing.join(', '));
     const wired = edges.some(e => e.from === n.id || e.to === n.id);
     if (nodes.length > 1 && !wired) issues.push(n.label + ': not connected to anything');

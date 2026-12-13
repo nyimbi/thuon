@@ -4228,6 +4228,47 @@ def create_app() -> Flask:
 
 	# ── Visual workflow IDE backend ───────────────────────────────────────
 
+	# Capabilities whose non-default methods the Workflow Builder exposes
+	# as selectable node operations (connectors act through methods:
+	# reads feed steps, writes consume them). Params are derived from the
+	# live signatures so the builder form can never drift from the code.
+	_BUILDER_METHOD_CAPS = {'google_workspace', 'microsoft_graph', 'slack_api', 'zoom_meetings', 'singer_tap'}
+
+	def _capability_methods(cap: str) -> dict:
+		import importlib as _il
+		import inspect as _insp
+
+		cfg = CAPABILITY_REGISTRY.get(cap) or {}
+		if cap not in _BUILDER_METHOD_CAPS or not cfg.get('module'):
+			return {}
+		try:
+			cls = getattr(_il.import_module(cfg['module']), cfg['class'])
+		except Exception:
+			return {}
+		out: dict = {}
+		for mname in dir(cls):
+			if mname.startswith('_') or mname == 'status':
+				continue
+			fn = getattr(cls, mname, None)
+			if not callable(fn):
+				continue
+			try:
+				sig = _insp.signature(fn)
+			except (TypeError, ValueError):
+				continue
+			params = []
+			for pname, prm in sig.parameters.items():
+				if pname == 'self' or prm.kind in (_insp.Parameter.VAR_KEYWORD, _insp.Parameter.VAR_POSITIONAL):
+					continue
+				required = prm.default is _insp.Parameter.empty
+				default = '' if required else prm.default
+				params.append({'name': pname, 'required': required,
+				               'default': default if isinstance(default, (str, int, float, bool)) else '',
+				               'type': 'int' if isinstance(default, int) and not isinstance(default, bool) else 'str',
+				               'description': ''})
+			out[mname] = params
+		return out
+
 	def _workflow_ordered_steps(body: dict):
 		"""Validate builder steps and topologically order them by edges.
 
@@ -4247,6 +4288,9 @@ def create_app() -> Flask:
 			if cap not in CAPABILITY_REGISTRY:
 				return None, f'unknown capability {cap!r}'
 			params = step.get('params') if isinstance(step.get('params'), dict) else {}
+			method = str(step.get('method') or '')
+			if method and method not in _capability_methods(cap):
+				return None, f'capability {cap!r} has no builder-selectable method {method!r}'
 			base_label = str(step.get('label') or step.get('name') or cap)
 			slug = re.sub(r'[^a-z0-9]+', '_', base_label.lower()).strip('_') or f'step_{i}'
 			name, suffix = slug, 2
@@ -4255,7 +4299,7 @@ def create_app() -> Flask:
 				suffix += 1
 			used_names.add(name)
 			rec = {'id': str(step.get('id') or name), 'name': name, 'label': base_label,
-			       'capability': cap, 'params': params}
+			       'capability': cap, 'method': method, 'params': params}
 			steps.append(rec)
 			by_key[rec['id']] = rec
 			by_key[name] = rec
@@ -4296,9 +4340,12 @@ def create_app() -> Flask:
 			plan: list[dict] = []
 			errors: list[str] = []
 			for s in ordered:
-				cfg = CAPABILITY_REGISTRY[s['capability']]
+				if s.get('method'):
+					_defs = _capability_methods(s['capability']).get(s['method']) or []
+				else:
+					_defs = CAPABILITY_REGISTRY[s['capability']]['params']
 				missing = [
-					p['name'] for p in cfg['params']
+					p['name'] for p in _defs
 					if p.get('required') and (s['params'].get(p['name']) in (None, '', []))
 				]
 				encoded = json.dumps(s['params'], default=str)
@@ -4320,7 +4367,7 @@ def create_app() -> Flask:
 		spec = {
 			'name': str(body.get('name') or 'visual_workflow'),
 			'description': 'Built in the Thuon visual workflow IDE',
-			'steps': [{'name': s['name'], 'capability': s['capability'], 'params': s['params']} for s in ordered],
+			'steps': [{'name': s['name'], 'capability': s['capability'], **({'method': s['method']} if s.get('method') else {}), 'params': s['params']} for s in ordered],
 		}
 		inputs = body.get('inputs') if isinstance(body.get('inputs'), dict) else {}
 		results: dict[str, object] = {}
@@ -4363,7 +4410,7 @@ def create_app() -> Flask:
 		spec = {
 			'name': slug,
 			'description': 'Built in the Thuon visual workflow IDE',
-			'steps': [{'name': s['name'], 'capability': s['capability'], 'params': s['params']} for s in ordered],
+			'steps': [{'name': s['name'], 'capability': s['capability'], **({'method': s['method']} if s.get('method') else {}), 'params': s['params']} for s in ordered],
 		}
 		path = os.path.join(pipelines_dir, slug + '.yaml')
 		with open(path, 'w') as f:
@@ -4406,7 +4453,8 @@ def create_app() -> Flask:
 
 	@app.route('/workflow')
 	def workflow_builder_page():
-		return render_template('workflow.html', capabilities=CAPABILITY_REGISTRY, category_map=_CATEGORY_MAP)
+		return render_template('workflow.html', capabilities=CAPABILITY_REGISTRY, category_map=_CATEGORY_MAP,
+		                       capability_methods={c: _capability_methods(c) for c in _BUILDER_METHOD_CAPS if c in CAPABILITY_REGISTRY})
 
 	# ── Run history ────────────────────────────────────────────────────────
 

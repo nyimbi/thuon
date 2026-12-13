@@ -154,6 +154,74 @@ class TestWorkflowSaveLoad:
 			layout_path.unlink(missing_ok=True)
 
 
+class TestWorkflowConnectorMethods:
+	"""Connectors composite in the builder via named methods (reads in,
+	writes out) — validation follows the method's signature, and the
+	method survives save -> YAML -> load."""
+
+	def test_dry_run_validates_against_named_method(self, tmp_path, monkeypatch):
+		monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
+		client = _create_test_app().test_client()
+		body = {
+			'name': 'meet_chain', 'dry_run': True,
+			'steps': [
+				{'id': 'a', 'label': 'Inbox', 'capability': 'google_workspace', 'method': 'gmail_list', 'params': {'query': 'inbox'}},
+				{'id': 'b', 'label': 'Book', 'capability': 'google_workspace', 'method': 'calendar_create_meeting',
+				 'params': {'summary': 'Sprint review'}},
+			],
+			'edges': [{'from': 'a', 'to': 'b'}],
+		}
+		resp = client.post('/api/workflow/run', json=body)
+		assert resp.status_code == 200, resp.get_data(as_text=True)
+		d = resp.get_json()
+		plan = {s['label']: s for s in d['steps']}
+		# gmail_list's required set is empty; calendar_create_meeting needs start+end.
+		assert plan['Inbox']['missing_required'] == []
+		assert plan['Book']['missing_required'] == ['start', 'end']
+		assert d['valid'] is False
+
+	def test_unknown_or_unselectable_method_rejected(self, tmp_path, monkeypatch):
+		monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
+		client = _create_test_app().test_client()
+		for step in (
+			{'id': 'a', 'label': 'X', 'capability': 'google_workspace', 'method': 'nope_method', 'params': {}},
+			{'id': 'a', 'label': 'X', 'capability': 'calculator', 'method': 'gmail_send', 'params': {}},
+		):
+			resp = client.post('/api/workflow/run', json={'name': 'bad', 'dry_run': True, 'steps': [step], 'edges': []})
+			assert resp.status_code == 400, (step, resp.get_data(as_text=True))
+
+	def test_save_load_preserves_method(self, tmp_path, monkeypatch):
+		monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
+		client = _create_test_app().test_client()
+		yaml_path = PIPELINES_DIR / 'visual-meet-wf.yaml'
+		layout_path = PIPELINES_DIR / 'visual-meet-wf.builder.json'
+		try:
+			resp = client.post('/api/workflow/save', json={
+				'name': 'Visual Meet WF',
+				'steps': [
+					{'id': 'n1', 'label': 'Book', 'capability': 'zoom_meetings', 'method': 'create_meeting',
+					 'params': {'topic': 'Demo', 'duration_min': 30}},
+				],
+				'edges': [],
+			})
+			assert resp.status_code == 201, resp.get_data(as_text=True)
+			text = yaml_path.read_text()
+			assert 'method: create_meeting' in text
+			loaded = client.get('/api/workflow/visual-meet-wf').get_json()
+			assert loaded['steps'][0]['method'] == 'create_meeting'
+			assert loaded['steps'][0]['params']['topic'] == 'Demo'
+		finally:
+			yaml_path.unlink(missing_ok=True)
+			layout_path.unlink(missing_ok=True)
+
+	def test_workflow_page_exposes_method_picker(self, tmp_path, monkeypatch):
+		monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
+		client = _create_test_app().test_client()
+		html = client.get('/workflow').get_data(as_text=True)
+		for marker in ('_METHODS', 'nodeMethod', 'calendar_create_meeting', 'gmail_send', 'create_meeting', 'online_meeting_create'):
+			assert marker in html, marker
+
+
 class TestWorkflowPageAndPins:
 	def test_workflow_page_has_canvas_palette_inspector(self, tmp_path, monkeypatch):
 		monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
