@@ -246,6 +246,52 @@ def _ripple_png(out: Path) -> Path:
 	return out
 
 
+def _auto_cameras(events: list, clips: list[dict], probe_w: int, probe_h: int,
+                  zoom: float = 1.7, pre_ms: float = 250, post_ms: float = 1750) -> list[dict]:
+	"""Generate zoom windows around recorded clicks (story clock).
+
+	Journal positions are CSS pixels at the capture viewport (1280x800);
+	Scale them into source-video pixels. Overlapping/adjacent windows
+	merge (gap <= 300ms) around their mean click centre."""
+	if not probe_w or not probe_h or not clips:
+		return []
+	sx = probe_w / 1280.0
+	sy = probe_h / 800.0
+	wins: list[tuple[float, float, float, float]] = []
+	for ev in events or []:
+		if not isinstance(ev, dict) or str(ev.get('type') or '') not in ('click', 'double_click'):
+			continue
+		pos = ev.get('position') or {}
+		if not isinstance(pos, dict) or not all(isinstance(pos.get(k), (int, float)) for k in ('x', 'y')):
+			continue
+		story = _source_to_story_ms(clips, float(ev.get('source_ms') or 0))
+		if story is None:
+			continue
+		wins.append((story - pre_ms, story + post_ms, float(pos['x']) * sx, float(pos['y']) * sy))
+	if not wins:
+		return []
+	total = story_duration_ms(clips)
+	wins.sort()
+	merged: list[list[float]] = []
+	for s, e, cx, cy in wins:
+		s, e = max(0.0, s), min(total, e)
+		if merged and s <= merged[-1][1] + 300:
+			merged[-1][1] = max(merged[-1][1], e)
+			merged[-1][2] = (merged[-1][2] + cx) / 2
+			merged[-1][3] = (merged[-1][3] + cy) / 2
+		else:
+			merged.append([s, e, cx, cy])
+	w = max(160, int(probe_w / zoom))
+	h = max(120, int(probe_h / zoom))
+	out_cams = []
+	for s, e, cx, cy in merged:
+		x = int(max(0, min(probe_w - w, cx - w / 2)))
+		y = int(max(0, min(probe_h - h, cy - h / 2)))
+		out_cams.append({'start_ms': int(s), 'end_ms': int(e),
+		                 'rect': {'x': x, 'y': y, 'width': w, 'height': h}})
+	return out_cams
+
+
 def _camera_at(cameras: list[dict], story_ms: float) -> dict | None:
 	for cam in cameras:
 		if int(cam.get('start_ms') or 0) <= story_ms < int(cam.get('end_ms') or 0):
@@ -354,39 +400,60 @@ def render_screenplay(screenplay: dict, work_dir: str | Path) -> dict:
 
 	# Pass 1 (privacy first): per-segment trim/speed + redactions in SOURCE
 	# coordinates (before any scaling), camera crop per story segment.
+	# Segments split at camera boundaries so zooms apply only inside
+	# their windows. When the screenplay declares no cameras, zoom
+	# windows are auto-generated around recorded clicks.
+	if not cameras:
+		cameras = _auto_cameras((screenplay.get('recording') or {}).get('events') or [],
+		                        clips, int(probe['width'] or 0), int(probe['height'] or 0))
 	seg_files: list[Path] = []
 	story_cursor = 0.0
-	for si, clip in enumerate(clips):
+	seg_index = 0
+	for clip in clips:
 		speed = float(clip.get('speed', 1.0))
-		seg_story_ms = (clip['end_ms'] - clip['start_ms']) / speed
-		filters = [
-			f"trim=start={clip['start_ms'] / 1000:.3f}:end={clip['end_ms'] / 1000:.3f}",
-			'setpts=PTS-STARTPTS',
-		]
-		if speed != 1.0:
-			filters.append(f'setpts=PTS/{speed}')
-		for red in redactions:
-			ls, le = _seg_local(story_cursor, red)
-			if le <= 0 or ls >= seg_story_ms:
+		clip_story_ms = (clip['end_ms'] - clip['start_ms']) / speed
+		clip_story_start = story_cursor
+		bounds = {0.0, clip_story_ms}
+		for cam in cameras:
+			for _b in (float(cam.get('start_ms') or 0) - clip_story_start,
+			           float(cam.get('end_ms') or 0) - clip_story_start):
+				if 0 < _b < clip_story_ms:
+					bounds.add(_b)
+		sorted_bounds = sorted(bounds)
+		for _bi in range(len(sorted_bounds) - 1):
+			local_start, local_end = sorted_bounds[_bi], sorted_bounds[_bi + 1]
+			_local_ms = local_end - local_start
+			if _local_ms < 1:
 				continue
-			r = red['rect']
-			filters.append(
-				f"drawbox=x={r['x']}:y={r['y']}:w={r['width']}:h={r['height']}:color=0x111318:t=fill:"
-				f"enable='between(t,{max(0.0, ls) / 1000:.3f},{min(seg_story_ms, le) / 1000:.3f})'")
-		cam = next((c for c in cameras if _seg_local(story_cursor, c)[0] < seg_story_ms and _seg_local(story_cursor, c)[1] > 0), None)
-		if cam and isinstance(cam.get('rect'), dict):
-			r = cam['rect']
-			filters.append(f"crop={r['width']}:{r['height']}:{r['x']}:{r['y']}")
-		filters.append(f"scale={out_w}:-2:flags=lanczos,fps={out_fps}")
-		seg_out = work / f'seg{si}.mp4'
-		cmd = [ffmpeg, '-y', '-v', 'error', '-i', str(src), '-vf', ','.join(filters),
-		       '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-an', str(seg_out)]
-		proc = _run(cmd)
-		if proc.returncode != 0 or not seg_out.is_file():
-			raise CaptureError(
-				f'segment {si} render failed: {proc.stderr.decode(errors="replace").strip()[:300]}')
-		story_cursor += seg_story_ms
-		seg_files.append(seg_out)
+			filters = [
+				f"trim=start={(clip['start_ms'] + local_start * speed) / 1000:.3f}:end={(clip['start_ms'] + local_end * speed) / 1000:.3f}",
+				'setpts=PTS-STARTPTS',
+			]
+			if speed != 1.0:
+				filters.append(f'setpts=PTS/{speed}')
+			for red in redactions:
+				ls, le = _seg_local(story_cursor, red)
+				if le <= 0 or ls >= _local_ms:
+					continue
+				r = red['rect']
+				filters.append(
+					f"drawbox=x={r['x']}:y={r['y']}:w={r['width']}:h={r['height']}:color=0x111318:t=fill:"
+					f"enable='between(t,{max(0.0, ls) / 1000:.3f},{min(_local_ms, le) / 1000:.3f})'")
+			cam = _camera_at(cameras, clip_story_start + (local_start + local_end) / 2)
+			if cam and isinstance(cam.get('rect'), dict):
+				r = cam['rect']
+				filters.append(f"crop={r['width']}:{r['height']}:{r['x']}:{r['y']}")
+			filters.append(f"scale={out_w}:-2:flags=lanczos,fps={out_fps}")
+			seg_out = work / f'seg{seg_index}.mp4'
+			seg_index += 1
+			cmd = [ffmpeg, '-y', '-v', 'error', '-i', str(src), '-vf', ','.join(filters),
+			       '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-an', str(seg_out)]
+			proc = _run(cmd)
+			if proc.returncode != 0 or not seg_out.is_file():
+				raise CaptureError(
+					f'segment {seg_index - 1} render failed: {proc.stderr.decode(errors="replace").strip()[:300]}')
+			story_cursor += _local_ms
+			seg_files.append(seg_out)
 
 	# Concat segments (re-encode: uniform params; intermediate mp4s).
 	concat_list = work / 'concat.txt'

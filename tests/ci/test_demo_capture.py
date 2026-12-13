@@ -195,3 +195,55 @@ class TestRenderHealth:
 
 		health = _render_health(_Page(), 200)
 		assert health['ok'] is True and health['title'] == 'T' and health['status'] == 200
+
+
+class TestAutoZoom:
+	def test_auto_cameras_merge_and_clamp(self):
+		from core.demo_capture_engine import _auto_cameras
+
+		clips = [{'start_ms': 0, 'end_ms': 10000, 'speed': 1.0}]
+		events = [
+			{'type': 'click', 'source_ms': 1000, 'position': {'x': 640, 'y': 400}},
+			{'type': 'click', 'source_ms': 1800, 'position': {'x': 700, 'y': 420}},
+			{'type': 'click', 'source_ms': 8000, 'position': {'x': 60, 'y': 40}},
+			{'type': 'move', 'source_ms': 9000, 'position': {'x': 300, 'y': 300}},
+			{'type': 'click', 'source_ms': 9500},
+		]
+		cams = _auto_cameras(events, clips, 1280, 800)
+		assert len(cams) == 2
+		assert cams[0]['start_ms'] == 750 and cams[0]['end_ms'] == 3550
+		assert cams[0]['rect'] == {'x': 294, 'y': 175, 'width': 752, 'height': 470}
+		assert cams[1]['rect']['x'] == 0 and cams[1]['rect']['y'] == 0
+
+	def test_auto_cameras_none_without_clicks_or_probe(self):
+		from core.demo_capture_engine import _auto_cameras
+
+		clips = [{'start_ms': 0, 'end_ms': 1000, 'speed': 1.0}]
+		assert _auto_cameras([{'type': 'move', 'source_ms': 100, 'position': {'x': 1, 'y': 1}}], clips, 1280, 800) == []
+		assert _auto_cameras([], clips, 0, 0) == []
+
+	def test_render_auto_zooms_clicks_without_declared_cameras(self, tmp_path):
+		import shutil
+		import subprocess
+
+		if not shutil.which('ffmpeg'):
+			pytest.skip('ffmpeg not available')
+		from core.demo_capture_engine import render_screenplay
+
+		src = tmp_path / 'src.webm'
+		subprocess.run(['ffmpeg', '-y', '-v', 'error', '-f', 'lavfi', '-i',
+						'testsrc=duration=2:size=640x360:rate=30', '-c:v', 'libvpx-vp9', str(src)],
+					   check=True, timeout=120)
+		sp = {
+			'version': 1,
+			'recording': {'path': str(src), 'events': [
+				{'type': 'move', 'source_ms': 400, 'position': {'x': 320, 'y': 180}},
+				{'type': 'click', 'source_ms': 900, 'position': {'x': 320, 'y': 180}},
+			]},
+			'edit': {'clips': [{'start_ms': 0, 'end_ms': 2000, 'speed': 1.0}],
+					 'cover': {'at_ms': 0}},
+			'render': {'width': 640, 'fps': 30, 'format': 'mp4'},
+		}
+		out = render_screenplay(sp, tmp_path / 'out')
+		assert out['backend'] == 'native'
+		assert os.path.getsize(out['file']) > 1000
