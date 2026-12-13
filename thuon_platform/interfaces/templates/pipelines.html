@@ -321,6 +321,7 @@
       <input type="text" id="schedCustom" class="t-input mono" placeholder="cron:0 8 * * 1-5 — or daily:08:00 / every:30m">
       <div style="font-size:11px;color:var(--text-muted);margin-top:4px">Formats: <code>every:30m</code> · <code>every:6h</code> · <code>daily:08:00</code> · <code>weekly:monday:09:00</code> · <code>once:2026-12-25T08:00</code> · <code>cron:&lt;5 fields&gt;</code></div>
     </div>
+    <div id="schedWebhookInfo" style="margin-top:12px;font-size:12px;color:var(--text-secondary)"></div>
     <div id="schedPreview" class="mono" style="margin-top:16px;font-size:12px;background:var(--bg-elevated);border:1px solid var(--border-mid);border-radius:8px;padding:10px 12px;overflow-x:auto"></div>
     <div style="margin-top:16px;text-align:right;display:flex;gap:8px;justify-content:flex-end">
       <button type="button" class="t-btn t-btn-secondary" id="pipeScheduleCancel">Cancel</button>
@@ -425,6 +426,7 @@
   function _openSchedule(name) {
     _schedPipe = name;
     document.getElementById('pipeScheduleTitle').textContent = 'Schedule — ' + name.replace(/_/g, ' ');
+    document.getElementById('schedWebhookInfo').textContent = 'Webhook: POST /api/webhooks/' + name + ' (needs a webhook trigger step or top-level trigger in the pipeline YAML)';
     _syncSched();
     _sched.style.display = 'flex';
     document.getElementById('pipeScheduleSave').focus();

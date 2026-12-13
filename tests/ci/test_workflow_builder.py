@@ -2,6 +2,7 @@
 """Visual workflow IDE backend + pinned capabilities + capabilities cards."""
 
 import os
+import shutil
 import sys
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -152,6 +153,7 @@ class TestWorkflowSaveLoad:
 		finally:
 			yaml_path.unlink(missing_ok=True)
 			layout_path.unlink(missing_ok=True)
+			shutil.rmtree(yaml_path.parent / '.versions' / yaml_path.stem, ignore_errors=True)
 
 
 class TestWorkflowConnectorMethods:
@@ -213,6 +215,7 @@ class TestWorkflowConnectorMethods:
 		finally:
 			yaml_path.unlink(missing_ok=True)
 			layout_path.unlink(missing_ok=True)
+			shutil.rmtree(yaml_path.parent / '.versions' / yaml_path.stem, ignore_errors=True)
 
 	def test_workflow_page_exposes_method_picker(self, tmp_path, monkeypatch):
 		monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
@@ -269,6 +272,7 @@ class TestWorkflowTransitionDelays:
 		finally:
 			yaml_path.unlink(missing_ok=True)
 			layout_path.unlink(missing_ok=True)
+			shutil.rmtree(yaml_path.parent / '.versions' / yaml_path.stem, ignore_errors=True)
 
 
 class TestWorkflowConditions:
@@ -321,6 +325,7 @@ class TestWorkflowConditions:
 		finally:
 			yaml_path.unlink(missing_ok=True)
 			layout_path.unlink(missing_ok=True)
+			shutil.rmtree(yaml_path.parent / '.versions' / yaml_path.stem, ignore_errors=True)
 
 
 class TestWorkflowActiveWindows:
@@ -366,6 +371,7 @@ class TestWorkflowActiveWindows:
 		finally:
 			yaml_path.unlink(missing_ok=True)
 			layout_path.unlink(missing_ok=True)
+			shutil.rmtree(yaml_path.parent / '.versions' / yaml_path.stem, ignore_errors=True)
 
 
 class TestWorkflowRetryAndLoop:
@@ -412,6 +418,7 @@ class TestWorkflowRetryAndLoop:
 		finally:
 			yaml_path.unlink(missing_ok=True)
 			layout_path.unlink(missing_ok=True)
+			shutil.rmtree(yaml_path.parent / '.versions' / yaml_path.stem, ignore_errors=True)
 
 
 class TestWorkflowPageAndPins:

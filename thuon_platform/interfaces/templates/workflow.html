@@ -151,6 +151,9 @@
   <div class="wf-toolbar">
     <input type="text" id="wfName" value="my_workflow" placeholder="Workflow name" aria-label="Workflow name">
     <select id="wfLoad" aria-label="Load a saved pipeline"><option value="">Load pipeline…</option></select>
+    <select id="wfVersions" aria-label="Saved versions of the loaded pipeline" disabled><option value="">Versions…</option></select>
+    <button type="button" class="wf-btn" id="wfVersionDiff" disabled title="Diff selected version against the canvas">Diff</button>
+    <button type="button" class="wf-btn" id="wfVersionRollback" disabled title="Restore selected version as the live pipeline">Rollback</button>
     <button type="button" class="wf-btn" id="wfNew">New</button>
     <button type="button" class="wf-btn" id="wfSave">Save</button>
     <button type="button" class="wf-btn" id="wfDeleteSel" disabled>Delete selection</button>
@@ -217,6 +220,10 @@ let selectedEdge = -1;
 let wfInputs = {};
 let wfActiveWindow = '';
 let wfOnError = '';
+let wfWebhookEnabled = false;
+let wfWebhookSecret = '';
+let wfWebhookRespond = 'result';
+let wfDestinationsText = '';
 let nodeSeq = 0;
 const view = { x: 30, y: 20, z: 1 };
 const NODE_W = 248, PORT_Y = 64;
@@ -411,11 +418,27 @@ function renderInspector() {
       '<label for="wfOnError">On error, run pipeline (optional)</label>' +
       '<input type="text" id="wfOnError" class="mono" value="' + _esc(wfOnError || '') + '" placeholder="error_handler_pipeline">' +
       '<div class="insp-help">If a step fails (after retries, unless Continue-on-error), this pipeline runs with <code>failed_step</code>/<code>error</code> inputs, then the original error propagates.</div>' +
+      '<label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" id="wfWebhookEnabled"' + (wfWebhookEnabled ? ' checked' : '') + '> Webhook trigger (POST /api/webhooks/&lt;pipeline&gt;)</label>' +
+      '<label for="wfWebhookSecret">Webhook secret (optional)</label>' +
+      '<input type="text" id="wfWebhookSecret" class="mono" value="' + _esc(wfWebhookSecret || '') + '" placeholder="shared secret header value">' +
+      '<label for="wfWebhookRespond">Webhook response</label>' +
+      '<select id="wfWebhookRespond"><option value="result"' + (wfWebhookRespond === 'result' ? ' selected' : '') + '>result (sync, returns run output)</option><option value="immediate"' + (wfWebhookRespond === 'immediate' ? ' selected' : '') + '>immediate (202 ack, background run)</option></select>' +
+      '<label for="wfDestinations">Destinations after run (comma-separated URLs or file paths)</label>' +
+      '<input type="text" id="wfDestinations" class="mono" value="' + _esc(wfDestinationsText || '') + '" placeholder="https://hooks.example/x, ~/outbox/run.json">' +
+      '<div class="insp-help">http(s) entries are webhooks; anything else is a file path receiving the run payload as JSON. Destination failures are logged on the run, never fail it.</div>' +
       '<div class="insp-help">Reference outputs in a node\'s params with <code>{steps.&lt;label&gt;.&lt;key&gt;}</code> (e.g. <code>{steps.research.summary}</code>) or workflow inputs with <code>{input.&lt;name&gt;}</code>. Execution follows the connections.</div>';
     const _fw = document.getElementById('wfActiveWindow');
     if (_fw) _fw.addEventListener('input', () => { wfActiveWindow = _fw.value.trim(); });
     const _oe = document.getElementById('wfOnError');
     if (_oe) _oe.addEventListener('input', () => { wfOnError = _oe.value.trim(); });
+    const _wh = document.getElementById('wfWebhookEnabled');
+    if (_wh) _wh.addEventListener('change', () => { wfWebhookEnabled = _wh.checked; });
+    const _ws = document.getElementById('wfWebhookSecret');
+    if (_ws) _ws.addEventListener('input', () => { wfWebhookSecret = _ws.value; });
+    const _wr = document.getElementById('wfWebhookRespond');
+    if (_wr) _wr.addEventListener('change', () => { wfWebhookRespond = _wr.value; });
+    const _dest = document.getElementById('wfDestinations');
+    if (_dest) _dest.addEventListener('input', () => { wfDestinationsText = _dest.value; });
     const ta = document.getElementById('wfInputs');
     ta.addEventListener('input', () => {
       try { wfInputs = JSON.parse(ta.value || '{}'); ta.classList.remove('invalid'); document.getElementById('wfInputsErr').style.display = 'none'; }
@@ -747,6 +770,13 @@ function _downstreamIds(fromId) {
   }
   return keep;
 }
+function _collectTriggers() {
+  return wfWebhookEnabled ? [{ type: 'webhook', secret: wfWebhookSecret || '', respond: wfWebhookRespond || 'result' }] : [];
+}
+function _collectDestinations() {
+  return String(wfDestinationsText || '').split(',').map(s => s.trim()).filter(Boolean)
+    .map(s => /^https?:\/\//i.test(s) ? { type: 'webhook', url: s } : { type: 'file', path: s });
+}
 function collect(strict, fromId) {
   if (strict !== false) {
     const missingAll = [];
@@ -788,7 +818,7 @@ async function runWorkflow(dry, fromId) {
     try { pid = localStorage.getItem('thuon_project_id'); } catch (_) {}
     const r = await fetch('/api/workflow/run', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: document.getElementById('wfName').value, steps, edges: fromId ? edges.filter(e => steps.some(s => s.id === e.from) && steps.some(s => s.id === e.to)) : edges, inputs: wfInputs, active_window: wfActiveWindow || '', on_error_pipeline: wfOnError || '', _project_id: pid || '', dry_run: dry }),
+      body: JSON.stringify({ name: document.getElementById('wfName').value, steps, edges: fromId ? edges.filter(e => steps.some(s => s.id === e.from) && steps.some(s => s.id === e.to)) : edges, inputs: wfInputs, active_window: wfActiveWindow || '', on_error_pipeline: wfOnError || '', triggers: _collectTriggers(), destinations: _collectDestinations(), _project_id: pid || '', dry_run: dry }),
     });
     const d = await r.json();
     if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
@@ -868,7 +898,7 @@ async function saveWorkflow() {
     const r = await fetch('/api/workflow/save', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        name, steps, edges, active_window: wfActiveWindow || '', on_error_pipeline: wfOnError || '',
+        name, steps, edges, active_window: wfActiveWindow || '', on_error_pipeline: wfOnError || '', triggers: _collectTriggers(), destinations: _collectDestinations(),
         layout: {
           nodes: nodes.map(n => ({ id: n.id, label: n.label, x: n.x, y: n.y })),
           edges: edges.map(e => ({
@@ -883,6 +913,15 @@ async function saveWorkflow() {
     document.getElementById('wfName').value = d.name;
     wfActiveWindow = d.active_window || '';
     wfOnError = d.on_error_pipeline || '';
+    const _whEntry = (d.triggers || []).find(x => x && x.type === 'webhook');
+    const _whStep = (d.steps || []).find(s => s.capability === 'webhook_trigger' || s.trigger === 'webhook');
+    if (_whEntry) {
+      wfWebhookEnabled = true; wfWebhookSecret = _whEntry.secret || ''; wfWebhookRespond = _whEntry.respond || 'result';
+    } else if (_whStep) {
+      wfWebhookEnabled = true; wfWebhookSecret = (_whStep.params || {}).secret || ''; wfWebhookRespond = (_whStep.params || {}).respond || 'result';
+    } else { wfWebhookEnabled = false; wfWebhookSecret = ''; wfWebhookRespond = 'result'; }
+    wfDestinationsText = (d.destinations || []).map(x => x.type === 'webhook' ? x.url : x.path).join(', ');
+    populateVersions(d.name);
     showToast('Saved pipeline "' + d.name + '"', '✓');
     await loadWorkflowList();
   } catch (err) { showToast('Save failed: ' + err.message, '✗'); }
@@ -896,6 +935,61 @@ async function loadWorkflowList() {
       (d.workflows || []).map(w => '<option value="' + _esc(w) + '">' + _esc(w) + '</option>').join('');
   } catch (_) {}
 }
+async function populateVersions(name) {
+  const sel = document.getElementById('wfVersions');
+  const diffBtn = document.getElementById('wfVersionDiff');
+  const rollBtn = document.getElementById('wfVersionRollback');
+  if (!sel) return;
+  sel.innerHTML = '<option value="">Versions…</option>';
+  sel.disabled = true; diffBtn.disabled = true; rollBtn.disabled = true;
+  if (!name) return;
+  try {
+    const d = await (await fetch('/api/workflows/' + encodeURIComponent(name) + '/versions')).json();
+    (d.versions || []).forEach(v => {
+      const o = document.createElement('option');
+      o.value = v.version;
+      o.textContent = new Date(v.created_at * 1000).toLocaleString();
+      sel.appendChild(o);
+    });
+    const has = (d.versions || []).length > 0;
+    sel.disabled = !has; diffBtn.disabled = !has; rollBtn.disabled = !has;
+  } catch (e) {}
+}
+document.getElementById('wfVersionDiff')?.addEventListener('click', async () => {
+  const slug = document.getElementById('wfName').value.trim();
+  const ver = document.getElementById('wfVersions').value;
+  if (!slug || !ver) { showToast('Load a pipeline and pick a version first', '✗'); return; }
+  try {
+    const vd = await (await fetch('/api/workflows/' + encodeURIComponent(slug) + '/versions/' + encodeURIComponent(ver))).json();
+    const cur = {};
+    collect(false).forEach(s => { cur[slugify(s.label)] = s; });
+    const old = {};
+    (vd.steps || []).forEach(s => { old[s.name] = s; });
+    const added = Object.keys(old).filter(k => !(k in cur));
+    const removed = Object.keys(cur).filter(k => !(k in old));
+    const changed = Object.keys(old).filter(k => k in cur && JSON.stringify(old[k].params || {}) !== JSON.stringify(cur[k].params || {}));
+    const panel = document.getElementById('resultsPanel');
+    const body = document.getElementById('resultsBody');
+    panel.style.display = '';
+    body.innerHTML = '<h4 style="margin-bottom:6px">Version diff — ' + _esc(slug) + ' @ ' + _esc(ver) + '</h4>' +
+      '<p style="font-size:12.5px">In version, not on canvas: <strong>' + _esc(added.join(', ') || '—') + '</strong></p>' +
+      '<p style="font-size:12.5px">On canvas, not in version: <strong>' + _esc(removed.join(', ') || '—') + '</strong></p>' +
+      '<p style="font-size:12.5px">Changed params: <strong>' + _esc(changed.join(', ') || '—') + '</strong></p>';
+  } catch (e) { showToast('Diff failed: ' + e.message, '✗'); }
+});
+document.getElementById('wfVersionRollback')?.addEventListener('click', async () => {
+  const slug = document.getElementById('wfName').value.trim();
+  const ver = document.getElementById('wfVersions').value;
+  if (!slug || !ver) { showToast('Load a pipeline and pick a version first', '✗'); return; }
+  if (!confirm('Roll back "' + slug + '" to version ' + ver + '? Current state is snapshotted first.')) return;
+  try {
+    const r = await fetch('/api/workflows/' + encodeURIComponent(slug) + '/rollback/' + encodeURIComponent(ver), { method: 'POST' });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
+    showToast('Rolled back to version ' + ver, '✓');
+    loadNamedWorkflow(slug);
+  } catch (e) { showToast('Rollback failed: ' + e.message, '✗'); }
+});
 async function loadNamedWorkflow(name) {
   if (!name) return;
   try {
@@ -936,7 +1030,7 @@ async function loadNamedWorkflow(name) {
 document.getElementById('wfLoad').addEventListener('change', e => loadNamedWorkflow(e.target.value));
 
 document.getElementById('wfNew').addEventListener('click', () => {
-  nodes = []; edges = []; selectedNode = null; selectedEdge = -1; wfInputs = {}; wfActiveWindow = ''; wfOnError = '';
+  nodes = []; edges = []; selectedNode = null; selectedEdge = -1; wfInputs = {}; wfActiveWindow = ''; wfOnError = ''; wfWebhookEnabled = false; wfWebhookSecret = ''; wfWebhookRespond = 'result'; wfDestinationsText = '';
   document.getElementById('wfName').value = 'my_workflow';
   document.getElementById('resultsPanel').style.display = 'none';
   renderNodes(); renderInspector(); fitView();

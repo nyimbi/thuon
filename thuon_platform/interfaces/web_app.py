@@ -1215,6 +1215,8 @@ CAPABILITY_REGISTRY = {
 			{'name': 'message', 'type': 'str', 'required': False, 'default': '', 'description': 'Shown to the approver'},
 			{'name': 'timeout_s', 'type': 'int', 'required': False, 'default': 0, 'description': 'Seconds to wait (0 = indefinitely, max 7 days)'},
 			{'name': 'on_timeout', 'type': 'str', 'required': False, 'default': 'reject', 'description': 'reject|approve'},
+			{'name': 'approvers', 'type': 'str', 'required': False, 'default': '', 'description': 'Comma-separated approver names for multi-approval'},
+			{'name': 'policy', 'type': 'str', 'required': False, 'default': 'single', 'description': 'single|sequential|parallel|first_response'},
 		],
 		'deps': [],
 		'module': 'capabilities.flow_control',
@@ -1230,6 +1232,46 @@ CAPABILITY_REGISTRY = {
 		'deps': [],
 		'module': 'capabilities.sub_workflow',
 		'class': 'SubWorkflowCap',
+	},
+
+	'poll_source': {
+		'description': 'Polling source node: GET a URL and report whether the payload changed (sha256 vs last_hash). Pair with a schedule; prefer webhook triggers where the source offers push.',
+		'method': 'poll',
+		'params': [
+			{'name': 'url', 'type': 'str', 'required': True, 'default': '', 'description': 'URL to poll'},
+			{'name': 'headers', 'type': 'str', 'required': False, 'default': '{}', 'description': 'JSON object of headers'},
+			{'name': 'last_hash', 'type': 'str', 'required': False, 'default': '', 'description': 'Previous poll hash (from an earlier poll_source result)'},
+			{'name': 'timeout_s', 'type': 'int', 'required': False, 'default': 30, 'description': 'Timeout seconds (1-300)'},
+		],
+		'deps': [],
+		'module': 'capabilities.core_nodes',
+		'class': 'PollSourceCap',
+	},
+	'transform': {
+		'description': 'Utility transforms (Zapier Formatter-style): text ops (trim/upper/lower/split/join/replace/extract), date ops (format/add_days/weekday/epoch), list ops (sort/reverse/unique/pluck/filter_eq/take).',
+		'method': 'text',
+		'params': [
+			{'name': 'value', 'type': 'str', 'required': False, 'default': '', 'description': 'Input value (or {steps.x.<key>})'},
+			{'name': 'op', 'type': 'str', 'required': False, 'default': 'trim', 'description': 'Operation for the chosen method'},
+			{'name': 'pattern', 'type': 'str', 'required': False, 'default': '', 'description': 'Regex (extract), strftime format (dates), or key-field value (filter_eq/take count)'},
+			{'name': 'replacement', 'type': 'str', 'required': False, 'default': '', 'description': 'Replacement text for replace'},
+			{'name': 'sep', 'type': 'str', 'required': False, 'default': ',', 'description': 'Separator for split/join'},
+		],
+		'deps': [],
+		'module': 'capabilities.core_nodes',
+		'class': 'TransformCap',
+	},
+	'data_table': {
+		'description': 'Flow-native data tables: named key->JSON tables in SQLite for lookups, dedupe markers and counters between runs.',
+		'method': 'put',
+		'params': [
+			{'name': 'table', 'type': 'str', 'required': True, 'default': '', 'description': 'Table name (letters/digits/underscore)'},
+			{'name': 'key', 'type': 'str', 'required': True, 'default': '', 'description': 'Row key'},
+			{'name': 'data', 'type': 'str', 'required': False, 'default': '', 'description': 'JSON value to store'},
+		],
+		'deps': [],
+		'module': 'capabilities.data_table',
+		'class': 'DataTableCap',
 	},
 	'google_workspace': {
 		'description': 'Two-way Google Workspace connector: Gmail list/get/send/modify/trash and Google Calendar list/create/update/delete via env OAuth (THUON_GOOGLE_CLIENT_ID/SECRET/REFRESH_TOKEN). Quota-aware (429 + Retry-After surfaced).',
@@ -1844,6 +1886,9 @@ _CATEGORY_MAP = {
 	'wait_node':          'dev',
 	'human_approval':     'dev',
 	'sub_workflow':       'dev',
+	'poll_source':        'dev',
+	'transform':          'dev',
+	'data_table':         'dev',
 	'singer_tap':         'data',
 	'calculator':         'analytics',
 	'chart_generator':    'analytics',
@@ -4337,7 +4382,7 @@ def create_app() -> Flask:
 	# as selectable node operations (connectors act through methods:
 	# reads feed steps, writes consume them). Params are derived from the
 	# live signatures so the builder form can never drift from the code.
-	_BUILDER_METHOD_CAPS = {'google_workspace', 'microsoft_graph', 'slack_api', 'zoom_meetings', 'singer_tap', 'webhook_trigger', 'http_request', 'code_node', 'loop_items', 'merge_items', 'wait_node', 'human_approval', 'sub_workflow'}
+	_BUILDER_METHOD_CAPS = {'google_workspace', 'microsoft_graph', 'slack_api', 'zoom_meetings', 'singer_tap', 'webhook_trigger', 'http_request', 'code_node', 'loop_items', 'merge_items', 'wait_node', 'human_approval', 'sub_workflow', 'poll_source', 'transform', 'data_table'}
 
 	def _capability_methods(cap: str) -> dict:
 		import importlib as _il
@@ -4374,6 +4419,38 @@ def create_app() -> Flask:
 			out[mname] = params
 		return out
 
+	def _clean_triggers(raw) -> list:
+		"""Sanitize a pipeline triggers list (webhook/schedule entries)."""
+		out: list = []
+		if not isinstance(raw, list):
+			return out
+		for entry in raw:
+			if not isinstance(entry, dict):
+				continue
+			typ = str(entry.get('type') or '')
+			if typ == 'webhook':
+				respond = str(entry.get('respond') or 'result')
+				out.append({'type': 'webhook', 'secret': str(entry.get('secret') or '')[:200],
+				            'respond': respond if respond in ('result', 'immediate') else 'result'})
+			elif typ == 'schedule':
+				out.append({'type': 'schedule', 'spec': str(entry.get('spec') or entry.get('schedule') or '')[:200]})
+		return out
+
+	def _clean_destinations(raw) -> list:
+		"""Sanitize post-run destinations: [{type: webhook, url} | {type: file, path}]."""
+		out: list = []
+		if not isinstance(raw, list):
+			return out
+		for entry in raw:
+			if not isinstance(entry, dict):
+				continue
+			typ = str(entry.get('type') or '')
+			if typ == 'webhook' and str(entry.get('url') or '').strip():
+				out.append({'type': 'webhook', 'url': str(entry.get('url')).strip()[:2000]})
+			elif typ == 'file' and str(entry.get('path') or '').strip():
+				out.append({'type': 'file', 'path': str(entry.get('path')).strip()[:2000]})
+		return out
+
 	def _workflow_ordered_steps(body: dict):
 		"""Validate builder steps and topologically order them by edges.
 
@@ -4387,6 +4464,8 @@ def create_app() -> Flask:
 				return 0.0
 
 		flow_window = str(body.get('active_window') or '').strip()
+		triggers = _clean_triggers(body.get('triggers'))
+		destinations = _clean_destinations(body.get('destinations'))
 		on_error_pipeline = re.sub(r'[^A-Za-z0-9_.-]', '', str(body.get('on_error_pipeline') or '')).strip()
 		if flow_window:
 			try:
@@ -4488,58 +4567,149 @@ def create_app() -> Flask:
 				remaining.remove(s)
 		return ordered, None
 
+	def _load_pipeline_spec(name: str):
+		"""(spec, slug) for a saved pipeline by name, or (None, slug)."""
+		import yaml as _yaml
+
+		base = str(name or '').replace('\\', '/').split('/')[-1]
+		d = os.path.join(os.path.dirname(__file__), '..', 'data', 'pipelines')
+		for ext in ('.yaml', '.yml'):
+			path = os.path.join(d, base + ext)
+			if os.path.exists(path):
+				with open(path) as f:
+					return _yaml.safe_load(f), base
+		return None, base
+
+	def _webhook_trigger_params(spec: dict) -> dict | None:
+		"""Trigger params from a step-form or top-level-form webhook trigger."""
+		for s in spec.get('steps') or []:
+			if isinstance(s, dict) and (s.get('trigger') == 'webhook' or s.get('capability') == 'webhook_trigger'):
+				return s.get('params') or {}
+		for entry in spec.get('triggers') or []:
+			if isinstance(entry, dict) and entry.get('type') == 'webhook':
+				return entry
+		return None
+
 	@app.route('/api/webhooks/<pipeline_name>', methods=['POST'])
 	def pipeline_webhook(pipeline_name: str):
 		"""Run a pipeline from an authenticated webhook POST.
 
-		The pipeline must contain a webhook trigger step
-		(`trigger: webhook` or capability `webhook_trigger`); the JSON
-		body becomes the workflow inputs. Trigger params: `secret`
-		(requires X-Thuon-Webhook-Secret header), `respond: result`
-		(sync, returns run output) or `immediate` (202 ack, runs in a
-		background thread).
+		The pipeline must declare a webhook trigger (step-form
+		(`trigger: webhook` / capability `webhook_trigger`) or top-level
+		`triggers: [{type: webhook, ...}]`); the JSON body becomes the
+		workflow inputs and is captured for replay. Trigger params:
+		`secret` (requires X-Thuon-Webhook-Secret header),
+		`respond: result` (sync, returns run output) or `immediate`
+		(202 ack, runs in a background thread).
 		"""
 		import threading as _threading
 
-		import yaml as _yaml
-
-		name = str(pipeline_name or '').replace('\\', '/').split('/')[-1]
-		pipelines_dir = os.path.join(os.path.dirname(__file__), '..', 'data', 'pipelines')
-		spec = None
-		for ext in ('.yaml', '.yml'):
-			path = os.path.join(pipelines_dir, name + ext)
-			if os.path.exists(path):
-				with open(path) as f:
-					spec = _yaml.safe_load(f)
-				break
+		spec, slug = _load_pipeline_spec(pipeline_name)
 		if not spec:
-			return jsonify({'error': f'pipeline {name!r} not found'}), 404
-		trigger_step = None
-		for s in spec.get('steps') or []:
-			if isinstance(s, dict) and (s.get('trigger') == 'webhook' or s.get('capability') == 'webhook_trigger'):
-				trigger_step = s
-				break
-		if trigger_step is None:
-			return jsonify({'error': f'pipeline {name!r} has no webhook trigger step'}), 400
-		tparams = trigger_step.get('params') or {}
+			return jsonify({'error': f'pipeline {slug!r} not found'}), 404
+		tparams = _webhook_trigger_params(spec)
+		if tparams is None:
+			return jsonify({'error': f'pipeline {slug!r} has no webhook trigger'}), 400
 		secret = str(tparams.get('secret') or '')
 		if secret and not hmac.compare_digest(request.headers.get('X-Thuon-Webhook-Secret', ''), secret):
 			return jsonify({'error': 'invalid webhook secret'}), 401
 		body = request.get_json(force=True, silent=True)
 		inputs = body if isinstance(body, dict) else {'body': body if body is not None else request.get_data(as_text=True)}
+		from core.webhook_events import get_webhook_event_store
+
+		event_id = get_webhook_event_store().record(slug, inputs, bool(secret))
 		runner = _make_pipeline_runner()
 		if str(tparams.get('respond') or 'result') == 'immediate':
 			_threading.Thread(target=lambda: runner.run(spec, inputs), daemon=True).start()
-			return jsonify({'received': True, 'pipeline': name}), 202
+			return jsonify({'received': True, 'pipeline': slug, 'event_id': event_id}), 202
 		result = runner.run(spec, inputs)
 		data = result.to_dict() if hasattr(result, 'to_dict') else result
+		if isinstance(data, dict):
+			data['webhook_event_id'] = event_id
 		return jsonify(data if isinstance(data, dict) else {'result': data})
+
+	@app.route('/api/webhooks/<pipeline_name>/replay/<event_id>', methods=['POST'])
+	def pipeline_webhook_replay(pipeline_name: str, event_id: str):
+		"""Re-execute a pipeline with a previously captured webhook payload."""
+		spec, slug = _load_pipeline_spec(pipeline_name)
+		if not spec:
+			return jsonify({'error': f'pipeline {slug!r} not found'}), 404
+		if _webhook_trigger_params(spec) is None:
+			return jsonify({'error': f'pipeline {slug!r} has no webhook trigger'}), 400
+		from core.webhook_events import get_webhook_event_store
+
+		event = get_webhook_event_store().get(event_id)
+		if event is None or event.get('pipeline') != slug:
+			return jsonify({'error': f'unknown webhook event {event_id!r} for {slug!r}'}), 404
+		result = _make_pipeline_runner().run(spec, event.get('payload') or {})
+		data = result.to_dict() if hasattr(result, 'to_dict') else result
+		if isinstance(data, dict):
+			data['replayed_from'] = event_id
+		return jsonify(data if isinstance(data, dict) else {'result': data})
+
+	def _run_detail_data(run_id: str) -> dict | None:
+		from core.pipeline_checkpoint_store import get_checkpoint_store
+
+		store = get_checkpoint_store()
+		run = store.get_run(run_id)
+		if run is None:
+			return None
+		steps = []
+		for sname, row in (store.get_step_results(run_id) or {}).items():
+			steps.append({'step_name': sname, 'capability': row.get('cap_name'),
+			              'elapsed': row.get('elapsed'), 'completed_at': row.get('completed_at'),
+			              'result': row.get('result')})
+		steps.sort(key=lambda s: s.get('completed_at') or 0)
+		return {'run_id': run_id, 'pipeline': run.get('pipeline_name'), 'status': run.get('status'),
+		        'current_step': run.get('current_step'), 'error': run.get('error'),
+		        'started_at': run.get('started_at'), 'updated_at': run.get('updated_at'),
+		        'inputs': run.get('inputs') or {}, 'steps': steps}
+
+	@app.route('/api/pipeline-runs/<run_id>', methods=['GET'])
+	def pipeline_run_detail(run_id: str):
+		detail = _run_detail_data(run_id)
+		if detail is None:
+			return jsonify({'error': f'unknown run {run_id!r}'}), 404
+		return jsonify(detail)
+
+	@app.route('/pipelines/runs/<run_id>')
+	def pipeline_run_inspector(run_id: str):
+		return render_template('run_inspector.html', detail=_run_detail_data(run_id))
+
+	@app.route('/api/pipeline-runs/<run_id>/retry-from/<step_name>', methods=['POST'])
+	def pipeline_run_retry_from(run_id: str, step_name: str):
+		"""Re-run a checkpointed pipeline from a chosen step; earlier steps
+		replay from checkpoint without re-executing."""
+		from core.pipeline_checkpoint_store import get_checkpoint_store
+
+		store = get_checkpoint_store()
+		run = store.get_run(run_id)
+		if run is None:
+			return jsonify({'error': f'unknown run {run_id!r}'}), 404
+		step_name = str(step_name or '')
+		spec = run.get('spec')
+		if not isinstance(spec, dict) or not spec.get('steps'):
+			return jsonify({'error': 'run has no stored spec to retry from'}), 400
+		names = [(s.get('name') or s.get('capability')) for s in spec['steps'] if isinstance(s, dict)]
+		if step_name not in names:
+			return jsonify({'error': f'unknown step {step_name!r} (steps: {", ".join(str(n) for n in names)})'}), 400
+		result = _make_pipeline_runner().run(spec, run.get('inputs') or {}, run_id=run_id, resume_from_step=step_name)
+		data = result.to_dict() if hasattr(result, 'to_dict') else result
+		return jsonify(data if isinstance(data, dict) else {'result': data})
+
+	@app.route('/approvals')
+	def approvals_page():
+		from core.approvals import get_approval_store
+
+		store = get_approval_store()
+		return render_template('approvals.html', pending=store.pending(), recent=store.recent(limit=20))
 
 	@app.route('/api/approvals', methods=['GET'])
 	def approvals_list():
 		from core.approvals import get_approval_store
 
-		return jsonify({'pending': get_approval_store().pending()})
+		store = get_approval_store()
+		return jsonify({'pending': store.pending(), 'recent': store.recent(limit=20)})
 
 	@app.route('/api/approvals/<approval_id>/decision', methods=['POST'])
 	def approval_decide(approval_id: str):
@@ -4561,6 +4731,8 @@ def create_app() -> Flask:
 		dry_run = bool(body.pop('dry_run', False) or body.pop('dry', False))
 		ordered, error = _workflow_ordered_steps(body)
 		flow_window = str(body.get('active_window') or '').strip()
+		triggers = _clean_triggers(body.get('triggers'))
+		destinations = _clean_destinations(body.get('destinations'))
 		on_error_pipeline = re.sub(r'[^A-Za-z0-9_.-]', '', str(body.get('on_error_pipeline') or '')).strip()
 		if error:
 			return jsonify({'error': error}), 400
@@ -4605,6 +4777,8 @@ def create_app() -> Flask:
 			'description': 'Built in the Thuon visual workflow IDE',
 			**({'active_window': flow_window} if flow_window else {}),
 			**({'on_error_pipeline': on_error_pipeline} if on_error_pipeline else {}),
+			**({'triggers': triggers} if triggers else {}),
+			**({'destinations': destinations} if destinations else {}),
 			'steps': [{'name': s['name'], 'capability': s['capability'], **({'method': s['method']} if s.get('method') else {}), **({'delay_before_s': s['delay_before_s']} if s.get('delay_before_s') else {}), **({'when': s['when']} if s.get('when') else {}), **({'on_false': s['on_false']} if s.get('when') and s.get('on_false') != 'skip' else {}), **({'active_window': s['active_window']} if s.get('active_window') else {}), **({'retry': s['retry']} if s.get('retry') and (s['retry'].get('max_attempts', 1) > 1 or s['retry'].get('delay_s') or s['retry'].get('backoff') != 'fixed') else {}), **({'continue_on_error': True} if s.get('continue_on_error') else {}), **({'for_each': s['for_each']} if s.get('for_each') else {}), 'params': s['params']} for s in ordered],
 		}
 		inputs = body.get('inputs') if isinstance(body.get('inputs'), dict) else {}
@@ -4641,6 +4815,8 @@ def create_app() -> Flask:
 		body = request.get_json(force=True, silent=True) or {}
 		ordered, error = _workflow_ordered_steps(body)
 		flow_window = str(body.get('active_window') or '').strip()
+		triggers = _clean_triggers(body.get('triggers'))
+		destinations = _clean_destinations(body.get('destinations'))
 		on_error_pipeline = re.sub(r'[^A-Za-z0-9_.-]', '', str(body.get('on_error_pipeline') or '')).strip()
 		if error:
 			return jsonify({'error': error}), 400
@@ -4652,6 +4828,8 @@ def create_app() -> Flask:
 			'description': 'Built in the Thuon visual workflow IDE',
 			**({'active_window': flow_window} if flow_window else {}),
 			**({'on_error_pipeline': on_error_pipeline} if on_error_pipeline else {}),
+			**({'triggers': triggers} if triggers else {}),
+			**({'destinations': destinations} if destinations else {}),
 			'steps': [{'name': s['name'], 'capability': s['capability'], **({'method': s['method']} if s.get('method') else {}), **({'delay_before_s': s['delay_before_s']} if s.get('delay_before_s') else {}), **({'when': s['when']} if s.get('when') else {}), **({'on_false': s['on_false']} if s.get('when') and s.get('on_false') != 'skip' else {}), **({'active_window': s['active_window']} if s.get('active_window') else {}), **({'retry': s['retry']} if s.get('retry') and (s['retry'].get('max_attempts', 1) > 1 or s['retry'].get('delay_s') or s['retry'].get('backoff') != 'fixed') else {}), **({'continue_on_error': True} if s.get('continue_on_error') else {}), **({'for_each': s['for_each']} if s.get('for_each') else {}), 'params': s['params']} for s in ordered],
 		}
 		path = os.path.join(pipelines_dir, slug + '.yaml')
@@ -4661,7 +4839,78 @@ def create_app() -> Flask:
 		if isinstance(layout, dict):
 			with open(os.path.join(pipelines_dir, slug + '.builder.json'), 'w') as f:
 				json.dump(layout, f)
+		_snapshot_workflow(slug)
 		return jsonify({'name': slug, 'path': path}), 201
+
+	def _snapshot_workflow(slug: str) -> str | None:
+		"""Copy the live YAML (+layout) into .versions/<slug>/<ms>.yaml."""
+		import shutil as _shutil
+
+		pipelines_dir = os.path.join(os.path.dirname(__file__), '..', 'data', 'pipelines')
+		src = os.path.join(pipelines_dir, slug + '.yaml')
+		if not os.path.exists(src):
+			return None
+		ver = str(int(time.time() * 1000))
+		dest_dir = os.path.join(pipelines_dir, '.versions', slug)
+		os.makedirs(dest_dir, exist_ok=True)
+		_shutil.copyfile(src, os.path.join(dest_dir, ver + '.yaml'))
+		layout_src = os.path.join(pipelines_dir, slug + '.builder.json')
+		if os.path.exists(layout_src):
+			_shutil.copyfile(layout_src, os.path.join(dest_dir, ver + '.builder.json'))
+		return ver
+
+	@app.route('/api/workflows/<slug>/versions', methods=['GET'])
+	def workflow_versions(slug: str):
+		slug = re.sub(r'[^a-z0-9-]+', '-', str(slug).lower()).strip('-')
+		d = os.path.join(os.path.dirname(__file__), '..', 'data', 'pipelines', '.versions', slug)
+		versions = []
+		if os.path.isdir(d):
+			for fname in sorted(os.listdir(d), reverse=True):
+				if fname.endswith('.yaml'):
+					ver = fname[:-len('.yaml')]
+					if ver.isdigit():
+						versions.append({'version': ver, 'created_at': int(ver) / 1000.0})
+		return jsonify({'name': slug, 'versions': versions})
+
+	@app.route('/api/workflows/<slug>/versions/<version>', methods=['GET'])
+	def workflow_version_get(slug: str, version: str):
+		import yaml as _yaml
+
+		slug = re.sub(r'[^a-z0-9-]+', '-', str(slug).lower()).strip('-')
+		version = str(version or '')
+		if not version.isdigit():
+			return jsonify({'error': 'invalid version'}), 400
+		path = os.path.join(os.path.dirname(__file__), '..', 'data', 'pipelines', '.versions', slug, version + '.yaml')
+		if not os.path.exists(path):
+			return jsonify({'error': 'version not found'}), 404
+		with open(path) as f:
+			spec = _yaml.safe_load(f) or {}
+		return jsonify({'name': slug, 'version': version, 'steps': spec.get('steps') or [],
+		                'triggers': spec.get('triggers') or [],
+		                'active_window': spec.get('active_window') or '',
+		                'on_error_pipeline': spec.get('on_error_pipeline') or ''})
+
+	@app.route('/api/workflows/<slug>/rollback/<version>', methods=['POST'])
+	def workflow_rollback(slug: str, version: str):
+		import shutil as _shutil
+
+		slug = re.sub(r'[^a-z0-9-]+', '-', str(slug).lower()).strip('-')
+		version = str(version or '')
+		if not version.isdigit():
+			return jsonify({'error': 'invalid version'}), 400
+		base = os.path.join(os.path.dirname(__file__), '..', 'data', 'pipelines')
+		snap = os.path.join(base, '.versions', slug, version + '.yaml')
+		if not os.path.exists(snap):
+			return jsonify({'error': 'version not found'}), 404
+		_snapshot_workflow(slug)  # preserve pre-rollback state first
+		_shutil.copyfile(snap, os.path.join(base, slug + '.yaml'))
+		snap_layout = os.path.join(base, '.versions', slug, version + '.builder.json')
+		live_layout = os.path.join(base, slug + '.builder.json')
+		if os.path.exists(snap_layout):
+			_shutil.copyfile(snap_layout, live_layout)
+		elif os.path.exists(live_layout):
+			os.remove(live_layout)
+		return jsonify({'name': slug, 'rolled_back_to': version})
 
 	@app.route('/api/workflow/<name>', methods=['GET'])
 	def workflow_load(name):
@@ -4683,7 +4932,9 @@ def create_app() -> Flask:
 				layout = None
 		return jsonify({'name': slug, 'steps': spec.get('steps') or [], 'layout': layout,
 		               'active_window': spec.get('active_window') or '',
-		               'on_error_pipeline': spec.get('on_error_pipeline') or ''})
+		               'on_error_pipeline': spec.get('on_error_pipeline') or '',
+		               'triggers': spec.get('triggers') or [],
+		               'destinations': spec.get('destinations') or []})
 
 	@app.route('/api/workflows', methods=['GET'])
 	def workflows_list():

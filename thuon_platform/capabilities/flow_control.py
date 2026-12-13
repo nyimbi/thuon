@@ -34,16 +34,33 @@ class HumanApprovalCap:
 		self.ai_engine = ai_engine
 		self.search_engine = search_engine
 
-	def request(self, message: str = '', timeout_s: int = 0, on_timeout: str = 'reject') -> dict:
-		"""Pause until a human approves/rejects at /api/approvals.
+	def request(self, message: str = '', timeout_s: int = 0, on_timeout: str = 'reject',
+	            approvers: str = '', policy: str = 'single') -> dict:
+		"""Pause until a human approves/rejects at /approvals.
 
 		timeout_s=0 waits indefinitely; on timeout the outcome follows
-		on_timeout ('approve'|'reject')."""
-		outcome = get_approval_store().request(
-			message or 'Approval required to continue',
-			timeout_s=float(clamp(timeout_s, 0, 7 * 86400, default=0)),
-		)
-		if outcome.get('timed_out'):
-			outcome['approved'] = str(on_timeout or 'reject').lower() == 'approve'
-			outcome['on_timeout'] = str(on_timeout or 'reject')
-		return outcome
+		on_timeout ('approve'|'reject'). With approvers (JSON list or
+		comma-separated names) + policy (sequential|parallel|
+		first_response) this becomes a multi-approver request."""
+		import json as _json
+
+		names: list[str] = []
+		raw = str(approvers or '').strip()
+		if raw:
+			try:
+				parsed = _json.loads(raw)
+				names = [str(x).strip() for x in parsed if str(x).strip()] if isinstance(parsed, list) else [raw]
+			except Exception:
+				names = [x.strip() for x in raw.split(',') if x.strip()]
+		timeout = float(clamp(timeout_s, 0, 7 * 86400, default=0))
+		store = get_approval_store()
+		if not names:
+			outcome = store.request(message or 'Approval required to continue',
+			                        timeout_s=timeout, on_timeout=on_timeout)
+			if outcome.get('timed_out'):
+				outcome['approved'] = str(on_timeout or 'reject').lower() == 'approve'
+				outcome['on_timeout'] = str(on_timeout or 'reject')
+			return outcome
+		items = [{'approver': n, 'message': (f'{message} ({n})' if message else f'Approval requested: {n}')} for n in names]
+		return store.request_many(items, policy=str(policy or 'sequential').lower(),
+		                          timeout_s=timeout, on_timeout=on_timeout)

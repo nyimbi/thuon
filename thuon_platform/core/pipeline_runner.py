@@ -308,6 +308,7 @@ class PipelineRunner:
 		pipeline: str | dict,
 		inputs: dict | None = None,
 		run_id: str | None = None,
+		resume_from_step: str | None = None,
 	) -> Any:
 		"""
 		Run a pipeline with step-level checkpointing.
@@ -348,6 +349,13 @@ class PipelineRunner:
 		else:
 			step_results = {}
 			resume_from = None
+
+		if resume_from_step and resume_data:
+			_order = [(s.get('name') or s.get('capability')) for s in (spec.get('steps') or [])]
+			if resume_from_step in _order:
+				_cut = _order.index(resume_from_step)
+				step_results = {k: v for k, v in step_results.items() if k in _order[:_cut]}
+				resume_from = resume_from_step
 
 		last_result = None
 		stopped_at = None
@@ -575,6 +583,29 @@ class PipelineRunner:
 			if isinstance(raw, dict):
 				for k, v in raw.items():
 					payload.setdefault(k, v)
+		# Post-run destinations (webhook/file): failures are logged on
+		# the run, never fail the pipeline itself.
+		for _dest in spec.get('destinations') or []:
+			if not isinstance(_dest, dict):
+				continue
+			try:
+				if _dest.get('type') == 'webhook' and _dest.get('url'):
+					import requests as _requests
+
+					_r = _requests.post(str(_dest['url']), json=payload, timeout=10)
+					logger.info('Pipeline %s destination webhook -> %s', pipeline_name, _r.status_code)
+				elif _dest.get('type') == 'file' and _dest.get('path'):
+					import json as _json
+					from pathlib import Path as _Path
+
+					_dest_path = _Path(str(_dest['path'])).expanduser()
+					_dest_path.parent.mkdir(parents=True, exist_ok=True)
+					with open(_dest_path, 'a', encoding='utf-8') as _f:
+						_f.write(_json.dumps(payload, default=str) + '\n')
+					logger.info('Pipeline %s destination file appended: %s', pipeline_name, _dest_path)
+			except Exception as _dest_exc:
+				logger.error('Pipeline %s destination failed: %s', pipeline_name, _dest_exc)
+
 		return ThuonResult(payload, capability_name=f'pipeline:{pipeline_name}')
 
 	def run_dynamic(

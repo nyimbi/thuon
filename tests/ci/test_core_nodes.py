@@ -16,6 +16,15 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..', 'thuon_pl
 PIPELINES_DIR = Path(__file__).resolve().parents[2] / 'thuon_platform' / 'data' / 'pipelines'
 
 
+@pytest.fixture(autouse=True)
+def _isolated_stores(tmp_path, monkeypatch):
+	"""Approvals/webhook-event stores are SQLite-backed now; keep each
+	test on its own file so pending rows never leak between tests."""
+	monkeypatch.setenv('THUON_APPROVALS_DB', str(tmp_path / 'approvals.db'))
+	monkeypatch.setenv('THUON_WEBHOOK_EVENTS_DB', str(tmp_path / 'webhook_events.db'))
+	monkeypatch.setenv('THUON_DATA_TABLES_DB', str(tmp_path / 'data_tables.db'))
+
+
 class _Resp:
 	def __init__(self, status_code=200, text='{"a": 1}', headers=None):
 		self.status_code = status_code

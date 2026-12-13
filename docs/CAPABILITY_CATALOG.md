@@ -1,8 +1,8 @@
 # Thuon Platform — Capability Catalog
 
-126 capabilities across 9 business categories (plus the skills meta-tools). This
+129 capabilities across 9 business categories (plus the skills meta-tools). This
 catalog gives every capability a full entry: the 36 core business capabilities
-are documented inline by category, and the remaining 90 appear under
+are documented inline by category, and the remaining 93 appear under
 [Additional capabilities](#additional-capabilities) at the end.
 `CAPABILITY_REGISTRY` in `thuon_platform/interfaces/web_app.py` is the source of
 truth for both the web UI and the pipeline runner.
@@ -1958,6 +1958,23 @@ curl -X POST http://localhost:5000/api/daily_brief \
 
 ---
 
+### `data_table`
+
+Flow-native data tables: named key->JSON tables in SQLite for lookups, dedupe markers and counters between runs.
+
+**Dependencies:** none
+
+**Parameters (put):**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `table` | str | yes | `` | Table name (letters/digits/underscore) |
+| `key` | str | yes | `` | Row key |
+| `data` | str | no | `` | JSON value to store |
+| `limit` | int | no | `100` | List limit (for list method) |
+
+**Output schema:** structured dict result (see capability method); connector caps expose further methods in the Workflow Builder method picker.
+
 ### `deployment_runner`
 
 Deploys to a remote host over SSH: `git pull --ff-only` in a repo, run a deploy script, and `systemctl reload-or-restart` services, stopping at the first failed step. Each step records its exit code, stdout, stderr, and success; the AI engine summarizes the outcome. Defaults to `dry_run=True`, which returns planned commands without touching the server.
@@ -2896,6 +2913,23 @@ curl -X POST http://localhost:5000/api/pipeline_planner \
 
 
 ---
+
+### `poll_source`
+
+Polling source node: GET a URL and report whether the payload changed (sha256 vs last_hash). Pair with a schedule; prefer webhook triggers where the source offers push.
+
+**Dependencies:** none
+
+**Parameters (poll):**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `url` | str | yes | `` | URL to poll |
+| `headers` | str | no | `{}` | JSON object of headers |
+| `last_hash` | str | no | `` | Previous poll hash (from an earlier poll_source result) |
+| `timeout_s` | int | no | `30` | Timeout seconds (1-300) |
+
+**Output schema:** structured dict result (see capability method); connector caps expose further methods in the Workflow Builder method picker.
 
 ### `postgres_operator`
 
@@ -3958,6 +3992,26 @@ Run another saved pipeline as a single step (inputs as JSON object). Nesting up 
 |---|---|---|---|---|
 | `pipeline` | str | yes | `` | Saved pipeline name (data/pipelines/<name>.yaml) |
 | `inputs` | str | no | `` | JSON object of workflow inputs for the sub-pipeline |
+
+**Output schema:** structured dict result (see capability method); connector caps expose further methods in the Workflow Builder method picker.
+
+### `transform`
+
+Utility transforms (Zapier Formatter-style): text ops (trim/upper/lower/split/join/replace/extract), date ops (format/add_days/weekday/epoch), list ops (sort/reverse/unique/pluck/filter_eq/take).
+
+**Dependencies:** none
+
+**Parameters (text):**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `value` | str | no | `` | Input value (or {steps.x.<key>}) |
+| `op` | str | no | `trim` | Operation for the chosen method |
+| `pattern` | str | no | `` | Regex (extract), strftime format (dates), or key-field value (filter_eq/take count) |
+| `replacement` | str | no | `` | Replacement text for replace |
+| `sep` | str | no | `,` | Separator for split/join |
+| `key` | str | no | `` | Field name for lists sort/pluck/filter_eq |
+| `days` | int | no | `0` | Days to add for dates.add_days |
 
 **Output schema:** structured dict result (see capability method); connector caps expose further methods in the Workflow Builder method picker.
 

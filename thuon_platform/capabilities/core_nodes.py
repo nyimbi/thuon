@@ -215,3 +215,130 @@ class WaitNodeCap:
 		if wait > 0:
 			time.sleep(wait)
 		return {'status': 'success', 'waited_s': wait}
+
+
+class PollSourceCap:
+	"""Polling source: GET a URL and report whether the payload changed.
+
+	Pair with a schedule and/or for_each in the pipeline. Cost reminder:
+	polls/day = 86400/interval_s; prefer a webhook trigger where the
+	source offers push.
+	"""
+
+	def __init__(self, ai_engine=None, search_engine=None):
+		self.ai_engine = ai_engine
+		self.search_engine = search_engine
+
+	def poll(self, url: str = '', headers: str = '{}', last_hash: str = '', timeout_s: int = 30) -> dict:
+		require_text(url=url)
+		import hashlib as _hashlib
+
+		hdrs = _parse_json_obj(headers, {}) or {}
+		try:
+			resp = requests.get(str(url), headers=hdrs,
+			                    timeout=float(clamp(timeout_s, 1, 300, default=30)))
+		except Exception as exc:
+			return {'status': 'error', 'error': f'poll failed: {exc}'}
+		text = resp.text or ''
+		digest = _hashlib.sha256(text.encode('utf-8', 'replace')).hexdigest()
+		parsed = None
+		if text:
+			try:
+				parsed = json.loads(text)
+			except Exception:
+				parsed = None
+		return {
+			'status': 'success', 'changed': digest != str(last_hash or ''),
+			'hash': digest, 'status_code': resp.status_code,
+			'ok': 200 <= resp.status_code < 300,
+			'json': parsed, 'body': text[:65536],
+		}
+
+
+class TransformCap:
+	"""Utility transforms (Zapier Formatter-style): text, dates, lists."""
+
+	def __init__(self, ai_engine=None, search_engine=None):
+		self.ai_engine = ai_engine
+		self.search_engine = search_engine
+
+	def text(self, value: str = '', op: str = 'trim', pattern: str = '', replacement: str = '', sep: str = ',') -> dict:
+		op = str(op or 'trim').lower()
+		text_value = '' if value is None else str(value)
+		try:
+			if op == 'trim':
+				result = text_value.strip()
+			elif op == 'upper':
+				result = text_value.upper()
+			elif op == 'lower':
+				result = text_value.lower()
+			elif op == 'split':
+				result = text_value.split(sep or ',')
+			elif op == 'join':
+				result = (sep or ',').join(str(x) for x in _parse_items(value))
+			elif op == 'replace':
+				result = text_value.replace(str(pattern or ''), str(replacement or ''))
+			elif op == 'extract':
+				import re as _re
+
+				m = _re.search(str(pattern or ''), text_value)
+				result = (m.group(1) if m and m.groups() else (m.group(0) if m else ''))
+			elif op == 'extract_all':
+				import re as _re
+
+				result = [g[0] if g else m.group(0) for m in _re.finditer(str(pattern or ''), text_value) for g in [m.groups()]]
+			else:
+				return {'status': 'error', 'error': f'unsupported text op {op!r} (trim|upper|lower|split|join|replace|extract|extract_all)'}
+		except Exception as exc:
+			return {'status': 'error', 'error': f'text transform failed: {exc}'}
+		return {'status': 'success', 'value': result, 'op': op}
+
+	def dates(self, value: str = '', op: str = 'format', pattern: str = '%Y-%m-%d', days: int = 0) -> dict:
+		from datetime import datetime as _dt
+		from datetime import timedelta as _td
+
+		text_value = str(value or '').strip()
+		try:
+			dt = _dt.fromisoformat(text_value.replace('Z', '+00:00'))
+		except Exception:
+			return {'status': 'error', 'error': f'could not parse date {value!r} (expected ISO 8601)'}
+		op = str(op or 'format').lower()
+		if op == 'format':
+			result = dt.strftime(str(pattern or '%Y-%m-%d'))
+		elif op == 'add_days':
+			result = (dt + _td(days=int(days or 0))).isoformat()
+		elif op == 'weekday':
+			result = dt.strftime('%A')
+		elif op == 'epoch':
+			result = int(dt.timestamp())
+		else:
+			return {'status': 'error', 'error': f'unsupported date op {op!r} (format|add_days|weekday|epoch)'}
+		return {'status': 'success', 'value': result, 'op': op}
+
+	def lists(self, value: str = '', op: str = 'sort', key: str = '', pattern: str = '') -> dict:
+		items = _parse_items(value)
+		op = str(op or 'sort').lower()
+		try:
+			if op == 'sort':
+				result = sorted(items, key=lambda x: str(x.get(key)) if key and isinstance(x, dict) else str(x))
+			elif op == 'reverse':
+				result = list(reversed(items))
+			elif op == 'unique':
+				seen: set = set()
+				result = []
+				for item in items:
+					marker = json.dumps(item, sort_keys=True, default=str)
+					if marker not in seen:
+						seen.add(marker)
+						result.append(item)
+			elif op == 'pluck':
+				result = [x.get(key) if isinstance(x, dict) else None for x in items]
+			elif op == 'filter_eq':
+				result = [x for x in items if isinstance(x, dict) and str(x.get(key)) == str(pattern or '')]
+			elif op == 'take':
+				result = items[:max(0, int(pattern or 0))]
+			else:
+				return {'status': 'error', 'error': f'unsupported list op {op!r} (sort|reverse|unique|pluck|filter_eq|take)'}
+		except Exception as exc:
+			return {'status': 'error', 'error': f'list transform failed: {exc}'}
+		return {'status': 'success', 'value': result, 'items': result, 'count': len(result), 'op': op}

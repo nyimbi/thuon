@@ -76,3 +76,4 @@ thuon_platform/data/google_refresh_token*
 thuon_platform/data/microsoft_refresh_token*
 
 thuon_platform/data/connector_credentials*
+thuon_platform/data/pipelines/.versions/

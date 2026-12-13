@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block title %}Run {{ detail.run_id if detail else '' }} — Thuon{% endblock %}
+{% block breadcrumb %}
+<a href="/pipelines" class="tb-bc-link">Pipelines</a>
+<span class="tb-bc-sep">/</span>
+<span class="tb-bc-current">Run inspector</span>
+{% endblock %}
+
+{% block extra_styles %}
+.ri-wrap { max-width: 960px; margin: 0 auto; padding: 26px 28px 48px; }
+.ri-wrap h1 { font-family: var(--heading-font); font-size: 22px; letter-spacing: -.02em; margin-bottom: 6px; }
+.ri-meta { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0 18px; }
+.ri-pill { font-size: 11px; font-weight: 650; border: 1px solid var(--border-mid); border-radius: 10px; padding: 2px 9px; color: var(--text-muted); }
+.ri-pill.ok { color: var(--green); border-color: var(--green); }
+.ri-pill.bad { color: var(--red); border-color: var(--red); }
+.ri-card { border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-surface); padding: 14px 16px; margin-bottom: 10px; }
+.ri-card.failed { border-color: var(--red); }
+.ri-head { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.ri-head strong { font-size: 13.5px; }
+.ri-cap { font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--text-muted); }
+.ri-card details { margin-top: 10px; }
+.ri-card summary { cursor: pointer; font-size: 12px; color: var(--accent); font-weight: 600; }
+.ri-card pre { background: var(--bg-elevated); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; overflow-x: auto; font-size: 11.5px; margin-top: 8px; }
+.ri-retry { margin-left: auto; }
+{% endblock %}
+
+{% block content %}
+<div class="ri-wrap">
+{% if detail %}
+  <h1>{{ detail.pipeline | replace('_', ' ') | title }} — run</h1>
+  <div class="ri-meta">
+	<span class="ri-pill">{{ detail.run_id }}</span>
+	<span class="ri-pill {{ 'ok' if detail.status == 'completed' else 'bad' if detail.status == 'failed' else '' }}">{{ detail.status }}</span>
+	{% if detail.current_step %}<span class="ri-pill">at: {{ detail.current_step }}</span>{% endif %}
+	<span class="ri-pill">{{ detail.steps | length }} step result(s)</span>
+  </div>
+  {% if detail.error %}<p style="color:var(--red)">{{ detail.error }}</p>{% endif %}
+  <details style="margin-bottom:16px">
+	<summary style="cursor:pointer;font-size:12.5px;color:var(--accent);font-weight:600">Workflow inputs</summary>
+	<pre style="background:var(--bg-elevated);border:1px solid var(--border);border-radius:8px;padding:10px 12px;overflow-x:auto;font-size:11.5px;margin-top:8px">{{ detail.inputs | tojson(indent=2) }}</pre>
+  </details>
+  {% for step in detail.steps %}
+  <div class="ri-card {{ 'failed' if detail.status == 'failed' and detail.current_step == step.step_name else '' }}">
+	<div class="ri-head">
+	  <strong>{{ loop.index }}. {{ step.step_name }}</strong>
+	  <span class="ri-cap">{{ step.capability }}</span>
+	  {% if step.elapsed is not none %}<span class="ri-cap">{{ step.elapsed }}s</span>{% endif %}
+	  <button type="button" class="t-btn t-btn-secondary ri-retry" data-step="{{ step.step_name }}" title="Re-run this pipeline from this step, replaying earlier checkpoint results">▷ Retry from here</button>
+	</div>
+	<details>
+	  <summary>Result</summary>
+	  <pre>{{ step.result | tojson(indent=2) }}</pre>
+	</details>
+  </div>
+  {% else %}
+  <p style="color:var(--text-muted)">No step results recorded for this run yet.</p>
+  {% endfor %}
+{% else %}
+  <h1>Run not found</h1>
+  <p style="color:var(--text-muted)">No checkpointed run with that id exists on this server.</p>
+{% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.querySelectorAll('.ri-retry').forEach(btn => {
+  btn.addEventListener('click', async () => {
+	if (!confirm('Retry this run from step "' + btn.dataset.step + '"? Earlier steps replay from checkpoint without re-executing.')) return;
+	btn.disabled = true;
+	const _runId = {{ (detail.run_id if detail else '') | tojson }};
+	const r = await fetch('/api/pipeline-runs/' + encodeURIComponent(_runId) + '/retry-from/' + encodeURIComponent(btn.dataset.step), { method: 'POST' });
+	const d = await r.json().catch(() => ({}));
+	if (!r.ok) { showToast('Retry failed: ' + (d.error || r.status), '✗'); btn.disabled = false; return; }
+	showToast('Retry from "' + btn.dataset.step + '" finished', '✓');
+	location.reload();
+  });
+});
+</script>
+{% endblock %}
