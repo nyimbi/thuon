@@ -42,6 +42,11 @@ thuon:
   tier: 2
 ---
 
+**One-shot ("just say so"):** call `demo_capture.flow` with `goal`, `url`,
+`actions` (JSON list of click/fill/press/wait/scroll steps you derive from
+the request), and optionally `start_command` + `cwd` to boot the repo's dev
+server first. It records, edits with captions, and packages the result.
+
 # Capture a demo (Thuon-native, Codex-Capture-class workflow)
 
 1. **Plan first** (skill `capture-plan`): smallest interaction that proves the

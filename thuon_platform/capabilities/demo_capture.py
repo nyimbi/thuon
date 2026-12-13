@@ -36,6 +36,64 @@ def _run_dir() -> Path:
 	return _captures_dir() / time.strftime('%Y%m%d-%H%M%S')
 
 
+def _parse_actions(actions: str = '') -> list[dict]:
+	"""Parse a JSON action script: [{type: click|fill|press|wait|scroll, selector?, text?, key?, ms?}]."""
+	if not str(actions or '').strip():
+		return []
+	try:
+		data = json.loads(actions)
+	except Exception as exc:
+		raise ValueError(f'actions is not valid JSON: {exc}') from exc
+	if not isinstance(data, list):
+		raise ValueError('actions must be a JSON list')
+	out: list[dict] = []
+	for i, item in enumerate(data[:30]):
+		if not isinstance(item, dict):
+			raise ValueError(f'actions[{i}] must be an object')
+		atype = str(item.get('type') or '').strip().lower()
+		if atype not in ('click', 'fill', 'press', 'wait', 'scroll'):
+			raise ValueError(f'actions[{i}] unsupported type {atype!r} (click|fill|press|wait|scroll)')
+		if atype in ('click', 'fill') and not str(item.get('selector') or '').strip():
+			raise ValueError(f'actions[{i}] {atype} needs a selector')
+		if atype == 'fill' and 'text' not in item:
+			raise ValueError(f'actions[{i}] fill needs text')
+		if atype == 'press' and not str(item.get('key') or '').strip():
+			raise ValueError(f'actions[{i}] press needs a key')
+		out.append(item)
+	return out
+
+
+def _run_actions(page, actions: list[dict], t0: float | None = None) -> list[str]:
+	"""Execute a validated action script; failures are recorded, never fatal.
+
+	Stashes per-action start offsets (ms since t0) on the function for
+	caption timing: _run_actions.last_times = [{index, type, selector, at_ms}].
+	"""
+	notes: list[str] = []
+	times: list[dict] = []
+	_t0 = t0 if t0 is not None else time.time()
+	for i, act in enumerate(actions):
+		atype = act['type']
+		times.append({'index': i, 'type': atype, 'selector': str(act.get('selector') or ''),
+		              'at_ms': int((time.time() - _t0) * 1000)})
+		try:
+			if atype == 'click':
+				page.click(act['selector'], timeout=8000)
+			elif atype == 'fill':
+				page.fill(act['selector'], str(act.get('text') or ''), timeout=8000)
+			elif atype == 'press':
+				page.keyboard.press(str(act['key']))
+			elif atype == 'scroll':
+				page.mouse.wheel(0, int(act.get('ms') or 600))
+			else:  # wait
+				page.wait_for_timeout(int(act.get('ms') or 500))
+			page.wait_for_timeout(250)
+		except Exception as exc:
+			notes.append(f'action {i} ({atype}) failed: {exc}')
+	_run_actions.last_times = times  # type: ignore[attr-defined]
+	return notes
+
+
 def _validate_url(url: str) -> str:
 	url = str(url or '').strip()
 	parsed = urlparse(url)
@@ -97,14 +155,15 @@ class DemoCapture:
 	# ── screenshot ──
 	def screenshot(self, target: str, output_name: str = 'capture.png',
 	               before_target: str = '', viewport: str = '1280x800',
-	               mask_texts: str = '', caption: str = '') -> dict:
+	               mask_texts: str = '', caption: str = '', actions: str = '') -> dict:
 		require_text(target=target)
 		url = _validate_url(target)
+		parsed_actions = _parse_actions(actions)
 		out_dir = _run_dir()
 		out_dir.mkdir(parents=True, exist_ok=True)
 		files = self._playwright_shots(
 			[('after', url)] + ([('before', _validate_url(before_target))] if before_target else []),
-			out_dir, viewport, mask_texts=mask_texts)
+			out_dir, viewport, mask_texts=mask_texts, actions=parsed_actions)
 		if caption:
 			from core.demo_capture_engine import annotate_png
 
@@ -122,13 +181,15 @@ class DemoCapture:
 		        'files': [str(f) for f in files]}
 
 	# ── record ──
-	def record(self, target: str, duration_s: float = 8, output_name: str = 'demo.webm') -> dict:
+	def record(self, target: str, duration_s: float = 8, output_name: str = 'demo.webm',
+	       actions: str = '') -> dict:
 		require_text(target=target)
+		parsed_actions = _parse_actions(actions)
 		out_dir = _run_dir()
 		out_dir.mkdir(parents=True, exist_ok=True)
 		if str(target).startswith(('http://', 'https://')):
 			url = _validate_url(target)
-			video = self._playwright_video(url, out_dir, duration_s)
+			video = self._playwright_video(url, out_dir, duration_s, actions=parsed_actions)
 			if video is None:
 				return {'status': 'error', 'error': 'Playwright recording failed (is chromium installed?)'}
 			manifest = {'target': url, 'backend': 'playwright', 'files': [video.name]}
@@ -320,6 +381,107 @@ class DemoCapture:
 		return {'status': 'success', 'title': title, 'markdown': markdown,
 		        'artifact_id': artifact_id, 'steps': len(steps)}
 
+	# ── one-shot flow: repo server -> drive UI -> edited demo ──
+	def flow(self, goal: str, url: str, actions: str = '', start_command: str = '', cwd: str = '',
+	         duration_s: float = 10, project_id: str = '', ready_timeout_s: float = 45) -> dict:
+		"""The 'just say so' path: optionally start the app, record the goal
+		with scripted actions, edit with captions, and package the result.
+
+		actions is a JSON list: [{type: click|fill|press|wait|scroll,
+		selector?, text?, key?, ms?}]. start_command is run (argv-split, no
+		shell) in cwd and terminated when the capture finishes.
+		"""
+		require_text(goal=goal, url=url)
+		url = _validate_url(url)
+		parsed = _parse_actions(actions)
+		proc = None
+		try:
+			if str(start_command or '').strip():
+				import shlex as _shlex
+
+				argv = _shlex.split(str(start_command))
+				if not argv:
+					return {'status': 'error', 'error': 'start_command is empty'}
+				try:
+					proc = subprocess.Popen(argv, cwd=str(cwd) or None,
+					                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+					                        start_new_session=True)
+				except OSError as exc:
+					return {'status': 'error', 'error': f'could not start dev server: {exc}'}
+				deadline = time.time() + max(5, min(float(ready_timeout_s or 45), 300))
+				ready = False
+				import urllib.request as _ureq
+
+				while time.time() < deadline:
+					if proc.poll() is not None:
+						return {'status': 'error',
+						        'error': f'dev server exited early (rc={proc.returncode}) — check the start command'}
+					try:
+						with _ureq.urlopen(url, timeout=3) as resp:
+							if resp.status < 500:
+								ready = True
+								break
+					except Exception:
+						time.sleep(0.7)
+				if not ready:
+					return {'status': 'error', 'error': f'app did not become ready at {url} within {int(ready_timeout_s)}s'}
+			recorded = self.record(url, duration_s=duration_s, actions=json.dumps(parsed) if parsed else '')
+			if recorded.get('status') != 'success':
+				return {'status': 'error', 'error': recorded.get('error') or 'recording failed',
+				        'record': recorded}
+			from core.demo_capture_engine import probe_video as _probe
+
+			raw_file = recorded.get('file') or ''
+			try:
+				_dur = int(_probe(raw_file)['duration_ms'])
+			except Exception:
+				_dur = 0
+			times = list(getattr(_run_actions, 'last_times', []) or [])
+			caps: list[dict] = []
+			if _dur > 0:
+				caps.append({'start_ms': 0, 'end_ms': max(300, min(_dur, 2000)), 'text': goal})
+				for j, tm in enumerate(times):
+					if tm.get('type') == 'wait':
+						continue  # goal caption already covers the opening hold
+					end_ms = times[j + 1]['at_ms'] if j + 1 < len(times) else _dur - 100
+					label = tm.get('selector') or tm.get('type') or 'step'
+					caps.append({'start_ms': int(tm['at_ms']),
+					             'end_ms': int(max(tm['at_ms'] + 300, min(end_ms, _dur))),
+					             'text': f"{tm.get('type', 'step')}: {label}"})
+				screenplay_json = json.dumps({
+					'version': 1,
+					'recording': {'path': raw_file},
+					'edit': {'clips': [{'start_ms': 0, 'end_ms': _dur, 'speed': 1.0}],
+					         'cover': {'at_ms': 0}, 'captions': caps},
+					'render': {'width': 1280, 'fps': 30, 'format': 'webm'},
+				})
+				edited = self.edit(raw_file, screenplay=screenplay_json)
+			else:
+				edited = self.edit(raw_file, captions=goal)
+			if edited.get('status') != 'success':
+				return {'status': 'error', 'error': edited.get('error') or 'edit failed',
+				        'raw_recording': recorded}
+			shared = self.share(edited['dir'], project_id=project_id) if project_id else {}
+			return {'status': 'success', 'goal': goal, 'url': url,
+			        'recording': recorded, 'edited': edited,
+			        'artifact_id': shared.get('artifact_id', ''),
+			        'dir': edited.get('dir', '')}
+		finally:
+			if proc is not None:
+				try:
+					import signal as _signal
+
+					proc.send_signal(_signal.SIGTERM)
+					try:
+						proc.wait(timeout=5)
+					except subprocess.TimeoutExpired:
+						proc.kill()
+				except Exception:
+					try:
+						proc.kill()
+					except Exception:
+						pass
+
 	# ── share ──
 	def share(self, capture_dir: str, project_id: str = '', pr_text: str = '') -> dict:
 		require_text(capture_dir=capture_dir)
@@ -367,7 +529,7 @@ class DemoCapture:
 
 	# ── backends ──
 	def _playwright_shots(self, shots: list[tuple[str, str]], out_dir: Path, viewport: str,
-	                      mask_texts: str = '') -> list[Path]:
+	                      mask_texts: str = '', actions: list[dict] | None = None) -> list[Path]:
 		try:
 			from playwright.sync_api import sync_playwright
 		except ImportError as exc:
@@ -386,6 +548,8 @@ class DemoCapture:
 				for label, url in shots:
 					page.goto(url, wait_until='load', timeout=30000)
 					page.wait_for_timeout(400)
+					if actions:
+						_run_actions(page, actions)
 					if masks:
 						# Deterministic masking at capture time (Sidekick-style):
 						# replace matching text nodes before any pixels are taken.
@@ -405,7 +569,8 @@ class DemoCapture:
 				browser.close()
 		return files
 
-	def _playwright_video(self, url: str, out_dir: Path, duration_s: float) -> Path | None:
+	def _playwright_video(self, url: str, out_dir: Path, duration_s: float,
+	                       actions: list[dict] | None = None) -> Path | None:
 		try:
 			from playwright.sync_api import sync_playwright
 		except ImportError:
@@ -416,8 +581,15 @@ class DemoCapture:
 				try:
 					ctx = browser.new_context(record_video_dir=str(out_dir), record_video_size={'width': 1280, 'height': 800})
 					page = ctx.new_page()
+					_vid_t0 = time.time()
 					page.goto(url, wait_until='load', timeout=30000)
-					page.wait_for_timeout(int(max(1, min(float(duration_s), 30)) * 1000))
+					page.wait_for_timeout(400)
+					started = time.time()
+					if actions:
+						_run_actions(page, actions, t0=_vid_t0)
+					remaining_ms = int(max(0, (max(1, min(float(duration_s), 30)) - (time.time() - started))) * 1000)
+					if remaining_ms > 100:
+						page.wait_for_timeout(remaining_ms)
 					ctx.close()
 				finally:
 					browser.close()

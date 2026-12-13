@@ -1145,6 +1145,7 @@ CAPABILITY_REGISTRY = {
 		'params': [
 			{'name': 'target', 'type': 'str', 'required': True, 'description': 'http(s) URL to capture, or native window/app when Cirro is installed'},
 			{'name': 'duration_s', 'type': 'number', 'required': False, 'default': 8, 'description': 'Recording length in seconds (web fallback)'},
+			{'name': 'actions', 'type': 'str', 'required': False, 'default': '', 'description': 'JSON action script: [{type: click|fill|press|wait|scroll, selector?, text?, key?, ms?}] executed while recording. For a one-shot repo demo use the flow method: goal + url + actions (+ optional start_command/cwd to boot the dev server).'},
 		],
 		'deps': ['ai_engine'],
 		'module': 'capabilities.demo_capture',

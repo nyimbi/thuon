@@ -71,3 +71,28 @@ class TestConnectorsCatalog:
 			assert c['name'] and c['category'] and c['thuon_status']
 			if c['substrate'] == 'singer-tap':
 				assert c['tap'], c['id']
+
+
+class TestActionsAndFlow:
+    def test_parse_actions_validates(self):
+        from capabilities.demo_capture import _parse_actions
+
+        assert _parse_actions('[{"type":"click","selector":"#a"}]')[0]['selector'] == '#a'
+        with pytest.raises(ValueError):
+            _parse_actions('[{"type":"explode"}]')
+        with pytest.raises(ValueError):
+            _parse_actions('not json')
+        with pytest.raises(ValueError):
+            _parse_actions('[{"type":"click"}]')  # missing selector
+
+    def test_flow_bad_start_command_errors_and_cleans_up(self, monkeypatch):
+        out = DemoCapture().flow(
+            goal='demo', url='http://127.0.0.1:8799/',
+            start_command='python3 -c "import sys; sys.exit(3)"',
+            ready_timeout_s=5)
+        assert out['status'] == 'error'
+        assert 'exited early' in out['error']
+
+    def test_flow_invalid_actions_rejected_before_start(self):
+        with pytest.raises(ValueError):
+            DemoCapture().flow(goal='demo', url='http://127.0.0.1:8799/', actions='[{"type":"nope"}]')
