@@ -4544,9 +4544,25 @@ def create_app() -> Flask:
 			try:
 				with open(path) as f:
 					spec = _yaml.safe_load(f)
+				import re as _re
+
+				def _inputs_of(obj):
+					found = []
+					if isinstance(obj, dict):
+						for v in obj.values():
+							found.extend(_inputs_of(v))
+					elif isinstance(obj, list):
+						for v in obj:
+							found.extend(_inputs_of(v))
+					elif isinstance(obj, str):
+						found.extend(_re.findall(r'\{input\.(\w+)\}', obj))
+					return found
+
+				_steps = spec.get('steps', []) or []
 				specs.append({'name': spec.get('name', os.path.basename(path)),
 				              'description': spec.get('description', ''),
-				              'steps': spec.get('steps', [])})
+				              'steps': _steps,
+				              'inputs': sorted(set(_inputs_of(_steps)))})
 			except Exception:
 				pass
 		last_runs: dict = {}

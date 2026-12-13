@@ -53,6 +53,17 @@ def test_pipelines_search():
         assert marker in h, marker
 
 
+def test_pipelines_cards_do_not_stretch_and_offer_list_view():
+    # Regression: grid rows stretched every card to the tallest (12-step
+    # rfp_response), leaving large empty areas in short cards.
+    h = _tpl('pipelines.html')
+    for marker in ('align-items: start', 'margin-top: auto', 'pipe-actions',
+                   '-webkit-line-clamp: 2', 'pipeViewGrid', 'pipeViewList',
+                   'thuon_pipelines_view', 'pipe-grid-list',
+                   'pipe.inputs', 'pipe-status', '+{{ pipe.steps | length - 6 }} more'):
+        assert marker in h, marker
+
+
 def test_capabilities_count_and_clear():
     h = _tpl('capabilities.html')
     for marker in ('capsMatch', 'capsClear', 'capsNoMatch'):
