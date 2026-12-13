@@ -1,8 +1,8 @@
 # Thuon Platform — Capability Catalog
 
-118 capabilities across 9 business categories (plus the skills meta-tools). This
+126 capabilities across 9 business categories (plus the skills meta-tools). This
 catalog gives every capability a full entry: the 36 core business capabilities
-are documented inline by category, and the remaining 82 appear under
+are documented inline by category, and the remaining 90 appear under
 [Additional capabilities](#additional-capabilities) at the end.
 `CAPABILITY_REGISTRY` in `thuon_platform/interfaces/web_app.py` is the source of
 truth for both the web UI and the pipeline runner.
@@ -1794,6 +1794,23 @@ curl -X POST http://localhost:5000/api/chart_generator \
 
 ---
 
+### `code_node`
+
+Python code node: runs trusted code in a subprocess (restricted builtins, timeout). Code reads `input` and sets `output`; returns output + captured stdout.
+
+**Dependencies:** none
+
+**Parameters (run):**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `code` | textarea | yes | `` | Python code; set output = <value> |
+| `input` | str | no | `` | JSON object passed as `input` |
+| `timeout_s` | int | no | `30` | Timeout seconds (1-300) |
+| `language` | str | no | `python` | python only |
+
+**Output schema:** structured dict result (see capability method); connector caps expose further methods in the Workflow Builder method picker.
+
 ### `company_profile_generator`
 
 Turns structured interview answers into the full company knowledge base: nine markdown files (`profile.md`, `capabilities.md`, `personnel.md`, `past_performance.md`, `pricing.md`, `win_themes.md`, `style_guide.md`, `bid_criteria.md`, `compliance_boilerplate.md`) written to the company profile directory. Each file has its own instruction set; failures are collected per file rather than aborting, and the profile is reloaded afterwards when available.
@@ -2296,6 +2313,40 @@ errors with `Retry-After` instead of raised exceptions.
 
 **Output schema:** `{status, message_ids, result_count}` for list; message/event payloads pass through on success; `{status: error, error, retry_after?}` on failure.
 
+### `http_request`
+
+Generic HTTP node (n8n-style): any method against any URL with headers/body, returns status_code, headers, body and parsed JSON.
+
+**Dependencies:** none
+
+**Parameters (request):**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `method` | str | no | `GET` | GET/POST/PUT/PATCH/DELETE/HEAD |
+| `url` | str | yes | `` | Target URL |
+| `headers` | str | no | `{}` | JSON object of headers |
+| `body` | str | no | `` | Request body (sent as-is) |
+| `timeout_s` | int | no | `30` | Timeout seconds (1-300) |
+
+**Output schema:** structured dict result (see capability method); connector caps expose further methods in the Workflow Builder method picker.
+
+### `human_approval`
+
+Human-in-the-loop approval node: pauses the flow until a person approves/rejects at /api/approvals (timeout_s=0 waits indefinitely; on_timeout decides after a timeout).
+
+**Dependencies:** none
+
+**Parameters (request):**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `message` | str | no | `` | Shown to the approver |
+| `timeout_s` | int | no | `0` | Seconds to wait (0 = indefinitely, max 7 days) |
+| `on_timeout` | str | no | `reject` | reject/approve |
+
+**Output schema:** structured dict result (see capability method); connector caps expose further methods in the Workflow Builder method picker.
+
 ### `incident_analyst`
 
 Gathers a broad diagnostic bundle from a host over SSH (load, memory, disk, top CPU/memory processes, failed units, recent journal errors, network summary, dmesg errors, OOM events, disk I/O) plus optional extra journal/log tails, then asks the LLM for a root-cause analysis. The LLM response is validated against required keys; if parsing fails, a conservative fallback marks severity `unknown` and escalates. Uses the frontier model tier.
@@ -2533,6 +2584,22 @@ curl -X POST http://localhost:5000/api/long_form_document_engine \
 
 ---
 
+### `loop_items`
+
+Loop split node: slice a list into batches (items accepts a list or JSON/Python-literal string, e.g. {steps.source.items}). For per-item repetition use the step for_each field.
+
+**Dependencies:** none
+
+**Parameters (batch):**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `items` | str | no | `` | List, or JSON/Python-literal string of a list |
+| `batch_size` | int | no | `1` | Items per batch (1-1000) |
+| `from_index` | int | no | `0` | Start index for paging batches |
+
+**Output schema:** structured dict result (see capability method); connector caps expose further methods in the Workflow Builder method picker.
+
 ### `market_entry`
 
 Market-entry assessment grounded in a named framework from the strategy catalog (Ansoff, CAGE distance, Blue Ocean, coopetition, diversification typology). Entry modes are scored, ranked by attractiveness then risk, and the recommendation is derived from the best-scoring mode — never trusted from the model.
@@ -2645,6 +2712,23 @@ curl -X POST http://localhost:5000/api/memory_consolidator \
 
 
 ---
+
+### `merge_items`
+
+Merge two item lists: append, combine-by-position (dict merge), or dedupe (by key field or whole item).
+
+**Dependencies:** none
+
+**Parameters (combine):**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `a` | str | no | `` | First list (or {steps.x.items}) |
+| `b` | str | no | `` | Second list (or {steps.y.items}) |
+| `mode` | str | no | `append` | append/combine/dedupe |
+| `key` | str | no | `` | Field for dedupe identity |
+
+**Output schema:** structured dict result (see capability method); connector caps expose further methods in the Workflow Builder method picker.
 
 ### `microsoft_graph`
 
@@ -3862,6 +3946,21 @@ curl -X POST http://localhost:5000/api/strategic_planning \
 
 ---
 
+### `sub_workflow`
+
+Run another saved pipeline as a single step (inputs as JSON object). Nesting up to 5 deep; the runner intercepts this capability in pipelines.
+
+**Dependencies:** none
+
+**Parameters (run):**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `pipeline` | str | yes | `` | Saved pipeline name (data/pipelines/<name>.yaml) |
+| `inputs` | str | no | `` | JSON object of workflow inputs for the sub-pipeline |
+
+**Output schema:** structured dict result (see capability method); connector caps expose further methods in the Workflow Builder method picker.
+
 ### `vector_search`
 
 Semantic vector search over a collection, backed by an injected RAG engine or a local `chromadb` store. Returns ranked documents with text, score, metadata, and id; scores are normalised so higher is better (chroma L2 distances are inverted).
@@ -3896,6 +3995,20 @@ curl -X POST http://localhost:5000/api/vector_search \
 
 
 ---
+
+### `wait_node`
+
+Timed wait step: pauses the pipeline for the given seconds (0-86400), then continues.
+
+**Dependencies:** none
+
+**Parameters (pause):**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `seconds` | number | no | `0` | Seconds to wait |
+
+**Output schema:** structured dict result (see capability method); connector caps expose further methods in the Workflow Builder method picker.
 
 ### `web_crawler`
 
@@ -3967,6 +4080,21 @@ curl -X POST http://localhost:5000/api/web_fetcher \
 
 
 ---
+
+### `webhook_trigger`
+
+Webhook trigger node: in a pipeline the runner injects the incoming payload (workflow inputs, populated by POST /api/webhooks/<pipeline>) as this step result. Params: secret (optional X-Thuon-Webhook-Secret header check), respond (result|immediate).
+
+**Dependencies:** none
+
+**Parameters (receive):**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `secret` | str | no | `` | Optional shared secret required in X-Thuon-Webhook-Secret header |
+| `respond` | str | no | `result` | result = respond with run output; immediate = 202 ack, run in background |
+
+**Output schema:** structured dict result (see capability method); connector caps expose further methods in the Workflow Builder method picker.
 
 ### `website_change_assembler`
 

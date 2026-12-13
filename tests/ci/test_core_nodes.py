@@ -1,0 +1,233 @@
+# tests/ci/test_core_nodes.py
+"""Core flow nodes: HTTP, Code, Loop, Merge, Wait, human approval,
+webhook trigger endpoint (faked transports, real objects)."""
+
+import os
+import sys
+import threading
+import time
+from pathlib import Path
+from unittest.mock import MagicMock, patch
+
+import pytest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..', 'thuon_platform'))
+
+PIPELINES_DIR = Path(__file__).resolve().parents[2] / 'thuon_platform' / 'data' / 'pipelines'
+
+
+class _Resp:
+	def __init__(self, status_code=200, text='{"a": 1}', headers=None):
+		self.status_code = status_code
+		self.text = text
+		self.headers = headers or {'Content-Type': 'application/json'}
+
+
+class TestHttpNode:
+	def test_request_parses_json(self, monkeypatch):
+		seen = {}
+
+		def fake_request(method, url, headers=None, data=None, timeout=None):
+			seen.update(method=method, url=url, headers=headers, data=data)
+			return _Resp(201, '{"id": 7}')
+
+		monkeypatch.setattr('capabilities.core_nodes.requests.request', fake_request)
+		from capabilities.core_nodes import HttpRequestCap
+
+		out = HttpRequestCap().request('POST', 'https://example.test/x', headers='{"X-T": "1"}', body='hi')
+		assert out['status'] == 'success' and out['status_code'] == 201 and out['ok'] is True
+		assert out['json'] == {'id': 7}
+		assert seen['method'] == 'POST' and seen['headers'] == {'X-T': '1'} and seen['data'] == 'hi'
+
+	def test_bad_method_and_transport_error(self, monkeypatch):
+		from capabilities.core_nodes import HttpRequestCap
+
+		out = HttpRequestCap().request('TELEPORT', 'https://example.test')
+		assert out['status'] == 'error' and 'unsupported HTTP method' in out['error']
+
+		def boom(*a, **kw):
+			raise RuntimeError('connection refused')
+
+		monkeypatch.setattr('capabilities.core_nodes.requests.request', boom)
+		out = HttpRequestCap().request('GET', 'https://example.test')
+		assert out['status'] == 'error' and 'connection refused' in out['error']
+
+
+class TestCodeNode:
+	def test_output_and_stdout(self):
+		from capabilities.core_nodes import CodeNodeCap
+
+		out = CodeNodeCap().run(
+			code='print("hi")\noutput = [x * 2 for x in input["items"]]',
+			input='{"items": [1, 2, 3]}')
+		assert out['status'] == 'success'
+		assert out['output'] == [2, 4, 6]
+		assert 'hi' in out['stdout']
+
+	def test_error_and_unsupported_language(self):
+		from capabilities.core_nodes import CodeNodeCap
+
+		out = CodeNodeCap().run(code='output = 1 / 0')
+		assert out['status'] == 'error' and 'ZeroDivisionError' in out['error']
+		out = CodeNodeCap().run(code='output = 1', language='javascript')
+		assert out['status'] == 'error' and 'unsupported code language' in out['error']
+
+
+class TestLoopAndMerge:
+	def test_batch_paging(self):
+		from capabilities.core_nodes import LoopItemsCap
+
+		cap = LoopItemsCap()
+		first = cap.batch(items='[1,2,3,4,5]', batch_size=2)
+		assert first['items'] == [1, 2] and first['batch_count'] == 3 and first['done'] is False
+		last = cap.batch(items=[1, 2, 3, 4, 5], batch_size=2, from_index=4)
+		assert last['items'] == [5] and last['done'] is True
+
+	def test_merge_modes(self):
+		from capabilities.core_nodes import MergeItemsCap
+
+		cap = MergeItemsCap()
+		assert cap.combine(a='[1,2]', b='[3]')['items'] == [1, 2, 3]
+		combined = cap.combine(a='[{"a": 1}]', b='[{"b": 2}]', mode='combine')
+		assert combined['items'] == [{'a': 1, 'b': 2}]
+		deduped = cap.combine(a='[{"id": 1}]', b='[{"id": 1}, {"id": 2}]', mode='dedupe', key='id')
+		assert deduped['items'] == [{'id': 1}, {'id': 2}]
+		assert cap.combine(mode='bogus')['status'] == 'error'
+
+
+class TestWaitNode:
+	def test_pause_sleeps(self, monkeypatch):
+		sleeps = []
+		monkeypatch.setattr('capabilities.core_nodes.time.sleep', lambda s: sleeps.append(s))
+		from capabilities.core_nodes import WaitNodeCap
+
+		out = WaitNodeCap().pause(seconds=30)
+		assert out == {'status': 'success', 'waited_s': 30.0}
+		assert sleeps == [30.0]
+
+
+class TestHumanApproval:
+	def test_decide_from_another_thread(self):
+		from capabilities.flow_control import HumanApprovalCap
+		from core.approvals import get_approval_store
+
+		result = {}
+
+		def _run():
+			result.update(HumanApprovalCap().request('Release the thing?', timeout_s=60))
+
+		thread = threading.Thread(target=_run, daemon=True)
+		thread.start()
+		deadline = time.time() + 10
+		pending = []
+		while time.time() < deadline:
+			pending = get_approval_store().pending()
+			if pending:
+				break
+			time.sleep(0.05)
+		assert pending and pending[0]['message'] == 'Release the thing?'
+		assert get_approval_store().decide(pending[0]['id'], True) is True
+		thread.join(timeout=10)
+		assert result['approved'] is True and result['timed_out'] is False
+
+	def test_timeout_follows_on_timeout(self):
+		from capabilities.flow_control import HumanApprovalCap
+
+		out = HumanApprovalCap().request('Anyone there?', timeout_s=1, on_timeout='approve')
+		assert out['timed_out'] is True and out['approved'] is True
+
+
+def _create_test_app():
+	with patch('interfaces.web_app.OllamaModel', return_value=MagicMock(generate_text=lambda *a, **k: '{}')), \
+		 patch('interfaces.web_app.DuckDuckGoSearch', return_value=MagicMock(search=lambda *a, **k: [])), \
+		 patch('interfaces.web_app.DatabaseHandler'), \
+		 patch('interfaces.web_app.KnowledgeGraphManager'), \
+		 patch('interfaces.web_app.RAGEngine'), \
+		 patch('interfaces.web_app.TemplateManager'):
+		from interfaces.web_app import create_app
+
+		app = create_app()
+		app.config['TESTING'] = True
+		return app
+
+
+class TestWebhookEndpoint:
+	def _write_pipeline(self, name, secret=''):
+		path = PIPELINES_DIR / f'{name}.yaml'
+		secret_line = f"      secret: '{secret}'\n" if secret else ''
+		path.write_text(
+			'name: ' + name + '\n'
+			'description: webhook test\n'
+			'steps:\n'
+			'  - name: hook\n'
+			'    capability: webhook_trigger\n'
+			'    params:\n'
+			+ secret_line +
+			'  - name: calc\n'
+			'    capability: calculator\n'
+			'    params:\n'
+			"      expression: '{input.x}'\n",
+			encoding='utf-8')
+		return path
+
+	def test_webhook_runs_pipeline_with_payload(self, tmp_path, monkeypatch):
+		monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
+		client = _create_test_app().test_client()
+		path = self._write_pipeline('visual-hook-test')
+		try:
+			resp = client.post('/api/webhooks/visual-hook-test', json={'x': '2+3'})
+			assert resp.status_code == 200, resp.get_data(as_text=True)
+			steps = resp.get_json()['steps']
+			assert steps['hook']['trigger'] == 'webhook'
+			assert steps['hook']['x'] == '2+3'
+			assert steps['calc']['result'] == 5 or steps['calc'].get('value') == 5 or '5' in str(steps['calc'])
+		finally:
+			path.unlink(missing_ok=True)
+
+	def test_webhook_secret_enforced(self, tmp_path, monkeypatch):
+		monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
+		client = _create_test_app().test_client()
+		path = self._write_pipeline('visual-hook-secret', secret='s3cret')
+		try:
+			assert client.post('/api/webhooks/visual-hook-secret', json={'x': '1'}).status_code == 401
+			ok = client.post('/api/webhooks/visual-hook-secret', json={'x': '1'},
+							 headers={'X-Thuon-Webhook-Secret': 's3cret'})
+			assert ok.status_code == 200
+		finally:
+			path.unlink(missing_ok=True)
+
+	def test_webhook_unknown_pipeline_and_no_trigger(self, tmp_path, monkeypatch):
+		monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
+		client = _create_test_app().test_client()
+		assert client.post('/api/webhooks/does-not-exist-xyz', json={}).status_code == 404
+		path = PIPELINES_DIR / 'visual-hook-none.yaml'
+		path.write_text('name: visual-hook-none\nsteps:\n  - name: c\n    capability: calculator\n    params: {expression: "1"}\n', encoding='utf-8')
+		try:
+			assert client.post('/api/webhooks/visual-hook-none', json={}).status_code == 400
+		finally:
+			path.unlink(missing_ok=True)
+
+	def test_approvals_endpoints(self, tmp_path, monkeypatch):
+		monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
+		client = _create_test_app().test_client()
+		from core.approvals import get_approval_store
+
+		result = {}
+		thread = threading.Thread(
+			target=lambda: result.update(get_approval_store().request('Ship it?', timeout_s=60)), daemon=True)
+		thread.start()
+		deadline = time.time() + 10
+		pending = []
+		while time.time() < deadline:
+			pending = client.get('/api/approvals').get_json()['pending']
+			if pending:
+				break
+			time.sleep(0.05)
+		assert pending
+		pid = pending[0]['id']
+		assert client.post(f'/api/approvals/{pid}/decision', json={}).status_code == 400
+		resp = client.post(f'/api/approvals/{pid}/decision', json={'approve': True})
+		assert resp.status_code == 200 and resp.get_json()['decided'] is True
+		thread.join(timeout=10)
+		assert result['approved'] is True
+		assert client.post('/api/approvals/appr-nope/decision', json={'approve': True}).status_code == 404

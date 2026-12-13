@@ -245,3 +245,31 @@ def persist_record(handler, table: str, payload: dict, context: str = '') -> dic
 		logger.error('%s: failed to persist to %s: %s', context or 'capability', table, exc)
 		return {'saved': False, 'table': table, 'error': str(exc)}
 	return {'saved': True, 'table': table}
+
+
+def parse_items_value(value) -> list:
+	"""Coerce lists / JSON or Python-literal strings / single values to a list."""
+	import ast as _ast
+	import json as _json
+
+	if value is None:
+		return []
+	if isinstance(value, (list, tuple)):
+		return list(value)
+	if isinstance(value, dict):
+		return [value]
+	text = str(value).strip()
+	if not text:
+		return []
+	try:
+		parsed = _json.loads(text)
+	except Exception:
+		try:
+			parsed = _ast.literal_eval(text)
+		except Exception:
+			return [text]
+	if isinstance(parsed, list):
+		return parsed
+	if isinstance(parsed, dict):
+		return [parsed]
+	return [parsed]

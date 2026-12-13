@@ -1,0 +1,88 @@
+# capabilities/sub_workflow.py
+"""Sub-workflow node: run another saved pipeline as one step.
+
+Inside a pipeline the runner intercepts capability `sub_workflow`
+(and step key `pipeline:`) and recurses with the live platform +
+depth guard. This class implements the standalone path (direct API /
+chat calls) with a small facade shim over the capability registry.
+"""
+
+import importlib
+import json
+
+from core.bundle import pipelines_dir
+from core.capability_support import require_text
+
+
+class _Proxy:
+	def __init__(self, cap_name: str, cfg: dict):
+		self._cap = cap_name
+		self._cfg = cfg
+
+	def _instance(self):
+		cls = getattr(importlib.import_module(self._cfg['module']), self._cfg['class'])
+		return cls()
+
+	def __call__(self, **kwargs):
+		inst = self._instance()
+		fn = getattr(inst, self._cfg['method'])
+		raw = fn(**kwargs)
+		return raw if isinstance(raw, dict) else {'result': raw}
+
+	def __getattr__(self, method_name):
+		if method_name.startswith('_'):
+			raise AttributeError(method_name)
+
+		def _call(**kwargs):
+			inst = self._instance()
+			raw = getattr(inst, method_name)(**kwargs)
+			return raw if isinstance(raw, dict) else {'result': raw}
+
+		return _call
+
+
+class _PlatformShim:
+	def __getattr__(self, cap_name):
+		from thuon import _REGISTRY
+
+		cfg = _REGISTRY.get(cap_name)
+		if cfg is None:
+			raise AttributeError(cap_name)
+		return _Proxy(cap_name, cfg)
+
+
+def _parse_inputs(value) -> dict:
+	if isinstance(value, dict):
+		return value
+	if isinstance(value, str) and value.strip():
+		try:
+			parsed = json.loads(value)
+			return parsed if isinstance(parsed, dict) else {'value': parsed}
+		except Exception:
+			return {'value': value}
+	return {}
+
+
+class SubWorkflowCap:
+	def __init__(self, ai_engine=None, search_engine=None):
+		self.ai_engine = ai_engine
+		self.search_engine = search_engine
+
+	def run(self, pipeline: str = '', inputs: str = '') -> dict:
+		require_text(pipeline=pipeline)
+		import yaml as _yaml
+
+		from core.pipeline_runner import PipelineRunner
+
+		name = str(pipeline).strip()
+		spec = None
+		for ext in ('.yaml', '.yml'):
+			path = pipelines_dir() / f'{name}{ext}'
+			if path.exists():
+				spec = _yaml.safe_load(path.read_text(encoding='utf-8'))
+				break
+		if not spec:
+			return {'status': 'error', 'error': f'pipeline {name!r} not found'}
+		result = PipelineRunner(_PlatformShim()).run(spec, _parse_inputs(inputs))
+		data = result.to_dict() if hasattr(result, 'to_dict') else result
+		return data if isinstance(data, dict) else {'result': data}

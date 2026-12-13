@@ -216,6 +216,7 @@ let selectedNode = null;
 let selectedEdge = -1;
 let wfInputs = {};
 let wfActiveWindow = '';
+let wfOnError = '';
 let nodeSeq = 0;
 const view = { x: 30, y: 20, z: 1 };
 const NODE_W = 248, PORT_Y = 64;
@@ -256,6 +257,9 @@ function addNode(capability, opts) {
     when: opts.when || '',
     onFalse: opts.onFalse || 'skip',
     activeWindow: opts.activeWindow || '',
+    retry: opts.retry || { max_attempts: 1, delay_s: 0, backoff: 'fixed' },
+    continueOnError: !!opts.continueOnError,
+    forEach: opts.forEach || '',
     delayBeforeS: opts.delayBeforeS || 0,
     x: opts.x != null ? opts.x : 90 + (n % 4) * 60,
     y: opts.y != null ? opts.y : 80 + (n % 6) * 44,
@@ -353,7 +357,7 @@ function _incomingDelay(node) {
 function paramsSummary(node) {
   const keys = Object.keys(node.params || {});
   const _d = _incomingDelay(node);
-  const pre = (node.activeWindow ? '🕗' + node.activeWindow + ' · ' : '') + (node.when ? 'if ' + String(node.when).slice(0, 28) + ' · ' : '') + (_d > 0 ? '⏱' + _d + 's · ' : '') + (node.method && node.method !== ((_CAPS[node.capability] || {}).method) ? node.method + ' · ' : '');
+  const pre = (node.forEach ? '∀ ' : '') + ((node.retry && node.retry.max_attempts > 1) ? '↻' + node.retry.max_attempts + ' · ' : '') + (node.activeWindow ? '🕗' + node.activeWindow + ' · ' : '') + (node.when ? 'if ' + String(node.when).slice(0, 28) + ' · ' : '') + (_d > 0 ? '⏱' + _d + 's · ' : '') + (node.method && node.method !== ((_CAPS[node.capability] || {}).method) ? node.method + ' · ' : '');
   if (!keys.length) return pre + 'no params';
   return pre + keys.length + ' params: ' + keys.slice(0, 3).join(', ');
 }
@@ -404,9 +408,14 @@ function renderInspector() {
       '<label for="wfActiveWindow">Flow active window (optional)</label>' +
       '<input type="text" id="wfActiveWindow" class="mono" value="' + _esc(wfActiveWindow || '') + '" placeholder="08:00-11:00">' +
       '<div class="insp-help">Every step is gated to this window unless the node sets its own. Outside it, steps skip/stop per their on-false setting.</div>' +
+      '<label for="wfOnError">On error, run pipeline (optional)</label>' +
+      '<input type="text" id="wfOnError" class="mono" value="' + _esc(wfOnError || '') + '" placeholder="error_handler_pipeline">' +
+      '<div class="insp-help">If a step fails (after retries, unless Continue-on-error), this pipeline runs with <code>failed_step</code>/<code>error</code> inputs, then the original error propagates.</div>' +
       '<div class="insp-help">Reference outputs in a node\'s params with <code>{steps.&lt;label&gt;.&lt;key&gt;}</code> (e.g. <code>{steps.research.summary}</code>) or workflow inputs with <code>{input.&lt;name&gt;}</code>. Execution follows the connections.</div>';
     const _fw = document.getElementById('wfActiveWindow');
     if (_fw) _fw.addEventListener('input', () => { wfActiveWindow = _fw.value.trim(); });
+    const _oe = document.getElementById('wfOnError');
+    if (_oe) _oe.addEventListener('input', () => { wfOnError = _oe.value.trim(); });
     const ta = document.getElementById('wfInputs');
     ta.addEventListener('input', () => {
       try { wfInputs = JSON.parse(ta.value || '{}'); ta.classList.remove('invalid'); document.getElementById('wfInputsErr').style.display = 'none'; }
@@ -467,6 +476,18 @@ function renderInspector() {
     '<label for="nodeWindow">Active window (HH:MM-HH:MM, optional)</label>' +
     '<input type="text" id="nodeWindow" class="mono" value="' + _esc(node.activeWindow || '') + '" placeholder="08:00-11:00">' +
     '<div class="insp-help">Outside this window the step is gated like a false condition (skip/stop/fail above). Overnight windows wrap midnight; append <code>@Europe/London</code> for a timezone.</div>' +
+    '<label for="nodeForEach">Repeat for each item in (optional)</label>' +
+    '<input type="text" id="nodeForEach" class="mono" value="' + _esc(node.forEach || '') + '" placeholder="{steps.source.items}">' +
+    '<div class="insp-help">Runs this node once per item; reference the current item in params as <code>{input.item}</code>. Result collects <code>results</code> + <code>count</code>.</div>' +
+    '<label for="nodeRetryAttempts">Retry attempts (1 = no retry)</label>' +
+    '<input type="number" id="nodeRetryAttempts" min="1" max="10" value="' + _esc(String((node.retry || {}).max_attempts || 1)) + '">' +
+    '<label for="nodeRetryDelay">Retry delay (seconds)</label>' +
+    '<input type="number" id="nodeRetryDelay" min="0" value="' + _esc(String((node.retry || {}).delay_s || 0)) + '">' +
+    '<label for="nodeRetryBackoff">Retry backoff</label>' +
+    '<select id="nodeRetryBackoff">' +
+    ['fixed', 'exponential'].map(v => '<option value="' + v + '"' + (((node.retry || {}).backoff || 'fixed') === v ? ' selected' : '') + '>' + ({ fixed: 'Fixed delay', exponential: 'Exponential (×2)' })[v] + '</option>').join('') +
+    '</select>' +
+    '<label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" id="nodeContinueOnError"' + (node.continueOnError ? ' checked' : '') + '> Continue on error (record failure, keep going)</label>' +
     '<div id="nodeParamsForm">' + (fieldsHtml || '<div class="insp-sub">This capability takes no parameters.</div>') + '</div>' +
     '<div class="insp-err" id="nodeParamsErr"></div>' +
     '<div class="insp-conns">' + (ins.length ? 'Inputs from: ' + _esc(ins.join(', ')) : 'No inputs') + '<br>' +
@@ -490,6 +511,23 @@ function renderInspector() {
     const body = nodeLayer.querySelector('[data-id="' + node.id + '"] .wf-node-body span');
     if (body) body.textContent = paramsSummary(node);
   });
+  document.getElementById('nodeForEach').addEventListener('input', e => {
+    node.forEach = e.target.value.trim();
+    const body = nodeLayer.querySelector('[data-id="' + node.id + '"] .wf-node-body span');
+    if (body) body.textContent = paramsSummary(node);
+  });
+  ['nodeRetryAttempts', 'nodeRetryDelay', 'nodeRetryBackoff'].forEach(id => {
+    document.getElementById(id).addEventListener('change', e => {
+      node.retry = {
+        max_attempts: parseInt(document.getElementById('nodeRetryAttempts').value || '1', 10) || 1,
+        delay_s: parseFloat(document.getElementById('nodeRetryDelay').value || '0') || 0,
+        backoff: document.getElementById('nodeRetryBackoff').value || 'fixed',
+      };
+      const body = nodeLayer.querySelector('[data-id="' + node.id + '"] .wf-node-body span');
+      if (body) body.textContent = paramsSummary(node);
+    });
+  });
+  document.getElementById('nodeContinueOnError').addEventListener('change', e => { node.continueOnError = e.target.checked; });
   const _methodSel = document.getElementById('nodeMethod');
   if (_methodSel) _methodSel.addEventListener('change', () => {
     node.method = _methodSel.value;
@@ -721,7 +759,7 @@ function collect(strict, fromId) {
     if (missingAll.length) throw new Error('Missing required params — ' + missingAll.join('; '));
   }
   const pool = (fromId ? nodes.filter(n => _downstreamIds(fromId).has(n.id)) : nodes).filter(n => n.capability !== '__note__');
-  return pool.map(n => ({ id: n.id, label: n.label, capability: n.capability, ...(n.method && n.method !== ((_CAPS[n.capability] || {}).method) ? { method: n.method } : {}), ...(n.when ? { when: n.when, ...(n.onFalse && n.onFalse !== 'skip' ? { on_false: n.onFalse } : {}) } : {}), ...(n.activeWindow ? { active_window: n.activeWindow } : {}), ...(_incomingDelay(n) > 0 ? { delay_before_s: _incomingDelay(n) } : {}), params: { ...n.params } }));
+  return pool.map(n => ({ id: n.id, label: n.label, capability: n.capability, ...(n.method && n.method !== ((_CAPS[n.capability] || {}).method) ? { method: n.method } : {}), ...(n.when ? { when: n.when, ...(n.onFalse && n.onFalse !== 'skip' ? { on_false: n.onFalse } : {}) } : {}), ...(n.activeWindow ? { active_window: n.activeWindow } : {}), ...(n.forEach ? { for_each: n.forEach } : {}), ...(n.retry && (n.retry.max_attempts > 1 || n.retry.delay_s > 0 || n.retry.backoff !== 'fixed') ? { retry: n.retry } : {}), ...(n.continueOnError ? { continue_on_error: true } : {}), ...(_incomingDelay(n) > 0 ? { delay_before_s: _incomingDelay(n) } : {}), params: { ...n.params } }));
 }
 function summarize(result) {
   if (!result || typeof result !== 'object') return String(result == null ? 'done' : result).slice(0, 110);
@@ -750,7 +788,7 @@ async function runWorkflow(dry, fromId) {
     try { pid = localStorage.getItem('thuon_project_id'); } catch (_) {}
     const r = await fetch('/api/workflow/run', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: document.getElementById('wfName').value, steps, edges: fromId ? edges.filter(e => steps.some(s => s.id === e.from) && steps.some(s => s.id === e.to)) : edges, inputs: wfInputs, active_window: wfActiveWindow || '', _project_id: pid || '', dry_run: dry }),
+      body: JSON.stringify({ name: document.getElementById('wfName').value, steps, edges: fromId ? edges.filter(e => steps.some(s => s.id === e.from) && steps.some(s => s.id === e.to)) : edges, inputs: wfInputs, active_window: wfActiveWindow || '', on_error_pipeline: wfOnError || '', _project_id: pid || '', dry_run: dry }),
     });
     const d = await r.json();
     if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
@@ -830,7 +868,7 @@ async function saveWorkflow() {
     const r = await fetch('/api/workflow/save', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        name, steps, edges, active_window: wfActiveWindow || '',
+        name, steps, edges, active_window: wfActiveWindow || '', on_error_pipeline: wfOnError || '',
         layout: {
           nodes: nodes.map(n => ({ id: n.id, label: n.label, x: n.x, y: n.y })),
           edges: edges.map(e => ({
@@ -844,6 +882,7 @@ async function saveWorkflow() {
     if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
     document.getElementById('wfName').value = d.name;
     wfActiveWindow = d.active_window || '';
+    wfOnError = d.on_error_pipeline || '';
     showToast('Saved pipeline "' + d.name + '"', '✓');
     await loadWorkflowList();
   } catch (err) { showToast('Save failed: ' + err.message, '✗'); }
@@ -878,6 +917,9 @@ async function loadNamedWorkflow(name) {
         when: s.when || '',
         onFalse: s.on_false || 'skip',
         activeWindow: s.active_window || '',
+        retry: s.retry || { max_attempts: 1, delay_s: 0, backoff: 'fixed' },
+        continueOnError: !!s.continue_on_error,
+        forEach: s.for_each || '',
       });
     });
     ((d.layout || {}).edges || []).forEach(ed => {
@@ -894,7 +936,7 @@ async function loadNamedWorkflow(name) {
 document.getElementById('wfLoad').addEventListener('change', e => loadNamedWorkflow(e.target.value));
 
 document.getElementById('wfNew').addEventListener('click', () => {
-  nodes = []; edges = []; selectedNode = null; selectedEdge = -1; wfInputs = {}; wfActiveWindow = '';
+  nodes = []; edges = []; selectedNode = null; selectedEdge = -1; wfInputs = {}; wfActiveWindow = ''; wfOnError = '';
   document.getElementById('wfName').value = 'my_workflow';
   document.getElementById('resultsPanel').style.display = 'none';
   renderNodes(); renderInspector(); fitView();
@@ -904,7 +946,7 @@ document.getElementById('wfRunFrom')?.addEventListener('click', () => { if (sele
 document.getElementById('wfDupNode')?.addEventListener('click', () => {
   const src = nodeById(selectedNode);
   if (!src) return;
-  const copy = addNode(src.capability, { method: src.method || '', when: src.when || '', onFalse: src.onFalse || 'skip', activeWindow: src.activeWindow || '', delayBeforeS: src.delayBeforeS || 0, label: src.label + ' copy', x: src.x + 40, y: src.y + 40, params: JSON.parse(JSON.stringify(src.params || {})) });
+  const copy = addNode(src.capability, { method: src.method || '', when: src.when || '', onFalse: src.onFalse || 'skip', activeWindow: src.activeWindow || '', retry: JSON.parse(JSON.stringify(src.retry || { max_attempts: 1, delay_s: 0, backoff: 'fixed' })), continueOnError: !!src.continueOnError, forEach: src.forEach || '', delayBeforeS: src.delayBeforeS || 0, label: src.label + ' copy', x: src.x + 40, y: src.y + 40, params: JSON.parse(JSON.stringify(src.params || {})) });
   selectNode(copy.id);
   showToast('Duplicated: ' + src.label, '⧉');
 });

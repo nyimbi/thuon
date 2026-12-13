@@ -1134,6 +1134,103 @@ CAPABILITY_REGISTRY = {
 		'module': 'capabilities.connectors',
 		'class': 'ZoomCap',
 	},
+
+	'webhook_trigger': {
+		'description': 'Webhook trigger node: in a pipeline the runner injects the incoming payload (workflow inputs, populated by POST /api/webhooks/<pipeline>) as this step result. Params: secret (optional X-Thuon-Webhook-Secret header check), respond (result|immediate).',
+		'method': 'receive',
+		'params': [
+			{'name': 'secret', 'type': 'str', 'required': False, 'default': '', 'description': 'Optional shared secret required in X-Thuon-Webhook-Secret header'},
+			{'name': 'respond', 'type': 'str', 'required': False, 'default': 'result', 'description': 'result = respond with run output; immediate = 202 ack, run in background'},
+		],
+		'deps': [],
+		'module': 'capabilities.flow_control',
+		'class': 'WebhookTriggerCap',
+	},
+	'http_request': {
+		'description': 'Generic HTTP node (n8n-style): any method against any URL with headers/body, returns status_code, headers, body and parsed JSON.',
+		'method': 'request',
+		'params': [
+			{'name': 'method', 'type': 'str', 'required': False, 'default': 'GET', 'description': 'GET|POST|PUT|PATCH|DELETE|HEAD'},
+			{'name': 'url', 'type': 'str', 'required': True, 'default': '', 'description': 'Target URL'},
+			{'name': 'headers', 'type': 'str', 'required': False, 'default': '{}', 'description': 'JSON object of headers'},
+			{'name': 'body', 'type': 'str', 'required': False, 'default': '', 'description': 'Request body (sent as-is)'},
+			{'name': 'timeout_s', 'type': 'int', 'required': False, 'default': 30, 'description': 'Timeout seconds (1-300)'},
+		],
+		'deps': [],
+		'module': 'capabilities.core_nodes',
+		'class': 'HttpRequestCap',
+	},
+	'code_node': {
+		'description': 'Python code node: runs trusted code in a subprocess (restricted builtins, timeout). Code reads `input` and sets `output`; returns output + captured stdout.',
+		'method': 'run',
+		'params': [
+			{'name': 'code', 'type': 'textarea', 'required': True, 'default': '', 'description': 'Python code; set output = <value>'},
+			{'name': 'input', 'type': 'str', 'required': False, 'default': '', 'description': 'JSON object passed as `input`'},
+			{'name': 'timeout_s', 'type': 'int', 'required': False, 'default': 30, 'description': 'Timeout seconds (1-300)'},
+			{'name': 'language', 'type': 'str', 'required': False, 'default': 'python', 'description': 'python only'},
+		],
+		'deps': [],
+		'module': 'capabilities.core_nodes',
+		'class': 'CodeNodeCap',
+	},
+	'loop_items': {
+		'description': 'Loop split node: slice a list into batches (items accepts a list or JSON/Python-literal string, e.g. {steps.source.items}). For per-item repetition use the step for_each field.',
+		'method': 'batch',
+		'params': [
+			{'name': 'items', 'type': 'str', 'required': False, 'default': '', 'description': 'List, or JSON/Python-literal string of a list'},
+			{'name': 'batch_size', 'type': 'int', 'required': False, 'default': 1, 'description': 'Items per batch (1-1000)'},
+			{'name': 'from_index', 'type': 'int', 'required': False, 'default': 0, 'description': 'Start index for paging batches'},
+		],
+		'deps': [],
+		'module': 'capabilities.core_nodes',
+		'class': 'LoopItemsCap',
+	},
+	'merge_items': {
+		'description': 'Merge two item lists: append, combine-by-position (dict merge), or dedupe (by key field or whole item).',
+		'method': 'combine',
+		'params': [
+			{'name': 'a', 'type': 'str', 'required': False, 'default': '', 'description': 'First list (or {steps.x.items})'},
+			{'name': 'b', 'type': 'str', 'required': False, 'default': '', 'description': 'Second list (or {steps.y.items})'},
+			{'name': 'mode', 'type': 'str', 'required': False, 'default': 'append', 'description': 'append|combine|dedupe'},
+			{'name': 'key', 'type': 'str', 'required': False, 'default': '', 'description': 'Field for dedupe identity'},
+		],
+		'deps': [],
+		'module': 'capabilities.core_nodes',
+		'class': 'MergeItemsCap',
+	},
+	'wait_node': {
+		'description': 'Timed wait step: pauses the pipeline for the given seconds (0-86400), then continues.',
+		'method': 'pause',
+		'params': [
+			{'name': 'seconds', 'type': 'number', 'required': False, 'default': 0, 'description': 'Seconds to wait'},
+		],
+		'deps': [],
+		'module': 'capabilities.core_nodes',
+		'class': 'WaitNodeCap',
+	},
+	'human_approval': {
+		'description': 'Human-in-the-loop approval node: pauses the flow until a person approves/rejects at /api/approvals (timeout_s=0 waits indefinitely; on_timeout decides after a timeout).',
+		'method': 'request',
+		'params': [
+			{'name': 'message', 'type': 'str', 'required': False, 'default': '', 'description': 'Shown to the approver'},
+			{'name': 'timeout_s', 'type': 'int', 'required': False, 'default': 0, 'description': 'Seconds to wait (0 = indefinitely, max 7 days)'},
+			{'name': 'on_timeout', 'type': 'str', 'required': False, 'default': 'reject', 'description': 'reject|approve'},
+		],
+		'deps': [],
+		'module': 'capabilities.flow_control',
+		'class': 'HumanApprovalCap',
+	},
+	'sub_workflow': {
+		'description': 'Run another saved pipeline as a single step (inputs as JSON object). Nesting up to 5 deep; the runner intercepts this capability in pipelines.',
+		'method': 'run',
+		'params': [
+			{'name': 'pipeline', 'type': 'str', 'required': True, 'default': '', 'description': 'Saved pipeline name (data/pipelines/<name>.yaml)'},
+			{'name': 'inputs', 'type': 'str', 'required': False, 'default': '', 'description': 'JSON object of workflow inputs for the sub-pipeline'},
+		],
+		'deps': [],
+		'module': 'capabilities.sub_workflow',
+		'class': 'SubWorkflowCap',
+	},
 	'google_workspace': {
 		'description': 'Two-way Google Workspace connector: Gmail list/get/send/modify/trash and Google Calendar list/create/update/delete via env OAuth (THUON_GOOGLE_CLIENT_ID/SECRET/REFRESH_TOKEN). Quota-aware (429 + Retry-After surfaced).',
 		'method': 'gmail_list',
@@ -1739,6 +1836,14 @@ _CATEGORY_MAP = {
 	'microsoft_graph':    'data',
 	'slack_api':          'data',
 	'demo_capture':       'dev',
+	'webhook_trigger':    'dev',
+	'http_request':       'dev',
+	'code_node':          'dev',
+	'loop_items':         'dev',
+	'merge_items':        'dev',
+	'wait_node':          'dev',
+	'human_approval':     'dev',
+	'sub_workflow':       'dev',
 	'singer_tap':         'data',
 	'calculator':         'analytics',
 	'chart_generator':    'analytics',
@@ -4232,7 +4337,7 @@ def create_app() -> Flask:
 	# as selectable node operations (connectors act through methods:
 	# reads feed steps, writes consume them). Params are derived from the
 	# live signatures so the builder form can never drift from the code.
-	_BUILDER_METHOD_CAPS = {'google_workspace', 'microsoft_graph', 'slack_api', 'zoom_meetings', 'singer_tap'}
+	_BUILDER_METHOD_CAPS = {'google_workspace', 'microsoft_graph', 'slack_api', 'zoom_meetings', 'singer_tap', 'webhook_trigger', 'http_request', 'code_node', 'loop_items', 'merge_items', 'wait_node', 'human_approval', 'sub_workflow'}
 
 	def _capability_methods(cap: str) -> dict:
 		import importlib as _il
@@ -4282,6 +4387,7 @@ def create_app() -> Flask:
 				return 0.0
 
 		flow_window = str(body.get('active_window') or '').strip()
+		on_error_pipeline = re.sub(r'[^A-Za-z0-9_.-]', '', str(body.get('on_error_pipeline') or '')).strip()
 		if flow_window:
 			try:
 				from core.pipeline_runner import parse_active_window as _pawf
@@ -4310,6 +4416,22 @@ def create_app() -> Flask:
 				return None, f'step {i}: on_false must be skip|stop|fail, got {on_false!r}'
 			if len(when) > 500:
 				return None, f'step {i}: when condition too long (max 500 chars)'
+			_retry_raw = step.get('retry') if isinstance(step.get('retry'), dict) else {}
+			try:
+				_retry_attempts = max(1, min(10, int(_retry_raw.get('max_attempts') or step.get('retry_attempts') or 1)))
+			except (TypeError, ValueError):
+				_retry_attempts = 1
+			try:
+				_retry_delay = max(0.0, min(float(_retry_raw.get('delay_s') or step.get('retry_delay_s') or 0), 3600.0))
+			except (TypeError, ValueError):
+				_retry_delay = 0.0
+			_backoff = str(_retry_raw.get('backoff') or 'fixed').lower()
+			if _backoff not in ('fixed', 'exponential'):
+				return None, f'step {i}: retry backoff must be fixed|exponential'
+			_continue_on_error = bool(step.get('continue_on_error'))
+			_for_each = str(step.get('for_each') or '').strip()
+			if len(_for_each) > 500:
+				return None, f'step {i}: for_each too long (max 500 chars)'
 			active_window = str(step.get('active_window') or '').strip()
 			if active_window:
 				if len(active_window) > 64:
@@ -4329,6 +4451,8 @@ def create_app() -> Flask:
 			rec = {'id': str(step.get('id') or name), 'name': name, 'label': base_label,
 			       'capability': cap, 'method': method, 'when': when, 'on_false': on_false,
 			       'active_window': active_window,
+			       'retry': {'max_attempts': _retry_attempts, 'delay_s': _retry_delay, 'backoff': _backoff},
+			       'continue_on_error': _continue_on_error, 'for_each': _for_each,
 			       'params': params, 'delay_before_s': _delay_of(step.get('delay_before_s'))}
 			steps.append(rec)
 			by_key[rec['id']] = rec
@@ -4364,6 +4488,72 @@ def create_app() -> Flask:
 				remaining.remove(s)
 		return ordered, None
 
+	@app.route('/api/webhooks/<pipeline_name>', methods=['POST'])
+	def pipeline_webhook(pipeline_name: str):
+		"""Run a pipeline from an authenticated webhook POST.
+
+		The pipeline must contain a webhook trigger step
+		(`trigger: webhook` or capability `webhook_trigger`); the JSON
+		body becomes the workflow inputs. Trigger params: `secret`
+		(requires X-Thuon-Webhook-Secret header), `respond: result`
+		(sync, returns run output) or `immediate` (202 ack, runs in a
+		background thread).
+		"""
+		import threading as _threading
+
+		import yaml as _yaml
+
+		name = str(pipeline_name or '').replace('\\', '/').split('/')[-1]
+		pipelines_dir = os.path.join(os.path.dirname(__file__), '..', 'data', 'pipelines')
+		spec = None
+		for ext in ('.yaml', '.yml'):
+			path = os.path.join(pipelines_dir, name + ext)
+			if os.path.exists(path):
+				with open(path) as f:
+					spec = _yaml.safe_load(f)
+				break
+		if not spec:
+			return jsonify({'error': f'pipeline {name!r} not found'}), 404
+		trigger_step = None
+		for s in spec.get('steps') or []:
+			if isinstance(s, dict) and (s.get('trigger') == 'webhook' or s.get('capability') == 'webhook_trigger'):
+				trigger_step = s
+				break
+		if trigger_step is None:
+			return jsonify({'error': f'pipeline {name!r} has no webhook trigger step'}), 400
+		tparams = trigger_step.get('params') or {}
+		secret = str(tparams.get('secret') or '')
+		if secret and not hmac.compare_digest(request.headers.get('X-Thuon-Webhook-Secret', ''), secret):
+			return jsonify({'error': 'invalid webhook secret'}), 401
+		body = request.get_json(force=True, silent=True)
+		inputs = body if isinstance(body, dict) else {'body': body if body is not None else request.get_data(as_text=True)}
+		runner = _make_pipeline_runner()
+		if str(tparams.get('respond') or 'result') == 'immediate':
+			_threading.Thread(target=lambda: runner.run(spec, inputs), daemon=True).start()
+			return jsonify({'received': True, 'pipeline': name}), 202
+		result = runner.run(spec, inputs)
+		data = result.to_dict() if hasattr(result, 'to_dict') else result
+		return jsonify(data if isinstance(data, dict) else {'result': data})
+
+	@app.route('/api/approvals', methods=['GET'])
+	def approvals_list():
+		from core.approvals import get_approval_store
+
+		return jsonify({'pending': get_approval_store().pending()})
+
+	@app.route('/api/approvals/<approval_id>/decision', methods=['POST'])
+	def approval_decide(approval_id: str):
+		from core.approvals import get_approval_store
+
+		body = request.get_json(force=True, silent=True) or {}
+		approve = body.get('approve', body.get('approved'))
+		if approve is None:
+			return jsonify({'error': 'expected {"approve": true|false}'}), 400
+		ok = get_approval_store().decide(approval_id, bool(approve))
+		if not ok:
+			return jsonify({'error': f'unknown or already-decided approval {approval_id!r}'}), 404
+		return jsonify({'decided': True, 'approval_id': approval_id, 'approve': bool(approve)})
+
 	@app.route('/api/workflow/run', methods=['POST'])
 	def workflow_run():
 		body = request.get_json(force=True, silent=True) or {}
@@ -4371,6 +4561,7 @@ def create_app() -> Flask:
 		dry_run = bool(body.pop('dry_run', False) or body.pop('dry', False))
 		ordered, error = _workflow_ordered_steps(body)
 		flow_window = str(body.get('active_window') or '').strip()
+		on_error_pipeline = re.sub(r'[^A-Za-z0-9_.-]', '', str(body.get('on_error_pipeline') or '')).strip()
 		if error:
 			return jsonify({'error': error}), 400
 		inputs = body.get('inputs') if isinstance(body.get('inputs'), dict) else {}
@@ -4397,9 +4588,11 @@ def create_app() -> Flask:
 					'delay_before_s': s.get('delay_before_s', 0),
 					'when': s.get('when', ''), 'on_false': s.get('on_false', 'skip'),
 					'active_window': s.get('active_window', ''),
+					'retry': s.get('retry'), 'continue_on_error': s.get('continue_on_error', False),
+					'for_each': s.get('for_each', ''),
 				})
 			return jsonify({
-				'active_window': flow_window,
+				'active_window': flow_window, 'on_error_pipeline': on_error_pipeline,
 				'dry_run': True,
 				'workflow': str(body.get('name') or 'visual_workflow'),
 				'valid': not errors,
@@ -4411,7 +4604,8 @@ def create_app() -> Flask:
 			'name': str(body.get('name') or 'visual_workflow'),
 			'description': 'Built in the Thuon visual workflow IDE',
 			**({'active_window': flow_window} if flow_window else {}),
-			'steps': [{'name': s['name'], 'capability': s['capability'], **({'method': s['method']} if s.get('method') else {}), **({'delay_before_s': s['delay_before_s']} if s.get('delay_before_s') else {}), **({'when': s['when']} if s.get('when') else {}), **({'on_false': s['on_false']} if s.get('when') and s.get('on_false') != 'skip' else {}), **({'active_window': s['active_window']} if s.get('active_window') else {}), 'params': s['params']} for s in ordered],
+			**({'on_error_pipeline': on_error_pipeline} if on_error_pipeline else {}),
+			'steps': [{'name': s['name'], 'capability': s['capability'], **({'method': s['method']} if s.get('method') else {}), **({'delay_before_s': s['delay_before_s']} if s.get('delay_before_s') else {}), **({'when': s['when']} if s.get('when') else {}), **({'on_false': s['on_false']} if s.get('when') and s.get('on_false') != 'skip' else {}), **({'active_window': s['active_window']} if s.get('active_window') else {}), **({'retry': s['retry']} if s.get('retry') and (s['retry'].get('max_attempts', 1) > 1 or s['retry'].get('delay_s') or s['retry'].get('backoff') != 'fixed') else {}), **({'continue_on_error': True} if s.get('continue_on_error') else {}), **({'for_each': s['for_each']} if s.get('for_each') else {}), 'params': s['params']} for s in ordered],
 		}
 		inputs = body.get('inputs') if isinstance(body.get('inputs'), dict) else {}
 		results: dict[str, object] = {}
@@ -4447,6 +4641,7 @@ def create_app() -> Flask:
 		body = request.get_json(force=True, silent=True) or {}
 		ordered, error = _workflow_ordered_steps(body)
 		flow_window = str(body.get('active_window') or '').strip()
+		on_error_pipeline = re.sub(r'[^A-Za-z0-9_.-]', '', str(body.get('on_error_pipeline') or '')).strip()
 		if error:
 			return jsonify({'error': error}), 400
 		slug = re.sub(r'[^a-z0-9]+', '-', str(body.get('name') or 'workflow').lower()).strip('-') or 'workflow'
@@ -4456,7 +4651,8 @@ def create_app() -> Flask:
 			'name': slug,
 			'description': 'Built in the Thuon visual workflow IDE',
 			**({'active_window': flow_window} if flow_window else {}),
-			'steps': [{'name': s['name'], 'capability': s['capability'], **({'method': s['method']} if s.get('method') else {}), **({'delay_before_s': s['delay_before_s']} if s.get('delay_before_s') else {}), **({'when': s['when']} if s.get('when') else {}), **({'on_false': s['on_false']} if s.get('when') and s.get('on_false') != 'skip' else {}), **({'active_window': s['active_window']} if s.get('active_window') else {}), 'params': s['params']} for s in ordered],
+			**({'on_error_pipeline': on_error_pipeline} if on_error_pipeline else {}),
+			'steps': [{'name': s['name'], 'capability': s['capability'], **({'method': s['method']} if s.get('method') else {}), **({'delay_before_s': s['delay_before_s']} if s.get('delay_before_s') else {}), **({'when': s['when']} if s.get('when') else {}), **({'on_false': s['on_false']} if s.get('when') and s.get('on_false') != 'skip' else {}), **({'active_window': s['active_window']} if s.get('active_window') else {}), **({'retry': s['retry']} if s.get('retry') and (s['retry'].get('max_attempts', 1) > 1 or s['retry'].get('delay_s') or s['retry'].get('backoff') != 'fixed') else {}), **({'continue_on_error': True} if s.get('continue_on_error') else {}), **({'for_each': s['for_each']} if s.get('for_each') else {}), 'params': s['params']} for s in ordered],
 		}
 		path = os.path.join(pipelines_dir, slug + '.yaml')
 		with open(path, 'w') as f:
@@ -4486,7 +4682,8 @@ def create_app() -> Flask:
 			except Exception:
 				layout = None
 		return jsonify({'name': slug, 'steps': spec.get('steps') or [], 'layout': layout,
-		               'active_window': spec.get('active_window') or ''})
+		               'active_window': spec.get('active_window') or '',
+		               'on_error_pipeline': spec.get('on_error_pipeline') or ''})
 
 	@app.route('/api/workflows', methods=['GET'])
 	def workflows_list():

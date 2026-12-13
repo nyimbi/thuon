@@ -92,7 +92,7 @@ def _resolve_template(value: Any, inputs: dict, step_results: dict) -> Any:
 def _resolve_params(params: dict, inputs: dict, step_results: dict) -> dict:
 	return {
 		k: _resolve_template(v, inputs, step_results)
-		for k, v in params.items()
+		for k, v in (params or {}).items()
 	}
 
 
@@ -252,6 +252,7 @@ class PipelineRunner:
 		self._platform = platform
 		self._hooks = hooks
 		self._checkpoint_store = checkpoint_store
+		self._depth = 0
 
 	def _get_checkpoint_store(self):
 		if not self._checkpoint_store:
@@ -261,6 +262,46 @@ class PipelineRunner:
 			except Exception:
 				pass
 		return self._checkpoint_store
+
+	def _run_sub_pipeline(self, name: str, sub_inputs: dict) -> dict:
+		if getattr(self, '_depth', 0) >= 5:
+			raise ValueError(f'sub-workflow nesting deeper than 5 at {name!r}')
+		import pathlib as _pl
+
+		import yaml as _yaml
+
+		base = _pl.Path(str(name)).name
+		spec = None
+		for ext in ('.yaml', '.yml'):
+			path = _pl.Path(_PIPELINES_DIR) / f'{base}{ext}'
+			if path.exists():
+				spec = _yaml.safe_load(path.read_text(encoding='utf-8'))
+				break
+		if not spec:
+			raise ValueError(f'sub-workflow pipeline {name!r} not found')
+		child = PipelineRunner(self._platform, hooks=None, checkpoint_store=self._checkpoint_store)
+		child._depth = self._depth + 1
+		result = child.run(spec, sub_inputs or {})
+		data = result.to_dict() if hasattr(result, 'to_dict') else result
+		return data if isinstance(data, dict) else {'result': data}
+
+	def _dispatch_sub(self, step: dict, params: dict) -> dict:
+		name = str(step.get('pipeline') or params.get('pipeline') or '')
+		if not name:
+			raise ValueError('sub-workflow step needs pipeline: <name>')
+		if step.get('capability') in ('sub_workflow', '__pipeline__') and 'inputs' in params:
+			raw = params.get('inputs')
+		else:
+			raw = {k: v for k, v in params.items() if k != 'pipeline'}
+		if isinstance(raw, str):
+			import json as _json
+
+			try:
+				parsed = _json.loads(raw)
+				raw = parsed if isinstance(parsed, dict) else {'value': parsed}
+			except Exception:
+				raw = {'value': raw}
+		return self._run_sub_pipeline(name, raw if isinstance(raw, dict) else {})
 
 	def run(
 		self,
@@ -393,36 +434,94 @@ class PipelineRunner:
 						params=params,
 					))
 
-				t0 = time.monotonic()
+				# Execution: optional for_each repetition, retries with
+				# backoff, continue-on-error, and an on_error_pipeline
+				# hook. Dispatch handles connector methods, webhook
+				# triggers (payload = workflow inputs) and sub-pipelines.
+				_retry = step.get('retry') if isinstance(step.get('retry'), dict) else {}
 				try:
-					proxy  = getattr(self._platform, cap_name)
-					# Optional per-step method: capabilities with several
-					# methods (connectors!) name which one to call — e.g.
-					# capability: google_workspace, method: calendar_create_meeting.
+					_max_attempts = max(1, min(10, int(_retry.get('max_attempts') or step.get('retry_attempts') or 1)))
+				except (TypeError, ValueError):
+					_max_attempts = 1
+				try:
+					_retry_delay = max(0.0, float(_retry.get('delay_s') or step.get('retry_delay_s') or 0))
+				except (TypeError, ValueError):
+					_retry_delay = 0.0
+				_backoff = str(_retry.get('backoff') or 'fixed').lower()
+				_continue_on_error = bool(step.get('continue_on_error'))
+
+				def _once(_params):
+					if step.get('pipeline') or cap_name in ('sub_workflow', '__pipeline__'):
+						return self._dispatch_sub(step, _params)
+					if step.get('trigger') == 'webhook' or cap_name == 'webhook_trigger':
+						return {'status': 'success', 'trigger': 'webhook', **inputs}
+					proxy = getattr(self._platform, cap_name)
 					step_method = str(step.get('method') or '').strip()
 					if step_method:
 						fn = getattr(proxy, step_method, None)
 						if not callable(fn):
 							raise ValueError(f'capability {cap_name!r} has no method {step_method!r}')
-						result = fn(**params)
-					else:
-						result = proxy(**params)
-					elapsed = time.monotonic() - t0
-				except Exception as exc:
-					elapsed = time.monotonic() - t0
-					logger.error('Pipeline %s step %s failed: %s', pipeline_name, step_name, exc)
-					if cs and run_id:
-						cs.mark_failed(run_id, step_name, str(exc))
-					if _hooks_active:
-						hooks.fire_error(StepEvent(
-							pipeline_name=pipeline_name,
-							step_name=step_name,
-							cap_name=cap_name,
-							params=params,
-							elapsed=elapsed,
-							error=exc,
-						))
-					raise
+						return fn(**_params)
+					return proxy(**_params)
+
+				_for_each = step.get('for_each')
+				if _for_each:
+					from core.capability_support import parse_items_value as _piv
+
+					_resolved_each = _resolve_template(str(_for_each), inputs, step_results)
+					if isinstance(_resolved_each, str) and '{' in _resolved_each:
+						raise ValueError(f'for_each references an unavailable value: {_for_each!r}')
+					_items = _piv(_resolved_each)
+				else:
+					_items = [None]
+
+				result = None
+				elapsed = 0.0
+				for _attempt in range(1, _max_attempts + 1):
+					_t0 = time.monotonic()
+					try:
+						if _for_each:
+							_results = []
+							for _item in _items:
+								_p = _resolve_params(raw_params, {**inputs, 'item': _item}, step_results)
+								_r = _once(_p)
+								_results.append(_r.to_dict() if hasattr(_r, 'to_dict') else (_r if isinstance(_r, dict) else {'result': _r}))
+							result = {'status': 'success', 'results': _results, 'count': len(_results)}
+						else:
+							result = _once(params)
+						elapsed += time.monotonic() - _t0
+						break
+					except Exception as exc:
+						elapsed += time.monotonic() - _t0
+						if _attempt < _max_attempts:
+							_wait = _retry_delay * (2 ** (_attempt - 1) if _backoff == 'exponential' else 1)
+							logger.info('Pipeline %s step %s attempt %d failed (%s); retrying in %ss', pipeline_name, step_name, _attempt, exc, _wait)
+							if _wait > 0:
+								time.sleep(_wait)
+							continue
+						logger.error('Pipeline %s step %s failed: %s', pipeline_name, step_name, exc)
+						if cs and run_id:
+							cs.mark_failed(run_id, step_name, str(exc))
+						if _hooks_active:
+							hooks.fire_error(StepEvent(
+								pipeline_name=pipeline_name,
+								step_name=step_name,
+								cap_name=cap_name,
+								params=params,
+								elapsed=elapsed,
+								error=exc,
+							))
+						if _continue_on_error:
+							result = {'status': 'error', 'error': str(exc), 'capability': cap_name, 'continued': True}
+							break
+						_err_pipe = spec.get('on_error_pipeline') or step.get('on_error_pipeline')
+						if _err_pipe:
+							try:
+								logger.info('Pipeline %s: running error pipeline %s', pipeline_name, _err_pipe)
+								self._run_sub_pipeline(str(_err_pipe), {'failed_step': step_name, 'error': str(exc), 'pipeline': pipeline_name, 'inputs': inputs})
+							except Exception as _ep_exc:
+								logger.error('Pipeline %s error pipeline failed: %s', pipeline_name, _ep_exc)
+						raise
 
 				# Normalize result for template resolution and checkpointing
 				if hasattr(result, 'to_dict'):

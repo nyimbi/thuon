@@ -309,6 +309,105 @@ def test_flow_level_window_gates_steps():
 	assert result['steps']['check']['skipped'] is True
 
 
+class _FlakyPlatform:
+	def __init__(self, failures=1):
+		self.failures = failures
+		self.calls = []
+
+	def flaky(self, **kw):
+		self.calls.append(kw)
+		if len(self.calls) <= self.failures:
+			raise RuntimeError('boom')
+		return {'status': 'success', 'attempt': len(self.calls)}
+
+
+def test_retry_eventual_success_with_exponential_backoff(monkeypatch):
+	sleeps = []
+	monkeypatch.setattr('core.pipeline_runner.time.sleep', lambda s: sleeps.append(s))
+	platform = _FlakyPlatform(failures=2)
+	spec = {'name': 'retrying', 'steps': [
+		{'name': 'f', 'capability': 'flaky', 'retry': {'max_attempts': 3, 'delay_s': 2, 'backoff': 'exponential'}, 'params': {}},
+	]}
+	result = _cond_runner(platform).run(spec, {})
+	assert result['steps']['f']['attempt'] == 3
+	assert sleeps == [2.0, 4.0]
+
+
+def test_continue_on_error_records_and_proceeds():
+	platform = _CondPlatform()
+	platform.check = lambda **kw: (_ for _ in ()).throw(RuntimeError('kaput'))
+	spec = {'name': 'tolerant', 'steps': [
+		{'name': 'bad', 'capability': 'check', 'continue_on_error': True, 'params': {}},
+		{'name': 'good', 'capability': 'send', 'params': {}},
+	]}
+	result = _cond_runner(platform).run(spec, {})
+	assert result['steps']['bad']['status'] == 'error'
+	assert result['steps']['bad']['continued'] is True
+	assert result['steps']['good']['sent'] is True
+
+
+def test_for_each_repeats_step_per_item(monkeypatch):
+	platform = _CondPlatform(count=3)
+	seen_items = []
+	orig_send = platform.send
+
+	def _send(**kw):
+		seen_items.append(kw.get('payload'))
+		return orig_send(**kw)
+
+	platform.send = _send
+	spec = {'name': 'looping', 'steps': [
+		{'name': 'check', 'capability': 'check', 'params': {}},
+		{'name': 'each', 'capability': 'send', 'for_each': '{steps.check.items}',
+		 'params': {'payload': '{input.item}'}},
+	]}
+	platform.check = lambda **kw: {'status': 'success', 'items': ['a', 'b', 'c']}
+	result = _cond_runner(platform).run(spec, {})
+	assert seen_items == ['a', 'b', 'c']
+	assert result['steps']['each']['count'] == 3
+	assert len(result['steps']['each']['results']) == 3
+
+
+def test_sub_workflow_and_error_pipeline(tmp_path, monkeypatch):
+	monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
+	monkeypatch.setattr('core.pipeline_runner._PIPELINES_DIR', str(tmp_path))
+	(tmp_path / 'subby.yaml').write_text(
+		'name: subby\nsteps:\n  - name: inner\n    capability: send\n    params: {payload: "{input.msg}"}\n',
+		encoding='utf-8')
+	(tmp_path / 'errhandler.yaml').write_text(
+		'name: errhandler\nsteps:\n  - name: handle\n    capability: send\n    params: {payload: "error-handled"}\n',
+		encoding='utf-8')
+	platform = _CondPlatform()
+	result = _cond_runner(platform).run({'name': 'outer', 'steps': [
+		{'name': 'sub', 'capability': 'sub_workflow', 'params': {'pipeline': 'subby', 'inputs': {'msg': 'hello'}}},
+	]}, {})
+	assert result['steps']['sub']['steps']['inner']['sent'] is True
+	assert platform.calls[-1][1].get('payload') == 'hello'
+
+	boom = _CondPlatform()
+	boom.check = lambda **kw: (_ for _ in ()).throw(RuntimeError('kaput'))
+	try:
+		_cond_runner(boom).run({'name': 'outer2', 'on_error_pipeline': 'errhandler', 'steps': [
+			{'name': 'bad', 'capability': 'check', 'params': {}},
+		]}, {})
+		raise AssertionError('expected the original error to propagate')
+	except RuntimeError as exc:
+		assert 'kaput' in str(exc)
+	assert boom.calls and boom.calls[-1][1].get('payload') == 'error-handled'
+
+
+def test_webhook_trigger_step_injects_inputs():
+	platform = _CondPlatform()
+	spec = {'name': 'hooked', 'steps': [
+		{'name': 'hook', 'capability': 'webhook_trigger', 'params': {}},
+		{'name': 'after', 'capability': 'send', 'params': {'payload': '{steps.hook.x}'}},
+	]}
+	result = _cond_runner(platform).run(spec, {'x': '2+3'})
+	assert result['steps']['hook']['trigger'] == 'webhook'
+	assert result['steps']['hook']['x'] == '2+3'
+	assert platform.calls[-1][1]['payload'] == '2+3'
+
+
 def test_pipeline_planner_registered_in_facade():
 	from thuon import _REGISTRY
 
