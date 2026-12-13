@@ -1117,6 +1117,7 @@ CAPABILITY_REGISTRY = {
 			{'name': 'voice', 'type': 'str', 'required': False, 'default': '', 'description': 'TTS voice name (engine-dependent)'},
 			{'name': 'duration_s', 'type': 'number', 'required': False, 'default': 7, 'description': 'Seconds recorded per scene'},
 			{'name': 'scenes_json', 'type': 'str', 'required': False, 'default': '', 'description': 'Optional edited shot list as JSON [{url,actions,caption,voiceover}] overriding the auto-plan'},
+			{'name': 'parallel', 'type': 'str', 'required': False, 'default': 'true', 'description': 'Record scenes concurrently (true|false)'},
 		],
 		'deps': ['ai_engine'],
 		'module': 'capabilities.app_demo',

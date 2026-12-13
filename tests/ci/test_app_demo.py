@@ -170,3 +170,85 @@ class TestGenericRepoAndGoalPicks:
 		plan = plan_demo(inv, identify_moat(inv), goal='record a video demo for leads', max_scenes=4)
 		highlights = [s['capability'] for s in plan['scenes'][1:-1]]
 		assert highlights[0] == 'demo_capture'
+
+
+class TestSemanticScenesAndAiMoat:
+	def test_capability_scene_fills_real_field(self):
+		from capabilities.app_demo import identify_moat, plan_demo
+
+		inv = {'capabilities': [{'module': 'deep_researcher', 'summary': 'Deep research reports'}],
+			   'capability_count': 1, 'research_topics': 0}
+		plan = plan_demo(inv, identify_moat(inv), goal='', max_scenes=3)
+		highlight = plan['scenes'][1]
+		fills = [a for a in highlight['actions'] if a['type'] == 'fill']
+		assert fills and 'AI workflow automation market' in fills[0]['text']
+		assert plan['scenes'][0]['actions'][1]['selector'] == 'a[href="/capabilities"]'
+
+	def test_ai_moat_ranking_overrides_keywords(self):
+		import json as _json
+
+		class _Engine:
+			def generate_text(self, prompt):
+				assert 'Candidates' in prompt
+				return _json.dumps({'ranking': [
+					{'moat': 'Deep-research protocol (PFCT) with archived, hash-verified evidence trails', 'score': 91},
+					{'moat': 'Local-first data gravity: chats, runs, artifacts and KB live on the operator machine', 'score': 40},
+					{'moat': 'Workflow embedding: work products land in the repo (docs/specs, docs/plans) and compound', 'score': 10},
+				], 'headline': 'AI-ranked headline'})
+
+		from capabilities.app_demo import AppDemo
+
+		inv = {'capabilities': [{'module': 'agent_terminal', 'summary': 'agent terminal supervisor autopilot'}],
+			   'capability_count': 1, 'research_topics': 2}
+		out = AppDemo(ai_engine=_Engine()).identify_moat(_json.dumps(inv))
+		assert out['ranking'] == 'ai' and out['headline'] == 'AI-ranked headline'
+		assert out['moat'][0]['score'] == 91
+
+	def test_ai_moat_falls_back_on_garbage(self):
+		class _Engine:
+			def generate_text(self, prompt):
+				return 'not json at all'
+
+		from capabilities.app_demo import AppDemo
+
+		inv = {'capabilities': [{'module': 'agent_terminal', 'summary': 'agent terminal supervisor autopilot'}],
+			   'capability_count': 1, 'research_topics': 0}
+		out = AppDemo(ai_engine=_Engine()).identify_moat(__import__('json').dumps(inv))
+		assert out.get('ranking') is None and out['moat']
+
+
+class TestParallelExecute:
+	def test_scenes_record_concurrently(self, tmp_path, monkeypatch):
+		import json as _json
+		import threading
+		from pathlib import Path as _P
+
+		barrier = threading.Barrier(3)
+
+		class _FakeCapture:
+			def __init__(self, *a, **kw):
+				pass
+
+			def record(self, url, duration_s=7, actions=''):
+				try:
+					barrier.wait(timeout=15)
+				except threading.BrokenBarrierError:
+					return {'status': 'error', 'error': 'barrier broken (ran sequentially)'}
+				return {'status': 'success', 'file': f'{url}.webm'}
+
+			def edit(self, file, captions=''):
+				return {'status': 'success', 'file': str(file) + '.edited'}
+
+		monkeypatch.setattr('capabilities.demo_capture.DemoCapture', _FakeCapture)
+		monkeypatch.setattr('capabilities.app_demo._synthesize',
+							lambda text, voice='', engine='': {'status': 'success', 'path': str(tmp_path / 'vo.mp3'), 'engine': 'say'})
+		monkeypatch.setattr('core.demo_capture_engine.mux_narration',
+							lambda src, audio, dest: _P(dest).write_bytes(b'x') or str(dest))
+		monkeypatch.setattr('core.demo_capture_engine.concat_videos',
+							lambda files, dest: _P(dest).write_bytes(b'y') or {'backend': 'native'})
+		from capabilities.app_demo import AppDemo
+
+		scenes = [{'url': f'http://x/{i}', 'title': f'S{i}', 'caption': 'c', 'voiceover': 'hello'} for i in range(3)]
+		out = AppDemo().execute(scenes_json=_json.dumps(scenes), duration_s=1)
+		assert out['status'] == 'success' and out['partial'] is False
+		assert out['scene_count'] == 3 and out['narrated_scenes'] == 3

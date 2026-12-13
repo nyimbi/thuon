@@ -161,7 +161,36 @@ _PAGE_FOR_CAPABILITY = {
 }
 
 
-def _scene_actions(kind: str) -> list[dict]:
+def _extract_json_obj(text: str):
+	try:
+		parsed = json.loads(str(text or '').strip())
+		return parsed if isinstance(parsed, dict) else None
+	except Exception:
+		pass
+	m = re.search(r'\{.*\}', str(text or ''), re.S)
+	if m:
+		try:
+			parsed = json.loads(m.group(0))
+			return parsed if isinstance(parsed, dict) else None
+		except Exception:
+			return None
+	return None
+
+
+# Safe, purposeful interactions per showcase capability: fill the first
+# real parameter field with representative data (never submits), so the
+# scene shows data entry instead of passive scrolling. Failures are
+# non-fatal notes from _run_actions.
+_CAP_SCENE_FILLS = {
+	'deep_researcher': ('#capForm textarea >> nth=0', 'AI workflow automation market'),
+	'calculator': ('#capForm [name="expression"]', '6*7'),
+	'lead_discovery': ('#capForm input >> nth=0', 'San Francisco'),
+	'demo_capture': ('#capForm input >> nth=0', 'Show the overdue filter'),
+	'agent_terminal': ('#capForm input >> nth=0', 'Build a demo page'),
+}
+
+
+def _scene_actions(kind: str, cap_module: str = '') -> list[dict]:
 	base = [{'type': 'wait', 'ms': 700}, {'type': 'scroll', 'ms': 900},
 	        {'type': 'wait', 'ms': 900}, {'type': 'scroll', 'ms': 900},
 	        {'type': 'wait', 'ms': 700}]
@@ -171,9 +200,16 @@ def _scene_actions(kind: str) -> list[dict]:
 		        {'type': 'wait', 'ms': 1400},
 		        {'type': 'scroll', 'ms': 500}] + base
 	if kind == 'capability':
-		return [{'type': 'wait', 'ms': 800}, {'type': 'scroll', 'ms': 900},
-		        {'type': 'wait', 'ms': 900}, {'type': 'scroll', 'ms': -900},
-		        {'type': 'wait', 'ms': 600}]
+		actions = [{'type': 'wait', 'ms': 800}]
+		fill = _CAP_SCENE_FILLS.get(cap_module)
+		if fill:
+			actions.append({'type': 'fill', 'selector': fill[0], 'text': fill[1]})
+		elif cap_module != 'google_workspace':
+			actions.append({'type': 'fill', 'selector': '#capForm input >> nth=0', 'text': 'demo'})
+		actions += [{'type': 'wait', 'ms': 700}, {'type': 'scroll', 'ms': 900},
+		            {'type': 'wait', 'ms': 700}, {'type': 'scroll', 'ms': -900},
+		            {'type': 'wait', 'ms': 600}]
+		return actions
 	return base
 
 
@@ -217,7 +253,7 @@ def plan_demo(inventory: dict, moat: dict, goal: str = '', base_url: str = 'http
 		scenes.append({
 			'title': f'Capability highlight: {noun}',
 			'url': f'{base_url}{route}',
-			'actions': _scene_actions('capability'),
+			'actions': _scene_actions('capability', mod),
 			'caption': f'Highlight: {noun}',
 			'voiceover': (f'Here is {noun}. ' + (caps[mod].get('summary') or 'It does the work end to end.') +
 			              ' No copy-pasting between tools — the result lands as a durable artifact.'),
@@ -237,6 +273,44 @@ def plan_demo(inventory: dict, moat: dict, goal: str = '', base_url: str = 'http
 	        'scene_count': len(scenes[:max_scenes])}
 
 
+def _normalize_for_concat(files: list, run_dir: Path) -> list:
+	"""Re-encode scenes to uniform mp4 (1280 wide, 30fps, AAC/silence)
+	so the concat demuxer never sees mixed codecs or missing audio."""
+	import subprocess as _subprocess
+
+	ffmpeg = shutil.which('ffmpeg')
+	ffprobe = shutil.which('ffprobe')
+	if not ffmpeg:
+		return [str(f) for f in files]
+	out: list[str] = []
+	for i, f in enumerate(files):
+		dest = run_dir / f'norm{i}.mp4'
+		has_audio = False
+		if ffprobe:
+			try:
+				probe = _subprocess.run(
+					[ffprobe, '-v', 'error', '-select_streams', 'a', '-show_entries',
+					 'stream=codec_type', '-of', 'csv=p=0', str(f)],
+					capture_output=True, text=True, timeout=60)
+				has_audio = bool(probe.stdout.strip())
+			except Exception:
+				has_audio = False
+		if has_audio:
+			cmd = [ffmpeg, '-y', '-v', 'error', '-i', str(f), '-vf', 'scale=1280:-2,fps=30',
+			       '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', str(dest)]
+		else:
+			cmd = [ffmpeg, '-y', '-v', 'error', '-i', str(f), '-f', 'lavfi', '-i',
+			       'anullsrc=channel_layout=stereo:sample_rate=44100', '-map', '0:v', '-map', '1:a',
+			       '-shortest', '-vf', 'scale=1280:-2,fps=30',
+			       '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', str(dest)]
+		try:
+			proc = _subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+		except Exception:
+			proc = None
+		out.append(str(dest) if proc is not None and proc.returncode == 0 and dest.is_file() else str(f))
+	return out
+
+
 class AppDemo:
 	def __init__(self, ai_engine=None, search_engine=None):
 		self.ai_engine = ai_engine
@@ -244,6 +318,47 @@ class AppDemo:
 
 	def explore(self, root: str = '') -> dict:
 		return explore(root)
+
+	def _ai_moat(self, inv: dict, pure: dict) -> dict | None:
+		from core.capability_support import text_engine
+
+		caps = inv.get('capabilities') or []
+		if caps:
+			catalogue = '\n'.join(f"- {c.get('module')}: {c.get('summary', '')}" for c in caps[:60])
+			candidates = [label for label, _kw, _w in _MOAT_SIGNALS]
+			prompt = ('Rank these moat candidates for this platform by how strongly the capability '
+			          'inventory supports each. Reply ONLY JSON: '
+			          '{"ranking":[{"moat":"<exact label>","score":0-100}],"headline":"<one sentence>"}\n'
+			          'Candidates:\n' + '\n'.join(f'- {c}' for c in candidates) + f'\nInventory:\n{catalogue}')
+		else:
+			prompt = ('Invent the strongest moat claims for this software project from its file inventory. '
+			          'Reply ONLY JSON: {"ranking":[{"moat":"<claim>","score":0-100}],"headline":"<one sentence>"}\n'
+			          f'Title: {inv.get("readme_title")}\nFiles: {", ".join(inv.get("generic_files") or [])}')
+		data = _extract_json_obj(text_engine(self.ai_engine).generate_text(prompt))
+		if not isinstance(data, dict):
+			return None
+		allowed = {c for c, _kw, _w in _MOAT_SIGNALS}
+		by_label = {m['moat']: m for m in pure.get('moat') or []}
+		out = []
+		for entry in data.get('ranking') or []:
+			if not isinstance(entry, dict):
+				continue
+			label = str(entry.get('moat') or '')
+			try:
+				score = float(entry.get('score'))
+			except Exception:
+				continue
+			if caps and label not in allowed:
+				continue
+			base = by_label.get(label, {'moat': label, 'signal_hits': 0})
+			out.append({'moat': label, 'signal_hits': base.get('signal_hits', 0), 'score': round(score)})
+		if len(out) < (3 if caps else 1):
+			return None
+		out.sort(key=lambda m: -m['score'])
+		return {'status': 'success', 'moat': out,
+		        'headline': str(data.get('headline') or out[0]['moat']),
+		        'capability_count': inv.get('capability_count', 0),
+		        'research_topics': inv.get('research_topics', 0), 'ranking': 'ai'}
 
 	def identify_moat(self, inventory_json: str = '') -> dict:
 		if inventory_json:
@@ -253,7 +368,13 @@ class AppDemo:
 				return {'status': 'error', 'error': f'inventory is not valid JSON: {exc}'}
 		else:
 			inv = explore()
-		return identify_moat(inv)
+		pure = identify_moat(inv)
+		if self.ai_engine is None:
+			return pure
+		try:
+			return self._ai_moat(inv, pure) or pure
+		except Exception:
+			return pure
 
 	def plan(self, goal: str = '', base_url: str = 'http://127.0.0.1:5111', max_scenes: int = 6) -> dict:
 		inv = explore()
@@ -262,7 +383,7 @@ class AppDemo:
 
 	def execute(self, goal: str = '', base_url: str = 'http://127.0.0.1:5111',
 	            max_scenes: int = 5, project_id: str = '', voice: str = '',
-	            duration_s: float = 7, tts_engine: str = '', scenes_json: str = '') -> dict:
+	            duration_s: float = 7, tts_engine: str = '', scenes_json: str = '', parallel: str = 'true') -> dict:
 		"""Full autonomous run: explore -> moat -> plan -> record scenes ->
 		narrate each -> stitch with audio -> guide artifact. Returns the
 		final captioned+narrated mp4 path and per-scene evidence."""
@@ -289,46 +410,79 @@ class AppDemo:
 		scene_results: list[dict] = []
 		narrated: list[str] = []
 		_tts_engine_used = ''
-		_failed: list[str] = []
-		for i, scene in enumerate(planned['scenes']):
-			_vo = str(scene.get('voiceover') or '')
+		def _record_scene(_i, _scene):
+			_vo = str(_scene.get('voiceover') or '')
 			_est = int(len(_vo.split()) / 2.5) + 1 if _vo else 0
-			_scene_duration = max(float(duration_s or 7), min(_est, 30)) if _vo else float(duration_s or 7)
-			rec = capture.record(scene['url'], duration_s=_scene_duration,
-			                     actions=json.dumps(scene.get('actions') or []))
-			if rec.get('status') != 'success':
-				_failed.append(str(scene.get('title') or scene.get('url') or f'scene {i}'))
-				scene_results.append({**scene, 'record_error': rec.get('error'), 'notes': rec.get('notes') or []})
-				continue
-			edited = capture.edit(rec['file'], captions=scene.get('caption') or scene['title'])
-			video = edited.get('file') if edited.get('status') == 'success' else rec['file']
-			tts = _synthesize(str(scene.get('voiceover') or ''), voice=str(voice or ''), engine=str(tts_engine or ''))
-			if tts.get('engine'):
-				_tts_engine_used = str(tts['engine'])
-			final_scene = video
-			if tts.get('status') == 'success':
-				muxed = run_dir / f'scene{i}.mp4'
+			_dur = max(float(duration_s or 7), min(_est, 30)) if _vo else float(duration_s or 7)
+			_cap = DemoCapture(self.ai_engine, self.search_engine)
+			_rec = _cap.record(_scene['url'], duration_s=_dur,
+			                   actions=json.dumps(_scene.get('actions') or []))
+			if _rec.get('status') != 'success':
+				# one retry: browser-launch flakes are common under parallel load
+				_rec = _cap.record(_scene['url'], duration_s=_dur,
+				                   actions=json.dumps(_scene.get('actions') or []))
+			_title = str(_scene.get('title') or _scene.get('url') or f'scene {_i}')
+			if _rec.get('status') != 'success':
+				return (_i, {**_scene, 'record_error': _rec.get('error'), 'notes': _rec.get('notes') or []}, None, _title, '')
+			_edited = _cap.edit(_rec['file'], captions=_scene.get('caption') or _scene['title'])
+			_video = _edited.get('file') if _edited.get('status') == 'success' else _rec['file']
+			_tts = _synthesize(str(_scene.get('voiceover') or ''), voice=str(voice or ''), engine=str(tts_engine or ''))
+			_final = _video
+			if _tts.get('status') == 'success':
+				_muxed = run_dir / f'scene{_i}.mp4'
 				try:
-					mux_narration(video, tts['path'], muxed)
-					final_scene = str(muxed)
+					mux_narration(_video, _tts['path'], _muxed)
+					_final = str(_muxed)
 				except CaptureError:
-					final_scene = video
+					_final = _video
 				finally:
 					try:
-						Path(tts['path']).unlink(missing_ok=True)
+						Path(_tts['path']).unlink(missing_ok=True)
 					except Exception:
 						pass
-			narrated.append(final_scene)
-			scene_results.append({**scene, 'file': final_scene,
-			                      'voiceover_ok': tts.get('status') == 'success'})
+			_entry = {**_scene, 'file': _final, 'voiceover_ok': _tts.get('status') == 'success'}
+			return (_i, _entry, _final, _title, str(_tts.get('engine') or ''))
+
+		_scenes = planned['scenes']
+		_parallel = str(parallel or '').strip().lower() in ('true', '1', 'yes')
+		_results_by_idx: dict[int, dict] = {}
+		_final_by_idx: dict[int, str] = {}
+		_failed_by_idx: dict[int, str] = {}
+		_tts_engine_used = ''
+		if _parallel and len(_scenes) > 1:
+			from concurrent.futures import ThreadPoolExecutor as _TPE
+
+			with _TPE(max_workers=min(4, len(_scenes))) as _ex:
+				for _idx, _entry, _final, _failed_title, _eng in _ex.map(lambda p: _record_scene(p[0], p[1]), enumerate(_scenes)):
+					_results_by_idx[_idx] = _entry
+					if _final:
+						_final_by_idx[_idx] = _final
+					if _eng:
+						_tts_engine_used = _eng
+					if _entry.get('record_error'):
+						_failed_by_idx[_idx] = _failed_title
+		else:
+			for _idx, _scene in enumerate(_scenes):
+				_i2, _entry, _final, _failed_title, _eng = _record_scene(_idx, _scene)
+				_results_by_idx[_idx] = _entry
+				if _final:
+					_final_by_idx[_idx] = _final
+				if _eng:
+					_tts_engine_used = _eng
+				if _entry.get('record_error'):
+					_failed_by_idx[_idx] = _failed_title
+		scene_results = [_results_by_idx[i] for i in sorted(_results_by_idx)]
+		narrated = [_final_by_idx[i] for i in sorted(_final_by_idx)]
+		_failed = [_failed_by_idx[i] for i in sorted(_failed_by_idx)]
+
 		if not narrated:
 			return {'status': 'error', 'error': 'no scenes recorded successfully', 'scenes': scene_results,
 			        'failed_scenes': _failed}
 		final_path = run_dir / 'app-demo.mp4'
 		try:
 			joined = concat_videos(narrated, final_path)
-		except CaptureError as exc:
-			return {'status': 'error', 'error': str(exc), 'scenes': scene_results}
+		except CaptureError:
+			joined = concat_videos(_normalize_for_concat(narrated, run_dir), final_path)
 		# Guide file always written next to the video; project artifact optional.
 		guide_path = run_dir / 'guide.md'
 		_guide_lines = [f'# {(goal or "Platform demo")}', '',

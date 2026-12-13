@@ -13,6 +13,7 @@ optional accelerator — never required.
 
 from __future__ import annotations
 
+import threading
 import json
 import shutil
 import subprocess
@@ -62,6 +63,8 @@ def _parse_actions(actions: str = '') -> list[dict]:
 		out.append(item)
 	return out
 
+
+_JOURNAL = threading.local()
 
 def _run_actions(page, actions: list[dict], t0: float | None = None) -> list[str]:
 	"""Execute a validated action script; failures are recorded, never fatal.
@@ -138,6 +141,8 @@ def _run_actions(page, actions: list[dict], t0: float | None = None) -> list[str
 			notes.append(f'action {i} ({atype}) failed: {exc}')
 	_run_actions.last_times = times  # type: ignore[attr-defined]
 	_run_actions.last_events = events  # type: ignore[attr-defined]
+	_JOURNAL.last_times = times
+	_JOURNAL.last_events = events
 	return notes
 
 
@@ -483,7 +488,7 @@ class DemoCapture:
 				_dur = int(_probe(raw_file)['duration_ms'])
 			except Exception:
 				_dur = 0
-			times = list(getattr(_run_actions, 'last_times', []) or [])
+			times = list((getattr(_JOURNAL, 'last_times', None) or getattr(_run_actions, 'last_times', []) or []) or [])
 			caps: list[dict] = []
 			if _dur > 0:
 				_goal_end = max(300, min(_dur, 2000))
@@ -498,7 +503,7 @@ class DemoCapture:
 					caps.append({'start_ms': int(tm['at_ms']),
 					             'end_ms': int(max(tm['at_ms'] + 300, min(end_ms, _dur))),
 					             'text': f"{tm.get('type', 'step')}: {label}"})
-				_events = list(getattr(_run_actions, 'last_events', []) or [])
+				_events = list((getattr(_JOURNAL, 'last_events', None) or getattr(_run_actions, 'last_events', []) or []) or [])
 				screenplay_json = json.dumps({
 					'version': 1,
 					'recording': {'path': raw_file, 'events': _events},
