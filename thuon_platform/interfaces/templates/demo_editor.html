@@ -17,6 +17,14 @@
 .de-field input, .de-field select { width: auto; }
 .de-del { align-self: center; }
 .de-add { margin-top: 4px; }
+.de-tl-label { flex: 0 0 92px; font-size: 11px; font-weight: 650; color: var(--text-muted); align-self: center; }
+.de-tl-lane { position: relative; flex: 1 1 auto; height: 28px; background: var(--bg-elevated); border: 1px solid var(--border-mid); border-radius: 6px; }
+.de-tl-block { position: absolute; top: 3px; bottom: 3px; border-radius: 5px; font-size: 10px; line-height: 22px; padding: 0 14px 0 6px; overflow: hidden; white-space: nowrap; color: #fff; cursor: grab; user-select: none; touch-action: none; }
+.de-tl-block.seg { background: #475569; cursor: default; }
+.de-tl-block.cap { background: #7c6af7; }
+.de-tl-block.cam { background: #d97706; }
+.de-tl-resize { position: absolute; right: 0; top: 0; bottom: 0; width: 10px; cursor: ew-resize; }
+#dePlayhead { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--red, #e5484d); pointer-events: none; display: none; }
 #deJson { width: 100%; min-height: 240px; }
 #dePlayer { width: 100%; border-radius: var(--r-lg); background: #000; margin-top: 14px; display: none; }
 {% endblock %}
@@ -37,6 +45,11 @@
     <button type="button" class="t-btn t-btn-primary" id="deRender">Render ▷</button>
   </div>
   <div id="deMeta" style="font-size:12px;color:var(--text-muted);margin-bottom:12px"></div>
+
+  <div class="de-section" id="deTimelineWrap">
+    <h3>Timeline — drag captions &amp; zooms, drag right edge to resize, click to seek</h3>
+    <div id="deTimeline"><p style="color:var(--text-muted);font-size:12px;margin:0">Load a screenplay to see its timeline.</p></div>
+  </div>
 
   <div id="deSections"></div>
 
@@ -74,6 +87,81 @@ function _section(title, kind, rows, fields, addLabel) {
   });
   h += '<button type="button" class="t-btn t-btn-secondary de-add" data-kind="' + kind + '">' + addLabel + '</button></div>';
   return h;
+}
+let _tlTotal = 1000;
+function _tlTotalMs() {
+  let total = 1000;
+  const ed = (SP && SP.edit) || {};
+  (ed.clips || []).forEach(c => { total = Math.max(total, +c.end_ms || 0); });
+  (ed.captions || []).forEach(c => { total = Math.max(total, +c.end_ms || 0); });
+  (ed.camera || []).forEach(c => { total = Math.max(total, +c.end_ms || 0); });
+  return total;
+}
+function _bindTlDrag(el) {
+  el.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    const kind = el.dataset.kind, idx = +el.dataset.idx;
+    const item = SP.edit[kind][idx];
+    if (!item) return;
+    const lane = el.parentElement;
+    const rect = lane.getBoundingClientRect();
+    const isResize = e.target.classList.contains('de-tl-resize');
+    const startX = e.clientX;
+    const origStart = +item.start_ms || 0, origEnd = +item.end_ms || 0, dur = Math.max(50, origEnd - origStart);
+    try { el.setPointerCapture(e.pointerId); } catch (err) {}
+    function mv(ev) {
+      const dms = (ev.clientX - startX) / Math.max(1, rect.width) * _tlTotal;
+      if (isResize) {
+        item.end_ms = Math.max(origStart + 50, Math.round(origEnd + dms));
+      } else {
+        const ns = Math.max(0, Math.round(origStart + dms));
+        item.start_ms = ns; item.end_ms = ns + dur;
+      }
+      el.style.left = (item.start_ms / _tlTotal * 100) + '%';
+      el.style.width = ((item.end_ms - item.start_ms) / _tlTotal * 100) + '%';
+    }
+    function up() {
+      el.removeEventListener('pointermove', mv);
+      el.removeEventListener('pointerup', up);
+      _syncJson(); _renderStructured();
+    }
+    el.addEventListener('pointermove', mv);
+    el.addEventListener('pointerup', up);
+  });
+}
+function _renderTimeline() {
+  const host = document.getElementById('deTimeline');
+  if (!host) return;
+  if (!SP) { host.innerHTML = '<p style="color:var(--text-muted);font-size:12px;margin:0">Load a screenplay to see its timeline.</p>'; return; }
+  const ed = SP.edit || {};
+  _tlTotal = _tlTotalMs();
+  const pct = ms => (Math.max(0, +ms || 0) / _tlTotal * 100);
+  function row(label, kind, items, cls, nameFn) {
+    let h = '<div style="display:flex;gap:8px;margin-bottom:6px"><span class="de-tl-label">' + label + '</span><div class="de-tl-lane">';
+    (items || []).forEach((it, idx) => {
+      const w = Math.max(1.2, pct((+it.end_ms || 0) - (+it.start_ms || 0)));
+      h += '<div class="de-tl-block ' + cls + '" data-kind="' + kind + '" data-idx="' + idx +
+           '" style="left:' + pct(it.start_ms) + '%;width:' + w + '%" title="' + _esc(nameFn(it)) + '">' +
+           _esc(nameFn(it)) + (kind !== 'clips' ? '<span class="de-tl-resize"></span>' : '') + '</div>';
+    });
+    return h + '</div></div>';
+  }
+  host.innerHTML = '<div style="position:relative;margin-left:100px">' +
+    row('Segments', 'clips', ed.clips, 'seg', (c, i) => 'Seg') +
+    row('Captions', 'captions', ed.captions, 'cap', c => c.text || 'caption') +
+    row('Zoom cams', 'camera', ed.camera, 'cam', c => '🔍 zoom') +
+    '<div id="dePlayhead"></div></div>';
+  host.querySelectorAll('.de-tl-block[data-kind="captions"], .de-tl-block[data-kind="camera"]').forEach(_bindTlDrag);
+  host.querySelectorAll('.de-tl-lane').forEach(lane => {
+    lane.addEventListener('pointerdown', e => {
+      if (e.target !== lane) return;
+      const player = document.getElementById('dePlayer');
+      if (player && player.duration) {
+        const r = lane.getBoundingClientRect();
+        player.currentTime = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * player.duration;
+      }
+    });
+  });
 }
 function _renderStructured() {
   const host = document.getElementById('deSections');
@@ -128,6 +216,7 @@ function _renderStructured() {
   }));
   const transSel = document.getElementById('deTransType');
   if (transSel) transSel.addEventListener('change', () => _collectFromEditors(false));
+  _renderTimeline();
 }
 function _collectFromEditors(updateJson) {
   if (!SP) return;
@@ -169,6 +258,7 @@ function _collectFromEditors(updateJson) {
   const coverInp = document.querySelector('[data-kind="n"][data-field="at_ms"]');
   if (coverInp) ed.cover = { at_ms: _num(coverInp.value, 0) };
   if (updateJson !== false) _syncJson();
+  if (document.getElementById('deTimeline')) _renderTimeline();
 }
 function _syncJson() {
   document.getElementById('deJson').value = JSON.stringify(SP, null, 2);
@@ -180,6 +270,7 @@ async function _loadCaptures() {
     (d.captures || []).filter(c => c.has_screenplay).forEach(c => {
       const o = document.createElement('option');
       o.value = c.dir; o.textContent = c.dir + (c.video ? ' · ' + c.video : '');
+      if (c.path) o.dataset.path = c.path;
       sel.appendChild(o);
     });
     if (_initialDir) { sel.value = _initialDir; _loadScreenplay(_initialDir); }
@@ -194,6 +285,15 @@ async function _loadScreenplay(dirName) {
   document.getElementById('deMeta').textContent =
     'Recording: ' + ((SP.recording || {}).path || '—') + ' · events: ' + (((SP.recording || {}).events || []).length);
   _syncJson(); _renderStructured();
+  const _sel = document.getElementById('deCapture');
+  const _opt = _sel && _sel.selectedIndex >= 0 ? _sel.options[_sel.selectedIndex] : null;
+  const _player = document.getElementById('dePlayer');
+  if (_opt && _opt.dataset.path) {
+    _player.src = '/api/demo-capture/file?path=' + encodeURIComponent(_opt.dataset.path);
+    _player.style.display = '';
+  } else {
+    _player.removeAttribute('src'); _player.style.display = 'none';
+  }
   showToast('Screenplay loaded', '✓');
 }
 document.getElementById('deLoad').addEventListener('click', () => _loadScreenplay(document.getElementById('deCapture').value));
@@ -259,6 +359,13 @@ document.getElementById('deRender').addEventListener('click', async () => {
     showToast('Rendered → ' + d.file, '✓');
   } catch (e) { showToast('Render failed: ' + e.message, '✗'); }
   btn.disabled = false;
+});
+document.getElementById('dePlayer').addEventListener('timeupdate', () => {
+  const player = document.getElementById('dePlayer');
+  const head = document.getElementById('dePlayhead');
+  if (!head || !player.duration) return;
+  head.style.display = '';
+  head.style.left = (player.currentTime / player.duration * 100) + '%';
 });
 _loadCaptures();
 </script>

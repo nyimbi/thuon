@@ -4871,7 +4871,8 @@ def create_app() -> Flask:
 				videos = sorted(d.glob('*.webm')) + sorted(d.glob('*.mp4'))
 				if has_sp or videos:
 					items.append({'dir': d.name, 'has_screenplay': has_sp,
-					              'video': videos[0].name if videos else ''})
+					              'video': videos[0].name if videos else '',
+					              'path': str(videos[0]) if videos else ''})
 		return jsonify({'captures': items})
 
 	@app.route('/api/demo-captures/<dir_name>/screenplay', methods=['GET'])

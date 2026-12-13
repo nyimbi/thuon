@@ -588,7 +588,7 @@ class TestDemoEditorEndpoints:
 		page = client.get('/demo-editor')
 		assert page.status_code == 200
 		body = page.get_data(as_text=True)
-		assert 'deRender' in body and 'deCapture' in body and 'Auto-zoom from clicks' in body
+		assert 'deRender' in body and 'deCapture' in body and 'Auto-zoom from clicks' in body and 'deTimeline' in body and '_renderTimeline' in body and 'dePlayhead' in body
 		listing = client.get('/api/demo-captures')
 		assert listing.status_code == 200 and 'captures' in listing.get_json()
 		assert client.get('/api/demo-captures/no-such-dir/screenplay').status_code == 404
