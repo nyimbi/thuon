@@ -367,3 +367,345 @@ sources:
   bytes: 111906
   claims: ["F-CONNECTOR-Q1-05"]
   used_in: []
+- id: n8n-flow-logic
+  title: n8n Flow logic
+  publisher: n8n
+  url: https://docs.n8n.io/build/flow-logic
+  fetched: '2026-12-13'
+  tier: T2
+  kind: vendor
+  publisher_sells: true
+  credibility: 0.6
+  archive: docs/research/sources/n8n-flow-logic.md
+  raw: docs/research/sources/raw/n8n-flow-logic.html
+  markdown: docs/research/sources/md/n8n-flow-logic.md
+  sha256: aafed9f7c238eeb4adf85b9100b2c17742e1b8cd71d6a2d4663ffe5763ac3830
+  bytes: 501055
+  claims:
+  - F-PARITY-Q1-01
+  used_in: []
+- id: n8n-merge-node
+  title: n8n Merge node
+  publisher: n8n
+  url: https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.merge
+  fetched: '2026-12-13'
+  tier: T2
+  kind: vendor
+  publisher_sells: true
+  credibility: 0.6
+  archive: docs/research/sources/n8n-merge-node.md
+  raw: docs/research/sources/raw/n8n-merge-node.html
+  markdown: docs/research/sources/md/n8n-merge-node.md
+  sha256: adab1f06d816d833a1de79423a1ed7713e9702349027c713c72b41349975144f
+  bytes: 1282908
+  claims:
+  - F-PARITY-Q1-01
+  used_in: []
+- id: n8n-webhook-node
+  title: n8n Webhook node
+  publisher: n8n
+  url: https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.webhook
+  fetched: '2026-12-13'
+  tier: T2
+  kind: vendor
+  publisher_sells: true
+  credibility: 0.6
+  archive: docs/research/sources/n8n-webhook-node.md
+  raw: docs/research/sources/raw/n8n-webhook-node.html
+  markdown: docs/research/sources/md/n8n-webhook-node.md
+  sha256: 27f39f368d04498dcc6676a6def22de68a91e57ae8b814f6281c23c458424f1b
+  bytes: 1143789
+  claims:
+  - F-PARITY-Q1-02
+  used_in: []
+- id: n8n-ai-agent
+  title: n8n AI Agent node
+  publisher: n8n
+  url: https://docs.n8n.io/integrations/builtin/cluster-nodes/root-nodes/n8n-nodes-langchain.agent
+  fetched: '2026-12-13'
+  tier: T2
+  kind: vendor
+  publisher_sells: true
+  credibility: 0.6
+  archive: docs/research/sources/n8n-ai-agent.md
+  raw: docs/research/sources/raw/n8n-ai-agent.html
+  markdown: docs/research/sources/md/n8n-ai-agent.md
+  sha256: ae60f8c00fb1fc9197b06ced0a733797ce4792e143b91f7fa04e4a5913f5f8b8
+  bytes: 674161
+  claims:
+  - F-PARITY-Q1-03
+  used_in: []
+- id: n8n-hitl-tools
+  title: n8n Human-in-the-loop for tools
+  publisher: n8n
+  url: https://docs.n8n.io/build/integrate-ai/ai-examples/human-in-the-loop-for-tools
+  fetched: '2026-12-13'
+  tier: T2
+  kind: vendor
+  publisher_sells: true
+  credibility: 0.6
+  archive: docs/research/sources/n8n-hitl-tools.md
+  raw: docs/research/sources/raw/n8n-hitl-tools.html
+  markdown: docs/research/sources/md/n8n-hitl-tools.md
+  sha256: 3ed07c15d74cdad514b95f6e388f085bbfd7167aec13d90aeff4a89f4acc8c26
+  bytes: 628939
+  claims:
+  - F-PARITY-Q1-04
+  used_in: []
+- id: windmill-triggers
+  title: Windmill triggers
+  publisher: Windmill
+  url: https://windmill.dev/platform/triggers
+  fetched: '2026-12-13'
+  tier: T2
+  kind: vendor
+  publisher_sells: true
+  credibility: 0.6
+  archive: docs/research/sources/windmill-triggers.md
+  raw: docs/research/sources/raw/windmill-triggers.html
+  markdown: docs/research/sources/md/windmill-triggers.md
+  sha256: 39bb7eaf00fd79e9cba27e52d5b150cfd8e18d3ee04fbab4953b017f08843c66
+  bytes: 82183
+  claims:
+  - F-PARITY-Q2-01
+  used_in: []
+- id: windmill-flows
+  title: Windmill flows quickstart
+  publisher: Windmill
+  url: https://windmill.dev/docs/getting_started/flows_quickstart
+  fetched: '2026-12-13'
+  tier: T2
+  kind: vendor
+  publisher_sells: true
+  credibility: 0.6
+  archive: docs/research/sources/windmill-flows.md
+  raw: docs/research/sources/raw/windmill-flows.html
+  markdown: docs/research/sources/md/windmill-flows.md
+  sha256: d2918aa5f502c08621d9a3d705d2f169e8779fb33b94f12939189b0bf36f7594
+  bytes: 84742
+  claims:
+  - F-PARITY-Q2-02
+  used_in: []
+- id: gh-windmill-readme
+  title: Windmill README
+  publisher: Windmill Labs
+  url: https://raw.githubusercontent.com/windmill-labs/windmill/main/README.md
+  fetched: '2026-12-13'
+  tier: T2
+  kind: oss
+  publisher_sells: false
+  credibility: 0.6
+  archive: docs/research/sources/gh-windmill-readme.md
+  raw: docs/research/sources/raw/gh-windmill-readme.md
+  markdown: docs/research/sources/md/gh-windmill-readme.md
+  sha256: 88f673815f68316db127f825f101b6661974612a16e5b6aae170202856d8ab2d
+  bytes: 19400
+  claims:
+  - F-PARITY-Q2-02
+  - F-PARITY-Q2-03
+  used_in: []
+- id: pipedream-triggers
+  title: Pipedream triggers
+  publisher: Pipedream
+  url: https://pipedream.com/docs/workflows/building-workflows/triggers
+  fetched: '2026-12-13'
+  tier: T2
+  kind: vendor
+  publisher_sells: true
+  credibility: 0.6
+  archive: docs/research/sources/pipedream-triggers.md
+  raw: docs/research/sources/raw/pipedream-triggers.html
+  markdown: docs/research/sources/md/pipedream-triggers.md
+  sha256: 69ee79ca698c8e0a7f2fb2b22f369b7b3b7d4a9f7c82b33368890832127c6e41
+  bytes: 691530
+  claims:
+  - F-PARITY-Q3-01
+  used_in: []
+- id: pipedream-inspect
+  title: Pipedream inspector
+  publisher: Pipedream
+  url: https://pipedream.com/docs/workflows/building-workflows/inspect
+  fetched: '2026-12-13'
+  tier: T2
+  kind: vendor
+  publisher_sells: true
+  credibility: 0.6
+  archive: docs/research/sources/pipedream-inspect.md
+  raw: docs/research/sources/raw/pipedream-inspect.html
+  markdown: docs/research/sources/md/pipedream-inspect.md
+  sha256: 10cbbc9e2f7b78dcb9594066a83cb7c20040da77f02f9f8a736fd888b9d30617
+  bytes: 213944
+  claims:
+  - F-PARITY-Q3-02
+  used_in: []
+- id: pipedream-destinations
+  title: Pipedream destinations
+  publisher: Pipedream
+  url: https://pipedream.com/docs/destinations/
+  fetched: '2026-12-13'
+  tier: T2
+  kind: vendor
+  publisher_sells: true
+  credibility: 0.6
+  archive: docs/research/sources/pipedream-destinations.md
+  raw: docs/research/sources/raw/pipedream-destinations.html
+  markdown: docs/research/sources/md/pipedream-destinations.md
+  sha256: 765e1a8a183ce1b60bdb5bf2e10c40e71a6d40bee0d529dbe6234e52b811d926
+  bytes: 249119
+  claims:
+  - F-PARITY-Q3-03
+  used_in: []
+- id: zapier-vs-make
+  title: Zapier vs Make
+  publisher: Zapier
+  url: https://zapier.com/blog/zapier-vs-make
+  fetched: '2026-12-13'
+  tier: T3
+  kind: vendor_blog
+  publisher_sells: true
+  credibility: 0.35
+  archive: docs/research/sources/zapier-vs-make.md
+  raw: docs/research/sources/raw/zapier-vs-make.html
+  markdown: docs/research/sources/md/zapier-vs-make.md
+  sha256: 121cd62015d60e4d611d21bfba415fccde38f21ba0860fc1c5741809e1622a57
+  bytes: 403027
+  claims:
+  - F-PARITY-Q4-01
+  used_in: []
+- id: powerautomate-approvals
+  title: Power Automate approvals
+  publisher: Microsoft
+  url: https://learn.microsoft.com/en-us/power-automate/modern-approvals
+  fetched: '2026-12-13'
+  tier: T2
+  kind: vendor
+  publisher_sells: true
+  credibility: 0.6
+  archive: docs/research/sources/powerautomate-approvals.md
+  raw: docs/research/sources/raw/powerautomate-approvals.html
+  markdown: docs/research/sources/md/powerautomate-approvals.md
+  sha256: ffaa2c4c26ce7370e1b04a7b3b252a671f701578864d49f2ed240a5d3e477a1e
+  bytes: 92849
+  claims:
+  - F-PARITY-Q5-01
+  used_in: []
+- id: powerautomate-desktop
+  title: Power Automate desktop flows
+  publisher: Microsoft
+  url: https://learn.microsoft.com/en-us/power-automate/desktop-flows/overview
+  fetched: '2026-12-13'
+  tier: T2
+  kind: vendor
+  publisher_sells: true
+  credibility: 0.6
+  archive: docs/research/sources/powerautomate-desktop.md
+  raw: docs/research/sources/raw/powerautomate-desktop.html
+  markdown: docs/research/sources/md/powerautomate-desktop.md
+  sha256: 93fcb01afc4d8dded6136964f3ca36d4511df14d0f8606484abf8f13169e3452
+  bytes: 49327
+  claims:
+  - F-PARITY-Q5-02
+  used_in: []
+- id: langgraph-persistence
+  title: LangGraph persistence
+  publisher: LangChain
+  url: https://docs.langchain.com/oss/python/langgraph/persistence
+  fetched: '2026-12-13'
+  tier: T2
+  kind: vendor
+  publisher_sells: true
+  credibility: 0.6
+  archive: docs/research/sources/langgraph-persistence.md
+  raw: docs/research/sources/raw/langgraph-persistence.html
+  markdown: docs/research/sources/md/langgraph-persistence.md
+  sha256: 9a4e8893fc2d660d1430202de26c71638de34481ffdc4023d4566c4c96c0f250
+  bytes: 281463
+  claims:
+  - F-PARITY-Q6-01
+  used_in: []
+- id: langgraph-interrupts
+  title: LangGraph interrupts
+  publisher: LangChain
+  url: https://docs.langchain.com/oss/python/langgraph/interrupts
+  fetched: '2026-12-13'
+  tier: T2
+  kind: vendor
+  publisher_sells: true
+  credibility: 0.6
+  archive: docs/research/sources/langgraph-interrupts.md
+  raw: docs/research/sources/raw/langgraph-interrupts.html
+  markdown: docs/research/sources/md/langgraph-interrupts.md
+  sha256: 4113ccadd8775a50ec70912c5fb351660561d73c89a54a819e1e3f7b3ad50a52
+  bytes: 1063975
+  claims:
+  - F-PARITY-Q6-02
+  used_in: []
+- id: gh-n8n-readme
+  title: n8n README
+  publisher: n8n
+  url: https://raw.githubusercontent.com/n8n-io/n8n/master/README.md
+  fetched: '2026-12-13'
+  tier: T2
+  kind: oss
+  publisher_sells: false
+  credibility: 0.6
+  archive: docs/research/sources/gh-n8n-readme.md
+  raw: docs/research/sources/raw/gh-n8n-readme.md
+  markdown: docs/research/sources/md/gh-n8n-readme.md
+  sha256: 2883ac16a971679a2b46fbedd2b8361fc3bde58388ac463a707ff66687a34225
+  bytes: 3996
+  claims:
+  - F-PARITY-Q1-05
+  used_in: []
+- id: n8nlogic-enterprise
+  title: n8n Enterprise vs Community
+  publisher: n8nlogic
+  url: https://n8nlogic.com/blog/n8n-enterprise-vs-community-2026
+  fetched: '2026-12-13'
+  tier: T3
+  kind: comparison
+  publisher_sells: true
+  credibility: 0.25
+  archive: docs/research/sources/n8nlogic-enterprise.md
+  raw: docs/research/sources/raw/n8nlogic-enterprise.html
+  markdown: docs/research/sources/md/n8nlogic-enterprise.md
+  sha256: 81e0ff24c81148dcceaf3f1ef0891ce717b1f1dbcc925d78e4c9b2db996ead39
+  bytes: 113120
+  claims:
+  - F-PARITY-Q8-01
+  used_in: []
+- id: devopspack-windmill
+  title: Windmill scripts-to-apps overview
+  publisher: DevOpsPack
+  url: https://devopspack.com/windmill-open-source-workflow-engine-scripts-to-apps/
+  fetched: '2026-12-13'
+  tier: T3
+  kind: press
+  publisher_sells: false
+  credibility: 0.6
+  archive: docs/research/sources/devopspack-windmill.md
+  raw: docs/research/sources/raw/devopspack-windmill.html
+  markdown: docs/research/sources/md/devopspack-windmill.md
+  sha256: 394c467e0a453c60cc7e62bf2793a9f85f81fb28907cfe0db8e97af54274210a
+  bytes: 54762
+  claims:
+  - F-PARITY-Q2-01
+  - F-PARITY-Q2-03
+  used_in: []
+- id: temporal-workflows
+  title: Temporal workflows
+  publisher: Temporal
+  url: https://docs.temporal.io/workflows
+  fetched: '2026-12-13'
+  tier: T2
+  kind: vendor
+  publisher_sells: true
+  credibility: 0.6
+  archive: docs/research/sources/temporal-workflows.md
+  raw: docs/research/sources/raw/temporal-workflows.html
+  markdown: docs/research/sources/md/temporal-workflows.md
+  sha256: 3e113ad4c6a82b298fc15242f18dfe27c7ad01e6ac1b339c5cb5ad6ada57771f
+  bytes: 58915
+  claims:
+  - F-PARITY-Q6-03
+  used_in: []

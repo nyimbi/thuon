@@ -1,0 +1,779 @@
+<!DOCTYPE html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8">
+		<meta http-equiv="X-UA-Compatible" content="IE=edge">
+		<title>Windmill: Turn Scripts Into Workflows, APIs, and Internal Apps</title>
+		<meta name="HandheldFriendly" content="True">
+		<meta name="viewport" content="width=device-width, initial-scale=1">
+		
+
+
+
+
+
+<link rel="preconnect" href="https://fonts.googleapis.com"> 
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Livvic:ital,wght@0,400;0,700;1,400;1,700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Livvic:ital,wght@0,400;0,700;1,400;1,700&display=swap">
+
+
+
+
+
+
+
+
+
+
+
+
+		<link rel="stylesheet" type="text/css" href="/assets/css/screen.css?v=lbHtNCeY6dZYExXY">
+		<style>
+:root {
+	--font-family-one: var(--gh-font-heading, 'Livvic', sans-serif);
+	--font-weight-one-light: 400;
+	--font-weight-one-bold: 700;
+
+	--font-family-two: var(--gh-font-heading, 'Livvic', sans-serif);
+	--font-weight-two-bold: 700;
+}
+</style>
+
+		<script>
+		/* getContrast.js
+		––––––––––––––––––––––––––––––––––––––––––––––––––––
+		Website : vanillajstoolkit.com/helpers/getcontrast/
+		Authors : Chris Ferdinandi & Brian Suda
+		License : MIT
+		–––––––––––––––––––––––––––––––––––––––––––––––––––– */
+		function getContrast(t){"use strict";return"#"===t.slice(0,1)&&(t=t.slice(1)),3===t.length&&(t=t.split("").map(function(t){return t+t}).join("")),(299*parseInt(t.substr(0,2),16)+587*parseInt(t.substr(2,2),16)+114*parseInt(t.substr(4,2),16))/1000>=128?"no-white-text":"is-white-text"}
+		</script>
+		<meta name="description" content="Windmill turns scripts into APIs, webhooks, scheduled jobs, and auto-generated UIs — without the infrastructure overhead. AGPLv3 open source, 13x faster than Airflow, self-hostable on Docker or Kubernetes. The developer platform that replaces a shelf of internal tools.">
+    <link rel="icon" href="https://devopspack.com/content/images/size/w256h256/2026/04/devopspack_logo_circle.png" type="image/png">
+    <link rel="canonical" href="https://devopspack.com/windmill-open-source-workflow-engine-scripts-to-apps/">
+    <meta name="robots" content="max-image-preview:large">
+    <meta name="referrer" content="no-referrer-when-downgrade">
+    
+    <meta property="og:site_name" content="DevOps Pack - 14y+ experience ">
+    <meta property="og:type" content="article">
+    <meta property="og:title" content="Windmill: Turn Scripts Into Workflows, APIs, and Internal Apps">
+    <meta property="og:description" content="Windmill turns scripts into APIs, webhooks, scheduled jobs, and auto-generated UIs — without the infrastructure overhead. AGPLv3 open source, 13x faster than Airflow, self-hostable on Docker or Kubernetes. The developer platform that replaces a shelf of internal tools.">
+    <meta property="og:url" content="https://devopspack.com/windmill-open-source-workflow-engine-scripts-to-apps/">
+    <meta property="og:image" content="https://devopspack.com/content/images/size/w1200/2026/06/windmill-feature.png">
+    <meta property="article:published_time" content="2026-06-18T05:21:30.000Z">
+    <meta property="article:modified_time" content="2026-06-18T05:21:30.000Z">
+    <meta property="article:tag" content="Open Source">
+    <meta property="article:tag" content="tutorials">
+    <meta property="article:tag" content="docker">
+    <meta property="article:tag" content="CI/CD">
+    <meta property="article:tag" content="python">
+    
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Windmill: Turn Scripts Into Workflows, APIs, and Internal Apps">
+    <meta name="twitter:description" content="Windmill turns scripts into APIs, webhooks, scheduled jobs, and auto-generated UIs — without the infrastructure overhead. AGPLv3 open source, 13x faster than Airflow, self-hostable on Docker or Kubernetes. The developer platform that replaces a shelf of internal tools.">
+    <meta name="twitter:url" content="https://devopspack.com/windmill-open-source-workflow-engine-scripts-to-apps/">
+    <meta name="twitter:image" content="https://devopspack.com/content/images/size/w1200/2026/06/windmill-feature.png">
+    <meta name="twitter:label1" content="Written by">
+    <meta name="twitter:data1" content="Peter Gonda">
+    <meta name="twitter:label2" content="Filed under">
+    <meta name="twitter:data2" content="Open Source, tutorials, docker, CI/CD, python">
+    <meta name="twitter:site" content="@devopspack">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="635">
+    
+    <script type="application/ld+json">
+{
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "publisher": {
+        "@type": "Organization",
+        "name": "DevOps Pack - 14y+ experience ",
+        "url": "https://devopspack.com/",
+        "logo": {
+            "@type": "ImageObject",
+            "url": "https://devopspack.com/content/images/2026/04/devopspack_logo_circle-1.png",
+            "width": 60,
+            "height": 60
+        }
+    },
+    "author": {
+        "@type": "Person",
+        "name": "Peter Gonda",
+        "image": {
+            "@type": "ImageObject",
+            "url": "https://devopspack.com/content/images/2026/04/1237882.jpeg",
+            "width": 460,
+            "height": 460
+        },
+        "url": "https://devopspack.com/author/peter/",
+        "sameAs": [
+            "https://pipoline.com",
+            "https://www.linkedin.com/in/peter-gonda"
+        ]
+    },
+    "headline": "Windmill: Turn Scripts Into Workflows, APIs, and Internal Apps",
+    "url": "https://devopspack.com/windmill-open-source-workflow-engine-scripts-to-apps/",
+    "datePublished": "2026-06-18T05:21:30.000Z",
+    "dateModified": "2026-06-18T05:21:30.000Z",
+    "image": {
+        "@type": "ImageObject",
+        "url": "https://devopspack.com/content/images/size/w1200/2026/06/windmill-feature.png",
+        "width": 1200,
+        "height": 635
+    },
+    "keywords": "Open Source, tutorials, docker, CI/CD, python",
+    "description": "Windmill turns scripts into APIs, webhooks, scheduled jobs, and auto-generated UIs — without the infrastructure overhead. AGPLv3 open source, 13x faster than Airflow, self-hostable on Docker or Kubernetes. The developer platform that replaces a shelf of internal tools.",
+    "mainEntityOfPage": "https://devopspack.com/windmill-open-source-workflow-engine-scripts-to-apps/"
+}
+    </script>
+
+    <meta name="generator" content="Ghost 6.83">
+    <link rel="alternate" type="application/rss+xml" title="DevOps Pack - 14y+ experience " href="https://devopspack.com/rss/">
+    <script defer src="https://cdn.jsdelivr.net/ghost/portal@~2.72/umd/portal.min.js" data-i18n="true" data-ghost="https://devopspack.com/" data-key="ec6682b2e9b061a1c76aa54486" data-api="https://devopspack.com/ghost/api/content/" data-locale="en" crossorigin="anonymous"></script><style id="gh-members-styles">.gh-post-upgrade-cta-content,
+.gh-post-upgrade-cta {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
+    text-align: center;
+    width: 100%;
+    color: #ffffff;
+    font-size: 16px;
+}
+
+.gh-post-upgrade-cta-content {
+    border-radius: 8px;
+    padding: 40px 4vw;
+}
+
+.gh-post-upgrade-cta h2 {
+    color: #ffffff;
+    font-size: 28px;
+    letter-spacing: -0.2px;
+    margin: 0;
+    padding: 0;
+}
+
+.gh-post-upgrade-cta p {
+    margin: 20px 0 0;
+    padding: 0;
+}
+
+.gh-post-upgrade-cta small {
+    font-size: 16px;
+    letter-spacing: -0.2px;
+}
+
+.gh-post-upgrade-cta a {
+    color: #ffffff;
+    cursor: pointer;
+    font-weight: 500;
+    box-shadow: none;
+    text-decoration: underline;
+}
+
+.gh-post-upgrade-cta a:hover {
+    color: #ffffff;
+    opacity: 0.8;
+    box-shadow: none;
+    text-decoration: underline;
+}
+
+.gh-post-upgrade-cta a.gh-btn {
+    display: block;
+    background: #ffffff;
+    text-decoration: none;
+    margin: 28px 0 0;
+    padding: 8px 18px;
+    border-radius: 4px;
+    font-size: 16px;
+    font-weight: 600;
+}
+
+.gh-post-upgrade-cta a.gh-btn:hover {
+    opacity: 0.92;
+}</style>
+    <script defer src="https://cdn.jsdelivr.net/ghost/sodo-search@~1.9/umd/sodo-search.min.js" data-key="ec6682b2e9b061a1c76aa54486" data-styles="https://cdn.jsdelivr.net/ghost/sodo-search@~1.9/umd/main.css" data-sodo-search="https://devopspack.com/" data-locale="en" crossorigin="anonymous"></script>
+    <script defer src="https://cdn.jsdelivr.net/ghost/announcement-bar@~1.1/umd/announcement-bar.min.js" data-announcement-bar="https://devopspack.com/" data-api-url="https://devopspack.com/members/api/announcement/" crossorigin="anonymous"></script>
+    <link href="https://devopspack.com/webmentions/receive/" rel="webmention">
+    <script defer src="/public/cards.min.js?v=mLGdiz8Ij-Hk3ydN"></script>
+    <link rel="stylesheet" type="text/css" href="/public/cards.min.css?v=cxfuODurji2bBYMs">
+    <script defer src="/public/comment-counts.min.js?v=oFYkaGLdiMqB8VN9" data-ghost-comments-counts-api="https://devopspack.com/members/api/comments/counts/"></script>
+    <script defer src="/public/member-attribution.min.js?v=AKG4hWena9j3yX3I"></script><style>:root {--ghost-accent-color:#2D8CF0;}</style>
+    <!-- Privacy-friendly analytics by Plausible -->
+<script async src="https://plausible.pipoline.com/js/pa-S8wwztGC2qKrnIACHj9n4.js"></script>
+<script>
+  window.plausible=window.plausible||function(){(plausible.q=plausible.q||[]).push(arguments)},plausible.init=plausible.init||function(i){plausible.o=i||{}};
+  plausible.init()
+</script>
+	</head>
+	<body class="post-template tag-open-source tag-tutorials tag-docker tag-ci-cd tag-python">
+		<script>!function(){"use strict";const t=document.body,o=getComputedStyle(t).getPropertyValue("--ghost-accent-color").trim();o&&t.classList.add(getContrast(o))}();</script>
+		<div class="global-wrap">
+			<div class="global-cover" style="background-image:url(/content/images/size/w1600/format/webp/2026/05/devopspack-cover.png)"></div>
+
+			<div class="global-content">
+				<header class="header-section">
+	<div class="header-wrap">
+		<div class="header-logo global-logo is-header">	<a href="https://devopspack.com" class="is-logo"><img src="https://devopspack.com/content/images/2026/04/devopspack_logo_circle-1.png" alt="DevOps Pack - 14y+ experience  home"></a>
+</div>
+		<div class="header-nav">
+			<span class="header-search search-open is-mobile" data-ghost-search><svg role="img" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M16.877 18.456l5.01 5.011c.208.197.484.308.771.308a1.118 1.118 0 00.809-1.888l-5.011-5.01c3.233-4.022 2.983-9.923-.746-13.654l-.291-.29a.403.403 0 00-.095-.075C13.307-.77 7.095-.649 3.223 3.223c-3.997 3.998-3.997 10.489 0 14.485 3.731 3.731 9.633 3.981 13.654.748zm-.784-13.617a7.96 7.96 0 010 11.254 7.961 7.961 0 01-11.253 0 7.96 7.96 0 010-11.254 7.961 7.961 0 0111.253 0z"/></svg>
+</span>
+			<input id="toggle" class="header-checkbox" type="checkbox">
+			<label class="header-toggle" for="toggle">
+				<span>
+					<span class="bar"></span>
+					<span class="bar"></span>
+					<span class="bar"></span>
+				</span>
+			</label>
+			<nav>
+<ul>
+	<li><a href="https://devopspack.com/">Home</a></li>
+	<li><a href="https://devopspack.com/tag/tutorials/">Tutorials</a></li>
+	<li><a href="https://shop.devopspack.com/">Merch</a></li>
+	<li class="is-dropdown">
+		<span><svg role="img" viewBox="0 0 20 4" xmlns="http://www.w3.org/2000/svg"><path d="M2 4A2 2 0 102.001.001 2 2 0 002 4zm8 0a2 2 0 10.001-3.999A2 2 0 0010 4zm8 0a2 2 0 10.001-3.999A2 2 0 0018 4z"/></svg></span>
+		<ul>
+			<li><a href="https://devopspack.com/about/">About</a></li>
+			<li><a href="https://devopspack.com/contact/">Contact Us</a></li>
+		</ul>
+	</li>
+</ul>
+<ul>
+	<li class="header-search search-open is-desktop" data-ghost-search><svg role="img" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="m16.822 18.813 4.798 4.799c.262.248.61.388.972.388.772-.001 1.407-.637 1.407-1.409 0-.361-.139-.709-.387-.971l-4.799-4.797c3.132-4.108 2.822-10.005-.928-13.756l-.007-.007-.278-.278a.6985.6985 0 0 0-.13-.107C13.36-1.017 7.021-.888 3.066 3.067c-4.088 4.089-4.088 10.729 0 14.816 3.752 3.752 9.65 4.063 13.756.93Zm-.965-13.719c2.95 2.953 2.95 7.81 0 10.763-2.953 2.949-7.809 2.949-10.762 0-2.951-2.953-2.951-7.81 0-10.763 2.953-2.95 7.809-2.95 10.762 0Z"/></svg>
+</li>
+	<li class="signin"><a href="https://devopspack.com/signin/">Sign in</a></li>
+<li class="signup"><a href="https://devopspack.com/signup/" class="global-button">Become a subscriber</a></li>
+</ul>
+</nav>
+		</div>
+	</div>
+</header>				<main class="global-main">
+					<progress class="post-progress"></progress>
+<article class="post-section is-sidebar">
+	<div class="post-header">
+	<div class="post-header-wrap global-padding">
+		<div class="post-header-content">
+			
+			<h1 class="post-title global-title">Windmill: Turn Scripts Into Workflows, APIs, and Internal Apps</h1>
+			<p class="post-excerpt global-excerpt">Windmill turns scripts into APIs, webhooks, scheduled jobs, and auto-generated UIs — without the infrastructure overhead. AGPLv3 open source, 13x faster than Airflow, self-hostable on Docker or Kubernetes. The developer platform that replaces a shelf of internal tools.</p>
+			<div class="post-tags global-tags"><a href="/tag/open-source/">Open Source</a><a href="/tag/tutorials/">tutorials</a><a href="/tag/docker/">docker</a><a href="/tag/ci-cd/">CI/CD</a><a href="/tag/python/">python</a></div>
+			<div class="post-meta-wrap">
+				<div class="global-meta is-full-meta is-post">
+	<div class="global-meta-wrap">
+		<div>
+			<a href="/author/peter/" class="global-meta-avatar is-image global-image">
+				<picture>
+	<source srcset="/content/images/size/w300/format/webp/2026/04/1237882.jpeg 300w"
+	sizes="300px"
+	type="image/webp">
+	<img srcset="/content/images/size/w300/2026/04/1237882.jpeg 300w"
+	sizes="300px"
+	src="/content/images/size/w300/2026/04/1237882.jpeg"
+	loading="lazy"
+	alt="Peter Gonda">
+</picture>			</a>
+		</div>
+	</div>
+	<div class="global-meta-content">
+		<div>
+			by
+			<a href="/author/peter/">Peter Gonda</a>
+		</div>
+		<time datetime="2026-06-18"><span>June 18, 2026 ∙ </span>8 min read</time>
+	</div>
+</div>
+					<div class="post-share-wrap">
+		<a href="https://x.com/intent/tweet?text=Windmill%3A%20Turn%20Scripts%20Into%20Workflows%2C%20APIs%2C%20and%20Internal%20Apps&amp;url=https://devopspack.com/windmill-open-source-workflow-engine-scripts-to-apps/" target="_blank" rel="noopener" aria-label="Share on X"><svg role="img" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M18.901 1.153h3.68l-8.04 9.19L24 22.846h-7.406l-5.8-7.584-6.638 7.584H.474l8.6-9.83L0 1.154h7.594l5.243 6.932ZM17.61 20.644h2.039L6.486 3.24H4.298Z"/></svg></a>
+		<a href="https://www.facebook.com/sharer/sharer.php?u=https://devopspack.com/windmill-open-source-workflow-engine-scripts-to-apps/" target="_blank" rel="noopener" aria-label="Share on Facebook"><svg role="img" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M23.9981 11.9991C23.9981 5.37216 18.626 0 11.9991 0C5.37216 0 0 5.37216 0 11.9991C0 17.9882 4.38789 22.9522 10.1242 23.8524V15.4676H7.07758V11.9991H10.1242V9.35553C10.1242 6.34826 11.9156 4.68714 14.6564 4.68714C15.9692 4.68714 17.3424 4.92149 17.3424 4.92149V7.87439H15.8294C14.3388 7.87439 13.8739 8.79933 13.8739 9.74824V11.9991H17.2018L16.6698 15.4676H13.8739V23.8524C19.6103 22.9522 23.9981 17.9882 23.9981 11.9991Z"/></svg></a>
+		<a href="https://www.linkedin.com/shareArticle?mini=true&amp;title=Windmill%3A%20Turn%20Scripts%20Into%20Workflows%2C%20APIs%2C%20and%20Internal%20Apps&amp;url=https://devopspack.com/windmill-open-source-workflow-engine-scripts-to-apps/" target="_blank" rel="noopener" aria-label="Share on Linkedin"><svg role="img" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433c-1.144 0-2.063-.926-2.063-2.065 0-1.138.92-2.063 2.063-2.063 1.14 0 2.064.925 2.064 2.063 0 1.139-.925 2.065-2.064 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"/></svg></a>
+	</div>
+			</div>
+		</div>
+		<div class="post-header-image is-wide">
+			<figure>
+				<div class="global-image global-image-orientation global-radius is-panoramic">
+				<picture>
+	<source srcset="/content/images/size/w300/format/webp/2026/06/windmill-feature.png 300w,
+					/content/images/size/w600/format/webp/2026/06/windmill-feature.png 600w,
+					/content/images/size/w1200/format/webp/2026/06/windmill-feature.png 1200w,
+					/content/images/size/w2000/format/webp/2026/06/windmill-feature.png 2000w"
+	sizes="(max-width:480px) 300px, (max-width:768px) 600px, (max-width:1024px) 1200px, 2000px"
+	type="image/webp">
+	<img srcset="/content/images/size/w300/2026/06/windmill-feature.png 300w, 
+				 /content/images/size/w600/2026/06/windmill-feature.png 600w,
+				 /content/images/size/w1200/2026/06/windmill-feature.png 1200w,
+				 /content/images/size/w2000/2026/06/windmill-feature.png 2000w"
+	sizes="(max-width:480px) 300px, (max-width:768px) 600px, (max-width:1024px) 1200px, 2000px"
+	src="/content/images/size/w2000/2026/06/windmill-feature.png"
+	alt="Windmill: Turn Scripts Into Workflows, APIs, and Internal Apps">
+</picture>				</div>
+			</figure>
+		</div>
+	</div>
+</div>	<div class="post-wrap global-padding">
+		<div class="post-sidebar">
+		<div class="is-authors">
+	<small class="global-subtitle">Written by</small>
+	<a href="/author/peter/">
+		<picture>
+	<source srcset="/content/images/size/w300/format/webp/2026/04/1237882.jpeg 300w"
+	sizes="300px"
+	type="image/webp">
+	<img srcset="/content/images/size/w300/2026/04/1237882.jpeg 300w"
+	sizes="300px"
+	src="/content/images/size/w300/2026/04/1237882.jpeg"
+	loading="lazy"
+	alt="">
+</picture>		<div>
+			<h3 class="post-sidebar-title">Peter Gonda</h3>
+			<p>DevOps Specialist. Experienced System Administrator skilled in AWS, Linux System Administration, Python.
+Professional problem solver/</p>
+		</div>
+	</a>
+</div>
+<div class="is-featured">
+	<small class="global-subtitle">Editor’s Choice</small>
+	<a href="/t3-code-server-setup-vpn-tailscale-scheduled-tasks/">
+		<picture>
+	<source srcset="/content/images/size/w300/format/webp/2026/11/t3-code-server-feature.png 300w"
+	sizes="300px"
+	type="image/webp">
+	<img srcset="/content/images/size/w300/2026/11/t3-code-server-feature.png 300w"
+	sizes="300px"
+	src="/content/images/size/w300/2026/11/t3-code-server-feature.png"
+	loading="lazy"
+	alt="">
+</picture>		<div>
+			<h3 class="post-sidebar-title">T3 Code on a Server: Always-On AI Coding Agents Behind a VPN, With Scheduled Jobs</h3>
+		</div>
+	</a>
+	<a href="/cap-self-hosted-proof-of-work-captcha-recaptcha-alternative/">
+		<picture>
+	<source srcset="https://trycap.dev/og-image.png 300w"
+	sizes="300px"
+	type="image/webp">
+	<img srcset="https://trycap.dev/og-image.png 300w"
+	sizes="300px"
+	src="https://trycap.dev/og-image.png"
+	loading="lazy"
+	alt="">
+</picture>		<div>
+			<h3 class="post-sidebar-title">Cap: The Self-Hosted Proof-of-Work CAPTCHA With No Puzzles</h3>
+		</div>
+	</a>
+	<a href="/uptime-kuma-globalping-self-hosted-monitoring/">
+		<picture>
+	<source srcset="/content/images/size/w300/format/webp/2026/06/uptime-kuma-globalping-feature.png 300w"
+	sizes="300px"
+	type="image/webp">
+	<img srcset="/content/images/size/w300/2026/06/uptime-kuma-globalping-feature.png 300w"
+	sizes="300px"
+	src="/content/images/size/w300/2026/06/uptime-kuma-globalping-feature.png"
+	loading="lazy"
+	alt="">
+</picture>		<div>
+			<h3 class="post-sidebar-title">Uptime Kuma + Globalping: Self-Hosted Monitoring With Global Visibility</h3>
+		</div>
+	</a>
+</div>
+			<div class="subscribe-form global-radius is-sticky">
+		<div class="global-dynamic-color">
+			<small class="global-subtitle">Newsletter</small>
+			<h3 class="subscribe-title">Get all the latest posts delivered straight to your inbox.</h3>
+		</div>
+		<div class="subscribe-wrap">
+			<form data-members-form="subscribe" data-members-autoredirect="false">
+				<input data-members-email type="email" placeholder="Your email address" aria-label="Your email address" required>
+				<button class="global-button no-color" type="submit">Subscribe</button>
+			</form>
+			<div class="subscribe-alert global-dynamic-color">
+				<span class="alert-loading global-alert">Processing your application</span>
+				<span class="alert-success global-alert">Please check your inbox and click the link to confirm your subscription.</span>
+				<span class="alert-error global-alert">There was an error sending the email</span>
+			</div>
+		</div>
+	</div>
+		</div>
+		<div class="post-content">
+			<p>Every engineering team eventually builds the same things: a cron job that syncs data between systems, a script that rotates API keys, an admin panel that lets ops trigger a workflow without SSH access, a data pipeline that runs nightly and needs to be monitored. Each of these starts as a quick script and ends up as a maintenance burden — deployed somewhere nobody remembers, undocumented, and definitely not tested.</p><p>Windmill is the platform that consolidates all of it. Write a script in Python, TypeScript, Go, Bash, or SQL — Windmill turns it into an API endpoint, a scheduled job, a webhook handler, and an auto-generated UI that non-engineers can trigger safely. Chain scripts into visual workflows. Build internal apps on top of them. Keep everything in Git. That's the entire value proposition, and it's genuinely compelling.</p><h2 id="what-windmill-is">What Windmill is</h2><p>Windmill is an open-source developer platform and workflow engine for building, deploying, and monitoring internal automation and tooling at scale. It's written in Rust (backend) with a Svelte frontend and PostgreSQL as the only database dependency. <strong>AGPLv3 licensed</strong>, self-hostable, and benchmarked at 13x faster than Airflow for workflow execution.</p><p>The platform has three distinct layers that work together:</p><ul><li><strong>Scripts</strong> — single-file programs in Python, TypeScript, Go, Bash, SQL, Rust, GraphQL, PowerShell, and more. Each script gets an auto-generated form UI, an API endpoint, a webhook, and can be scheduled as a cron job — automatically, with no boilerplate.</li><li><strong>Flows</strong> — visual workflow editor for chaining scripts into multi-step pipelines with branching, parallelism, retries, error handling, and human-in-the-loop approval steps.</li><li><strong>Apps</strong> — low-code app builder for creating internal dashboards and tools that trigger workflows and scripts through custom UIs, with granular permissions so non-engineers can use them safely.</li></ul><p>Windmill is a Y Combinator company used in production at organizations including Pave, Investing.com, and others running hundreds of scripts and flows in business-critical automations.</p><h2 id="the-license-%E2%80%94-agplv3-with-commercial-carve-outs">The license — AGPLv3 with commercial carve-outs</h2><p>Windmill's core is AGPLv3 — one of the strongest copyleft licenses. The key implications:</p><ul><li><strong>Self-hosting for internal use</strong>: completely free, no license required</li><li><strong>Using Windmill's APIs internally</strong>: completely free</li><li><strong>Wrapping Windmill in your SaaS product to offer to customers</strong>: requires a commercial license from Windmill Labs, or your product must be AGPLv3</li></ul><p>Enterprise features (SAML SSO, audit logs, distributed dependency cache backed by S3, global cache sync for large clusters) are available in the Enterprise Edition. For self-hosted internal use, the Community Edition covers everything most teams need: the full workflow engine, all script languages, flows, apps, secrets management, scheduling, webhooks, and Git sync.</p><h2 id="scripts-%E2%80%94-the-foundation">Scripts — the foundation</h2><p>The script is Windmill's atomic unit. Write a function with typed parameters, and Windmill handles everything else automatically. A Python script that takes a username and plan might look like:</p><pre><code># upgrade_user.py
+# Requirements: psycopg2-binary
+
+import psycopg2
+
+def main(username: str, plan: str, notify: bool = True) -&gt; dict:
+    """Upgrade a user's plan in the database."""
+    conn = psycopg2.connect(wmill.get_resource("u/admin/postgres_prod"))
+    # ... query logic
+    return {"upgraded": username, "plan": plan}</code></pre><p>Windmill reads the type hints, generates a form with the right input types (text field for username, dropdown for plan, checkbox for notify), creates an API endpoint at <code>/api/w/{workspace}/jobs/run/p/{path}</code>, adds a webhook URL, and makes it schedulable as a cron job. The dependencies (<code>psycopg2-binary</code>) are installed and cached automatically — no Dockerfile, no requirements.txt to maintain separately, no deployment pipeline to set up.</p><p>Resources (database credentials, API keys, OAuth tokens) are stored encrypted in Windmill and injected into scripts via <code>wmill.get_resource()</code>. Scripts never contain credentials directly — they reference named resources that are managed centrally with granular access controls.</p><h2 id="flows-%E2%80%94-visual-workflow-orchestration">Flows — visual workflow orchestration</h2><p>Flows chain scripts together into multi-step workflows using a visual editor. Each step is a script — from your workspace, from WindmillHub (the community script library), or written inline. The flow editor supports:</p><ul><li><strong>Branching</strong> — conditional logic that routes to different steps based on previous output</li><li><strong>Parallelism</strong> — fan out to multiple steps running concurrently, then collect results</li><li><strong>For-each loops</strong> — iterate over a list with each item processed as a separate job</li><li><strong>Error handling</strong> — retry policies, error branches, and compensation steps</li><li><strong>Human-in-the-loop</strong> — suspend the workflow and send an approval request via email, Slack, or a form; resume when approved</li><li><strong>Input transforms</strong> — JavaScript expressions that transform the output of one step into the input of the next</li></ul><p>Flows are version-controlled, testable at each step, and can be triggered the same ways as scripts: API, webhook, schedule, or app button.</p><h2 id="workflow-as-code-%E2%80%94-the-newest-capability">Workflow-as-code — the newest capability</h2><p>Launched in April 2026, workflow-as-code lets you define complex workflows entirely in TypeScript or Python using <code>@workflow</code> and <code>@task</code> annotations. This is the same model as Temporal or Inngest — durable execution, checkpointing, parallelism — but with zero additional infrastructure and standard language tooling:</p><pre><code>// etl_pipeline.ts
+import { task, workflow } from "windmill-client";
+
+@workflow
+export async function etlPipeline(source: string, dest: string) {
+  const data = await task(extractData, { source });
+  const transformed = await Promise.all(
+    data.chunks.map(chunk =&gt; task(transformChunk, chunk))
+  );
+  await task(loadData, { records: transformed.flat(), dest });
+  return { loaded: transformed.flat().length };
+}
+
+@task
+async function extractData(source: string) { /* ... */ }
+
+@task
+async function transformChunk(chunk: object) { /* ... */ }
+
+@task
+async function loadData(records: object[], dest: string) { /* ... */ }</code></pre><p>Each <code>task()</code> call runs as a separate Windmill job — logged, retryable, with its own timeline entry. Between tasks, <strong>the workflow fully suspends and releases its worker</strong>. A workflow sleeping for 24 hours consumes zero worker resources during the wait. A workflow with 100 parallel tasks doesn't hold 100 workers simultaneously. This is durable execution without the operational complexity of running Temporal.</p><h2 id="git-sync-and-local-development">Git sync and local development</h2><p>Windmill keeps everything in Git. A synced workspace looks like:</p><pre><code>f/
+├── etl/
+│   ├── stripe_to_postgres.flow.yaml
+│   └── stripe_to_postgres/
+│       ├── fetch_invoices.ts
+│       └── transform.py
+├── devops/
+│   └── rotate_iam_keys.ts
+├── apps/
+│   └── billing_dashboard.app/
+├── resources/
+│   ├── postgres_prod.resource.yaml
+│   └── slack_webhook.resource.yaml
+└── schedules/
+    └── stripe_sync.schedule.yaml</code></pre><p>Scripts, flows, apps, resources, and schedules all live in version control. Pull requests for changes to automation. Diffs that show exactly what changed. Rollback by reverting a commit. The <code>wmill sync push</code> command deploys changes from your local machine or CI/CD pipeline. Windmill also has a VS Code extension for local development with IDE features (autocomplete, type checking) and preview against your remote instance.</p><h2 id="triggers">Triggers</h2><p>Scripts and flows can be triggered by:</p><ul><li><strong>Schedule</strong> — cron expressions, with monitoring and alerting on failure</li><li><strong>Webhook</strong> — unique URL per script/flow, supports sync and async execution</li><li><strong>HTTP routes</strong> — custom REST API routes your scripts serve</li><li><strong>Kafka / WebSocket / Email</strong> — event-driven triggers for reactive workflows</li><li><strong>Slack command</strong> — trigger flows directly from Slack</li><li><strong>App button</strong> — UI buttons in Windmill apps</li><li><strong>CLI</strong> — <code>wmill run</code> for local execution</li></ul><h2 id="self-hosting-windmill">Self-hosting Windmill</h2><p>Docker Compose is the standard path. The stack is lean compared to most platforms — Windmill server, workers, and PostgreSQL:</p><pre><code># Clone the docker-compose setup
+git clone https://github.com/windmill-labs/windmill
+cd windmill
+
+# Configure your .env (set WM_BASE_URL, SECRET_KEY, etc.)
+cp .env.example .env
+
+# Start
+docker compose up -d</code></pre><p>The default setup runs the server (stateless API), workers (pull jobs from the Postgres queue), and PostgreSQL. Add more workers by scaling the worker service horizontally — Windmill's architecture is stateless API + worker pool + Postgres queue, so horizontal scaling is straightforward.</p><p>Minimum viable server: 2 CPU cores and 2GB RAM for small workloads. Production with parallel workflows and many concurrent jobs benefits from more worker replicas and a dedicated database. A Helm chart is available for Kubernetes deployments.</p><h2 id="windmill-vs-the-alternatives">Windmill vs the alternatives</h2><p><strong>vs n8n</strong> — n8n is a visual automation platform focused on connecting SaaS APIs with no-code blocks. Windmill is code-first — you write real programs and the platform handles the infrastructure. n8n is better for non-technical users and API integration workflows. Windmill is better for engineering teams who want real code, version control, and production-grade orchestration. They serve different primary audiences.</p><p><strong>vs Airflow</strong> — Airflow is the incumbent for data pipeline orchestration, Python-based, DAG-driven. Windmill benchmarks at 13x faster for task execution, supports more languages, and has a significantly better developer experience (no Airflow DAG boilerplate, no Celery to manage, no separate webserver/scheduler/worker architecture). For new projects, Windmill is the better choice for most data pipeline use cases. For organizations already deep in Airflow, the migration cost matters.</p><p><strong>vs Temporal</strong> — Temporal is the gold standard for durable workflow execution at scale — used at Stripe, Netflix, and others. It's also complex to operate: separate server, history service, matching service, and frontend service, plus SDK boilerplate. Windmill's workflow-as-code feature covers the core Temporal use case (durable execution, checkpointing, parallelism) with much lower operational complexity. For most teams, Windmill is sufficient. For Temporal-scale requirements (millions of concurrent workflows), Temporal's maturity is worth the operational cost.</p><p><strong>vs Retool</strong> — Retool is a proprietary internal tools platform. Windmill's App builder covers the same use case — internal dashboards, admin panels, ops tools — with the code-first advantage that scripts underlying the UI are reusable in workflows, and everything is in Git. Retool wins on UI polish; Windmill wins on data sovereignty, cost, and code ownership.</p><p><strong>vs Prefect / Dagster</strong> — these are Python-first data orchestration platforms with strong data engineering ecosystems. Windmill covers data pipeline use cases but is more general-purpose. For teams primarily building data pipelines with Python, Prefect or Dagster's richer data-specific features (lineage, asset management, data catalog) may be worth the specialization. For teams building a mix of data pipelines, internal tools, and automation, Windmill's unified platform avoids running multiple systems.</p><h2 id="who-its-for">Who it's for</h2><p><strong>Good fit:</strong></p><ul><li>Engineering teams with a shelf of scripts and cron jobs they want to consolidate into one observable, version-controlled platform</li><li>Teams that want to give non-engineers safe access to trigger engineering workflows without SSH access</li><li>Organizations building data pipelines, ETL jobs, and automation that want production-grade orchestration without Airflow's complexity</li><li>Teams replacing Retool or Airplane with an open source, self-hostable alternative</li><li>DevOps teams who want to automate infrastructure operations with a developer-friendly platform</li></ul><p><strong>Not the right fit:</strong></p><ul><li>Non-technical users who want pure no-code automation — n8n or Make are simpler</li><li>Teams that need deep data catalog, lineage, and asset management — Dagster or Prefect are more specialized</li><li>Organizations building consumer-facing products — Windmill is for internal tooling</li></ul><h2 id="my-take">My take</h2><p>Windmill solves the "script graveyard" problem — the accumulation of undocumented scripts, cron jobs running on forgotten servers, and ad-hoc automations that only the person who wrote them can operate. By turning scripts into first-class, observable, version-controlled, triggerable artifacts with auto-generated UIs, Windmill makes the gap between "someone wrote a script" and "anyone on the team can run this safely" disappear.</p><p>The workflow-as-code feature is the most interesting recent development. Getting Temporal-style durable execution without running Temporal's infrastructure is a meaningful practical improvement for teams that need it. The two-annotation model — <code>@workflow</code> and <code>@task</code> on regular TypeScript or Python functions — is elegant and the zero-worker-consumption-during-wait architecture is correct.</p><p>For DevOps teams specifically, Windmill is the platform I'd use to consolidate infrastructure automation: key rotation scripts, database maintenance jobs, deployment triggers, incident response runbooks that need a UI. The resource management (credentials stored centrally, referenced by name) and the approval workflow (suspend until a human approves, zero resources consumed while waiting) are exactly the right primitives for operational tooling.</p><p>The AGPLv3 license means you run it internally for free forever. Self-hosting on the same server running your other tools — Gitea, Traefik, Outline, Plane — adds negligible overhead for the capabilities it delivers.</p><hr>
+<!--kg-card-begin: html-->
+<div style="background:#0d1f14;border:1px solid #10b981;border-radius:8px;padding:32px 36px;margin:40px 0;">
+  <p style="font-size:13px;font-family:monospace;color:#6ee7b7;letter-spacing:2px;margin:0 0 8px;">PIPOLINE · DEVOPS CONSULTING</p>
+  <h3 style="font-size:22px;font-weight:700;color:#ffffff;margin:0 0 12px;">Need help setting up Windmill?</h3>
+  <p style="color:#a7f3d0;margin:0 0 20px;line-height:1.7;">Getting Windmill into production — Docker Compose, worker scaling, Git sync configuration, resource setup for your databases and APIs, Traefik for HTTPS, and migrating your existing scripts and cron jobs into Windmill workflows — takes an afternoon to do properly. I can handle the full setup and build your first few workflows so your team sees the value immediately.</p>
+  <a href="https://pipoline.com/?ref=devopspack.com" style="display:inline-block;background:#10b981;color:#fff;font-family:monospace;font-weight:600;padding:12px 24px;border-radius:6px;text-decoration:none;letter-spacing:1px;">Get in touch at pipoline.com →</a>
+</div>
+<!--kg-card-end: html-->
+
+			<div class="post-share">
+	<div class="post-share-wrap">
+		<a href="https://x.com/intent/tweet?text=Windmill%3A%20Turn%20Scripts%20Into%20Workflows%2C%20APIs%2C%20and%20Internal%20Apps&amp;url=https://devopspack.com/windmill-open-source-workflow-engine-scripts-to-apps/" target="_blank" rel="noopener" aria-label="Share on X"><svg role="img" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M18.901 1.153h3.68l-8.04 9.19L24 22.846h-7.406l-5.8-7.584-6.638 7.584H.474l8.6-9.83L0 1.154h7.594l5.243 6.932ZM17.61 20.644h2.039L6.486 3.24H4.298Z"/></svg></a>
+		<a href="https://www.facebook.com/sharer/sharer.php?u=https://devopspack.com/windmill-open-source-workflow-engine-scripts-to-apps/" target="_blank" rel="noopener" aria-label="Share on Facebook"><svg role="img" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M23.9981 11.9991C23.9981 5.37216 18.626 0 11.9991 0C5.37216 0 0 5.37216 0 11.9991C0 17.9882 4.38789 22.9522 10.1242 23.8524V15.4676H7.07758V11.9991H10.1242V9.35553C10.1242 6.34826 11.9156 4.68714 14.6564 4.68714C15.9692 4.68714 17.3424 4.92149 17.3424 4.92149V7.87439H15.8294C14.3388 7.87439 13.8739 8.79933 13.8739 9.74824V11.9991H17.2018L16.6698 15.4676H13.8739V23.8524C19.6103 22.9522 23.9981 17.9882 23.9981 11.9991Z"/></svg></a>
+		<a href="https://www.linkedin.com/shareArticle?mini=true&amp;title=Windmill%3A%20Turn%20Scripts%20Into%20Workflows%2C%20APIs%2C%20and%20Internal%20Apps&amp;url=https://devopspack.com/windmill-open-source-workflow-engine-scripts-to-apps/" target="_blank" rel="noopener" aria-label="Share on Linkedin"><svg role="img" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433c-1.144 0-2.063-.926-2.063-2.065 0-1.138.92-2.063 2.063-2.063 1.14 0 2.064.925 2.064 2.063 0 1.139-.925 2.065-2.064 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"/></svg></a>
+		<a href="javascript:" class="post-share-link" id="copy" data-clipboard-target="#copy-link" aria-label="Copy link"><svg role="img" viewBox="0 0 33 24" xmlns="http://www.w3.org/2000/svg"><path d="M27.3999996,13.4004128 L21.7999996,13.4004128 L21.7999996,19 L18.9999996,19 L18.9999996,13.4004128 L13.3999996,13.4004128 L13.3999996,10.6006192 L18.9999996,10.6006192 L18.9999996,5 L21.7999996,5 L21.7999996,10.6006192 L27.3999996,10.6006192 L27.3999996,13.4004128 Z M12,20.87 C7.101,20.87 3.13,16.898 3.13,12 C3.13,7.102 7.101,3.13 12,3.13 C12.091,3.13 12.181,3.139 12.272,3.142 C9.866,5.336 8.347,8.487 8.347,12 C8.347,15.512 9.866,18.662 12.271,20.857 C12.18,20.859 12.091,20.87 12,20.87 Z M20.347,0 C18.882,0 17.484,0.276 16.186,0.756 C14.882,0.271 13.473,0 12,0 C5.372,0 0,5.373 0,12 C0,18.628 5.372,24 12,24 C13.471,24 14.878,23.726 16.181,23.242 C17.481,23.724 18.88,24 20.347,24 C26.975,24 32.347,18.628 32.347,12 C32.347,5.373 26.975,0 20.347,0 Z"/></svg></a>
+		<small class="share-link-info global-alert">The link has been copied!</small>
+	</div>
+	<input type="text" value="https://devopspack.com/windmill-open-source-workflow-engine-scripts-to-apps/" id="copy-link" aria-label="Copy link input">
+</div>
+		</div>
+	</div>
+</article>
+<aside class="navigation-section global-padding">
+	<div class="navigation-wrap">
+		<a href="/uptime-kuma-globalping-self-hosted-monitoring/" class="navigation-next">
+			<small class="global-subtitle">Newer post</small>
+			<div>
+				<div class="navigation-image global-image-orientation global-image global-radius is-square">
+					<picture>
+	<source srcset="/content/images/size/w300/format/webp/2026/06/uptime-kuma-globalping-feature.png 300w"
+	sizes="300px"
+	type="image/webp">
+	<img srcset="/content/images/size/w300/2026/06/uptime-kuma-globalping-feature.png 300w"
+	sizes="300px"
+	src="/content/images/size/w300/2026/06/uptime-kuma-globalping-feature.png"
+	loading="lazy"
+	alt="">
+</picture>				</div>
+				<div class="navigation-title">
+					<div><h3>Uptime Kuma + Globalping: Self-Hosted Monitoring With Global Visibility</h3></div>
+				</div>
+			</div>
+		</a>
+		<a href="/openrag-langflow-docling-opensearch-rag-platform/" class="navigation-prev">
+			<small class="global-subtitle">Older post</small>
+			<div>
+				<div class="navigation-title">
+					<div><h3>OpenRAG: Single-Command RAG Platform Built on Langflow, Docling, and OpenSearch</h3></div>
+				</div>
+				<div class="navigation-image global-image-orientation global-image global-radius is-square">
+					<picture>
+	<source srcset="/content/images/size/w300/format/webp/2026/06/openrag-feature.png 300w"
+	sizes="300px"
+	type="image/webp">
+	<img srcset="/content/images/size/w300/2026/06/openrag-feature.png 300w"
+	sizes="300px"
+	src="/content/images/size/w300/2026/06/openrag-feature.png"
+	loading="lazy"
+	alt="">
+</picture>				</div>
+			</div>
+		</a>
+	</div>
+</aside><div class="comments-section global-padding">
+	<div class="comments-wrap global-radius">
+		<div class="comments-content">
+			<div class="comments-header">
+				<h3>Member discussion</h3>
+				<script
+    data-ghost-comment-count="6a337fe604343200019ed2ed"
+    data-ghost-comment-count-empty="0 comments"
+    data-ghost-comment-count-singular="comment"
+    data-ghost-comment-count-plural="comments"
+    data-ghost-comment-count-tag="span"
+    data-ghost-comment-count-class-name=""
+    data-ghost-comment-count-autowrap="true"
+>
+</script>
+			</div>
+			
+        <script defer src="https://cdn.jsdelivr.net/ghost/comments-ui@~1.6/umd/comments-ui.min.js" data-locale="en" data-ghost-comments="https://devopspack.com/" data-api="https://devopspack.com/ghost/api/content/" data-admin="https://devopspack.com/ghost/" data-key="ec6682b2e9b061a1c76aa54486" data-title="" data-count="false" data-post-id="6a337fe604343200019ed2ed" data-color-scheme="auto" data-avatar-saturation="60" data-accent-color="#2D8CF0" data-comments-enabled="all" data-publication="DevOps Pack - 14y+ experience " crossorigin="anonymous"></script>
+    
+		</div>
+	</div>
+</div>
+		<div class="special-section global-padding">
+	<small class="global-subtitle">You might also like</small>
+	<div class="special-wrap">
+		<article class="item is-special">
+	<a href="/flotila-lightweight-paas-hashicorp-nomad-consul-caddy/" class="item-image global-image global-image-orientation global-radius">
+		<picture>
+	<source srcset="/content/images/size/w300/format/webp/2026/12/flotila-feature.png 300w,
+					/content/images/size/w600/format/webp/2026/12/flotila-feature.png 600w"
+	sizes="(max-width:480px) 300px, 600px"
+	type="image/webp">
+	<img srcset="/content/images/size/w300/2026/12/flotila-feature.png 300w, 
+				 /content/images/size/w600/2026/12/flotila-feature.png 600w"
+	sizes="(max-width:480px) 300px, 600px"
+	src="/content/images/size/w600/2026/12/flotila-feature.png"
+	loading="lazy"
+	alt="flotila: A Lightweight PaaS on Nomad Where Apps Keep Running When the Control Plane Is Down">
+</picture>
+	</a>
+	<div class="item-content">
+		<h2 class="item-title"><a href="/flotila-lightweight-paas-hashicorp-nomad-consul-caddy/">flotila: A Lightweight PaaS on Nomad Where Apps Keep Running When the Control Plane Is Down</a></h2>
+		<div class="global-meta">
+	<div class="global-meta-content">
+		by
+		<a href="/author/peter/">Peter Gonda</a>
+	</div>
+</div>
+	</div>
+</article>
+		<article class="item is-special">
+	<a href="/openbao-open-source-vault-fork-secrets-management/" class="item-image global-image global-image-orientation global-radius">
+		<picture>
+	<source srcset="/content/images/size/w300/format/webp/2026/12/openbao-feature.png 300w,
+					/content/images/size/w600/format/webp/2026/12/openbao-feature.png 600w"
+	sizes="(max-width:480px) 300px, 600px"
+	type="image/webp">
+	<img srcset="/content/images/size/w300/2026/12/openbao-feature.png 300w, 
+				 /content/images/size/w600/2026/12/openbao-feature.png 600w"
+	sizes="(max-width:480px) 300px, 600px"
+	src="/content/images/size/w600/2026/12/openbao-feature.png"
+	loading="lazy"
+	alt="OpenBao: The Open-Source Fork of HashiCorp Vault for Secrets Management">
+</picture>
+	</a>
+	<div class="item-content">
+		<h2 class="item-title"><a href="/openbao-open-source-vault-fork-secrets-management/">OpenBao: The Open-Source Fork of HashiCorp Vault for Secrets Management</a></h2>
+		<div class="global-meta">
+	<div class="global-meta-content">
+		by
+		<a href="/author/peter/">Peter Gonda</a>
+	</div>
+</div>
+	</div>
+</article>
+		<article class="item is-special">
+	<a href="/vaultwarden-self-hosted-bitwarden-compatible-server-rust/" class="item-image global-image global-image-orientation global-radius">
+		<picture>
+	<source srcset="/content/images/size/w300/format/webp/2026/12/vaultwarden-feature.png 300w,
+					/content/images/size/w600/format/webp/2026/12/vaultwarden-feature.png 600w"
+	sizes="(max-width:480px) 300px, 600px"
+	type="image/webp">
+	<img srcset="/content/images/size/w300/2026/12/vaultwarden-feature.png 300w, 
+				 /content/images/size/w600/2026/12/vaultwarden-feature.png 600w"
+	sizes="(max-width:480px) 300px, 600px"
+	src="/content/images/size/w600/2026/12/vaultwarden-feature.png"
+	loading="lazy"
+	alt="Vaultwarden: A Lightweight Self-Hosted Bitwarden Server Written in Rust">
+</picture>
+	</a>
+	<div class="item-content">
+		<h2 class="item-title"><a href="/vaultwarden-self-hosted-bitwarden-compatible-server-rust/">Vaultwarden: A Lightweight Self-Hosted Bitwarden Server Written in Rust</a></h2>
+		<div class="global-meta">
+	<div class="global-meta-content">
+		by
+		<a href="/author/peter/">Peter Gonda</a>
+	</div>
+</div>
+	</div>
+</article>
+		<article class="item is-special">
+	<a href="/nuclio-self-hosted-serverless-framework-kubernetes-docker/" class="item-image global-image global-image-orientation global-radius">
+		<picture>
+	<source srcset="/content/images/size/w300/format/webp/2026/11/nuclio-feature.png 300w,
+					/content/images/size/w600/format/webp/2026/11/nuclio-feature.png 600w"
+	sizes="(max-width:480px) 300px, 600px"
+	type="image/webp">
+	<img srcset="/content/images/size/w300/2026/11/nuclio-feature.png 300w, 
+				 /content/images/size/w600/2026/11/nuclio-feature.png 600w"
+	sizes="(max-width:480px) 300px, 600px"
+	src="/content/images/size/w600/2026/11/nuclio-feature.png"
+	loading="lazy"
+	alt="Nuclio: Self-Hosted Serverless for Real-Time Data, GPUs and Kafka Triggers">
+</picture>
+	</a>
+	<div class="item-content">
+		<h2 class="item-title"><a href="/nuclio-self-hosted-serverless-framework-kubernetes-docker/">Nuclio: Self-Hosted Serverless for Real-Time Data, GPUs and Kafka Triggers</a></h2>
+		<div class="global-meta">
+	<div class="global-meta-content">
+		by
+		<a href="/author/peter/">Peter Gonda</a>
+	</div>
+</div>
+	</div>
+</article>
+		<article class="item is-special">
+	<a href="/t3-code-server-setup-vpn-tailscale-scheduled-tasks/" class="item-image global-image global-image-orientation global-radius">
+		<picture>
+	<source srcset="/content/images/size/w300/format/webp/2026/11/t3-code-server-feature.png 300w,
+					/content/images/size/w600/format/webp/2026/11/t3-code-server-feature.png 600w"
+	sizes="(max-width:480px) 300px, 600px"
+	type="image/webp">
+	<img srcset="/content/images/size/w300/2026/11/t3-code-server-feature.png 300w, 
+				 /content/images/size/w600/2026/11/t3-code-server-feature.png 600w"
+	sizes="(max-width:480px) 300px, 600px"
+	src="/content/images/size/w600/2026/11/t3-code-server-feature.png"
+	loading="lazy"
+	alt="T3 Code on a Server: Always-On AI Coding Agents Behind a VPN, With Scheduled Jobs">
+</picture>
+	</a>
+	<div class="item-content">
+		<h2 class="item-title"><a href="/t3-code-server-setup-vpn-tailscale-scheduled-tasks/">T3 Code on a Server: Always-On AI Coding Agents Behind a VPN, With Scheduled Jobs</a></h2>
+		<div class="global-meta">
+	<div class="global-meta-content">
+		by
+		<a href="/author/peter/">Peter Gonda</a>
+	</div>
+</div>
+	</div>
+</article>
+	</div>
+</div>
+				</main>
+				<footer class="footer-section global-footer">
+	<div class="global-padding">
+	<small class="subscribe-form-subtitle global-subtitle">Newsletter</small>
+	<div class="subscribe-form global-radius">
+		<div class="global-dynamic-color">
+			<h3 class="subscribe-title">Get all the latest posts delivered straight to your inbox.</h3>
+		</div>
+		<div class="subscribe-wrap">
+			<form data-members-form="subscribe" data-members-autoredirect="false">
+				<input data-members-email type="email" placeholder="Your email address" aria-label="Your email address" required>
+				<button class="global-button no-color" type="submit">Subscribe</button>
+			</form>
+			<div class="subscribe-alert global-dynamic-color">
+				<span class="alert-loading global-alert">Processing your application</span>
+				<span class="alert-success global-alert">Please check your inbox and click the link to confirm your subscription.</span>
+				<span class="alert-error global-alert">There was an error sending the email</span>
+			</div>
+		</div>
+	</div>
+</div>
+	<div class="footer-wrap global-padding">
+		<div class="footer-content">
+			<div class="footer-logo-wrap">
+				<div class="global-logo is-footer">	<a href="https://devopspack.com" class="is-logo"><img src="https://devopspack.com/content/images/2026/04/devopspack_logo_circle-1.png" alt="DevOps Pack - 14y+ experience  home"></a>
+</div>
+				<p class="footer-description">Practical guides, battle-tested stacks, and production-ready setups.</p>
+			</div>
+			<div class="footer-subscribe">
+	<a href="https://devopspack.com/signup/" class="global-button">Become a subscriber →</a>
+	<small>Get all the latest posts delivered straight to your inbox.</small>
+</div>
+		</div>
+		<div class="footer-nav">
+			<div class="footer-nav-column is-social">
+				<small>Social</small>
+				<ul>
+					<li><a href='https://x.com/devopspack' target="_blank" rel="noopener"><svg role="img" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M18.901 1.153h3.68l-8.04 9.19L24 22.846h-7.406l-5.8-7.584-6.638 7.584H.474l8.6-9.83L0 1.154h7.594l5.243 6.932ZM17.61 20.644h2.039L6.486 3.24H4.298Z"/></svg>X</a></li>
+					
+
+				</ul>
+			</div>
+			
+
+
+
+
+<div class="footer-nav-column">
+	<small>Links</small>
+	<ul>
+		<li><a href="#/portal/">Sign up</a></li>
+		<li><a href="https://devopspack.com/tag/tutorials/">Tutorials</a></li>
+		<li><a href="https://devopspack.com/tag/packs/">Packs</a></li>
+		<li><a href="https://devopspack.com/tag/ci-cd/">CI/CD</a></li>
+	</ul>
+</div>
+
+<div class="footer-nav-column">
+	<small>Links</small>
+	<ul>
+		<li><a href="https://devopspack.com/tag/kubernetes/">Kubernetes</a></li>
+		<li><a href="https://devopspack.com/tag/aws/">AWS</a></li>
+		<li><a href="https://devopspack.com/tag/linux/">Linux</a></li>
+		<li><a href="https://devopspack.com/tag/terraform/">Terraform</a></li>
+	</ul>
+</div>
+
+<div class="footer-nav-column">
+	<small>Links</small>
+	<ul>
+		<li><a href="https://devopspack.com/tag/monitoring/">Monitoring</a></li>
+		<li><a href="https://devopspack.com/about/">About</a></li>
+		<li><a href="https://devopspack.com/authors/">Authors</a></li>
+		<li><a href="https://devopspack.com/tags/">Tags</a></li>
+	</ul>
+</div>
+
+<div class="footer-nav-column">
+	<small>Links</small>
+	<ul>
+		<li><a href="https://devopspack.com/partners/">Partners</a></li>
+		<li><a href="https://shop.devopspack.com/">Shop</a></li>
+	</ul>
+</div>
+
+
+		</div>
+		<div class="footer-copyright">
+			&copy; 2026 <a href="https://devopspack.com">DevOps Pack - 14y+ experience </a>.
+			Published with <a href="https://ghost.org" target="_blank" rel="noopener noreferrer">Ghost</a> and <a href="https://fueko.net" target="_blank" rel="noopener">Reiro</a>.
+		</div>
+	</div>
+</footer>			</div>
+		</div>
+		<div id="notifications" class="global-notification">
+	<div class="subscribe">You’ve successfully subscribed to DevOps Pack - 14y+ experience </div>
+	<div class="signin">Welcome back! You’ve successfully signed in.</div>
+	<div class="signup">Great! You’ve successfully signed up.</div>
+	<div class="update-email">Success! Your email is updated.</div>
+	<div class="expired">Your link has expired</div>
+	<div class="checkout-success">Success! Check your email for magic link to sign-in.</div>
+</div>
+				<script src="/assets/js/global.js?v=Ziph5irS5_pAp1DD"></script>
+		<script src="/assets/js/post.js?v=Z7-XiTsAmG4I36aU"></script>
+		<script>
+!function(){"use strict";const p=new URLSearchParams(window.location.search),isAction=p.has("action"),isStripe=p.has("stripe"),success=p.get("success"),action=p.get("action"),stripe=p.get("stripe"),n=document.getElementById("notifications"),a="is-subscribe",b="is-signin",c="is-signup",f="is-update-email",d="is-expired",e="is-checkout-success";p&&(isAction&&(action=="subscribe"&&success=="true"&&n.classList.add(a),action=="signup-paid"&&success=="true"&&n.classList.add(a),action=="signin"&&success=="true"&&n.classList.add(b),action=="signup"&&success=="true"&&n.classList.add(c),action=="updateEmail"&&success=="true"&&n.classList.add(f),success=="false"&&n.classList.add(d)),isStripe&&stripe=="success"&&n.classList.add(e),(isAction||isStripe)&&setTimeout(function(){window.history.replaceState(null,null,window.location.pathname),n.classList.remove(a,b,c,d,e,f)},5000))}();
+</script>
+
+		
+	</body>
+</html>

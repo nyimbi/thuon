@@ -1,5 +1,6 @@
 topics:
   - connectors-and-codex-capture
+  - workflow-platform-parity
 legacy:
   - topic: agent-terminal-management
   - topic: anthropic-skills-thuon-integration

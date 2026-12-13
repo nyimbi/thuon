@@ -512,3 +512,131 @@ claims:
   - gh-shubhamsaboo-open-capture
   strength: reported
   status: supported
+- id: F-PARITY-Q1-01
+  statement: n8n flow logic routes item streams with IF/Switch branching and recombines them with Merge (wait-for-all; append/combine modes) and Loop Over Items/Split-in-Batches nodes; nodes process lists of items by default.
+  sources:
+  - n8n-flow-logic
+  - n8n-merge-node
+  strength: reported
+  status: supported
+- id: F-PARITY-Q1-02
+  statement: n8n Webhook node triggers a workflow from an HTTP call and can return workflow output to the caller as the webhooks response.
+  sources:
+  - n8n-webhook-node
+  strength: reported
+  status: supported
+- id: F-PARITY-Q1-03
+  statement: The n8n AI Agent node lets a builder connect a chat model and tools inside a workflow, with the agent deciding which tools to call to complete a task.
+  sources:
+  - n8n-ai-agent
+  strength: reported
+  status: supported
+- id: F-PARITY-Q1-04
+  statement: n8n human-in-the-loop tool approval pauses workflow execution until a person approves (tool runs with the AI-specified input) or denies (action cancelled).
+  sources:
+  - n8n-hitl-tools
+  strength: reported
+  status: supported
+- id: F-PARITY-Q1-05
+  statement: n8n describes itself as a fair-code workflow automation platform with 400+ integrations (vendor claim in its repository README).
+  sources:
+  - gh-n8n-readme
+  strength: reported
+  status: supported
+- id: F-PARITY-Q2-01
+  statement: Windmill attaches schedules (cron, with error handlers and recovery flows for missed runs), automatic webhook endpoints (sync and async), HTTP routes, and message-broker consumers to scripts and flows alike.
+  sources:
+  - windmill-triggers
+  - devopspack-windmill
+  strength: reported
+  status: supported
+- id: F-PARITY-Q2-02
+  statement: Windmill flows are DAGs composing scripts as steps; scripts are the basis of flows and apps.
+  sources:
+  - windmill-flows
+  - gh-windmill-readme
+  strength: reported
+  status: supported
+- id: F-PARITY-Q2-03
+  statement: Windmill turns scripts written in Python/TypeScript/Go/Bash/SQL into API endpoints, scheduled jobs, webhook handlers and auto-generated UIs, kept in Git.
+  sources:
+  - devopspack-windmill
+  - gh-windmill-readme
+  strength: reported
+  status: supported
+- id: F-PARITY-Q3-01
+  statement: Pipedream event sources are resources separate from workflows, so one source can trigger multiple workflows.
+  sources:
+  - pipedream-triggers
+  strength: reported
+  status: supported
+- id: F-PARITY-Q3-02
+  statement: The Pipedream inspector lists captured trigger events and lets the operator review incoming event data and per-event execution logs.
+  sources:
+  - pipedream-inspect
+  strength: reported
+  status: supported
+- id: F-PARITY-Q3-03
+  statement: Pipedream destinations deliver workflow output asynchronously after the workflow completes (e.g. to data stores) so network I/O is off the workflow hot path.
+  sources:
+  - pipedream-destinations
+  strength: reported
+  status: supported
+- id: F-PARITY-Q4-01
+  statement: Zapier positions 9,000+ governed apps and enterprise controls against Make visual scenarios/routers in its own comparison (single-vendor claim; no independent corroboration archived in this run).
+  sources:
+  - zapier-vs-make
+  strength: reported
+  status: supported
+- id: F-PARITY-Q5-01
+  statement: Power Automate flows embed approval actions (Start and wait for an approval) that pause a flow for approver decisions on documents/processes such as invoices and work orders.
+  sources:
+  - powerautomate-approvals
+  strength: reported
+  status: supported
+- id: F-PARITY-Q5-02
+  statement: Power Automate desktop flows automate desktop/web UI tasks with RPA across desktop apps and websites.
+  sources:
+  - powerautomate-desktop
+  strength: reported
+  status: supported
+- id: F-PARITY-Q6-01
+  statement: LangGraph persists thread state with checkpointers so graph execution can resume after interruption.
+  sources:
+  - langgraph-persistence
+  strength: reported
+  status: supported
+- id: F-PARITY-Q6-02
+  statement: LangGraph interrupts pause execution (e.g. for human input) and resume from checkpoint state.
+  sources:
+  - langgraph-interrupts
+  strength: reported
+  status: supported
+- id: F-PARITY-Q6-03
+  statement: 'Temporal workflows are durable executions: on continue, state is recovered by replaying the event history rather than restoring a memory snapshot.'
+  sources:
+  - temporal-workflows
+  strength: reported
+  status: supported
+- id: F-PARITY-Q8-01
+  statement: n8n Enterprise gating clusters into identity (SSO/LDAP/custom roles), isolation (projects/RBAC/sharing), change management (Git source control, environments, diffs) and operations (log streaming, external secrets/binary storage, multi-main), with queue mode (Redis + workers) as the scaling mechanism.
+  sources:
+  - n8nlogic-enterprise
+  strength: reported
+  status: supported
+- id: F-PARITY-Q9-01
+  statement: 'As of 2026-12-13 Thuon measures as missing, relative to the archived platform evidence: durable/persisted human waits (approval store is in-memory), execution/event replay with inspector parity, flow versioning beyond raw Git files, environments/RBAC, and trigger-source breadth beyond schedule/webhook/manual. (Thuon side measured in-repo; comparator side per cited sources.)'
+  sources:
+  - windmill-triggers
+  - pipedream-inspect
+  - langgraph-persistence
+  strength: measured
+  status: supported
+- id: F-PARITY-Q10-01
+  statement: 'The build order that closes the material gaps first is: (1) persist approvals/waits + approvals UI, (2) execution inspector/replay, (3) uniform per-flow triggers, (4) version snapshots/diff/rollback, (5) utility/polling-source breadth, (6) richer approval policies/desktop automation. (Inference from Q1-Q9.)'
+  sources:
+  - windmill-triggers
+  - pipedream-inspect
+  - n8nlogic-enterprise
+  strength: inferred
+  status: supported
