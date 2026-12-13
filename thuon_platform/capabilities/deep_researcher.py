@@ -18,7 +18,8 @@ import re
 import time
 
 from core.ai_engine import AIModel
-from core.capability_support import require_text
+from core.capability_support import require_text, string_list
+from core.llm_utils import extract_json_array
 from core.search_engine import SearchEngine, scrape_webpage
 
 RESEARCH_LEVELS = {
@@ -137,14 +138,14 @@ class DeepResearcher:
 			investigations[sq] = inv
 
 		report['phases']['investigations'] = {
-			sq: {'tool_calls': inv.get('tool_calls', []), 'answer_preview': inv.get('answer', '')[:400]}
+			sq: {'tool_calls': inv.get('tool_calls', []), 'answer_preview': str(inv.get('answer') or '')[:400]}
 			for sq, inv in investigations.items()
 		}
 
 		# Phase 4: Synthesize per sub-question
 		syntheses = {}
 		for sq, inv in investigations.items():
-			syntheses[sq] = self._synthesize_sub_question(query, sq, inv.get('answer', ''))
+			syntheses[sq] = self._synthesize_sub_question(query, sq, str(inv.get('answer') or ''))
 
 		report['phases']['syntheses'] = syntheses
 
@@ -192,9 +193,10 @@ class DeepResearcher:
 		all_sources = []
 		for vector in search_vectors:
 			results = self.search_engine.search(vector, num_results=6)
-			for r in results:
-				r['search_vector'] = vector
-			all_sources.extend(results)
+			for r in results or []:
+				if isinstance(r, dict):
+					r['search_vector'] = vector
+			all_sources.extend(r for r in (results or []) if isinstance(r, dict))
 
 		# Deduplicate by URL
 		seen_urls = set()
@@ -311,14 +313,11 @@ class DeepResearcher:
 			f"Return a JSON array of {n} sub-question strings."
 		)
 		response = self.ai_engine.generate_text(prompt)
-		try:
-			match = re.search(r'\[.*\]', response, re.DOTALL)
-			if match:
-				qs = json.loads(match.group())
-				if isinstance(qs, list) and qs:
-					return [str(q) for q in qs[:n]]
-		except Exception:
-			pass
+		qs = extract_json_array(response or '')
+		if isinstance(qs, list) and qs:
+			cleaned = [str(q) for q in qs if str(q).strip()]
+			if cleaned:
+				return cleaned[:n]
 		# Fallback: generate generic sub-questions
 		return [
 			f"What is the current state of {query}?",
@@ -416,8 +415,11 @@ class DeepResearcher:
 
 	def _build_search_vectors(self, query: str, scope: dict) -> list[str]:
 		"""Generate 5 orthogonal search queries from different angles."""
-		keywords = scope.get('primary_keywords', [])
-		secondary = scope.get('secondary_keywords', [])
+		if not isinstance(scope, dict):
+			scope = {}
+		# string_list: a bare-string keyword is one term, not its first 3 chars
+		keywords = string_list(scope.get('primary_keywords'))
+		secondary = string_list(scope.get('secondary_keywords'))
 		base_terms = ' '.join(keywords[:3]) if keywords else query
 		vectors = [
 			query,                                           # direct
@@ -444,19 +446,16 @@ class DeepResearcher:
 			f"reason (brief justification)."
 		)
 		response = self.ai_engine.generate_text(prompt)
-		try:
-			match = re.search(r'\[.*\]', response, re.DOTALL)
-			if match:
-				evaluated = json.loads(match.group())
-				# Merge evaluation back into source objects
-				eval_by_url = {e.get('url', ''): e for e in evaluated}
-				for s in sources:
-					url = s.get('href', s.get('url', ''))
-					if url in eval_by_url:
-						s.update(eval_by_url[url])
-				return sources
-		except Exception:
-			pass
+		evaluated = extract_json_array(response or '')
+		if isinstance(evaluated, list) and evaluated:
+			eval_by_url = {e.get('url', ''): e for e in evaluated if isinstance(e, dict)}
+			for s in sources:
+				if not isinstance(s, dict):
+					continue
+				url = s.get('href', s.get('url', ''))
+				if url in eval_by_url:
+					s.update(eval_by_url[url])
+			return sources
 		# Fallback: include all
 		for s in sources:
 			s.setdefault('include', True)
@@ -578,9 +577,11 @@ class DeepResearcher:
 	@staticmethod
 	def _format_search_results(results: list) -> str:
 		lines = []
-		for r in results:
-			title = r.get('title', 'Untitled')
-			url = r.get('href', r.get('url', ''))
-			body = r.get('body', r.get('snippet', ''))[:400]
+		for r in results or []:
+			if not isinstance(r, dict):
+				continue
+			title = r.get('title') or 'Untitled'
+			url = r.get('href') or r.get('url') or ''
+			body = str(r.get('body') or r.get('snippet') or '')[:400]
 			lines.append(f'[{title}]({url})\n{body}')
 		return '\n\n'.join(lines)

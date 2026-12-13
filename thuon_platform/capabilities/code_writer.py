@@ -78,15 +78,17 @@ class CodeWriter:
 	def _extract_required_packages(code: str) -> list[str]:
 		"""Parse top-level import statements and return unique package names."""
 		packages: list[str] = []
-		for line in code.splitlines():
+		for line in (code or '').splitlines():
 			line = line.strip()
-			if line.startswith('import '):
-				pkg = line[7:].split()[0].split('.')[0].split(',')[0].strip()
-				if pkg:
+			tokens = line.split()
+			if line.startswith('import ') and len(tokens) >= 2:
+				pkg = tokens[1].split('.')[0].split(',')[0].strip()
+				if pkg.isidentifier():
 					packages.append(pkg)
-			elif line.startswith('from '):
-				pkg = line[5:].split()[0].split('.')[0].strip()
-				if pkg:
+			elif line.startswith('from ') and len(tokens) >= 2:
+				# Relative imports ("from . import x") have no installable package
+				pkg = tokens[1].split('.')[0].strip()
+				if pkg.isidentifier():
 					packages.append(pkg)
 		# Remove stdlib + builtins — only external packages need installing
 		_stdlib = {
@@ -107,6 +109,8 @@ class CodeWriter:
 		"""Install any packages imported in code that are not already importable."""
 		import importlib
 		import subprocess
+		import sys as _sys
+		sys_exe = _sys.executable or 'python3'
 		packages = self._extract_required_packages(code)
 		installed: list[str] = []
 		for pkg in packages:
@@ -117,11 +121,11 @@ class CodeWriter:
 			}.get(pkg, pkg)
 			try:
 				importlib.import_module(pkg)
-			except ImportError:
+			except Exception:
 				try:
 					subprocess.run(
-						['pip', 'install', '--quiet', pypi_name],
-						check=True, capture_output=True,
+						[sys_exe, '-m', 'pip', 'install', '--quiet', pypi_name],
+						check=True, capture_output=True, timeout=180,
 					)
 					installed.append(pypi_name)
 				except Exception:
@@ -205,6 +209,7 @@ class CodeWriter:
 	@staticmethod
 	def _extract_code(text: str, language: str = 'python') -> str:
 		"""Extract the first code block from a markdown-formatted string."""
+		text = text or ''
 		pattern = rf'```{language}\s*(.*?)```'
 		match = re.search(pattern, text, re.DOTALL | re.IGNORECASE)
 		if match:

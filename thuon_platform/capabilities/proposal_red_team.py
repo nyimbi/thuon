@@ -309,7 +309,7 @@ Return ONLY valid JSON:
 	def _format_sections(self, proposal_sections: dict) -> str:
 		parts = []
 		for name, content in proposal_sections.items():
-			heading = name.replace('_', ' ').title()
+			heading = str(name).replace('_', ' ').title()
 			text    = str(content)[:4000]  # guard against token blowout per section
 			parts.append(f'--- {heading} ---\n{text}')
 		return '\n\n'.join(parts) if parts else '(No sections provided)'
@@ -362,8 +362,10 @@ Return ONLY valid JSON:
 
 			if not weight_used:
 				return 0.0, 5.0
-			# weighted_sum is on a 0-500 scale (score * weight%); normalise to 0-5
-			return weighted_sum / 100.0, 5.0
+			# Weighted average over the criteria actually scored: dividing
+			# by 100 understates the score whenever scored weights sum to
+			# less than ~100 (partial scoring, missing criteria).
+			return weighted_sum / weight_used, 5.0
 
 		# Simple average fallback
 		scores = [float(cs.get('score', 0)) for cs in criterion_scores]

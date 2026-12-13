@@ -194,8 +194,10 @@ class NicheFinder:
 
 		# Phase 5: Agent loop for depth (follows leads across all four areas)
 		agent_findings = self._phase_agent_synthesis(industry, focus_area, num_niches)
-		result['phases']['agent_synthesis'] = agent_findings.get('answer', '')[:2000]
-		result['phases']['agent_tool_calls'] = len(agent_findings.get('tool_calls', []))
+		if not isinstance(agent_findings, dict):
+			agent_findings = {'answer': str(agent_findings or '')}
+		result['phases']['agent_synthesis'] = str(agent_findings.get('answer') or '')[:2000]
+		result['phases']['agent_tool_calls'] = len(agent_findings.get('tool_calls') or [])
 
 		# Phase 6: Final structured niche synthesis
 		niche_report = self._synthesize_niches(
@@ -337,7 +339,7 @@ class NicheFinder:
 			f"PMF analysis:\n{json.dumps(pmf, indent=1)[:1500]}\n\n"
 			f"Trends:\n{json.dumps(trends, indent=1)[:1000]}\n\n"
 			f"Pricing signals:\n{json.dumps(pricing, indent=1)[:800]}\n\n"
-			f"Agent research findings:\n{agent_findings.get('answer', '')[:1500]}"
+			f"Agent research findings:\n{str((agent_findings or {}).get('answer') or '')[:1500] if isinstance(agent_findings, dict) else str(agent_findings or '')[:1500]}"
 		)
 		prompt = (
 			f"{_SYSTEM_PROMPT}\n\n"
@@ -377,9 +379,11 @@ class NicheFinder:
 
 def _format_results(results: list) -> str:
 	lines = []
-	for r in results:
-		title = r.get('title', 'Untitled')
-		url = r.get('href', r.get('url', ''))
-		body = r.get('body', r.get('snippet', ''))[:400]
+	for r in results or []:
+		if not isinstance(r, dict):
+			continue
+		title = r.get('title') or 'Untitled'
+		url = r.get('href') or r.get('url') or ''
+		body = str(r.get('body') or r.get('snippet') or '')[:400]
 		lines.append(f'[{title}]({url})\n{body}')
 	return '\n\n'.join(lines)

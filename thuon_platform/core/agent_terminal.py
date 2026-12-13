@@ -76,7 +76,12 @@ def _resume_command(kind: str, command: list[str], harness_session_id: str) -> l
 
 class _SubprocessRunner:
 	def run(self, args: list[str], timeout: int = 30) -> tuple[int, str, str]:
-		proc = subprocess.run(args, capture_output=True, text=True, timeout=timeout)
+		try:
+			proc = subprocess.run(args, capture_output=True, text=True, timeout=timeout)
+		except subprocess.TimeoutExpired:
+			return 124, '', f'timed out after {timeout}s: {args[0] if args else "?"}'
+		except OSError as exc:
+			return 127, '', str(exc)
 		return proc.returncode, proc.stdout or '', proc.stderr or ''
 
 
@@ -109,6 +114,7 @@ class AgentTerminalManager:
 		self._comp_researching: set[str] = set()
 		self._supervisor_llm = None
 		self._supervisor_llm_model = ''
+		self._dispatch_lock = threading.Lock()  # guards _supervising check-add and LLM selection
 		self._watcher_started = False
 		self._init_schema()
 
@@ -552,26 +558,41 @@ class AgentTerminalManager:
 		return rec
 
 	def _append_event(self, rec: dict, event: dict) -> None:
-		events = list(rec.get('events') or [])
-		events.append(event)
-		events = events[-200:]
-		state = rec.get('state') or 'running'
-		etype = str(event.get('type') or '')
-		if etype == 'stop':
-			state = 'idle'
-		elif etype in ('permission_request', 'waiting'):
-			state = 'waiting'
-		elif etype in ('done', 'detected_done'):
-			state = 'done'
-		elif etype in ('error', 'detected_error'):
-			state = 'error'
-		elif etype in ('stalled', 'detected_stalled'):
-			state = 'stalled'
-		elif etype in ('looping', 'detected_looping'):
-			state = 'looping'
-		elif etype in ('session_start', 'prompt_sent', 'resumed', 'output_resumed', 'goal_resumed', 'auto_continue', 'auto_rule', 'followup_sent', 'typed', 'supervisor_sent', 'selection_applied'):
-			state = 'running'
+		# Re-read under the lock: `rec` is a snapshot taken before tmux/LLM
+		# work, so appending to it would silently drop events (and revert
+		# state) written concurrently by the watcher/supervisor/user.
 		with _LOCK, self._connect() as conn:
+			row = conn.execute('SELECT events, state FROM agent_sessions WHERE id = ?',
+			                   (rec['id'],)).fetchone()
+			if row is not None:
+				try:
+					events = json.loads(row['events'] or '[]')
+					if not isinstance(events, list):
+						events = []
+				except Exception:
+					events = []
+				current_state = row['state'] or 'running'
+			else:
+				events = list(rec.get('events') or [])
+				current_state = rec.get('state') or 'running'
+			events.append(event)
+			events = events[-200:]
+			state = current_state
+			etype = str(event.get('type') or '')
+			if etype == 'stop':
+				state = 'idle'
+			elif etype in ('permission_request', 'waiting'):
+				state = 'waiting'
+			elif etype in ('done', 'detected_done'):
+				state = 'done'
+			elif etype in ('error', 'detected_error'):
+				state = 'error'
+			elif etype in ('stalled', 'detected_stalled'):
+				state = 'stalled'
+			elif etype in ('looping', 'detected_looping'):
+				state = 'looping'
+			elif etype in ('session_start', 'prompt_sent', 'resumed', 'output_resumed', 'goal_resumed', 'auto_continue', 'auto_rule', 'followup_sent', 'typed', 'supervisor_sent', 'selection_applied'):
+				state = 'running'
 			conn.execute(
 				'UPDATE agent_sessions SET events = ?, state = ?, updated_at = ? WHERE id = ?',
 				(json.dumps(events, default=str), state, time.time(), rec['id']),
@@ -595,17 +616,26 @@ class AgentTerminalManager:
 		if len(lines) > _MAX_LINES:
 			lines = lines[-_MAX_LINES:]
 		bounded = '\n'.join(lines)
-		if len(bounded.encode('utf-8', errors='ignore')) > _MAX_BYTES:
-			bounded = bounded[-_MAX_BYTES:]
-		state = rec.get('state') or 'running'
-		if not alive and state not in ('killed', 'dead'):
-			state = 'dead'
+		encoded = bounded.encode('utf-8', errors='ignore')
+		if len(encoded) > _MAX_BYTES:
+			bounded = encoded[-_MAX_BYTES:].decode('utf-8', errors='ignore')
 		now = time.time()
-		last_output_at = float(rec.get('last_output_at') or rec.get('created_at') or now)
-		stripped = bounded.strip()
-		if alive and stripped and stripped != (rec.get('scrollback') or '').strip():
-			last_output_at = now
 		with _LOCK, self._connect() as conn:
+			# Re-read under the lock: `rec` predates the tmux capture, so a
+			# kill/event landing meanwhile must not be overwritten here.
+			row = conn.execute(
+				'SELECT state, scrollback, last_output_at, created_at FROM agent_sessions WHERE id = ?',
+				(rec['id'],)).fetchone()
+			state = (row['state'] if row else rec.get('state')) or 'running'
+			if not alive and state not in ('killed', 'dead'):
+				state = 'dead'
+			last_output_at = float(
+				(row['last_output_at'] if row else rec.get('last_output_at'))
+				or (row['created_at'] if row else rec.get('created_at')) or now)
+			stripped = bounded.strip()
+			prev = (row['scrollback'] if row else rec.get('scrollback')) or ''
+			if alive and stripped and stripped != prev.strip():
+				last_output_at = now
 			conn.execute(
 				'UPDATE agent_sessions SET scrollback = ?, state = ?, last_output_at = ?, updated_at = ? WHERE id = ?',
 				(bounded, state, last_output_at, now, rec['id']),
@@ -676,7 +706,12 @@ class AgentTerminalManager:
 
 	def resize(self, session_id: str, cols: int, rows: int) -> dict:
 		rec = self._require(session_id)
-		cols, rows = int(cols), int(rows)
+		try:
+			cols, rows = int(cols), int(rows)
+		except (TypeError, ValueError) as exc:
+			raise ValueError(f'cols/rows must be integers, got {cols!r}x{rows!r}') from exc
+		if not (1 <= cols <= 1000 and 1 <= rows <= 1000):
+			raise ValueError(f'cols/rows out of range (1..1000): {cols}x{rows}')
 		self._tmux_for(rec, 'set-option', '-t', rec['tmux_name'], 'window-size', 'manual')
 		self._tmux_for(rec, 'resize-window', '-t', rec['tmux_name'], '-x', str(cols), '-y', str(rows))
 		with _LOCK, self._connect() as conn:
@@ -2909,10 +2944,15 @@ class AgentTerminalManager:
 			decision['model'] = model or 'injected-fn'
 			decision['_options'] = options_info['options']
 			return decision
-		if self._supervisor_llm is None or self._supervisor_llm_model != model:
-			from core.ai_engine import OllamaModel
-			self._supervisor_llm = OllamaModel(model_name=model or None)
-			self._supervisor_llm_model = model
+		# Selection is racy across supervisor threads without a lock (two
+		# threads with different models could swap each other's LLM).
+		# Capture a local reference under the lock, then call it unlocked.
+		with self._dispatch_lock:
+			if self._supervisor_llm is None or self._supervisor_llm_model != model:
+				from core.ai_engine import OllamaModel
+				self._supervisor_llm = OllamaModel(model_name=model or None)
+				self._supervisor_llm_model = model
+			supervisor_llm = self._supervisor_llm
 		options_section = ''
 		if options_info['options']:
 			lines_txt = []
@@ -2975,10 +3015,10 @@ class AgentTerminalManager:
 			'- confidence is how sure you are this exact input is correct and safe; be honest.\n'
 			'Reply with ONLY JSON: {"action":"send_text"|"send_key"|"select_options"|"none","text":"...","key":"Enter|C-c|Tab|Up|Down","option_indexes":[0],"confidence":0.0,"reason":"short"}'
 		)
-		raw_text = self._supervisor_llm.generate_text(prompt)
+		raw_text = supervisor_llm.generate_text(prompt)
 		decision = self._validate_supervisor_decision(self._parse_supervisor_json(raw_text), rec, options_info)
 		decision['_options'] = options_info['options']
-		decision['model'] = model or getattr(self._supervisor_llm, 'model_name', '')
+		decision['model'] = model or getattr(supervisor_llm, 'model_name', '')
 		return decision
 
 	def _supervise(self, full: dict, tail_lines: list[str], now: float,
@@ -3035,9 +3075,10 @@ class AgentTerminalManager:
 	def _start_supervisor(self, full: dict, tail_lines: list[str], now: float,
 	                      actions: list[dict] | None, mode: str = 'waiting') -> str:
 		sid = full['id']
-		if sid in self._supervising:
-			return 'started'
-		self._supervising.add(sid)
+		with self._dispatch_lock:
+			if sid in self._supervising:
+				return 'started'
+			self._supervising.add(sid)
 
 		def _work() -> str:
 			try:
@@ -3049,12 +3090,18 @@ class AgentTerminalManager:
 					'model': self._supervisor_model_for(full), 'ts': time.time(),
 				}, 'error')
 			finally:
-				self._supervising.discard(sid)
+				with self._dispatch_lock:
+					self._supervising.discard(sid)
 			return result
 
 		if self.supervisor_fn is not None:
 			return _work()  # deterministic inline path (tests)
-		threading.Thread(target=_work, daemon=True, name=f'thuon-supervisor-{sid}').start()
+		try:
+			threading.Thread(target=_work, daemon=True, name=f'thuon-supervisor-{sid}').start()
+		except Exception:
+			with self._dispatch_lock:
+				self._supervising.discard(sid)
+			raise
 		return 'started'
 
 	_PROMPT_EVENT_TYPES = frozenset({
@@ -3125,230 +3172,234 @@ class AgentTerminalManager:
 		now = time.time()
 		paused = self.get_autopilot_paused()
 		for rec in self.list_sessions():
-			sid = rec['id']
 			try:
-				full = self.capture(sid)
-			except Exception:
-				continue
-			if not full.get('alive'):
-				# Watchdog: optionally resurrect a pane that died unexpectedly.
-				if (not paused and full.get('auto_resume_dead') and full.get('state') == 'dead'
-						and (full.get('command') or full.get('resume_command'))
-						and now - self._last_auto.get(sid, 0) >= 30 and self._under_auto_cap(full)):
-					try:
-						self._last_auto[sid] = now
-						self.resume(sid)
-						self._append_event(self.get_session(sid) or full, {'type': 'watchdog_resumed', 'ts': now})
-						actions.append({'session_id': sid, 'action': 'watchdog_resume'})
-					except Exception:
-						pass
-				continue
-			text = full.get('scrollback') or ''
-			digest = str(hash(text))
-			prev_hash, _prev_ts = self._seen.get(sid, (None, now))
-			first_seen = prev_hash is None
-			changed = (not first_seen) and prev_hash != digest
-			if first_seen or changed:
-				self._seen[sid] = (digest, now)
-			state = full.get('state') or 'running'
-			cooldown_ok = now - self._last_auto.get(sid, 0) >= self._AUTO_COOLDOWN
-			lines = self._plain_tail(text)
-			goal_lines = self._matched_lines(lines, self._GOAL_PATTERNS)
-			# Our own submitted "/goal resume" echo (standalone prompt line,
-			# possibly with a ❯/> glyph) is not a fresh pause signal.
-			goal_lines = [ln for ln in goal_lines
-			              if ln.lstrip('❯>· ').strip().lower() != '/goal resume']
-			wait_lines = self._matched_lines(lines, self._WAITING_PATTERNS)
-			opt_info = self.parse_options(lines)
-			opt_key = str(hash((opt_info['kind'], tuple(o['label'] for o in opt_info['options'])))) if opt_info['options'] else ''
-			done_lines = self._matched_lines(lines, self._DONE_PATTERNS)
-			error_lines = self._matched_lines(lines, self._ERROR_PATTERNS)
-			nonempty_tail = [ln for ln in lines if ln.strip()]
-			looping_now = changed and len(nonempty_tail) >= 8 and len(set(nonempty_tail[-10:])) <= 4
-			goal_key = str(hash(tuple(goal_lines))) if goal_lines else None
-			wait_key = str(hash(tuple(wait_lines))) if wait_lines else 'hook'
-			idle_for_now = now - self._seen.get(sid, (digest, now))[1]
-
-			# Goal paused + auto-resume on: send /goal resume once per distinct
-			# paused text (the echo of our own prompt must not loop; cooldown
-			# also bounds retries if the resume did not take).
-			if goal_lines and full.get('auto_resume_goal'):
-				if goal_key != self._goal_handled.get(sid) and cooldown_ok and not paused and self._under_auto_cap(full):
-					self._goal_handled[sid] = goal_key or ''
-					self._last_auto[sid] = now
-					self.prompt(sid, '/goal resume', enter=True)
-					self._append_event(self.get_session(sid) or full, {'type': 'goal_resumed', 'ts': now})
-					self._seen[sid] = (digest, now)
-					actions.append({'session_id': sid, 'action': 'goal_resume'})
+				sid = rec['id']
+				try:
+					full = self.capture(sid)
+				except Exception:
 					continue
-				# Already resumed for this text: fall through to the red-border
-				# branch below until the paused text leaves the tail.
+				if not full.get('alive'):
+					# Watchdog: optionally resurrect a pane that died unexpectedly.
+					if (not paused and full.get('auto_resume_dead') and full.get('state') == 'dead'
+							and (full.get('command') or full.get('resume_command'))
+							and now - self._last_auto.get(sid, 0) >= 30 and self._under_auto_cap(full)):
+						try:
+							self._last_auto[sid] = now
+							self.resume(sid)
+							self._append_event(self.get_session(sid) or full, {'type': 'watchdog_resumed', 'ts': now})
+							actions.append({'session_id': sid, 'action': 'watchdog_resume'})
+						except Exception:
+							pass
+					continue
+				text = full.get('scrollback') or ''
+				digest = str(hash(text))
+				prev_hash, _prev_ts = self._seen.get(sid, (None, now))
+				first_seen = prev_hash is None
+				changed = (not first_seen) and prev_hash != digest
+				if first_seen or changed:
+					self._seen[sid] = (digest, now)
+				state = full.get('state') or 'running'
+				cooldown_ok = now - self._last_auto.get(sid, 0) >= self._AUTO_COOLDOWN
+				lines = self._plain_tail(text)
+				goal_lines = self._matched_lines(lines, self._GOAL_PATTERNS)
+				# Our own submitted "/goal resume" echo (standalone prompt line,
+				# possibly with a ❯/> glyph) is not a fresh pause signal.
+				goal_lines = [ln for ln in goal_lines
+				              if ln.lstrip('❯>· ').strip().lower() != '/goal resume']
+				wait_lines = self._matched_lines(lines, self._WAITING_PATTERNS)
+				opt_info = self.parse_options(lines)
+				opt_key = str(hash((opt_info['kind'], tuple(o['label'] for o in opt_info['options'])))) if opt_info['options'] else ''
+				done_lines = self._matched_lines(lines, self._DONE_PATTERNS)
+				error_lines = self._matched_lines(lines, self._ERROR_PATTERNS)
+				nonempty_tail = [ln for ln in lines if ln.strip()]
+				looping_now = changed and len(nonempty_tail) >= 8 and len(set(nonempty_tail[-10:])) <= 4
+				goal_key = str(hash(tuple(goal_lines))) if goal_lines else None
+				wait_key = str(hash(tuple(wait_lines))) if wait_lines else 'hook'
+				idle_for_now = now - self._seen.get(sid, (digest, now))[1]
 
-			# User rules and early follow-ups can answer prompts before the
-			# generic waiting branch raises the red border.
-			if self._apply_rules(full, lines, now, actions, paused):
-				continue
-			effective_state = 'waiting' if (wait_lines or state == 'waiting') else state
-			if self._run_followups(full, effective_state, lines, now, actions,
-			                       {'after_seconds', 'when_contains', 'when_waiting'}, paused, idle_for_now):
-				continue
+				# Goal paused + auto-resume on: send /goal resume once per distinct
+				# paused text (the echo of our own prompt must not loop; cooldown
+				# also bounds retries if the resume did not take).
+				if goal_lines and full.get('auto_resume_goal'):
+					if goal_key != self._goal_handled.get(sid) and cooldown_ok and not paused and self._under_auto_cap(full):
+						self._goal_handled[sid] = goal_key or ''
+						self._last_auto[sid] = now
+						self.prompt(sid, '/goal resume', enter=True)
+						self._append_event(self.get_session(sid) or full, {'type': 'goal_resumed', 'ts': now})
+						self._seen[sid] = (digest, now)
+						actions.append({'session_id': sid, 'action': 'goal_resume'})
+						continue
+					# Already resumed for this text: fall through to the red-border
+					# branch below until the paused text leaves the tail.
 
-			# Terminal states clear when fresh output arrives with no signal.
-			if changed and state in ('done', 'error', 'stalled', 'looping') and not wait_lines and not goal_lines \
-					and not (state == 'done' and done_lines) and not (state == 'error' and error_lines):
-				self._append_event(full, {'type': 'output_resumed', 'ts': now})
-				state = 'running'
+				# User rules and early follow-ups can answer prompts before the
+				# generic waiting branch raises the red border.
+				if self._apply_rules(full, lines, now, actions, paused):
+					continue
+				effective_state = 'waiting' if (wait_lines or state == 'waiting') else state
+				if self._run_followups(full, effective_state, lines, now, actions,
+				                       {'after_seconds', 'when_contains', 'when_waiting'}, paused, idle_for_now):
+					continue
 
-			# Hook-set waiting clears when fresh output arrives with no prompt.
-			if state == 'waiting' and not wait_lines and not goal_lines and changed:
-				self._append_event(full, {'type': 'output_resumed', 'ts': now})
-				state = 'running'
+				# Terminal states clear when fresh output arrives with no signal.
+				if changed and state in ('done', 'error', 'stalled', 'looping') and not wait_lines and not goal_lines \
+						and not (state == 'done' and done_lines) and not (state == 'error' and error_lines):
+					self._append_event(full, {'type': 'output_resumed', 'ts': now})
+					state = 'running'
+
+				# Hook-set waiting clears when fresh output arrives with no prompt.
+				if state == 'waiting' and not wait_lines and not goal_lines and changed:
+					self._append_event(full, {'type': 'output_resumed', 'ts': now})
+					state = 'running'
+					self._wait_notified.pop(sid, None)
+					self._goal_notified.pop(sid, None)
+					self._supervisor_seen.pop(sid, None)
+
+				# Critical decision pending (pattern, hook, or a trailing list
+				# choice on a supervisor-enabled session) -> waiting/red border.
+				if wait_lines or state == 'waiting' or (full.get('supervisor_enabled') and opt_info['options']):
+					# AI supervisor: let the model read the pane and decide first.
+					sup_key = wait_key if wait_lines else opt_key
+					if (full.get('supervisor_enabled') and not paused and self._under_auto_cap(full)
+							and sid not in self._supervising
+							and self._supervisor_seen.get(sid) != sup_key):
+						self._supervisor_seen[sid] = sup_key
+						tail40 = self._plain_tail(text, 40)
+						if self._start_supervisor(full, tail40, now, actions) == 'sent':
+							continue
+						# Asynchronous or escalated: fall through to the red border.
+						full = self.get_session(sid) or full
+						state = full.get('state') or state
+					if state != 'waiting':
+						self._append_event(full, {'type': 'waiting', 'ts': now})
+					if self._wait_notified.get(sid) != wait_key:
+						self._wait_notified[sid] = wait_key
+						self._notify('Terminal needs a decision',
+						             f"{full.get('label') or sid} is waiting for a decision.", sid)
+						actions.append({'session_id': sid, 'action': 'waiting_detected'})
+					continue
+
+				# Goal paused but auto-resume off (or already tried): red border.
+				if goal_lines:
+					if state != 'waiting':
+						self._append_event(full, {'type': 'waiting', 'ts': now, 'label': 'goal paused'})
+					if self._goal_notified.get(sid) != goal_key:
+						self._goal_notified[sid] = goal_key or ''
+						hint = 'auto-resume already sent' if full.get('auto_resume_goal') else 'auto-resume is off'
+						self._notify('Goal paused',
+						             f"{full.get('label') or sid}: goal paused — {hint}.", sid)
+						actions.append({'session_id': sid, 'action': 'goal_paused'})
+					continue
+
+				# Specification loop: a drafted PRD (marker or settled output)
+				# gets one completeness review per distinct draft text. Runs
+				# before planning — a complete PRD gates the plan.
+				_spec = self.get_spec(sid)
+				if _spec and _spec.get('status') in ('drafting', 'revising'):
+					_stail120 = self._plain_tail(text, 120)
+					_stail_text = '\n'.join(_stail120)
+					_sdigest = str(hash(_stail_text))
+					_ssettled = (not changed) or state in ('done', 'idle')
+					# Marker once = our own request echo; twice = agent answered
+					# (also covers agents fast enough to answer before the
+					# request-time digest was taken).
+					_marker_new = _stail_text.count(self._SPEC_MARKER) >= 2 \
+						or (self._SPEC_MARKER in _stail_text and _sdigest != _spec.get('last_digest'))
+					if (_marker_new or (_ssettled and _sdigest != _spec.get('last_digest'))) \
+							and sid not in self._spec_reviewing:
+						self._start_spec_review(full, _stail120, _sdigest)
+						continue
+
+				# Plan-first loop: a drafted plan (marker or settled output) gets
+				# one supervisor review per distinct plan text.
+				_plan = self.get_plan(sid)
+				if _plan and _plan.get('status') in ('drafting', 'revising'):
+					_tail120 = self._plain_tail(text, 120)
+					_tail_text = '\n'.join(_tail120)
+					_digest = str(hash(_tail_text))
+					_settled = (not changed) or state in ('done', 'idle')
+					_marker_new = _tail_text.count(self._PLAN_MARKER) >= 2 \
+						or (self._PLAN_MARKER in _tail_text and _digest != _plan.get('last_digest'))
+					if (_marker_new or (_settled and _digest != _plan.get('last_digest'))) \
+							and sid not in self._plan_reviewing:
+						self._start_plan_review(full, _tail120, _digest)
+						continue
+
+				# Settled completion/error signals (unchanged output) become states.
+				if not changed and (done_lines or error_lines):
+					category = 'done' if done_lines else 'error'
+					etype = 'detected_done' if category == 'done' else 'detected_error'
+					if state != category:
+						self._append_event(full, {'type': etype, 'ts': now,
+						                          'label': (done_lines or error_lines)[0][:200]})
+						self._notify('Terminal ' + category,
+						             f"{full.get('label') or sid}: {(done_lines or error_lines)[0][:160]}", sid)
+						actions.append({'session_id': sid, 'action': f'{category}_detected'})
+						state = category
+					if category == 'done':
+						self._run_followups(full, state, lines, now, actions, {'when_done'}, paused, idle_for_now)
+					continue
+
+				if looping_now:
+					if state != 'looping':
+						self._append_event(full, {'type': 'detected_looping', 'ts': now})
+						self._notify('Terminal may be looping', f'{full.get("label") or sid} is repeating output.', sid)
+						actions.append({'session_id': sid, 'action': 'looping_detected'})
+					continue
+
+				# Neither waiting nor goal-paused: re-arm one-shot trackers.
 				self._wait_notified.pop(sid, None)
 				self._goal_notified.pop(sid, None)
+				self._goal_handled.pop(sid, None)
 				self._supervisor_seen.pop(sid, None)
 
-			# Critical decision pending (pattern, hook, or a trailing list
-			# choice on a supervisor-enabled session) -> waiting/red border.
-			if wait_lines or state == 'waiting' or (full.get('supervisor_enabled') and opt_info['options']):
-				# AI supervisor: let the model read the pane and decide first.
-				sup_key = wait_key if wait_lines else opt_key
-				if (full.get('supervisor_enabled') and not paused and self._under_auto_cap(full)
-						and sid not in self._supervising
-						and self._supervisor_seen.get(sid) != sup_key):
-					self._supervisor_seen[sid] = sup_key
-					tail40 = self._plain_tail(text, 40)
-					if self._start_supervisor(full, tail40, now, actions) == 'sent':
-						continue
-					# Asynchronous or escalated: fall through to the red border.
-					full = self.get_session(sid) or full
-					state = full.get('state') or state
-				if state != 'waiting':
-					self._append_event(full, {'type': 'waiting', 'ts': now})
-				if self._wait_notified.get(sid) != wait_key:
-					self._wait_notified[sid] = wait_key
-					self._notify('Terminal needs a decision',
-					             f"{full.get('label') or sid} is waiting for a decision.", sid)
-					actions.append({'session_id': sid, 'action': 'waiting_detected'})
-				continue
+				if changed and state == 'idle':
+					self._append_event(full, {'type': 'output_resumed', 'ts': now})
+					state = 'running'
 
-			# Goal paused but auto-resume off (or already tried): red border.
-			if goal_lines:
-				if state != 'waiting':
-					self._append_event(full, {'type': 'waiting', 'ts': now, 'label': 'goal paused'})
-				if self._goal_notified.get(sid) != goal_key:
-					self._goal_notified[sid] = goal_key or ''
-					hint = 'auto-resume already sent' if full.get('auto_resume_goal') else 'auto-resume is off'
-					self._notify('Goal paused',
-					             f"{full.get('label') or sid}: goal paused — {hint}.", sid)
-					actions.append({'session_id': sid, 'action': 'goal_paused'})
-				continue
-
-			# Specification loop: a drafted PRD (marker or settled output)
-			# gets one completeness review per distinct draft text. Runs
-			# before planning — a complete PRD gates the plan.
-			_spec = self.get_spec(sid)
-			if _spec and _spec.get('status') in ('drafting', 'revising'):
-				_stail120 = self._plain_tail(text, 120)
-				_stail_text = '\n'.join(_stail120)
-				_sdigest = str(hash(_stail_text))
-				_ssettled = (not changed) or state in ('done', 'idle')
-				# Marker once = our own request echo; twice = agent answered
-				# (also covers agents fast enough to answer before the
-				# request-time digest was taken).
-				_marker_new = _stail_text.count(self._SPEC_MARKER) >= 2 \
-					or (self._SPEC_MARKER in _stail_text and _sdigest != _spec.get('last_digest'))
-				if (_marker_new or (_ssettled and _sdigest != _spec.get('last_digest'))) \
-						and sid not in self._spec_reviewing:
-					self._start_spec_review(full, _stail120, _sdigest)
+				if self._run_followups(full, state, lines, now, actions,
+				                       {'when_done', 'when_idle'}, paused, idle_for_now):
 					continue
 
-			# Plan-first loop: a drafted plan (marker or settled output) gets
-			# one supervisor review per distinct plan text.
-			_plan = self.get_plan(sid)
-			if _plan and _plan.get('status') in ('drafting', 'revising'):
-				_tail120 = self._plain_tail(text, 120)
-				_tail_text = '\n'.join(_tail120)
-				_digest = str(hash(_tail_text))
-				_settled = (not changed) or state in ('done', 'idle')
-				_marker_new = _tail_text.count(self._PLAN_MARKER) >= 2 \
-					or (self._PLAN_MARKER in _tail_text and _digest != _plan.get('last_digest'))
-				if (_marker_new or (_settled and _digest != _plan.get('last_digest'))) \
-						and sid not in self._plan_reviewing:
-					self._start_plan_review(full, _tail120, _digest)
+				# Proactive supervisor: kick off a blank pane from the intent,
+				# or propose the next step when idle. Supersedes auto-continue.
+				if self._proactive_trigger(full, text, state, now, idle_for_now, actions, paused):
 					continue
 
-			# Settled completion/error signals (unchanged output) become states.
-			if not changed and (done_lines or error_lines):
-				category = 'done' if done_lines else 'error'
-				etype = 'detected_done' if category == 'done' else 'detected_error'
-				if state != category:
-					self._append_event(full, {'type': etype, 'ts': now,
-					                          'label': (done_lines or error_lines)[0][:200]})
-					self._notify('Terminal ' + category,
-					             f"{full.get('label') or sid}: {(done_lines or error_lines)[0][:160]}", sid)
-					actions.append({'session_id': sid, 'action': f'{category}_detected'})
-					state = category
-				if category == 'done':
-					self._run_followups(full, state, lines, now, actions, {'when_done'}, paused, idle_for_now)
+				# Idle pause in a coder harness: nudge with the configured text.
+				idle_for = now - self._seen.get(sid, (digest, now))[1]
+				_idle_raw = full.get('idle_seconds')
+				idle_needed = max(0, 20 if _idle_raw is None else int(_idle_raw))
+				auto_fired = False
+				if (full.get('auto_continue') and cooldown_ok and not paused and self._under_auto_cap(full)
+						and idle_for >= idle_needed
+						and (full.get('kind') or 'shell') != 'shell'):
+					self._last_auto[sid] = now
+					self.prompt(sid, str(full.get('auto_continue_text') or 'continue'), enter=True)
+					self._append_event(self.get_session(sid) or full, {'type': 'auto_continue', 'ts': now})
+					self._seen[sid] = (digest, now)
+					actions.append({'session_id': sid, 'action': 'auto_continue'})
+					auto_fired = True
+
+				# Long silence from a coder harness is a stall, not just idle.
+				_stalled_raw = full.get('stalled_seconds')
+				stalled_needed = max(10, 180 if _stalled_raw is None else int(_stalled_raw))
+				if (not auto_fired and not first_seen and state == 'running'
+						and (full.get('kind') or 'shell') not in ('shell',)
+						and idle_for >= stalled_needed):
+					self._append_event(full, {'type': 'detected_stalled', 'ts': now})
+					self._notify('Terminal may be stalled',
+					             f"{full.get('label') or sid} has produced no output for {int(idle_for)}s.", sid)
+					actions.append({'session_id': sid, 'action': 'stalled_detected'})
+			except Exception:
 				continue
-
-			if looping_now:
-				if state != 'looping':
-					self._append_event(full, {'type': 'detected_looping', 'ts': now})
-					self._notify('Terminal may be looping', f'{full.get("label") or sid} is repeating output.', sid)
-					actions.append({'session_id': sid, 'action': 'looping_detected'})
-				continue
-
-			# Neither waiting nor goal-paused: re-arm one-shot trackers.
-			self._wait_notified.pop(sid, None)
-			self._goal_notified.pop(sid, None)
-			self._goal_handled.pop(sid, None)
-			self._supervisor_seen.pop(sid, None)
-
-			if changed and state == 'idle':
-				self._append_event(full, {'type': 'output_resumed', 'ts': now})
-				state = 'running'
-
-			if self._run_followups(full, state, lines, now, actions,
-			                       {'when_done', 'when_idle'}, paused, idle_for_now):
-				continue
-
-			# Proactive supervisor: kick off a blank pane from the intent,
-			# or propose the next step when idle. Supersedes auto-continue.
-			if self._proactive_trigger(full, text, state, now, idle_for_now, actions, paused):
-				continue
-
-			# Idle pause in a coder harness: nudge with the configured text.
-			idle_for = now - self._seen.get(sid, (digest, now))[1]
-			_idle_raw = full.get('idle_seconds')
-			idle_needed = max(0, 20 if _idle_raw is None else int(_idle_raw))
-			auto_fired = False
-			if (full.get('auto_continue') and cooldown_ok and not paused and self._under_auto_cap(full)
-					and idle_for >= idle_needed
-					and (full.get('kind') or 'shell') != 'shell'):
-				self._last_auto[sid] = now
-				self.prompt(sid, str(full.get('auto_continue_text') or 'continue'), enter=True)
-				self._append_event(self.get_session(sid) or full, {'type': 'auto_continue', 'ts': now})
-				self._seen[sid] = (digest, now)
-				actions.append({'session_id': sid, 'action': 'auto_continue'})
-				auto_fired = True
-
-			# Long silence from a coder harness is a stall, not just idle.
-			_stalled_raw = full.get('stalled_seconds')
-			stalled_needed = max(10, 180 if _stalled_raw is None else int(_stalled_raw))
-			if (not auto_fired and not first_seen and state == 'running'
-					and (full.get('kind') or 'shell') not in ('shell',)
-					and idle_for >= stalled_needed):
-				self._append_event(full, {'type': 'detected_stalled', 'ts': now})
-				self._notify('Terminal may be stalled',
-				             f"{full.get('label') or sid} has produced no output for {int(idle_for)}s.", sid)
-				actions.append({'session_id': sid, 'action': 'stalled_detected'})
 		return actions
 
 	def start_watcher(self) -> None:
-		if self._watcher_started:
-			return
-		self._watcher_started = True
+		with self._dispatch_lock:
+			if self._watcher_started:
+				return
+			self._watcher_started = True
 
 		def _loop():
 			while True:

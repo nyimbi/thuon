@@ -14,6 +14,7 @@ import hmac
 import logging
 import re
 import secrets
+import threading
 import time
 from pathlib import Path
 from typing import Any
@@ -57,13 +58,23 @@ def _login_attempts_path():
 	return writable_data_dir() / 'login_attempts.json'
 
 
+_login_attempts_lock = threading.Lock()
+
+
 def _load_login_attempts() -> dict:
 	"""Persisted per-IP login-failure timestamps (survives restarts)."""
 	import json as _json
 
 	try:
 		data = _json.loads(_login_attempts_path().read_text(encoding='utf-8'))
-		return data if isinstance(data, dict) else {}
+		if not isinstance(data, dict):
+			return {}
+		# A corrupt/hand-edited file must not 500 the login page or poison
+		# the arithmetic: keep only numeric timestamp lists.
+		return {
+			str(ip): [float(ts) for ts in stamps if isinstance(ts, (int, float))]
+			for ip, stamps in data.items() if isinstance(stamps, list)
+		}
 	except Exception:
 		return {}
 
@@ -74,7 +85,9 @@ def _save_login_attempts(attempts: dict) -> None:
 	try:
 		path = _login_attempts_path()
 		path.parent.mkdir(parents=True, exist_ok=True)
-		path.write_text(_json.dumps(attempts), encoding='utf-8')
+		tmp = path.with_name(f'{path.name}.{os.getpid()}.tmp')
+		tmp.write_text(_json.dumps(attempts), encoding='utf-8')
+		os.replace(tmp, path)  # atomic: a crash mid-write cannot reset the backoff
 	except Exception:
 		pass
 
@@ -1737,43 +1750,44 @@ def create_app() -> Flask:
 
 	@app.route('/login', methods=['GET', 'POST'])
 	def login():
-		import time as _time
+		with _login_attempts_lock:
+			import time as _time
 
-		error = ''
-		expired = request.args.get('expired') == '1'
-		attempts = _load_login_attempts()
-		_trust_proxy = bool(settings.get_setting('flask.trust_proxy', False))
-		ip = (request.headers.get('X-Forwarded-For', '').split(',')[0].strip()
-		      if _trust_proxy else '') or request.remote_addr or 'local'
-		now = _time.time()
-		recent = [ts for ts in attempts.get(ip, []) if now - ts < 60]
-		attempts[ip] = recent
-		_save_login_attempts(attempts)
-		if request.method == 'POST':
-			if len(recent) >= 5:
-				wait = int(60 - (now - min(recent))) + 1
-				return render_template('login.html', error=f'Too many attempts — try again in {wait}s'), 429
-			supplied = request.form.get('token', '')
-			if hmac.compare_digest(supplied, _auth_token):
-				attempts.pop(ip, None)
-				_save_login_attempts(attempts)
-				session['thuon_token'] = _auth_token
-				if request.form.get('remember'):
-					session.permanent = True
-				nxt = request.args.get('next') or '/'
-				# Only ever redirect within this app.
-				return redirect(nxt if nxt.startswith('/') and not nxt.startswith('//') else '/')
-			recent.append(now)
+			error = ''
+			expired = request.args.get('expired') == '1'
+			attempts = _load_login_attempts()
+			_trust_proxy = bool(settings.get_setting('flask.trust_proxy', False))
+			ip = (request.headers.get('X-Forwarded-For', '').split(',')[0].strip()
+			      if _trust_proxy else '') or request.remote_addr or 'local'
+			now = _time.time()
+			recent = [ts for ts in attempts.get(ip, []) if now - ts < 60]
 			attempts[ip] = recent
 			_save_login_attempts(attempts)
-			error = 'Invalid token'
-		return render_template(
-			'login.html', error=error, expired=expired,
-			sso_url=os.environ.get('THUON_SSO_URL') or settings.get_setting('flask.sso_url', ''),
-			sso_enabled=_sso_enabled(),
-			passkey_enabled=_passkey_enabled(),
-			passkey_options_url=os.environ.get('THUON_PASSKEY_OPTIONS_URL') or settings.get_setting('flask.passkey_options_url', ''),
-		)
+			if request.method == 'POST':
+				if len(recent) >= 5:
+					wait = int(60 - (now - min(recent))) + 1
+					return render_template('login.html', error=f'Too many attempts — try again in {wait}s'), 429
+				supplied = request.form.get('token', '')
+				if hmac.compare_digest(supplied, _auth_token):
+					attempts.pop(ip, None)
+					_save_login_attempts(attempts)
+					session['thuon_token'] = _auth_token
+					if request.form.get('remember'):
+						session.permanent = True
+					nxt = request.args.get('next') or '/'
+					# Only ever redirect within this app.
+					return redirect(nxt if nxt.startswith('/') and not nxt.startswith('//') else '/')
+				recent.append(now)
+				attempts[ip] = recent
+				_save_login_attempts(attempts)
+				error = 'Invalid token'
+			return render_template(
+				'login.html', error=error, expired=expired,
+				sso_url=os.environ.get('THUON_SSO_URL') or settings.get_setting('flask.sso_url', ''),
+				sso_enabled=_sso_enabled(),
+				passkey_enabled=_passkey_enabled(),
+				passkey_options_url=os.environ.get('THUON_PASSKEY_OPTIONS_URL') or settings.get_setting('flask.passkey_options_url', ''),
+			)
 
 	# ── Passkey (WebAuthn) + OIDC SSO ─────────────────────────────────────
 	def _passkey_enabled() -> bool:
@@ -1831,7 +1845,7 @@ def create_app() -> Flask:
 			return jsonify({'error': f'could not create options: {exc}'}), 500
 		parsed = json.loads(opts) if isinstance(opts, str) else opts
 		if isinstance(parsed, dict) and parsed.get('challenge'):
-			session['pk_challenge'] = str(parsed['challenge'])
+			session['pk_reg_challenge'] = str(parsed['challenge'])
 		session['pk_pending_name'] = str(body.get('name') or 'Passkey')[:80]
 		return jsonify(parsed)
 
@@ -1845,7 +1859,9 @@ def create_app() -> Flask:
 			return jsonify({'error': 'passkeys are not enabled'}), 403
 		if not _passkey_authed():
 			return jsonify({'error': 'unauthorized'}), 401
-		challenge = session.get('pk_challenge') or ''
+		# Single-use: consume the challenge on ANY attempt so a failed
+		# verification cannot be retried/replayed with the same assertion.
+		challenge = session.pop('pk_reg_challenge', None) or session.pop('pk_challenge', None) or ''
 		user_handle = session.get('pk_user_handle') or ''
 		if not challenge or not user_handle:
 			return jsonify({'error': 'no registration in progress — request options first'}), 400
@@ -1896,7 +1912,7 @@ def create_app() -> Flask:
 			return jsonify({'error': f'could not create options: {exc}'}), 500
 		parsed = json.loads(opts) if isinstance(opts, str) else opts
 		if isinstance(parsed, dict) and parsed.get('challenge'):
-			session['pk_challenge'] = str(parsed['challenge'])
+			session['pk_login_challenge'] = str(parsed['challenge'])
 		return jsonify(parsed)
 
 	@app.route('/api/auth/passkey/login/verify', methods=['POST'])
@@ -1907,7 +1923,7 @@ def create_app() -> Flask:
 
 		if not _passkey_enabled():
 			return jsonify({'error': 'passkeys are not enabled'}), 403
-		challenge = session.get('pk_challenge') or ''
+		challenge = session.pop('pk_login_challenge', None) or session.pop('pk_challenge', None) or ''
 		if not challenge:
 			return jsonify({'error': 'no login in progress — request options first'}), 400
 		body = request.get_json(force=True, silent=True) or {}

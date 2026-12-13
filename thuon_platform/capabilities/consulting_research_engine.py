@@ -327,6 +327,7 @@ Return JSON with:
 
 	def _vote_on_claims(self, syntheses: list[dict], hypothesis: str = '') -> dict:
 		"""Majority vote across N self-consistency samples."""
+		syntheses = [s for s in (syntheses or []) if isinstance(s, dict)]
 		if not syntheses:
 			return {}
 
@@ -334,14 +335,20 @@ Return JSON with:
 		support_votes = [s.get('supported') for s in syntheses if s.get('supported') is not None]
 		supported = (support_votes.count(True) > len(support_votes) / 2) if support_votes else None
 
-		# Vote on confidence
-		conf_votes = [s.get('confidence', 'low') for s in syntheses]
+		# Vote on confidence (normalise: unhashable/non-string votes -> 'low';
+		# Counter would raise TypeError on a list/dict vote)
+		def _conf(s: dict) -> str:
+			v = s.get('confidence', 'low')
+			return v if isinstance(v, str) and v in ('high', 'medium', 'low') else 'low'
+
+		conf_votes = [_conf(s) for s in syntheses]
 		confidence = Counter(conf_votes).most_common(1)[0][0] if conf_votes else 'low'
 
 		# Merge key facts — normalise to dicts, skip bare strings from malformed LLM output
 		all_facts: list[dict] = []
 		for s in syntheses:
-			for f in s.get('key_facts', []):
+			facts = s.get('key_facts') if isinstance(s.get('key_facts'), list) else []
+			for f in facts:
 				if isinstance(f, dict):
 					all_facts.append(f)
 				elif isinstance(f, str) and f:
@@ -369,7 +376,8 @@ Return JSON with:
 		quant_data: list = []
 		seen_quant: set = set()
 		for s in syntheses:
-			for q in s.get('quantitative_data', []):
+			quant = s.get('quantitative_data') if isinstance(s.get('quantitative_data'), list) else []
+			for q in quant:
 				qstr = str(q)[:60]
 				if qstr not in seen_quant:
 					seen_quant.add(qstr)
@@ -410,9 +418,9 @@ Return JSON with:
 		Only survives if it cannot be refuted.
 		"""
 		ev_summary    = evidence.get('evidence_summary', 'No evidence gathered.')
-		key_facts     = json.dumps(evidence.get('key_facts', [])[:4], ensure_ascii=False)
-		contra_facts  = json.dumps(evidence.get('contradicting_facts', [])[:3], ensure_ascii=False)
-		quant         = json.dumps(evidence.get('quantitative_data', [])[:4], ensure_ascii=False)
+		key_facts     = json.dumps((evidence.get('key_facts') if isinstance(evidence.get('key_facts'), list) else [])[:4], ensure_ascii=False)
+		contra_facts  = json.dumps((evidence.get('contradicting_facts') if isinstance(evidence.get('contradicting_facts'), list) else [])[:3], ensure_ascii=False)
+		quant         = json.dumps((evidence.get('quantitative_data') if isinstance(evidence.get('quantitative_data'), list) else [])[:4], ensure_ascii=False)
 
 		prompt = f"""{context}
 

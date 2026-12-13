@@ -191,9 +191,13 @@ class CapabilityBuilder:
 			warnings.append(f'model named analog {analog_name!r} outside the candidate search results')
 
 		name = requested_name or str(result.get('capability_name') or '').strip()
+		raw_name = name
 		name = _slugify(name) if name else ''
 		if name and not _NAME_RE.match(name):
-			warnings.append(f'name {name!r} is not snake_case; slugified to {name!r}')
+			# slugify can leave a leading digit ("123-report" -> "123_report"),
+			# which is not a valid module/class stem — prefix it.
+			name = 'cap_' + name.lstrip('_')
+			warnings.append(f'name {raw_name!r} is not snake_case; slugified to {name!r}')
 		method = str(result.get('method_name') or 'run').strip()
 		if not _NAME_RE.match(method):
 			method = 'run'

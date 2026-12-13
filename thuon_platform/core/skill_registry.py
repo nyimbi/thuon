@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import logging
 import re
+import threading
 from pathlib import Path
 from typing import Any, ClassVar
 
@@ -99,6 +100,15 @@ class SkillManifest(BaseModel):
 		}
 
 
+def _deps_list(value: Any) -> list[str]:
+	"""Coerce deps/keywords-ish values: a bare string is ONE dep, not chars."""
+	if isinstance(value, str):
+		return [value] if value.strip() else []
+	if isinstance(value, (list, tuple)):
+		return [str(v) for v in value if str(v).strip()]
+	return []
+
+
 def _param_to_dict(p: SkillParam) -> dict[str, Any]:
 	d: dict[str, Any] = {'name': p.name, 'type': p.type, 'required': p.required}
 	if p.default is not None:
@@ -128,6 +138,7 @@ class SkillRegistry:
 	"""
 
 	_instance: ClassVar[SkillRegistry | None] = None
+	_instance_lock: ClassVar = threading.Lock()
 
 	def __init__(self) -> None:
 		self._manifests: dict[str, SkillManifest] = {}
@@ -137,9 +148,10 @@ class SkillRegistry:
 
 	@classmethod
 	def get_instance(cls) -> SkillRegistry:
-		if cls._instance is None:
-			cls._instance = cls()
-		return cls._instance
+		with cls._instance_lock:
+			if cls._instance is None:
+				cls._instance = cls()
+			return cls._instance
 
 	@classmethod
 	def reset(cls) -> None:
@@ -159,14 +171,14 @@ class SkillRegistry:
 		"""
 		for name, entry in web_registry.items():
 			raw_params = entry.get('params') or []
-			params = [SkillParam(**p) for p in raw_params]
+			params = [SkillParam(**p) for p in raw_params if isinstance(p, dict)]
 			self._manifests[name] = SkillManifest(
 				name=name,
 				description=entry.get('description', ''),
 				module=entry.get('module', ''),
 				class_name=entry.get('class', ''),
 				method=entry.get('method', ''),
-				deps=list(entry.get('deps') or []),
+				deps=_deps_list(entry.get('deps')),
 				params=params,
 				category=category_map.get(name, 'general'),
 				source='registry_web',
@@ -188,7 +200,7 @@ class SkillRegistry:
 				m = self._manifests[name]
 				updates: dict[str, Any] = {}
 				if not m.keywords:
-					updates['keywords'] = list(entry.get('keywords') or [])
+					updates['keywords'] = _deps_list(entry.get('keywords'))
 				if not m.example:
 					updates['example'] = entry.get('example', '')
 				if updates:
@@ -200,8 +212,8 @@ class SkillRegistry:
 					module=entry.get('module', ''),
 					class_name=entry.get('class', ''),
 					method=entry.get('method', ''),
-					deps=list(entry.get('deps') or []),
-					keywords=list(entry.get('keywords') or []),
+					deps=_deps_list(entry.get('deps')),
+					keywords=_deps_list(entry.get('keywords')),
 					example=entry.get('example', ''),
 					source='registry_cli',
 				)
@@ -261,6 +273,10 @@ class SkillRegistry:
 		return self._category_map.get(name, 'general')
 
 	def search(self, query: str, top_k: int = 5) -> list[SkillManifest]:
+		try:
+			top_k = max(0, int(top_k or 0))
+		except (TypeError, ValueError):
+			top_k = 5
 		"""
 		BM25-lite keyword search over name + description + keywords.
 		Returns up to top_k manifests ranked by token overlap score.
@@ -441,7 +457,11 @@ def _parse_skill_md(path: Path) -> SkillManifest:
 					raise ValueError('no name recovered from frontmatter')
 			body = parts[2].strip()
 
+	if not isinstance(fm, dict):
+		fm = {}
 	thuon_ns: dict[str, Any] = fm.pop('thuon', {}) or {}
+	if not isinstance(thuon_ns, dict):
+		thuon_ns = {}
 	name = str(fm.get('name') or path.parent.name)
 
 	# thuon.params may be a list of SkillParam dicts OR a dict of fixed exec kwargs;
@@ -459,14 +479,14 @@ def _parse_skill_md(path: Path) -> SkillManifest:
 	if isinstance(keywords_raw, str):
 		keywords = [k.strip() for k in keywords_raw.split(',') if k.strip()]
 	else:
-		keywords = list(keywords_raw)
+		keywords = _deps_list(keywords_raw)
 	return SkillManifest(
 		name=name,
 		description=str(fm.get('description', '')),
 		module=str(thuon_ns.get('module') or fm.get('module') or ''),
 		class_name=str(thuon_ns.get('class') or fm.get('class') or ''),
 		method=str(thuon_ns.get('method') or fm.get('method') or ''),
-		deps=list(thuon_ns.get('deps') or fm.get('deps') or []),
+		deps=_deps_list(thuon_ns.get('deps') or fm.get('deps')),
 		keywords=keywords,
 		category=str(thuon_ns.get('category') or fm.get('category') or 'general'),
 		params=params,

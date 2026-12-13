@@ -90,7 +90,17 @@ class RFPIngester:
 					'status': 'error', 'error': str(exc), 'warnings': warnings,
 				}
 
-		raw_text = self._extract_text(source, warnings)
+		try:
+			raw_text = self._extract_text(source, warnings)
+		except Exception as exc:
+			return {
+				'title': '', 'issuer': '', 'deadline': '', 'scope_summary': '',
+				'evaluation_criteria': [], 'requirements': [], 'page_limits': {},
+				'budget': 'Not disclosed', 'attachments_required': [],
+				'raw_text': '', 'source': source,
+				'status': 'error', 'error': f'could not extract text: {exc}',
+				'warnings': warnings,
+			}
 		if not raw_text.strip():
 			return {
 				'title': '', 'issuer': '', 'deadline': '', 'scope_summary': '',
@@ -173,8 +183,8 @@ class RFPIngester:
 				text = trafilatura.extract(downloaded)
 				if text:
 					return text
-		except ImportError:
-			pass
+		except Exception:
+			pass  # fall through to requests/BeautifulSoup
 		import requests
 		from bs4 import BeautifulSoup
 		r = requests.get(url, timeout=20, headers={'User-Agent': 'Thuon RFP Ingester/1.0'})
@@ -268,8 +278,12 @@ class RFPIngester:
 		except Exception:
 			return []
 		if not hasattr(self, '_vision'):
-			from core.ai_engine import OllamaVisionModel
-			self._vision = OllamaVisionModel()
+			try:
+				from core.ai_engine import OllamaVisionModel
+				self._vision = OllamaVisionModel()
+			except Exception as exc:
+				logging.warning('vision model unavailable for %s: %s', pdf_path, exc)
+				return []
 		results: list[dict] = []
 		for page_num in range(page_count):
 			tmp_path = None

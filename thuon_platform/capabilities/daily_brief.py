@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Any
 
 from core.bundle import writable_data_dir as _wdd
+from core.capability_support import clamp as _clamp
 _TODOS_DIR = _wdd() / 'todos'
 
 _FX_URL  = 'https://open.er-api.com/v6/latest/USD'
@@ -193,10 +194,12 @@ class DailyBrief:
 						num_results=per_query + 1,
 						time_range='week',
 					)[:per_query]:
+						if not isinstance(r, dict):
+							continue
 						results.append({
-							'title':   r.get('title', ''),
-							'snippet': r.get('body', r.get('snippet', ''))[:300],
-							'url':     r.get('href', r.get('url', '')),
+							'title':   r.get('title') or '',
+							'snippet': str(r.get('body') or r.get('snippet') or '')[:300],
+							'url':     r.get('href') or r.get('url') or '',
 						})
 				except Exception:
 					pass
@@ -418,11 +421,11 @@ class DailyBrief:
 
 	def _email_summaries(self) -> dict:
 		host      = self.cfg.get('imap_host', '')
-		port      = int(self.cfg.get('imap_port', 993))
+		port      = int(_clamp(self.cfg.get('imap_port', 993), 1, 65535, default=993))
 		username  = self.cfg.get('imap_username', '')
 		password  = self.cfg.get('imap_password', '')
 		folder    = self.cfg.get('imap_folder', 'INBOX')
-		max_mails = int(self.cfg.get('email_max', 10))
+		max_mails = int(_clamp(self.cfg.get('email_max', 10), 0, 100, default=10))
 
 		if not all([host, username, password]):
 			return {'summaries': [], 'note': 'IMAP not configured (set imap_host/username/password).'}
@@ -434,7 +437,7 @@ class DailyBrief:
 			conn.select(folder, readonly=True)
 
 			_, data    = conn.search(None, 'UNSEEN')
-			all_uids   = data[0].split()
+			all_uids   = data[0].split() if data and data[0] else []
 			uids       = all_uids[-max_mails:]  # most recent N unseen
 
 			summaries: list[dict] = []
@@ -445,15 +448,22 @@ class DailyBrief:
 						continue
 					msg = message_from_bytes(msg_data[0][1])
 
-					raw_subj  = _email_header.decode_header(msg.get('Subject', ''))[0]
-					# decode_header yields (str | bytes, charset | None).
-					subj_text = raw_subj[0]
-					if isinstance(subj_text, bytes):
-						subj_text = subj_text.decode(
-							raw_subj[1].decode() if isinstance(raw_subj[1], bytes) else (raw_subj[1] or 'utf-8'),
-							errors='replace',
+					decoded_parts = _email_header.decode_header(msg.get('Subject', '') or '')
+					if not decoded_parts:
+						subject = '(no subject)'
+					else:
+						# decode_header yields (str | bytes, charset | None) parts.
+						raw_subj = decoded_parts[0] if len(decoded_parts) == 1 else (
+							b''.join(p[0] if isinstance(p[0], bytes) else str(p[0]).encode() for p in decoded_parts),
+							decoded_parts[0][1],
 						)
-					subject = subj_text
+						subj_text = raw_subj[0]
+						if isinstance(subj_text, bytes):
+							subj_text = subj_text.decode(
+								raw_subj[1].decode() if isinstance(raw_subj[1], bytes) else (raw_subj[1] or 'utf-8'),
+								errors='replace',
+							)
+						subject = subj_text or '(no subject)'
 					from_addr = msg.get('From', '')
 					body      = _extract_email_body(msg)[:1500]
 

@@ -88,10 +88,12 @@ class DiagramGenerator:
 		return self.generate(schema, diagram_type='er', output_path=output_path)
 
 	def _extract_code(self, raw: str, directive: str) -> str:
+		raw = raw or ''
 		match = re.search(r'```(?:mermaid)?\s*(.*?)```', raw, re.DOTALL)
 		if match:
 			return match.group(1).strip()
-		if raw.strip().split('\n')[0].startswith(directive.split()[0]):
+		first_word = (directive.split() or [''])[0]
+		if raw.strip() and raw.strip().split('\n')[0].startswith(first_word):
 			return raw.strip()
 		return raw.strip()
 

@@ -6,9 +6,19 @@ import os
 import re
 from abc import ABC, abstractmethod
 from typing import Any
+from core.llm_utils import extract_json as _extract_json
 from core.settings_manager import get_settings
 
 logger = logging.getLogger('thuon.ai_engine')
+
+
+def _clamp(value, low: float, high: float, default: float) -> float:
+	"""Local clamp (core.capability_support imports this module transitively)."""
+	try:
+		number = float(value)
+	except (TypeError, ValueError):
+		number = default
+	return max(low, min(high, number))
 
 
 def _ollama_auth_kwargs() -> dict:
@@ -137,8 +147,8 @@ class OllamaModel(AIModel):
 		)
 		response = self.generate_text(prompt)
 		try:
-			match = re.search(r'\{.*\}', response, re.DOTALL)
-			return json.loads(match.group()) if match else {t: [] for t in entity_types}
+			parsed = _extract_json(response)
+			return parsed if isinstance(parsed, dict) else {t: [] for t in entity_types}
 		except Exception:
 			return {t: [] for t in entity_types}
 
@@ -217,10 +227,17 @@ class OllamaVisionModel:
 	def analyze_url(self, url: str, prompt: str) -> str:
 		"""Download an image from a URL and analyze it."""
 		import requests
-		r = requests.get(url, timeout=15)
-		r.raise_for_status()
-		mime = r.headers.get('content-type', 'image/png').split(';')[0]
-		return self.analyze_bytes(r.content, prompt, mime)
+		with requests.get(url, timeout=15, stream=True) as r:
+			r.raise_for_status()
+			mime = r.headers.get('content-type', 'image/png').split(';')[0]
+			chunks: list[bytes] = []
+			total = 0
+			for chunk in r.iter_content(65536):
+				total += len(chunk)
+				if total > 10 * 1024 * 1024:
+					raise ValueError('image URL exceeds 10 MiB limit')
+				chunks.append(chunk)
+		return self.analyze_bytes(b''.join(chunks), prompt, mime)
 
 	# ── High-level task methods ───────────────────────────────────────────
 
@@ -253,9 +270,9 @@ class OllamaVisionModel:
 		)
 		response = self.analyze_image(image_path, prompt)
 		try:
-			match = re.search(r'\{.*\}', response, re.DOTALL)
-			if match:
-				return json.loads(match.group())
+			parsed = _extract_json(response)
+			if isinstance(parsed, dict):
+				return parsed
 		except Exception:
 			pass
 		return {'raw_description': response, 'status': 'parsed_as_text'}
@@ -274,9 +291,9 @@ class OllamaVisionModel:
 		)
 		response = self.analyze_image(image_path, prompt)
 		try:
-			match = re.search(r'\{.*\}', response, re.DOTALL)
-			if match:
-				return json.loads(match.group())
+			parsed = _extract_json(response)
+			if isinstance(parsed, dict):
+				return parsed
 		except Exception:
 			pass
 		return {'raw_text': response, 'status': 'parsed_as_text'}
@@ -300,9 +317,9 @@ class OllamaVisionModel:
 		)
 		response = self.analyze_image(image_path, base_prompt)
 		try:
-			match = re.search(r'\{.*\}', response, re.DOTALL)
-			if match:
-				return json.loads(match.group())
+			parsed = _extract_json(response)
+			if isinstance(parsed, dict):
+				return parsed
 		except Exception:
 			pass
 		return {'raw_content': response, 'status': 'parsed_as_text'}
@@ -328,9 +345,9 @@ class OllamaVisionModel:
 		self._record(response)
 		text = _content_to_text(response)
 		try:
-			match = re.search(r'\{.*\}', text, re.DOTALL)
-			if match:
-				return json.loads(match.group())
+			parsed = _extract_json(text)
+			if isinstance(parsed, dict):
+				return parsed
 		except Exception:
 			pass
 		return {'comparison': text}
@@ -401,8 +418,8 @@ class LiteLLMModel(AIModel):
 		super().__init__(resolved_model)
 		self._api_base    = api_base or settings.get_setting('litellm.api_base', '')
 		self._api_key     = api_key  or settings.get_setting('litellm.api_key', 'no-key')
-		self._timeout     = int(settings.get_setting('litellm.timeout', 120))
-		self._max_retries = int(settings.get_setting('litellm.max_retries', 2))
+		self._timeout     = int(_clamp(settings.get_setting('litellm.timeout', 120), 1, 3600, default=120))
+		self._max_retries = int(_clamp(settings.get_setting('litellm.max_retries', 2), 0, 10, default=2))
 		# Any: the module is absent from the stubs, and every use is guarded.
 		self._ll: Any = _import_litellm()
 
@@ -430,7 +447,10 @@ class LiteLLMModel(AIModel):
 				record_usage(usage)
 		except Exception:
 			pass
-		return resp.choices[0].message.content or ''
+		choices = getattr(resp, 'choices', None) or []
+		if not choices:
+			return ''
+		return choices[0].message.content or ''
 
 	def generate_text(self, prompt: str, generation_parameters: dict = {}) -> str:
 		return self._call(
@@ -455,7 +475,10 @@ class LiteLLMModel(AIModel):
 		if self._api_key:
 			kwargs['api_key'] = self._api_key
 		for chunk in self._ll.completion(**kwargs):
-			delta = chunk.choices[0].delta.content
+			choices = getattr(chunk, 'choices', None) or []
+			if not choices:
+				continue
+			delta = choices[0].delta.content
 			if delta:
 				yield delta
 
@@ -476,8 +499,8 @@ class LiteLLMModel(AIModel):
 		)
 		response = self.generate_text(prompt)
 		try:
-			match = re.search(r'\{.*\}', response, re.DOTALL)
-			return json.loads(match.group()) if match else {t: [] for t in entity_types}
+			parsed = _extract_json(response)
+			return parsed if isinstance(parsed, dict) else {t: [] for t in entity_types}
 		except Exception:
 			return {t: [] for t in entity_types}
 

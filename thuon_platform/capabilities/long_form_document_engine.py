@@ -45,6 +45,7 @@ logger = logging.getLogger('thuon.long_form_document_engine')
 from pydantic import BaseModel, ConfigDict, Field
 
 from core.ai_engine import AIModel
+from core.capability_support import clamp as _clamp
 
 
 # ---------------------------------------------------------------------------
@@ -547,10 +548,10 @@ Return ONLY valid JSON:
 				sections.append(SectionSpec(
 					id           = str(s.get('id', '')),
 					title        = str(s.get('title', '')),
-					level        = int(s.get('level', 1)),
+					level        = int(_clamp(s.get('level', 1), 1, 6, default=1)),
 					parent_id    = s.get('parent_id'),
 					key_points   = list(s.get('key_points') or []),
-					word_target  = int(s.get('word_target', 500)),
+					word_target  = int(_clamp(s.get('word_target', 500), 0, 200000, default=500)),
 					exhibits     = exhibits,
 					dependencies = list(s.get('dependencies') or []),
 					is_key       = bool(s.get('is_key', False)),

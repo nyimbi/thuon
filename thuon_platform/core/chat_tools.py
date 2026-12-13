@@ -54,6 +54,8 @@ def _params_schema(params: list[dict]) -> dict:
 	properties: dict[str, dict] = {}
 	required: list[str] = []
 	for p in params or []:
+		if not isinstance(p, dict) or not p.get('name'):
+			continue
 		prop: dict = {'type': _TYPE_MAP.get(str(p.get('type') or 'str'), 'string')}
 		if p.get('description'):
 			prop['description'] = str(p['description'])
@@ -69,12 +71,14 @@ def _params_schema(params: list[dict]) -> dict:
 
 
 def tool_definition(name: str, cfg: dict) -> dict:
+	if not isinstance(cfg, dict):
+		cfg = {}
 	return {
 		'type': 'function',
 		'function': {
 			'name': name,
 			'description': str(cfg.get('description') or name.replace('_', ' ')),
-			'parameters': _params_schema(list(cfg.get('params') or [])),
+			'parameters': _params_schema(list(cfg.get('params') or []) if isinstance(cfg.get('params'), list) else []),
 		},
 	}
 
@@ -238,7 +242,11 @@ def stream_chat(
 		except Exception:
 			pass
 		msg = payload.get('message') or {}
+		if not isinstance(msg, dict):
+			msg = {}
 		tool_calls = msg.get('tool_calls') or []
+		if not isinstance(tool_calls, list):
+			tool_calls = []
 		content = str(msg.get('content') or '').strip()
 		if not tool_calls:
 			from core.ollama_usage import aggregate_usage
@@ -253,7 +261,11 @@ def stream_chat(
 		history.append({'role': 'assistant', 'content': content, 'tool_calls': tool_calls})
 
 		for tc in tool_calls:
+			if not isinstance(tc, dict):
+				continue
 			fn = tc.get('function') or {}
+			if not isinstance(fn, dict):
+				fn = {}
 			name = str(fn.get('name') or '')
 			args = _parse_args(fn.get('arguments'))
 			yield {'type': 'tool_start', 'name': name, 'arguments': args}
@@ -264,8 +276,8 @@ def stream_chat(
 				hits = search_system(str(args.get('query') or ''), top_k=6)
 				result: object = {
 					'results': [
-						{'title': h['title'], 'path': h['path'], 'source': h['source'], 'text': h['text'][:1500]}
-						for h in hits
+						{'title': h.get('title', ''), 'path': h.get('path', ''), 'source': h.get('source', ''), 'text': str(h.get('text') or '')[:1500]}
+						for h in hits if isinstance(h, dict)
 					],
 					'note': 'Ground your answer in these sources and cite their titles.',
 				}
