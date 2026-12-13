@@ -93,7 +93,6 @@ dialog.conn-dialog::backdrop { background: rgba(0,0,0,.55); }
         <span class="spacer"></span>
         <button type="button" class="t-btn t-btn-secondary" id="connDialogCancel">Cancel</button>
         <button type="button" class="t-btn t-btn-secondary" id="connVerifyBtn">Verify connection</button>
-        <button type="button" class="t-btn t-btn-primary" id="connSaveConnectBtn" style="display:none">Save &amp; sign in…</button>
         <button type="submit" class="t-btn t-btn-primary" id="connDialogSave">Save credentials</button>
       </div>
     </form>
@@ -264,9 +263,13 @@ function _openConfig(c) {
   } else {
     redirectRow.style.display = 'none';
   }
-  document.getElementById('connSaveConnectBtn').style.display = provider ? '' : 'none';
-  document.getElementById('connSaveConnectBtn').textContent =
-    'Save & sign in to ' + (provider === 'google' ? 'Google' : 'Microsoft') + '…';
+  // For Google/Microsoft the primary action IS the sign-in: save the
+  // client credentials, then go straight to the provider consent.
+  const _connected = provider === 'google' ? _GOOGLE_CONNECTED
+    : provider === 'microsoft' ? _MICROSOFT_CONNECTED : false;
+  document.getElementById('connDialogSave').textContent = (provider && !_connected)
+    ? 'Save & sign in to ' + (provider === 'google' ? 'Google' : 'Microsoft') + '…'
+    : 'Save credentials';
   const verifyOut = document.getElementById('connVerifyResult');
   verifyOut.style.display = 'none'; verifyOut.textContent = '';
   const dlg = document.getElementById('connDialog');
@@ -308,23 +311,38 @@ document.getElementById('connConfigForm').addEventListener('submit', async e => 
   e.preventDefault();
   if (!_cfgConnector) return;
   const err = document.getElementById('connDialogErr');
+  const provider = _cfgConnector.capability === 'google_workspace' ? 'google'
+    : _cfgConnector.capability === 'microsoft_graph' ? 'microsoft' : '';
+  const connected = provider === 'google' ? _GOOGLE_CONNECTED
+    : provider === 'microsoft' ? _MICROSOFT_CONNECTED : false;
+  const entered = {};
+  document.querySelectorAll('#connFields input:not([disabled])').forEach(inp => {
+    if (inp.value.trim()) entered[inp.name] = inp.value.trim();
+  });
   const res = await _saveConfig();
+  if (!res.saved && !res.empty) return;
+  if (provider && !connected) {
+    const have = n => entered[n] || ((_cfgConnector.config_fields || []).find(f => f.name === n) || {}).source;
+    const idName = provider === 'google' ? 'THUON_GOOGLE_CLIENT_ID' : 'THUON_MS_CLIENT_ID';
+    const secName = provider === 'google' ? 'THUON_GOOGLE_CLIENT_SECRET' : 'THUON_MS_CLIENT_SECRET';
+    if (!have(idName) || !have(secName)) {
+      err.textContent = 'Enter the OAuth Client ID and Secret first (console links above), then ' +
+        '“Save & sign in” — you will be taken straight to ' +
+        (provider === 'google' ? 'Google' : 'Microsoft') + ' sign-in with permissions pre-set.';
+      err.style.display = '';
+      return;
+    }
+    showToast('Opening ' + (provider === 'google' ? 'Google' : 'Microsoft') + ' sign-in…', '✓');
+    window.location.assign('/api/connectors/' + provider + '/login?next=/connectors');
+    return;
+  }
   if (res.empty) {
     err.textContent = 'Type at least one value, or close — blank fields keep their saved value.';
     err.style.display = '';
     return;
   }
-  if (!res.saved) return;
   showToast(_cfgConnector.name + ' credentials saved', '✓');
   location.reload();
-});
-document.getElementById('connSaveConnectBtn').addEventListener('click', async () => {
-  if (!_cfgConnector) return;
-  const provider = _cfgConnector.capability === 'google_workspace' ? 'google' : 'microsoft';
-  const res = await _saveConfig();
-  if (!res.saved && !res.empty) return;
-  showToast('Opening ' + (provider === 'google' ? 'Google' : 'Microsoft') + ' sign-in — permissions are pre-set…', '✓');
-  window.location.assign('/api/connectors/' + provider + '/login?next=/connectors');
 });
 document.getElementById('connCopyRedirect').addEventListener('click', async () => {
   const uri = document.getElementById('connRedirectUri').textContent;

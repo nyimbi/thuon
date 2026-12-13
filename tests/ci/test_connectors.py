@@ -624,3 +624,52 @@ class TestConnectorAffordances:
         body = client.get('/api/connectors/salesforce/config').get_json()
         assert body['install_hint'] == 'pip install tap-salesforce'
         assert body['connect_url'] == ''
+
+
+class TestGoogleSaveThenSignInChain:
+    """The Configure dialog's promise, backend-half: saving a Google OAuth
+    client through the config API must make the login route redirect to
+    Google (the dialog then navigates there — pinned in the template)."""
+
+    def test_saved_client_makes_login_redirect(self, monkeypatch, tmp_path):
+        for var in ('THUON_GOOGLE_CLIENT_ID', 'THUON_GOOGLE_CLIENT_SECRET', 'THUON_GOOGLE_REFRESH_TOKEN'):
+            monkeypatch.delenv(var, raising=False)
+        from unittest.mock import MagicMock, patch
+
+        with patch('interfaces.web_app.OllamaModel', return_value=MagicMock(generate_text=lambda *a, **k: '{}')), \
+             patch('interfaces.web_app.DuckDuckGoSearch', return_value=MagicMock(search=lambda *a, **k: [])), \
+             patch('interfaces.web_app.DatabaseHandler'), \
+             patch('interfaces.web_app.KnowledgeGraphManager'), \
+             patch('interfaces.web_app.RAGEngine'), \
+             patch('interfaces.web_app.TemplateManager'):
+            from interfaces.web_app import create_app
+
+            app = create_app()
+            app.config['TESTING'] = True
+            client = app.test_client()
+            r = client.post('/api/connectors/google-calendar/config', json={'values': {
+                'THUON_GOOGLE_CLIENT_ID': 'gui-client-id', 'THUON_GOOGLE_CLIENT_SECRET': 'gui-secret'}})
+            assert r.status_code == 200, r.get_json()
+            r = client.get('/api/connectors/google/login?next=/connectors')
+            assert r.status_code == 302
+            loc = r.headers['Location']
+            assert 'accounts.google.com/o/oauth2/v2/auth' in loc
+            assert 'client_id=gui-client-id' in loc
+            assert 'gui-secret' not in loc
+
+    def test_connectors_page_wires_save_to_signin(self, monkeypatch, tmp_path):
+        from unittest.mock import MagicMock, patch
+
+        with patch('interfaces.web_app.OllamaModel', return_value=MagicMock(generate_text=lambda *a, **k: '{}')), \
+             patch('interfaces.web_app.DuckDuckGoSearch', return_value=MagicMock(search=lambda *a, **k: [])), \
+             patch('interfaces.web_app.DatabaseHandler'), \
+             patch('interfaces.web_app.KnowledgeGraphManager'), \
+             patch('interfaces.web_app.RAGEngine'), \
+             patch('interfaces.web_app.TemplateManager'):
+            from interfaces.web_app import create_app
+
+            app = create_app()
+            app.config['TESTING'] = True
+            html = app.test_client().get('/connectors').get_data(as_text=True)
+        assert "Save & sign in to " in html
+        assert "window.location.assign('/api/connectors/' + provider + '/login?next=/connectors')" in html
