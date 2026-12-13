@@ -80,3 +80,4 @@ thuon_platform/data/pipelines/.versions/
 thuon_platform/data/clips/
 thuon_platform/data/cache/
 thuon_platform/data/exports/
+thuon_platform/data/vectors.sqlite3
