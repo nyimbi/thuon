@@ -264,3 +264,122 @@ class TestInboxAndTerminalGoals:
 		assert out['status'] == 'success' and out['count'] == 3
 		assert out['sessions'][0]['id'] == 's-wait'
 		assert all('goal_score' in s for s in out['sessions'])
+
+
+class TestTelegramAndClip:
+	def test_send_message_payload(self, monkeypatch):
+		seen = {}
+
+		class _Resp:
+			status_code = 200
+
+			def json(self):
+				return {'ok': True, 'result': {'message_id': 42}}
+
+		def fake_post(url, json=None, timeout=None):
+			seen.update(url=url, json=json)
+			return _Resp()
+
+		monkeypatch.setenv('THUON_TELEGRAM_BOT_TOKEN', 'TESTTOKEN')
+		monkeypatch.setattr('core.telegram.requests.post', fake_post)
+		from core.telegram import approval_keyboard, send_message
+
+		out = send_message('Approve?', chat_id='123', reply_markup=approval_keyboard('appr-1'))
+		assert out['status'] == 'success'
+		assert seen['url'].endswith('/sendMessage') and 'TESTTOKEN' in seen['url']
+		kb = seen['json']['reply_markup']
+		assert kb['inline_keyboard'][0][0]['callback_data'] == 'appr:appr-1:approve'
+
+	def test_telegram_webhook_decides_approval(self, tmp_path, monkeypatch):
+		monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
+		monkeypatch.setenv('THUON_TELEGRAM_CHAT_ID', '123')
+		monkeypatch.delenv('THUON_TELEGRAM_WEBHOOK_SECRET', raising=False)
+		monkeypatch.setattr('core.telegram.requests.post',
+							lambda *a, **kw: type('R', (), {'status_code': 200, 'json': lambda self: {'ok': True}})())
+		from tests.ci.test_core_nodes import _create_test_app
+
+		client = _create_test_app().test_client()
+		from core.approvals import get_approval_store
+
+		approval = get_approval_store().create('Ship it?', timeout_s=600)
+		update = {'callback_query': {
+			'id': 'cb1', 'data': f'appr:{approval.id}:approve',
+			'from': {'id': 123},
+			'message': {'message_id': 9, 'chat': {'id': 123}, 'text': 'Approval needed: Ship it?'}}}
+		resp = client.post('/api/telegram/webhook', json=update)
+		assert resp.status_code == 200, resp.get_data(as_text=True)
+		assert resp.get_json()['decided'] is True
+		assert get_approval_store().get(approval.id)['status'] == 'approved'
+		# wrong chat is not allow-listed once a chat id is configured
+		approval2 = get_approval_store().create('Second?', timeout_s=600)
+		update['callback_query']['data'] = f'appr:{approval2.id}:approve'
+		update['callback_query']['from'] = {'id': 999}
+		update['callback_query']['message']['chat'] = {'id': 999}
+		denied = client.post('/api/telegram/webhook', json=update)
+		assert denied.status_code == 403
+		assert get_approval_store().get(approval2.id)['status'] == 'pending'
+
+	def test_clip_endpoint_ingests(self, tmp_path, monkeypatch):
+		monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
+		from tests.ci.test_core_nodes import _create_test_app
+
+		client = _create_test_app().test_client()
+		resp = client.post('/api/clip', json={'url': 'https://example.com/a', 'title': 'Alpha',
+											  'text': ('alpha beta gamma ' * 20) + f'unique-{time.time_ns()}'})
+		assert resp.status_code == 200, resp.get_data(as_text=True)
+		body = resp.get_json()
+		assert body['chunks_added'] >= 1 and body['clip_file'].endswith('.md')
+		assert client.post('/api/clip', json={'text': ''}).status_code == 400
+		assert client.post('/api/clip', json={'url': 'ftp://x', 'text': 'hello'}).status_code == 400
+
+	def test_hotkey_once_posts_capture(self, tmp_path):
+		import subprocess
+		import threading
+		from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+		seen = {}
+
+		class _Handler(BaseHTTPRequestHandler):
+			def do_POST(self):
+				import json as _json
+
+				length = int(self.headers.get('Content-Length') or 0)
+				seen['body'] = _json.loads(self.rfile.read(length) or b'{}')
+				payload = b'{"status": "success", "chunks_added": 1}'
+				self.send_response(200)
+				self.send_header('Content-Type', 'application/json')
+				self.send_header('Content-Length', str(len(payload)))
+				self.end_headers()
+				self.wfile.write(payload)
+
+			def log_message(self, *a):
+				pass
+
+		server = ThreadingHTTPServer(('127.0.0.1', 0), _Handler)
+		port = server.server_address[1]
+		threading.Thread(target=server.serve_forever, daemon=True).start()
+		try:
+			proc = subprocess.run(
+				[sys.executable, 'scripts/hotkey_capture.py', '--once'],
+				input='quick note text\n', capture_output=True, text=True, timeout=60,
+				cwd=os.path.join(os.path.dirname(__file__), '..', '..'),
+				env={**os.environ, 'THUON_BASE_URL': f'http://127.0.0.1:{port}'})
+			assert proc.returncode == 0, proc.stderr[-400:]
+			assert seen['body']['text'] == 'quick note text'
+		finally:
+			server.shutdown()
+
+	def test_travel_brief_groups_by_day(self):
+		import json as _json
+
+		from capabilities.productivity import TravelBriefCap
+
+		events = _json.dumps([
+			{'title': 'Flight to Nairobi', 'start': '2026-12-15T08:00', 'end': '2026-12-15T11:00', 'location': 'JFK'},
+			{'title': 'Client meeting', 'start': '2026-12-15T14:00', 'end': '2026-12-15T15:00', 'location': 'Office'},
+			{'title': 'Workshop', 'start': '2026-12-16T09:00', 'end': '2026-12-16T12:00'},
+		])
+		out = TravelBriefCap().compile(title='Dec trip', events=events, notes='Bring slides')
+		assert out['status'] == 'success' and out['days'] == 2
+		assert '## 2026-12-15' in out['markdown'] and 'Flight to Nairobi' in out['markdown']
+		assert 'Bring slides' in out['markdown']

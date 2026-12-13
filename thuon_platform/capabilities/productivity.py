@@ -180,3 +180,37 @@ class HybridSearchCap:
 		return {'status': 'success', 'results': results, 'count': len(results),
 				'bm25_count': len(bm25_hits), 'vector_count': len(vector_hits),
 				'bm25_error': bm25_error or '', 'vector_error': vector_error or ''}
+
+
+class TravelBriefCap:
+	"""Compile a business travel brief (markdown) from calendar-ish events."""
+
+	def __init__(self, ai_engine=None, search_engine=None):
+		self.ai_engine = ai_engine
+		self.search_engine = search_engine
+
+	def compile(self, title: str = '', events: str = '', notes: str = '') -> dict:
+		from core.capability_support import parse_items_value
+
+		items = [e for e in parse_items_value(events) if isinstance(e, dict)]
+		def _day(e: dict) -> str:
+			return str(e.get('start') or e.get('date') or 'unscheduled')[:10]
+
+		by_day: dict[str, list] = {}
+		for e in items:
+			by_day.setdefault(_day(e), []).append(e)
+		lines = [f'# {title or "Travel brief"}', '']
+		for day in sorted(by_day):
+			lines.append(f'## {day}')
+			for e in sorted(by_day[day], key=lambda x: str(x.get('start') or '')):
+				when = str(e.get('start') or '')[11:16]
+				until = str(e.get('end') or '')[11:16]
+				span = f'{when}-{until}' if when and until else when
+				where = f" @ {e.get('location')}" if e.get('location') else ''
+				lines.append(f"- {span} {e.get('title') or 'Event'}{where}".rstrip())
+			lines.append('')
+		if str(notes or '').strip():
+			lines += ['## Notes', str(notes).strip(), '']
+		lines += ['## Checklist', '- Passport/documents', '- Chargers & adapters', '- Boarding passes / hotel details', '- Offline copies of addresses']
+		markdown = chr(10).join(lines) + chr(10)
+		return {'status': 'success', 'markdown': markdown, 'days': len(by_day), 'events': len(items)}

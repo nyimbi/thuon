@@ -1425,6 +1425,30 @@ CAPABILITY_REGISTRY = {
 		'module': 'capabilities.productivity',
 		'class': 'HybridSearchCap',
 	},
+
+	'telegram_notify': {
+		'description': 'Telegram bot notifications: send messages and approval requests with Approve/Reject inline buttons (decisions land via /api/telegram/webhook). Env: THUON_TELEGRAM_BOT_TOKEN, THUON_TELEGRAM_CHAT_ID.',
+		'method': 'notify',
+		'params': [
+			{'name': 'message', 'type': 'str', 'required': True, 'default': '', 'description': 'Message text'},
+			{'name': 'chat_id', 'type': 'str', 'required': False, 'default': '', 'description': 'Target chat id (defaults to THUON_TELEGRAM_CHAT_ID)'},
+		],
+		'deps': [],
+		'module': 'capabilities.telegram_notify',
+		'class': 'TelegramNotifyCap',
+	},
+	'travel_brief': {
+		'description': 'Compile a business travel brief (markdown itinerary grouped by day + checklist) from calendar-style events JSON.',
+		'method': 'compile',
+		'params': [
+			{'name': 'title', 'type': 'str', 'required': False, 'default': '', 'description': 'Brief title'},
+			{'name': 'events', 'type': 'str', 'required': False, 'default': '', 'description': 'JSON list of {title,start,end,location}'},
+			{'name': 'notes', 'type': 'str', 'required': False, 'default': '', 'description': 'Free-text notes section'},
+		],
+		'deps': [],
+		'module': 'capabilities.productivity',
+		'class': 'TravelBriefCap',
+	},
 	'google_workspace': {
 		'description': 'Two-way Google Workspace connector: Gmail list/get/send/modify/trash and Google Calendar list/create/update/delete via env OAuth (THUON_GOOGLE_CLIENT_ID/SECRET/REFRESH_TOKEN). Quota-aware (429 + Retry-After surfaced).',
 		'method': 'gmail_list',
@@ -2054,6 +2078,8 @@ _CATEGORY_MAP = {
 	'vault_export':        'content',
 	'usage_stats':         'analytics',
 	'hybrid_search':       'research',
+	'telegram_notify':     'data',
+	'travel_brief':        'research',
 	'singer_tap':         'data',
 	'calculator':         'analytics',
 	'chart_generator':    'analytics',
@@ -2149,7 +2175,8 @@ def create_app() -> Flask:
 				or request.path.startswith('/api/auth/passkey/login')
 				or request.path == '/login/sso' or request.path.startswith('/login/sso/')
 				or request.path.startswith('/api/connectors/google/')
-				or request.path.startswith('/api/connectors/microsoft/')):
+				or request.path.startswith('/api/connectors/microsoft/')
+				or request.path == '/api/telegram/webhook'):
 			return None
 		auth_header = request.headers.get('Authorization', '')
 		supplied = (
@@ -4550,7 +4577,7 @@ def create_app() -> Flask:
 	# as selectable node operations (connectors act through methods:
 	# reads feed steps, writes consume them). Params are derived from the
 	# live signatures so the builder form can never drift from the code.
-	_BUILDER_METHOD_CAPS = {'google_workspace', 'microsoft_graph', 'slack_api', 'zoom_meetings', 'singer_tap', 'webhook_trigger', 'http_request', 'code_node', 'loop_items', 'merge_items', 'wait_node', 'human_approval', 'sub_workflow', 'poll_source', 'transform', 'data_table', 'ai_agent', 'browser_automation', 'chat_trigger', 'form_trigger', 'desktop_automation', 'situation_picture', 'action_extract', 'decision_log', 'news_radar', 'subscription_radar', 'vault_export', 'usage_stats', 'hybrid_search', 'agent_terminal'}
+	_BUILDER_METHOD_CAPS = {'google_workspace', 'microsoft_graph', 'slack_api', 'zoom_meetings', 'singer_tap', 'webhook_trigger', 'http_request', 'code_node', 'loop_items', 'merge_items', 'wait_node', 'human_approval', 'sub_workflow', 'poll_source', 'transform', 'data_table', 'ai_agent', 'browser_automation', 'chat_trigger', 'form_trigger', 'desktop_automation', 'situation_picture', 'action_extract', 'decision_log', 'news_radar', 'subscription_radar', 'vault_export', 'usage_stats', 'hybrid_search', 'agent_terminal', 'telegram_notify', 'travel_brief'}
 
 	def _capability_methods(cap: str) -> dict:
 		import importlib as _il
@@ -4968,6 +4995,72 @@ def create_app() -> Flask:
 			pass
 		return render_template('inbox.html', pending_approvals=approvals, failed_runs=failed_runs,
 		                       schedules=schedules, open_decisions=open_decisions)
+
+	@app.route('/api/telegram/webhook', methods=['POST'])
+	def telegram_webhook():
+		"""Telegram callback endpoint: inline Approve/Reject buttons decide
+		pending approvals. Protected by THUON_TELEGRAM_WEBHOOK_SECRET header
+		(when set) and the THUON_TELEGRAM_CHAT_ID allow-list."""
+		import hmac as _hmac
+
+		from core import telegram as _tg
+		from core.approvals import get_approval_store
+
+		secret = str(os.environ.get('THUON_TELEGRAM_WEBHOOK_SECRET') or '')
+		if secret and not _hmac.compare_digest(request.headers.get('X-Telegram-Bot-Api-Secret-Token', ''), secret):
+			return jsonify({'error': 'invalid webhook secret'}), 401
+		update = request.get_json(force=True, silent=True) or {}
+		cq = update.get('callback_query') or {}
+		if not isinstance(cq, dict) or not cq.get('data'):
+			return jsonify({'ok': True, 'ignored': True})
+		parts = str(cq.get('data') or '').split(':')
+		if len(parts) != 3 or parts[0] != 'appr' or parts[2] not in ('approve', 'reject'):
+			return jsonify({'ok': True, 'ignored': True})
+		message = cq.get('message') or {}
+		chat = message.get('chat') or {}
+		chat_id = str(chat.get('id') or (cq.get('from') or {}).get('id') or '')
+		allowed = str(os.environ.get('THUON_TELEGRAM_CHAT_ID') or '')
+		if allowed and chat_id != allowed:
+			return jsonify({'ok': False, 'error': 'chat not allow-listed'}), 403
+		approve = parts[2] == 'approve'
+		decided = get_approval_store().decide(parts[1], approve)
+		_tg.answer_callback(str(cq.get('id') or ''), 'Approved ✓' if approve else 'Rejected')
+		if decided and message.get('message_id'):
+			orig = str(message.get('text') or '')
+			_tg.edit_message(chat_id, message.get('message_id'),
+			                 orig + ('\n\n✅ Approved' if approve else '\n\n❌ Rejected'))
+		return jsonify({'ok': True, 'decided': decided, 'approval_id': parts[1]})
+
+	@app.route('/api/clip', methods=['POST'])
+	def clip_ingest():
+		"""Clip-to-KB: ingest {url,title,text} into the BM25 company KB and
+		a markdown clip file. Used by the browser extension and hotkey tool."""
+		import re as _re
+
+		from core.bundle import writable_data_dir as _wdd
+		from core.knowledge_ingestion import KnowledgeIngestionPipeline
+
+		body = request.get_json(force=True, silent=True) or {}
+		text = str(body.get('text') or '').strip()
+		if not text:
+			return jsonify({'error': 'text is required'}), 400
+		url = str(body.get('url') or '').strip()
+		if url and not url.startswith(('http://', 'https://')):
+			return jsonify({'error': 'url must be http(s)'}), 400
+		truncated = len(text) > 200_000
+		text = text[:200_000]
+		title = str(body.get('title') or 'Clip').strip()[:200]
+		store_path = str(_wdd() / '_company_kb.json')
+		pipe = KnowledgeIngestionPipeline(store_path=store_path)
+		result = pipe.ingest_text(f'# {title}\n{url}\n\n{text}', source=url or 'clip')
+		clips_dir = _wdd() / 'clips'
+		clips_dir.mkdir(parents=True, exist_ok=True)
+		slug = _re.sub(r'[^A-Za-z0-9_-]+', '-', title.lower()).strip('-')[:48] or 'clip'
+		clip_file = clips_dir / f"{time.strftime('%Y%m%d-%H%M%S')}-{slug}.md"
+		clip_file.write_text(f'# {title}\n\nSource: {url}\n\n{text}\n', encoding='utf-8')
+		return jsonify({'status': 'success', 'ingested': result.get('status'),
+		                'chunks_added': result.get('chunks_added', 0),
+			            'clip_file': str(clip_file), 'truncated': truncated})
 
 	@app.route('/approvals')
 	def approvals_page():

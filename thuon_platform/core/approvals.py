@@ -84,6 +84,14 @@ class ApprovalStore:
 			)
 		except Exception:
 			pass  # notifications are best-effort; the wait still works
+		try:
+			from core.telegram import approval_keyboard, configured as _tg_configured, default_chat_id, send_message
+
+			if _tg_configured() and default_chat_id():
+				send_message(f'Approval needed: {approval.message}\n{approval.id}',
+				             reply_markup=approval_keyboard(approval.id))
+		except Exception:
+			pass
 
 	def create(self, message: str, timeout_s: float = 0, on_timeout: str = 'reject',
 			   group_id: str = '', approver: str = '', policy: str = 'single') -> Approval:

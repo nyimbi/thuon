@@ -1,0 +1,23 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  body { width: 280px; font-family: system-ui, sans-serif; padding: 12px; }
+  label { display: block; font-size: 11px; font-weight: 600; margin: 8px 0 4px; }
+  input { width: 100%; box-sizing: border-box; padding: 6px 8px; }
+  button { margin-top: 12px; width: 100%; padding: 8px; cursor: pointer; }
+  #status { font-size: 12px; margin-top: 8px; min-height: 16px; }
+</style>
+</head>
+<body>
+  <div style="font-weight:700">Clip to Thuon KB</div>
+  <label for="baseUrl">Thuon base URL</label>
+  <input id="baseUrl" type="url" value="http://127.0.0.1:5111">
+  <label for="token">API token (only if Thuon auth is enabled)</label>
+  <input id="token" type="password" placeholder="optional">
+  <button id="clipBtn" type="button">Clip page / selection</button>
+  <div id="status"></div>
+  <script src="popup.js"></script>
+</body>
+</html>

@@ -1,8 +1,8 @@
 # Thuon Platform — Capability Catalog
 
-142 capabilities across 9 business categories (plus the skills meta-tools). This
+144 capabilities across 9 business categories (plus the skills meta-tools). This
 catalog gives every capability a full entry: the 36 core business capabilities
-are documented inline by category, and the remaining 106 appear under
+are documented inline by category, and the remaining 108 appear under
 [Additional capabilities](#additional-capabilities) at the end.
 `CAPABILITY_REGISTRY` in `thuon_platform/interfaces/web_app.py` is the source of
 truth for both the web UI and the pipeline runner.
@@ -4174,6 +4174,22 @@ Detect subscriptions/renewals/price changes from Gmail and report vendor, amount
 
 **Output schema:** structured dict result (see capability method); connector caps expose further methods in the Workflow Builder method picker.
 
+### `telegram_notify`
+
+Telegram bot notifications: send messages and approval requests with Approve/Reject inline buttons (decisions land via /api/telegram/webhook). Env: THUON_TELEGRAM_BOT_TOKEN, THUON_TELEGRAM_CHAT_ID.
+
+**Dependencies:** none
+
+**Parameters (notify):**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `message` | str | yes | `` | Message text |
+| `chat_id` | str | no | `` | Target chat id (defaults to THUON_TELEGRAM_CHAT_ID) |
+| `approval_id` | str | no | `` | For approval method: approval id to render buttons for |
+
+**Output schema:** structured dict result (see capability method); connector caps expose further methods in the Workflow Builder method picker.
+
 ### `transform`
 
 Utility transforms (Zapier Formatter-style): text ops (trim/upper/lower/split/join/replace/extract), date ops (format/add_days/weekday/epoch), list ops (sort/reverse/unique/pluck/filter_eq/take).
@@ -4191,6 +4207,22 @@ Utility transforms (Zapier Formatter-style): text ops (trim/upper/lower/split/jo
 | `sep` | str | no | `,` | Separator for split/join |
 | `key` | str | no | `` | Field name for lists sort/pluck/filter_eq |
 | `days` | int | no | `0` | Days to add for dates.add_days |
+
+**Output schema:** structured dict result (see capability method); connector caps expose further methods in the Workflow Builder method picker.
+
+### `travel_brief`
+
+Compile a business travel brief (markdown itinerary grouped by day + checklist) from calendar-style events JSON.
+
+**Dependencies:** none
+
+**Parameters (compile):**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `title` | str | no | `` | Brief title |
+| `events` | str | no | `` | JSON list of {title,start,end,location} |
+| `notes` | str | no | `` | Free-text notes section |
 
 **Output schema:** structured dict result (see capability method); connector caps expose further methods in the Workflow Builder method picker.
 
