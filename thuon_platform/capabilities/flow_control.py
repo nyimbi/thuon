@@ -64,3 +64,28 @@ class HumanApprovalCap:
 		items = [{'approver': n, 'message': (f'{message} ({n})' if message else f'Approval requested: {n}')} for n in names]
 		return store.request_many(items, policy=str(policy or 'sequential').lower(),
 		                          timeout_s=timeout, on_timeout=on_timeout)
+
+class ChatTriggerCap:
+	def __init__(self, ai_engine=None, search_engine=None):
+		self.ai_engine = ai_engine
+		self.search_engine = search_engine
+
+	def receive(self, message: str = '') -> dict:
+		return {
+			'status': 'success', 'trigger': 'chat',
+			'note': 'Payload is injected by the runner from workflow inputs; '
+			        'in production it arrives via POST /api/chat-triggers/<pipeline>.',
+		}
+
+
+class FormTriggerCap:
+	def __init__(self, ai_engine=None, search_engine=None):
+		self.ai_engine = ai_engine
+		self.search_engine = search_engine
+
+	def receive(self, form_id: str = '') -> dict:
+		return {
+			'status': 'success', 'trigger': 'form',
+			'note': 'Payload is injected by the runner from workflow inputs; '
+			        'in production it arrives via the generated form at /api/forms/<pipeline>.',
+		}

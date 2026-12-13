@@ -224,6 +224,7 @@ let wfWebhookEnabled = false;
 let wfWebhookSecret = '';
 let wfWebhookRespond = 'result';
 let wfDestinationsText = '';
+let wfEnvironment = '';
 let nodeSeq = 0;
 const view = { x: 30, y: 20, z: 1 };
 const NODE_W = 248, PORT_Y = 64;
@@ -426,6 +427,9 @@ function renderInspector() {
       '<label for="wfDestinations">Destinations after run (comma-separated URLs or file paths)</label>' +
       '<input type="text" id="wfDestinations" class="mono" value="' + _esc(wfDestinationsText || '') + '" placeholder="https://hooks.example/x, ~/outbox/run.json">' +
       '<div class="insp-help">http(s) entries are webhooks; anything else is a file path receiving the run payload as JSON. Destination failures are logged on the run, never fail it.</div>' +
+      '<label for="wfEnvironment">Environment (optional)</label>' +
+      '<input type="text" id="wfEnvironment" class="mono" value="' + _esc(wfEnvironment || '') + '" placeholder="staging">' +
+      '<div class="insp-help">Recorded on every run from this flow. Pair with server-side <code>THUON_ENV</code> for per-environment credential files.</div>' +
       '<div class="insp-help">Reference outputs in a node\'s params with <code>{steps.&lt;label&gt;.&lt;key&gt;}</code> (e.g. <code>{steps.research.summary}</code>) or workflow inputs with <code>{input.&lt;name&gt;}</code>. Execution follows the connections.</div>';
     const _fw = document.getElementById('wfActiveWindow');
     if (_fw) _fw.addEventListener('input', () => { wfActiveWindow = _fw.value.trim(); });
@@ -439,6 +443,8 @@ function renderInspector() {
     if (_wr) _wr.addEventListener('change', () => { wfWebhookRespond = _wr.value; });
     const _dest = document.getElementById('wfDestinations');
     if (_dest) _dest.addEventListener('input', () => { wfDestinationsText = _dest.value; });
+    const _env = document.getElementById('wfEnvironment');
+    if (_env) _env.addEventListener('input', () => { wfEnvironment = _env.value.trim(); });
     const ta = document.getElementById('wfInputs');
     ta.addEventListener('input', () => {
       try { wfInputs = JSON.parse(ta.value || '{}'); ta.classList.remove('invalid'); document.getElementById('wfInputsErr').style.display = 'none'; }
@@ -818,7 +824,7 @@ async function runWorkflow(dry, fromId) {
     try { pid = localStorage.getItem('thuon_project_id'); } catch (_) {}
     const r = await fetch('/api/workflow/run', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: document.getElementById('wfName').value, steps, edges: fromId ? edges.filter(e => steps.some(s => s.id === e.from) && steps.some(s => s.id === e.to)) : edges, inputs: wfInputs, active_window: wfActiveWindow || '', on_error_pipeline: wfOnError || '', triggers: _collectTriggers(), destinations: _collectDestinations(), _project_id: pid || '', dry_run: dry }),
+      body: JSON.stringify({ name: document.getElementById('wfName').value, steps, edges: fromId ? edges.filter(e => steps.some(s => s.id === e.from) && steps.some(s => s.id === e.to)) : edges, inputs: wfInputs, active_window: wfActiveWindow || '', on_error_pipeline: wfOnError || '', environment: wfEnvironment || '', triggers: _collectTriggers(), destinations: _collectDestinations(), _project_id: pid || '', dry_run: dry }),
     });
     const d = await r.json();
     if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
@@ -898,7 +904,7 @@ async function saveWorkflow() {
     const r = await fetch('/api/workflow/save', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        name, steps, edges, active_window: wfActiveWindow || '', on_error_pipeline: wfOnError || '', triggers: _collectTriggers(), destinations: _collectDestinations(),
+        name, steps, edges, active_window: wfActiveWindow || '', on_error_pipeline: wfOnError || '', environment: wfEnvironment || '', triggers: _collectTriggers(), destinations: _collectDestinations(),
         layout: {
           nodes: nodes.map(n => ({ id: n.id, label: n.label, x: n.x, y: n.y })),
           edges: edges.map(e => ({
@@ -921,6 +927,7 @@ async function saveWorkflow() {
       wfWebhookEnabled = true; wfWebhookSecret = (_whStep.params || {}).secret || ''; wfWebhookRespond = (_whStep.params || {}).respond || 'result';
     } else { wfWebhookEnabled = false; wfWebhookSecret = ''; wfWebhookRespond = 'result'; }
     wfDestinationsText = (d.destinations || []).map(x => x.type === 'webhook' ? x.url : x.path).join(', ');
+    wfEnvironment = d.environment || '';
     populateVersions(d.name);
     showToast('Saved pipeline "' + d.name + '"', '✓');
     await loadWorkflowList();
@@ -1030,7 +1037,7 @@ async function loadNamedWorkflow(name) {
 document.getElementById('wfLoad').addEventListener('change', e => loadNamedWorkflow(e.target.value));
 
 document.getElementById('wfNew').addEventListener('click', () => {
-  nodes = []; edges = []; selectedNode = null; selectedEdge = -1; wfInputs = {}; wfActiveWindow = ''; wfOnError = ''; wfWebhookEnabled = false; wfWebhookSecret = ''; wfWebhookRespond = 'result'; wfDestinationsText = '';
+  nodes = []; edges = []; selectedNode = null; selectedEdge = -1; wfInputs = {}; wfActiveWindow = ''; wfOnError = ''; wfWebhookEnabled = false; wfWebhookSecret = ''; wfWebhookRespond = 'result'; wfDestinationsText = ''; wfEnvironment = '';
   document.getElementById('wfName').value = 'my_workflow';
   document.getElementById('resultsPanel').style.display = 'none';
   renderNodes(); renderInspector(); fitView();

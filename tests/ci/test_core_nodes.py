@@ -243,49 +243,192 @@ class TestWebhookEndpoint:
 
 
 class TestEnvironmentCredentials:
-    def test_env_isolates_credentials_file(self, monkeypatch):
-        from core.connectors import credentials_path
+	def test_env_isolates_credentials_file(self, monkeypatch):
+		from core.connectors import credentials_path
 
-        monkeypatch.delenv('THUON_CONNECTOR_CREDENTIALS_FILE', raising=False)
-        monkeypatch.delenv('THUON_ENV', raising=False)
-        assert credentials_path().name == 'connector_credentials.json'
-        monkeypatch.setenv('THUON_ENV', 'staging')
-        assert credentials_path().name == 'connector_credentials.staging.json'
-        monkeypatch.setenv('THUON_ENV', 'default')
-        assert credentials_path().name == 'connector_credentials.json'
-        monkeypatch.setenv('THUON_CONNECTOR_CREDENTIALS_FILE', '/tmp/somewhere/creds.json')
-        assert credentials_path().name == 'creds.json'  # explicit override always wins
+		monkeypatch.delenv('THUON_CONNECTOR_CREDENTIALS_FILE', raising=False)
+		monkeypatch.delenv('THUON_ENV', raising=False)
+		assert credentials_path().name == 'connector_credentials.json'
+		monkeypatch.setenv('THUON_ENV', 'staging')
+		assert credentials_path().name == 'connector_credentials.staging.json'
+		monkeypatch.setenv('THUON_ENV', 'default')
+		assert credentials_path().name == 'connector_credentials.json'
+		monkeypatch.setenv('THUON_CONNECTOR_CREDENTIALS_FILE', '/tmp/somewhere/creds.json')
+		assert credentials_path().name == 'creds.json'  # explicit override always wins
 
 
 class TestJobWorker:
-    def _load_worker(self):
-        import importlib.util
+	def _load_worker(self):
+		import importlib.util
 
-        spec = importlib.util.spec_from_file_location(
-            'job_worker', os.path.join(os.path.dirname(__file__), '..', '..', 'scripts', 'job_worker.py'))
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
-        return mod
+		spec = importlib.util.spec_from_file_location(
+			'job_worker', os.path.join(os.path.dirname(__file__), '..', '..', 'scripts', 'job_worker.py'))
+		mod = importlib.util.module_from_spec(spec)
+		spec.loader.exec_module(mod)
+		return mod
 
-    def test_executor_runs_capability_job(self):
-        worker = self._load_worker()
-        out = worker.execute_job({'kind': 'capability', 'target': 'calculator', 'params': {'expression': '6*7'}})
-        assert out['capability'] == 'calculator' and out['result_status'] == 'success'
+	def test_executor_runs_capability_job(self):
+		worker = self._load_worker()
+		out = worker.execute_job({'kind': 'capability', 'target': 'calculator', 'params': {'expression': '6*7'}})
+		assert out['capability'] == 'calculator' and out['result_status'] == 'success'
 
-    def test_executor_rejects_chat_query(self):
-        worker = self._load_worker()
-        with pytest.raises(ValueError, match='needs the web server'):
-            worker.execute_job({'kind': 'chat_query', 'target': 'hello', 'params': {}})
+	def test_executor_rejects_chat_query(self):
+		worker = self._load_worker()
+		with pytest.raises(ValueError, match='needs the web server'):
+			worker.execute_job({'kind': 'chat_query', 'target': 'hello', 'params': {}})
 
-    def test_once_mode_with_empty_queue(self, tmp_path, monkeypatch):
-        import json as _json
-        import subprocess
+	def test_once_mode_with_empty_queue(self, tmp_path, monkeypatch):
+		import json as _json
+		import subprocess
 
-        env = {**os.environ, 'THUON_CHAT_DATA_DIR': str(tmp_path)}
-        proc = subprocess.run(
-            [sys.executable, 'scripts/job_worker.py', '--once'],
-            cwd=os.path.join(os.path.dirname(__file__), '..', '..'),
-            capture_output=True, text=True, timeout=120, env=env)
-        assert proc.returncode == 0, proc.stderr[-500:]
-        summary = _json.loads(proc.stdout)
-        assert summary['due'] == 0 and summary['results'] == []
+		env = {**os.environ, 'THUON_CHAT_DATA_DIR': str(tmp_path)}
+		proc = subprocess.run(
+			[sys.executable, 'scripts/job_worker.py', '--once'],
+			cwd=os.path.join(os.path.dirname(__file__), '..', '..'),
+			capture_output=True, text=True, timeout=120, env=env)
+		assert proc.returncode == 0, proc.stderr[-500:]
+		summary = _json.loads(proc.stdout)
+		assert summary['due'] == 0 and summary['results'] == []
+
+
+class TestAiAgentNode:
+	def _engine(self, replies):
+		class _Fake:
+			def __init__(self):
+				self.replies = list(replies)
+				self.prompts = []
+
+			def generate_text(self, prompt):
+				self.prompts.append(prompt)
+				return self.replies.pop(0) if self.replies else '{"action":"finish","result":null}'
+
+		return _Fake()
+
+	def test_tool_then_finish(self):
+		from capabilities.ai_agent import AiAgentCap
+
+		engine = self._engine([
+			'{"action":"tool","capability":"calculator","params":{"expression":"6*7"}}',
+			'{"action":"finish","result":{"answer":42}}',
+		])
+		out = AiAgentCap(ai_engine=engine).run(task='compute 6*7', tools='calculator', max_steps=5)
+		assert out['status'] == 'success' and out['finished'] is True
+		assert out['result'] == {'answer': 42}
+		assert 'calculator' in engine.prompts[0]
+
+	def test_disallowed_tool_is_observed_not_executed(self):
+		from capabilities.ai_agent import AiAgentCap
+
+		engine = self._engine([
+			'{"action":"tool","capability":"calculator","params":{"expression":"1+1"}}',
+			'{"action":"finish","result":"gave-up"}',
+		])
+		out = AiAgentCap(ai_engine=engine).run(task='x', tools='data_table', max_steps=5)
+		assert out['result'] == 'gave-up'
+		assert 'not in the allowed list' in engine.prompts[1]
+
+	def test_exhaustion_is_structured_error(self):
+		from capabilities.ai_agent import AiAgentCap
+
+		engine = self._engine(['{"action":"tool","capability":"calculator","params":{"expression":"1"}}'] * 5)
+		out = AiAgentCap(ai_engine=engine).run(task='loop forever', tools='calculator', max_steps=2)
+		assert out['status'] == 'error' and out['finished'] is False
+
+
+class TestBrowserAutomation:
+	def test_act_on_local_file_page(self, tmp_path):
+		pytest.importorskip('playwright')
+		from capabilities.browser_automation import BrowserAutomationCap
+
+		page = tmp_path / 'page.html'
+		page.write_text(
+			'<html><head><title>Counter</title></head><body>'
+			'<button id="go" onclick="document.getElementById(\'out\').textContent = \'clicked\'">Go</button>'
+			'<div id="out">waiting</div></body></html>', encoding='utf-8')
+		out = BrowserAutomationCap().act(
+			url=page.as_uri(),
+			actions='[{"type":"click","selector":"#go"},{"type":"wait","ms":300}]')
+		assert out['status'] == 'success', out
+		assert out['title'] == 'Counter'
+		assert 'clicked' in out['text']
+
+
+class TestEnvStorePaths:
+	def test_thuon_env_suffixes_store_paths(self, monkeypatch):
+		monkeypatch.delenv('THUON_APPROVALS_DB', raising=False)
+		monkeypatch.delenv('THUON_WEBHOOK_EVENTS_DB', raising=False)
+		monkeypatch.delenv('THUON_DATA_TABLES_DB', raising=False)
+		monkeypatch.delenv('THUON_ENV', raising=False)
+		from capabilities.data_table import _db_path as dt_path
+		from core.approvals import _default_db_path as appr_path
+		from core.webhook_events import _default_db_path as whk_path
+
+		assert appr_path().name == 'approvals.db'
+		monkeypatch.setenv('THUON_ENV', 'staging')
+		assert appr_path().name == 'approvals.staging.db'
+		assert whk_path().name == 'webhook_events.staging.db'
+		assert dt_path().name == 'data_tables.staging.db'
+
+
+class TestChatAndFormTriggers:
+	def _write(self, name, trigger_cap):
+		path = PIPELINES_DIR / f'{name}.yaml'
+		path.write_text(
+			'name: ' + name + '\n'
+			'description: trigger test\n'
+			'steps:\n'
+			'  - name: hook\n'
+			f'    capability: {trigger_cap}\n'
+			'    params: {}\n'
+			'  - name: calc\n'
+			'    capability: calculator\n'
+			'    params:\n'
+			"      expression: '{input.x}'\n", encoding='utf-8')
+		return path
+
+	def test_chat_trigger_runs_pipeline(self, tmp_path, monkeypatch):
+		monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
+		client = _create_test_app().test_client()
+		path = self._write('visual-chat-test', 'chat_trigger')
+		try:
+			resp = client.post('/api/chat-triggers/visual-chat-test', json={'message': 'hi', 'x': '2+3'})
+			assert resp.status_code == 200, resp.get_data(as_text=True)
+			steps = resp.get_json()['steps']
+			assert steps['hook']['trigger'] == 'chat' and steps['hook']['message'] == 'hi'
+			assert steps['calc']['result'] == 5
+			assert client.post('/api/chat-triggers/visual-chat-test', json={'text': 'yo', 'x': '1'}).status_code == 200
+		finally:
+			path.unlink(missing_ok=True)
+
+	def test_form_trigger_page_and_submit(self, tmp_path, monkeypatch):
+		monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
+		client = _create_test_app().test_client()
+		path = self._write('visual-form-test', 'form_trigger')
+		try:
+			page = client.get('/api/forms/visual-form-test')
+			assert page.status_code == 200
+			assert b'name="x"' in page.data
+			resp = client.post('/api/forms/visual-form-test', data={'x': '4*5'})
+			assert resp.status_code == 200
+			assert b'20' in resp.data
+			as_json = client.post('/api/forms/visual-form-test', json={'x': '1+1'})
+			assert as_json.status_code == 200
+			assert as_json.get_json()['steps']['calc']['result'] == 2
+		finally:
+			path.unlink(missing_ok=True)
+
+
+class TestRbacLite:
+	def test_viewer_token_is_read_only(self, tmp_path, monkeypatch):
+		monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
+		monkeypatch.setenv('THUON_API_TOKENS_JSON', '{"admintok": "admin", "viewtok": "viewer"}')
+		monkeypatch.delenv('THUON_AUTH_TOKEN', raising=False)
+		client = _create_test_app().test_client()
+		assert client.get('/api/capabilities', headers={'X-API-Token': 'viewtok'}).status_code == 200
+		denied = client.post('/api/workflow/run', json={'name': 'x', 'dry_run': True, 'steps': [], 'edges': []},
+							 headers={'X-API-Token': 'viewtok'})
+		assert denied.status_code == 403
+		allowed = client.post('/api/workflow/run', json={'name': 'x', 'dry_run': True, 'steps': [], 'edges': []},
+							  headers={'X-API-Token': 'admintok'})
+		assert allowed.status_code != 403
+		assert client.get('/api/capabilities').status_code == 401

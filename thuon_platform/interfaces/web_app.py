@@ -1273,6 +1273,53 @@ CAPABILITY_REGISTRY = {
 		'module': 'capabilities.data_table',
 		'class': 'DataTableCap',
 	},
+
+	'ai_agent': {
+		'description': 'In-flow AI agent node: bounded JSON-action loop calling allow-listed capability tools, returning result + memory scratchpad. Needs the ai_engine dep.',
+		'method': 'run',
+		'params': [
+			{'name': 'task', 'type': 'str', 'required': True, 'default': '', 'description': 'Task for the agent'},
+			{'name': 'tools', 'type': 'str', 'required': False, 'default': '', 'description': 'Comma-separated capability names the agent may call'},
+			{'name': 'max_steps', 'type': 'int', 'required': False, 'default': 5, 'description': 'Max model/tool turns (1-20)'},
+			{'name': 'memory', 'type': 'str', 'required': False, 'default': '', 'description': 'Scratchpad carried in from an earlier agent node'},
+		],
+		'deps': ['ai_engine'],
+		'module': 'capabilities.ai_agent',
+		'class': 'AiAgentCap',
+	},
+	'browser_automation': {
+		'description': 'Browser RPA-lite node: drive Chromium through click/fill/press/scroll/wait actions on any URL; returns final URL, title, visible text and the input journal.',
+		'method': 'act',
+		'params': [
+			{'name': 'url', 'type': 'str', 'required': True, 'default': '', 'description': 'Target URL'},
+			{'name': 'actions', 'type': 'str', 'required': False, 'default': '', 'description': 'JSON list of actions [{type,selector,text,ms,key}]'},
+			{'name': 'headless', 'type': 'str', 'required': False, 'default': 'true', 'description': 'true|false'},
+			{'name': 'timeout_s', 'type': 'int', 'required': False, 'default': 60, 'description': 'Timeout seconds (5-600)'},
+		],
+		'deps': [],
+		'module': 'capabilities.browser_automation',
+		'class': 'BrowserAutomationCap',
+	},
+	'chat_trigger': {
+		'description': 'Chat trigger node: payload injected by the runner from workflow inputs; in production POST /api/chat-triggers/<pipeline> with {message} starts the flow.',
+		'method': 'receive',
+		'params': [
+			{'name': 'message', 'type': 'str', 'required': False, 'default': '', 'description': 'Seed message (usually overridden by the POST body)'},
+		],
+		'deps': [],
+		'module': 'capabilities.flow_control',
+		'class': 'ChatTriggerCap',
+	},
+	'form_trigger': {
+		'description': 'Form trigger node: payload injected by the runner from workflow inputs; a generated form at /api/forms/<pipeline> collects {input.*} fields and submits them.',
+		'method': 'receive',
+		'params': [
+			{'name': 'form_id', 'type': 'str', 'required': False, 'default': '', 'description': 'Optional form identifier label'},
+		],
+		'deps': [],
+		'module': 'capabilities.flow_control',
+		'class': 'FormTriggerCap',
+	},
 	'google_workspace': {
 		'description': 'Two-way Google Workspace connector: Gmail list/get/send/modify/trash and Google Calendar list/create/update/delete via env OAuth (THUON_GOOGLE_CLIENT_ID/SECRET/REFRESH_TOKEN). Quota-aware (429 + Retry-After surfaced).',
 		'method': 'gmail_list',
@@ -1889,6 +1936,10 @@ _CATEGORY_MAP = {
 	'poll_source':        'dev',
 	'transform':          'dev',
 	'data_table':         'dev',
+	'ai_agent':           'dev',
+	'browser_automation': 'dev',
+	'chat_trigger':       'dev',
+	'form_trigger':       'dev',
 	'singer_tap':         'data',
 	'calculator':         'analytics',
 	'chart_generator':    'analytics',
@@ -1972,10 +2023,21 @@ def create_app() -> Flask:
 		or settings.get_setting('flask.auth_token', '')
 		or ''
 	)
+	# Optional multi-token roles: THUON_API_TOKENS_JSON='{"tok-admin":"admin","tok-view":"viewer"}'
+	# (or flask.api_tokens setting). 'viewer' is read-only (GET/HEAD);
+	# any other role, the legacy single token, and passkey sessions are admin.
+	_tokens_map: dict = {}
+	try:
+		_raw_tokens = os.environ.get('THUON_API_TOKENS_JSON') or settings.get_setting('flask.api_tokens', '')
+		_parsed_tokens = json.loads(_raw_tokens) if isinstance(_raw_tokens, str) and _raw_tokens.strip() else _raw_tokens
+		if isinstance(_parsed_tokens, dict):
+			_tokens_map = {str(k): str(v) for k, v in _parsed_tokens.items() if str(k)}
+	except Exception:
+		_tokens_map = {}
 
 	@app.before_request
 	def _require_token():
-		if not _auth_token:
+		if not _auth_token and not _tokens_map:
 			return None
 		if (request.path in ('/login', '/health') or request.path.startswith('/static')
 				or request.path.startswith('/api/auth/passkey/login')
@@ -1989,7 +2051,14 @@ def create_app() -> Flask:
 			or (auth_header[7:] if auth_header.startswith('Bearer ') else '')
 			or str(session.get('thuon_token') or '')
 		)
-		if supplied and hmac.compare_digest(supplied, _auth_token):
+		role = _tokens_map.get(supplied) if supplied else None
+		if role is None and supplied and _auth_token and hmac.compare_digest(supplied, _auth_token):
+			role = 'admin'
+		if role is None and (session.get('thuon_passkey_user') or session.get('thuon_sso_user')):
+			role = 'admin'
+		if role:
+			if role == 'viewer' and request.method not in ('GET', 'HEAD', 'OPTIONS'):
+				return jsonify({'error': 'viewer role is read-only'}), 403
 			return None
 		if request.method == 'GET' and request.accept_mimetypes.accept_html and not request.path.startswith('/api/'):
 			_kwargs = {'next': request.path}
@@ -4382,7 +4451,7 @@ def create_app() -> Flask:
 	# as selectable node operations (connectors act through methods:
 	# reads feed steps, writes consume them). Params are derived from the
 	# live signatures so the builder form can never drift from the code.
-	_BUILDER_METHOD_CAPS = {'google_workspace', 'microsoft_graph', 'slack_api', 'zoom_meetings', 'singer_tap', 'webhook_trigger', 'http_request', 'code_node', 'loop_items', 'merge_items', 'wait_node', 'human_approval', 'sub_workflow', 'poll_source', 'transform', 'data_table'}
+	_BUILDER_METHOD_CAPS = {'google_workspace', 'microsoft_graph', 'slack_api', 'zoom_meetings', 'singer_tap', 'webhook_trigger', 'http_request', 'code_node', 'loop_items', 'merge_items', 'wait_node', 'human_approval', 'sub_workflow', 'poll_source', 'transform', 'data_table', 'ai_agent', 'browser_automation', 'chat_trigger', 'form_trigger'}
 
 	def _capability_methods(cap: str) -> dict:
 		import importlib as _il
@@ -4464,6 +4533,7 @@ def create_app() -> Flask:
 				return 0.0
 
 		flow_window = str(body.get('active_window') or '').strip()
+		environment = re.sub(r'[^A-Za-z0-9_-]', '', str(body.get('environment') or '').strip())
 		triggers = _clean_triggers(body.get('triggers'))
 		destinations = _clean_destinations(body.get('destinations'))
 		on_error_pipeline = re.sub(r'[^A-Za-z0-9_.-]', '', str(body.get('on_error_pipeline') or '')).strip()
@@ -4473,6 +4543,8 @@ def create_app() -> Flask:
 				_pawf(flow_window)
 			except Exception as exc:
 				return None, f'invalid active_window: {exc}'
+		if body.get('environment') and not environment:
+			return None, 'invalid environment name (allowed: letters, digits, underscore, hyphen)'
 		raw_steps = body.get('steps') or []
 		if not isinstance(raw_steps, list) or not raw_steps:
 			return None, 'steps must be a non-empty list'
@@ -4580,15 +4652,19 @@ def create_app() -> Flask:
 					return _yaml.safe_load(f), base
 		return None, base
 
-	def _webhook_trigger_params(spec: dict) -> dict | None:
-		"""Trigger params from a step-form or top-level-form webhook trigger."""
+	def _trigger_params(spec: dict, kind: str) -> dict | None:
+		"""Trigger params from step-form or top-level-form for `kind`
+		('webhook' | 'chat' | 'form'), or None when absent."""
 		for s in spec.get('steps') or []:
-			if isinstance(s, dict) and (s.get('trigger') == 'webhook' or s.get('capability') == 'webhook_trigger'):
+			if isinstance(s, dict) and (s.get('trigger') == kind or s.get('capability') == f'{kind}_trigger'):
 				return s.get('params') or {}
 		for entry in spec.get('triggers') or []:
-			if isinstance(entry, dict) and entry.get('type') == 'webhook':
+			if isinstance(entry, dict) and entry.get('type') == kind:
 				return entry
 		return None
+
+	def _webhook_trigger_params(spec: dict) -> dict | None:
+		return _trigger_params(spec, 'webhook')
 
 	@app.route('/api/webhooks/<pipeline_name>', methods=['POST'])
 	def pipeline_webhook(pipeline_name: str):
@@ -4646,6 +4722,52 @@ def create_app() -> Flask:
 		if isinstance(data, dict):
 			data['replayed_from'] = event_id
 		return jsonify(data if isinstance(data, dict) else {'result': data})
+
+	@app.route('/api/chat-triggers/<pipeline_name>', methods=['POST'])
+	def pipeline_chat_trigger(pipeline_name: str):
+		"""Run a pipeline from a chat message: JSON body becomes inputs
+		(`message` key normalised from `text` when absent)."""
+		spec, slug = _load_pipeline_spec(pipeline_name)
+		if not spec:
+			return jsonify({'error': f'pipeline {slug!r} not found'}), 404
+		if _trigger_params(spec, 'chat') is None:
+			return jsonify({'error': f'pipeline {slug!r} has no chat trigger'}), 400
+		body = request.get_json(force=True, silent=True)
+		if isinstance(body, dict):
+			inputs = dict(body)
+			if 'message' not in inputs and 'text' in inputs:
+				inputs['message'] = inputs['text']
+		else:
+			inputs = {'message': '' if body is None else str(body)}
+		result = _make_pipeline_runner().run(spec, inputs)
+		data = result.to_dict() if hasattr(result, 'to_dict') else result
+		return jsonify(data if isinstance(data, dict) else {'result': data})
+
+	def _form_fields(spec: dict) -> list[str]:
+		return sorted(set(re.findall(r'\{input\.(\w+)\}', str(spec))))
+
+	@app.route('/api/forms/<pipeline_name>', methods=['GET', 'POST'])
+	def pipeline_form(pipeline_name: str):
+		"""Generated form surface for a pipeline: GET renders fields from
+		its {input.*} references; POST (form data or JSON) runs it."""
+		spec, slug = _load_pipeline_spec(pipeline_name)
+		if not spec:
+			return jsonify({'error': f'pipeline {slug!r} not found'}), 404
+		if _trigger_params(spec, 'form') is None:
+			return jsonify({'error': f'pipeline {slug!r} has no form trigger'}), 400
+		fields = _form_fields(spec)
+		if request.method == 'GET':
+			return render_template('forms.html', pipeline=slug, fields=fields, result=None)
+		is_json = bool(request.is_json)
+		inputs = (request.get_json(force=True, silent=True) or {}) if is_json else dict(request.form)
+		if not isinstance(inputs, dict):
+			inputs = {'value': inputs}
+		result = _make_pipeline_runner().run(spec, inputs)
+		data = result.to_dict() if hasattr(result, 'to_dict') else result
+		if is_json:
+			return jsonify(data if isinstance(data, dict) else {'result': data})
+		return render_template('forms.html', pipeline=slug, fields=fields,
+		                       result=data if isinstance(data, dict) else {'result': data})
 
 	def _run_detail_data(run_id: str) -> dict | None:
 		from core.pipeline_checkpoint_store import get_checkpoint_store
@@ -4731,6 +4853,7 @@ def create_app() -> Flask:
 		dry_run = bool(body.pop('dry_run', False) or body.pop('dry', False))
 		ordered, error = _workflow_ordered_steps(body)
 		flow_window = str(body.get('active_window') or '').strip()
+		environment = re.sub(r'[^A-Za-z0-9_-]', '', str(body.get('environment') or '').strip())
 		triggers = _clean_triggers(body.get('triggers'))
 		destinations = _clean_destinations(body.get('destinations'))
 		on_error_pipeline = re.sub(r'[^A-Za-z0-9_.-]', '', str(body.get('on_error_pipeline') or '')).strip()
@@ -4778,6 +4901,7 @@ def create_app() -> Flask:
 			**({'active_window': flow_window} if flow_window else {}),
 			**({'on_error_pipeline': on_error_pipeline} if on_error_pipeline else {}),
 			**({'triggers': triggers} if triggers else {}),
+			**({'environment': environment} if environment else {}),
 			**({'destinations': destinations} if destinations else {}),
 			'steps': [{'name': s['name'], 'capability': s['capability'], **({'method': s['method']} if s.get('method') else {}), **({'delay_before_s': s['delay_before_s']} if s.get('delay_before_s') else {}), **({'when': s['when']} if s.get('when') else {}), **({'on_false': s['on_false']} if s.get('when') and s.get('on_false') != 'skip' else {}), **({'active_window': s['active_window']} if s.get('active_window') else {}), **({'retry': s['retry']} if s.get('retry') and (s['retry'].get('max_attempts', 1) > 1 or s['retry'].get('delay_s') or s['retry'].get('backoff') != 'fixed') else {}), **({'continue_on_error': True} if s.get('continue_on_error') else {}), **({'for_each': s['for_each']} if s.get('for_each') else {}), 'params': s['params']} for s in ordered],
 		}
@@ -4815,6 +4939,7 @@ def create_app() -> Flask:
 		body = request.get_json(force=True, silent=True) or {}
 		ordered, error = _workflow_ordered_steps(body)
 		flow_window = str(body.get('active_window') or '').strip()
+		environment = re.sub(r'[^A-Za-z0-9_-]', '', str(body.get('environment') or '').strip())
 		triggers = _clean_triggers(body.get('triggers'))
 		destinations = _clean_destinations(body.get('destinations'))
 		on_error_pipeline = re.sub(r'[^A-Za-z0-9_.-]', '', str(body.get('on_error_pipeline') or '')).strip()
@@ -4829,6 +4954,7 @@ def create_app() -> Flask:
 			**({'active_window': flow_window} if flow_window else {}),
 			**({'on_error_pipeline': on_error_pipeline} if on_error_pipeline else {}),
 			**({'triggers': triggers} if triggers else {}),
+			**({'environment': environment} if environment else {}),
 			**({'destinations': destinations} if destinations else {}),
 			'steps': [{'name': s['name'], 'capability': s['capability'], **({'method': s['method']} if s.get('method') else {}), **({'delay_before_s': s['delay_before_s']} if s.get('delay_before_s') else {}), **({'when': s['when']} if s.get('when') else {}), **({'on_false': s['on_false']} if s.get('when') and s.get('on_false') != 'skip' else {}), **({'active_window': s['active_window']} if s.get('active_window') else {}), **({'retry': s['retry']} if s.get('retry') and (s['retry'].get('max_attempts', 1) > 1 or s['retry'].get('delay_s') or s['retry'].get('backoff') != 'fixed') else {}), **({'continue_on_error': True} if s.get('continue_on_error') else {}), **({'for_each': s['for_each']} if s.get('for_each') else {}), 'params': s['params']} for s in ordered],
 		}
@@ -4934,7 +5060,8 @@ def create_app() -> Flask:
 		               'active_window': spec.get('active_window') or '',
 		               'on_error_pipeline': spec.get('on_error_pipeline') or '',
 		               'triggers': spec.get('triggers') or [],
-		               'destinations': spec.get('destinations') or []})
+		               'destinations': spec.get('destinations') or [],
+		               'environment': spec.get('environment') or ''})
 
 	@app.route('/api/workflows', methods=['GET'])
 	def workflows_list():

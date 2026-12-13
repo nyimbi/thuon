@@ -26,7 +26,9 @@ def _db_path() -> Path:
 		return Path(override)
 	from core.chat_store import data_dir
 
-	return data_dir() / 'data_tables.db'
+	env_name = re.sub(r'[^A-Za-z0-9_-]', '', str(os.environ.get('THUON_ENV') or '').strip())
+	fname = f'data_tables.{env_name}.db' if env_name and env_name != 'default' else 'data_tables.db'
+	return data_dir() / fname
 
 
 def _connect() -> sqlite3.Connection:

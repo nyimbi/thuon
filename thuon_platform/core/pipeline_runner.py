@@ -394,7 +394,7 @@ class PipelineRunner:
 				# expressions on sibling steps choose between options.
 				_when = step.get('when')
 				_gate_reason = None
-				if _when and not _eval_condition(_when, inputs, step_results):
+				if _when and not step.get('for_each') and not _eval_condition(_when, inputs, step_results):
 					_gate_reason = f'condition false ({_when})'
 				if _gate_reason is None:
 					_window = step.get('active_window') or spec.get('active_window')
@@ -461,8 +461,9 @@ class PipelineRunner:
 				def _once(_params):
 					if step.get('pipeline') or cap_name in ('sub_workflow', '__pipeline__'):
 						return self._dispatch_sub(step, _params)
-					if step.get('trigger') == 'webhook' or cap_name == 'webhook_trigger':
-						return {'status': 'success', 'trigger': 'webhook', **inputs}
+					_trig = str(step.get('trigger') or '')
+					if _trig in ('webhook', 'chat', 'form') or cap_name in ('webhook_trigger', 'chat_trigger', 'form_trigger'):
+						return {**inputs, 'status': 'success', 'trigger': _trig or cap_name[:-len('_trigger')]}
 					proxy = getattr(self._platform, cap_name)
 					step_method = str(step.get('method') or '').strip()
 					if step_method:
@@ -492,6 +493,10 @@ class PipelineRunner:
 							_results = []
 							for _item in _items:
 								_p = _resolve_params(raw_params, {**inputs, 'item': _item}, step_results)
+								_when_i = step.get('when')
+								if _when_i and not _eval_condition(_when_i, {**inputs, 'item': _item}, step_results):
+									_results.append({'skipped': True, 'item': _item, 'condition': str(_when_i)})
+									continue
 								_r = _once(_p)
 								_results.append(_r.to_dict() if hasattr(_r, 'to_dict') else (_r if isinstance(_r, dict) else {'result': _r}))
 							result = {'status': 'success', 'results': _results, 'count': len(_results)}
@@ -572,6 +577,8 @@ class PipelineRunner:
 		if stopped_at:
 			payload['stopped_at'] = stopped_at
 			payload['status'] = 'stopped'
+		if spec.get('environment'):
+			payload['environment'] = spec['environment']
 		if last_result is not None:
 			# Single-shape contract with backward-compatible keys: the last
 			# step's fields are merged at top level (result['summary'] keeps

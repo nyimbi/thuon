@@ -221,7 +221,7 @@ class TestWorkflowConnectorMethods:
 		monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
 		client = _create_test_app().test_client()
 		html = client.get('/workflow').get_data(as_text=True)
-		for marker in ('_METHODS', 'nodeMethod', 'calendar_create_meeting', 'gmail_send', 'create_meeting', 'online_meeting_create', 'edgeDelay', 'delay_before_s', '_incomingDelay', 'nodeWhen', 'nodeOnFalse', 'Run only when', 'nodeWindow', 'wfActiveWindow', 'active_window', 'nodeRetryAttempts', 'nodeForEach', 'wfOnError', 'continue_on_error'):
+		for marker in ('_METHODS', 'nodeMethod', 'calendar_create_meeting', 'gmail_send', 'create_meeting', 'online_meeting_create', 'edgeDelay', 'delay_before_s', '_incomingDelay', 'nodeWhen', 'nodeOnFalse', 'Run only when', 'nodeWindow', 'wfActiveWindow', 'active_window', 'wfEnvironment', 'chat_trigger', 'form_trigger', 'ai_agent', 'nodeRetryAttempts', 'nodeForEach', 'wfOnError', 'continue_on_error'):
 			assert marker in html, marker
 
 
@@ -343,6 +343,10 @@ class TestWorkflowActiveWindows:
 			{'id': 'a', 'label': 'X', 'capability': 'calculator', 'active_window': '25:00-26:00', 'params': {'expression': '1'}},
 		], 'edges': []}
 		assert client.post('/api/workflow/run', json=bad_step).status_code == 400
+		bad_env = {'name': 'bad', 'dry_run': True, 'environment': '!!!', 'steps': [
+			{'id': 'a', 'label': 'X', 'capability': 'calculator', 'params': {'expression': '1'}},
+		], 'edges': []}
+		assert client.post('/api/workflow/run', json=bad_env).status_code == 400
 
 	def test_dry_run_and_save_carry_windows(self, tmp_path, monkeypatch):
 		client = self._client(tmp_path, monkeypatch)

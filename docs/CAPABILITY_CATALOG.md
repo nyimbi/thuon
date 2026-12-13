@@ -1,8 +1,8 @@
 # Thuon Platform — Capability Catalog
 
-129 capabilities across 9 business categories (plus the skills meta-tools). This
+133 capabilities across 9 business categories (plus the skills meta-tools). This
 catalog gives every capability a full entry: the 36 core business capabilities
-are documented inline by category, and the remaining 93 appear under
+are documented inline by category, and the remaining 97 appear under
 [Additional capabilities](#additional-capabilities) at the end.
 `CAPABILITY_REGISTRY` in `thuon_platform/interfaces/web_app.py` is the source of
 truth for both the web UI and the pipeline runner.
@@ -1332,6 +1332,23 @@ Full entries for every remaining capability, in alphabetical order. Generated fr
 `CAPABILITY_REGISTRY` and each capability's implementation; the registry in
 `thuon_platform/interfaces/web_app.py` remains the source of truth.
 
+### `ai_agent`
+
+In-flow AI agent node: bounded JSON-action loop calling allow-listed capability tools, returning result + memory scratchpad. Needs the ai_engine dep.
+
+**Dependencies:** ai_engine
+
+**Parameters (run):**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `task` | str | yes | `` | Task for the agent |
+| `tools` | str | no | `` | Comma-separated capability names the agent may call |
+| `max_steps` | int | no | `5` | Max model/tool turns (1-20) |
+| `memory` | str | no | `` | Scratchpad carried in from an earlier agent node |
+
+**Output schema:** structured dict result (see capability method); connector caps expose further methods in the Workflow Builder method picker.
+
 ### `app_demo`
 
 Autonomous full-app demo à la Sidekick: inventories the repo (capabilities,
@@ -1650,6 +1667,23 @@ curl -X POST http://localhost:5000/api/browser_agent \
 
 ---
 
+### `browser_automation`
+
+Browser RPA-lite node: drive Chromium through click/fill/press/scroll/wait actions on any URL; returns final URL, title, visible text and the input journal.
+
+**Dependencies:** none
+
+**Parameters (act):**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `url` | str | yes | `` | Target URL |
+| `actions` | str | no | `` | JSON list of actions [{type,selector,text,ms,key}] |
+| `headless` | str | no | `true` | true/false |
+| `timeout_s` | int | no | `60` | Timeout seconds (5-600) |
+
+**Output schema:** structured dict result (see capability method); connector caps expose further methods in the Workflow Builder method picker.
+
 ### `calculator`
 
 Safely evaluates a mathematical or financial expression by parsing it to an AST and whitelisting only arithmetic operators, numeric constants, and known names. Builtins include `sqrt`, `log`, `exp`, trig, `pi`, `e`, `factorial`, and the financial helpers `npv`, `irr`, `compound`, and `pmt`. Optional `variables` are injected into the namespace. Attribute access, comprehensions, and unknown names are rejected before evaluation.
@@ -1793,6 +1827,20 @@ curl -X POST http://localhost:5000/api/chart_generator \
 
 
 ---
+
+### `chat_trigger`
+
+Chat trigger node: payload injected by the runner from workflow inputs; in production POST /api/chat-triggers/<pipeline> with {message} starts the flow.
+
+**Dependencies:** none
+
+**Parameters (receive):**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `message` | str | no | `` | Seed message (usually overridden by the POST body) |
+
+**Output schema:** structured dict result (see capability method); connector caps expose further methods in the Workflow Builder method picker.
 
 ### `code_node`
 
@@ -2273,6 +2321,20 @@ curl -X POST http://localhost:5000/api/fleet_health_monitor \
 
 
 ---
+
+### `form_trigger`
+
+Form trigger node: payload injected by the runner from workflow inputs; a generated form at /api/forms/<pipeline> collects {input.*} fields and submits them.
+
+**Dependencies:** none
+
+**Parameters (receive):**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `form_id` | str | no | `` | Optional form identifier label |
+
+**Output schema:** structured dict result (see capability method); connector caps expose further methods in the Workflow Builder method picker.
 
 ### `fx_rates_tool`
 

@@ -21,9 +21,13 @@ def _default_db_path() -> Path:
 	override = os.environ.get('THUON_WEBHOOK_EVENTS_DB', '')
 	if override:
 		return Path(override)
+	import re as _re
+
 	from core.chat_store import data_dir
 
-	return data_dir() / 'webhook_events.db'
+	env_name = _re.sub(r'[^A-Za-z0-9_-]', '', str(os.environ.get('THUON_ENV') or '').strip())
+	fname = f'webhook_events.{env_name}.db' if env_name and env_name != 'default' else 'webhook_events.db'
+	return data_dir() / fname
 
 
 class WebhookEventStore:

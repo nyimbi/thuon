@@ -408,6 +408,37 @@ def test_webhook_trigger_step_injects_inputs():
 	assert platform.calls[-1][1]['payload'] == '2+3'
 
 
+def test_for_each_when_filters_per_item():
+	platform = _CondPlatform()
+	platform.check = lambda **kw: {'status': 'success', 'items': [1, 2, 3]}
+	seen = []
+	orig_send = platform.send
+
+	def _send(**kw):
+		seen.append(kw.get('payload'))
+		return orig_send(**kw)
+
+	platform.send = _send
+	spec = {'name': 'filtered', 'steps': [
+		{'name': 'check', 'capability': 'check', 'params': {}},
+		{'name': 'each', 'capability': 'send', 'for_each': '{steps.check.items}',
+		 'when': '{input.item} > 1', 'params': {'payload': '{input.item}'}},
+	]}
+	result = _cond_runner(platform).run(spec, {})
+	assert seen == ['2', '3']
+	assert result['steps']['each']['results'][0]['skipped'] is True
+	assert result['steps']['each']['count'] == 3
+
+
+def test_spec_environment_recorded_on_run_payload():
+	platform = _CondPlatform()
+	spec = {'name': 'envrun', 'environment': 'staging', 'steps': [
+		{'name': 'check', 'capability': 'check', 'params': {}},
+	]}
+	result = _cond_runner(platform).run(spec, {})
+	assert result['environment'] == 'staging'
+
+
 def test_pipeline_planner_registered_in_facade():
 	from thuon import _REGISTRY
 

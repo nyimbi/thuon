@@ -40,9 +40,13 @@ def _default_db_path() -> Path:
 	override = os.environ.get('THUON_APPROVALS_DB', '')
 	if override:
 		return Path(override)
+	import re as _re
+
 	from core.chat_store import data_dir
 
-	return data_dir() / 'approvals.db'
+	env_name = _re.sub(r'[^A-Za-z0-9_-]', '', str(os.environ.get('THUON_ENV') or '').strip())
+	fname = f'approvals.{env_name}.db' if env_name and env_name != 'default' else 'approvals.db'
+	return data_dir() / fname
 
 
 class ApprovalStore:
