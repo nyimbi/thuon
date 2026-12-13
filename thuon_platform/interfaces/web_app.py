@@ -2171,6 +2171,9 @@ def create_app() -> Flask:
 		or settings.get_setting('flask.auth_token', '')
 		or ''
 	)
+	# Scoped token for the clip endpoint only (browser extension / hotkey
+	# capture should hold this, not the full API token).
+	_clip_token = str(os.environ.get('THUON_CLIP_TOKEN') or '').strip()
 	# Thuon is personal/single-user: one shared token (or passkey/SSO
 	# session, which stores that same token) is the whole auth model.
 	# There is intentionally no multi-user RBAC.
@@ -2193,6 +2196,8 @@ def create_app() -> Flask:
 			or str(session.get('thuon_token') or '')
 		)
 		if supplied and hmac.compare_digest(supplied, _auth_token):
+			return None
+		if _clip_token and request.path == '/api/clip' and supplied and hmac.compare_digest(supplied, _clip_token):
 			return None
 		if request.method == 'GET' and request.accept_mimetypes.accept_html and not request.path.startswith('/api/'):
 			_kwargs = {'next': request.path}
@@ -5048,7 +5053,6 @@ def create_app() -> Flask:
 		import hmac as _hmac
 
 		from core import telegram as _tg
-		from core.approvals import get_approval_store
 
 		def _d(value):
 			return value if isinstance(value, dict) else {}
@@ -5062,34 +5066,9 @@ def create_app() -> Flask:
 		cq = _d(update.get('callback_query'))
 		if not cq.get('data'):
 			return jsonify({'ok': True, 'ignored': True})
-		parts = str(cq.get('data') or '').split(':')
-		if len(parts) != 3 or parts[0] != 'appr' or parts[2] not in ('approve', 'reject'):
-			return jsonify({'ok': True, 'ignored': True})
-		message = _d(cq.get('message'))
-		chat = _d(message.get('chat'))
-		chat_id = str(chat.get('id') or '')
-		user_id = str(_d(cq.get('from')).get('id') or '')
-		allowed_chat = str(os.environ.get('THUON_TELEGRAM_CHAT_ID') or '').strip()
-		if allowed_chat and chat_id != allowed_chat:
-			return jsonify({'ok': False, 'error': 'chat not allow-listed'}), 403
-		allowed_user = str(os.environ.get('THUON_TELEGRAM_USER_ID') or '').strip()
-		if allowed_user and user_id != allowed_user:
-			return jsonify({'ok': False, 'error': 'user not allow-listed'}), 403
-		store = get_approval_store()
-		row = store.get(parts[1])
-		if row is None:
-			return jsonify({'ok': True, 'ignored': True, 'error': 'unknown approval'})
-		expected_approver = str(os.environ.get('THUON_TELEGRAM_APPROVER') or '').strip()
-		if expected_approver and row.get('approver') and str(row.get('approver')) != expected_approver:
-			return jsonify({'ok': False, 'error': 'not the intended approver'}), 403
-		approve = parts[2] == 'approve'
-		decided = store.decide(parts[1], approve)
-		_tg.answer_callback(str(cq.get('id') or ''), 'Approved ✓' if approve else 'Rejected')
-		if decided and message.get('message_id'):
-			orig = str(message.get('text') or '')
-			_tg.edit_message(chat_id or allowed_chat, message.get('message_id'),
-			                 orig + ('\n\n✅ Approved' if approve else '\n\n❌ Rejected'))
-		return jsonify({'ok': True, 'decided': decided, 'approval_id': parts[1]})
+		# Decision logic shared with getUpdates polling (core.telegram).
+		status, payload = _tg.decide_callback(cq)
+		return jsonify(payload), status
 
 	@app.route('/api/clip', methods=['POST'])
 	def clip_ingest():
@@ -6571,6 +6550,15 @@ def create_app() -> Flask:
 			return jsonify({'error': str(exc)}), 500
 
 		return jsonify({'run_id': run_id, 'result': result if isinstance(result, dict) else {'output': str(result)}})
+
+	# Opt-in Telegram getUpdates polling (THUON_TELEGRAM_POLLING=1):
+	# outbound-only approval decisions, no public webhook needed.
+	try:
+		from core.telegram import start_polling as _start_tg_polling
+
+		_start_tg_polling()
+	except Exception:
+		pass
 
 	return app
 

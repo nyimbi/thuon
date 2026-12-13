@@ -8,8 +8,10 @@ Modes:
                     osascript dialog asks for text (macOS), then POSTs.
                     Requires `uv add pynput` for listen mode.
 
-Env: THUON_BASE_URL (default http://127.0.0.1:5111), THUON_AUTH_TOKEN
-(sent as X-API-Token when set).
+Env: THUON_BASE_URL (default http://127.0.0.1:5111), THUON_CLIP_TOKEN
+(scoped clip-only token, preferred) or THUON_AUTH_TOKEN — sent as
+X-API-Token when set. Prefer the clip token: it cannot call anything
+except POST /api/clip.
 """
 
 import argparse
@@ -25,7 +27,7 @@ import urllib.request
 def post_clip(text: str, title: str = 'Quick capture', url: str = '') -> dict:
     base = str(os.environ.get('THUON_BASE_URL') or 'http://127.0.0.1:5111').rstrip('/')
     headers = {'Content-Type': 'application/json'}
-    token = str(os.environ.get('THUON_AUTH_TOKEN') or '')
+    token = str(os.environ.get('THUON_CLIP_TOKEN') or os.environ.get('THUON_AUTH_TOKEN') or '')
     if token:
         headers['X-API-Token'] = token
     req = urllib.request.Request(

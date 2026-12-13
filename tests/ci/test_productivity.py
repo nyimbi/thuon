@@ -640,6 +640,101 @@ class TestP2RegressionFixes:
 		assert 'Kenyan' in out['visa_note']
 		assert any('Kenyan' in u for u in seen['urls'])
 
+	def test_clip_token_is_scoped(self, monkeypatch, tmp_path):
+		monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
+		monkeypatch.setenv('THUON_DATA_DIR', str(tmp_path))
+		monkeypatch.setenv('THUON_AUTH_TOKEN', 'full-token')
+		monkeypatch.setenv('THUON_CLIP_TOKEN', 'clip-token')
+		from core.company_profile import reset_company_profile
+
+		reset_company_profile()
+		from tests.ci.test_core_nodes import _create_test_app
+
+		client = _create_test_app().test_client()
+		payload = {'url': 'https://e.com', 'title': 'Scoped', 'text': f'scoped clip body {time.time_ns()}'}
+		assert client.post('/api/clip', json=payload).status_code == 401
+		assert client.post('/api/clip', json=payload, headers={'X-API-Token': 'clip-token'}).status_code == 200
+		assert client.post('/api/clip', json=payload, headers={'X-API-Token': 'full-token'}).status_code == 200
+		# The clip token must not work anywhere else.
+		assert client.get('/api/approvals', headers={'X-API-Token': 'clip-token'}).status_code == 401
+		reset_company_profile()
+
+	def test_travel_legs_run_concurrently(self, monkeypatch, tmp_path):
+		import threading as _threading
+		import time as _time
+
+		monkeypatch.setenv('THUON_DATA_DIR', str(tmp_path))
+		from tests.ci.test_productivity import TestTravelBriefGather
+
+		state = {'in_flight': 0, 'max_in_flight': 0}
+		lock = _threading.Lock()
+
+		TestTravelBriefGather()._fake_checked(monkeypatch)
+		import capabilities.core_nodes as _cn
+
+		inner = _cn._checked_request
+
+		def tracking(method, url, headers, data, timeout, allow_private=False):
+			with lock:
+				state['in_flight'] += 1
+				state['max_in_flight'] = max(state['max_in_flight'], state['in_flight'])
+			try:
+				_time.sleep(0.25)
+				return inner(method, url, headers, data, timeout, allow_private)
+			finally:
+				with lock:
+					state['in_flight'] -= 1
+
+		monkeypatch.setattr('capabilities.core_nodes._checked_request', tracking)
+		from capabilities.productivity import TravelBriefCap
+
+		out = TravelBriefCap().brief(place='London', days=1, passport='GBR')
+		assert out['status'] == 'success'
+		assert state['max_in_flight'] >= 2
+
+	def test_telegram_polling_decides_and_gates(self, tmp_path, monkeypatch):
+		monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
+		monkeypatch.setenv('THUON_TELEGRAM_BOT_TOKEN', 'T')
+		monkeypatch.setenv('THUON_TELEGRAM_CHAT_ID', '123')
+		monkeypatch.delenv('THUON_TELEGRAM_POLLING', raising=False)
+		import core.telegram as tg
+
+		assert tg.polling_wanted() is False  # opt-in env not set
+		monkeypatch.setenv('THUON_TELEGRAM_POLLING', '1')
+		assert tg.polling_wanted() is True
+		monkeypatch.delenv('THUON_TELEGRAM_CHAT_ID', raising=False)
+		monkeypatch.delenv('THUON_TELEGRAM_USER_ID', raising=False)
+		assert tg.polling_wanted() is False  # no allow-list: never starts
+		monkeypatch.setenv('THUON_TELEGRAM_CHAT_ID', '123')
+
+		from core.approvals import get_approval_store
+
+		approval = get_approval_store().create('Poll decide?', timeout_s=600)
+		calls = []
+
+		class _Resp:
+			def __init__(self, payload):
+				self._payload = payload
+				self.status_code = 200
+
+			def json(self):
+				return self._payload
+
+		def fake_post(url, json=None, timeout=None):
+			calls.append(url)
+			if url.endswith('/getUpdates'):
+				return _Resp({'ok': True, 'result': [{'update_id': 41, 'callback_query': {
+					'id': 'cb9', 'data': f'appr:{approval.id}:approve', 'from': {'id': 123},
+					'message': {'message_id': 3, 'chat': {'id': 123}, 'text': 'Approval needed'}}}]})
+			return _Resp({'ok': True, 'result': True})
+
+		monkeypatch.setattr('core.telegram.requests.post', fake_post)
+		offset, results = tg.poll_once(offset=0, timeout_s=1)
+		assert offset == 42
+		assert results and results[0]['decided'] is True
+		assert get_approval_store().get(approval.id)['status'] == 'approved'
+		assert any(u.endswith('/answerCallbackQuery') for u in calls)
+
 	def test_builder_dispatches_nondefault_method(self, monkeypatch, tmp_path):
 		monkeypatch.setenv('THUON_DATA_DIR', str(tmp_path))
 		monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
