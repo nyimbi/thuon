@@ -1,0 +1,17 @@
+topics:
+  - connectors-and-codex-capture
+legacy:
+  - topic: agent-terminal-management
+  - topic: anthropic-skills-thuon-integration
+  - topic: customer-relationship-manager
+  - topic: data-integrator
+  - topic: deep-research-engines
+  - topic: financial-accountant
+  - topic: human-resource-manager
+  - topic: long-document-generation
+  - topic: markdown-skills
+  - topic: project-task-manager
+  - topic: research-qwen35-ollama-document-engine
+  - topic: research_agent_memory_business_capabilities
+  - topic: research_world_class_deep_research
+  - topic: workflow-automator

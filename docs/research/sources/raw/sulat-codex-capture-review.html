@@ -1,0 +1,798 @@
+<!doctype html>
+<html lang="en-NZ">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="preload" href="https://news.sulat.com/wp-content/themes/sulat-newsroom/assets/fonts/SpaceGrotesk.ttf" as="font" type="font/ttf" crossorigin>
+<script>try{var t=localStorage.getItem('sulat-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}(function(r,m){m.name='twitter:widgets:theme';m.content=(r.dataset.theme?r.dataset.theme==='dark':matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light';document.head.appendChild(m);})(document.documentElement,document.createElement('meta'));</script>
+<title>OpenAI’s Capture plugin for Codex, tested - Sulat AI &amp; Tech News</title>
+
+<!-- The SEO Framework by Sybre Waaijer -->
+<meta name="robots" content="max-snippet:-1,max-image-preview:large,max-video-preview:-1">
+<link rel="canonical" href="https://news.sulat.com/2026/12/08/codex-capture/">
+<meta name="description" content="Capture lets Codex record your app, edit the footage and prepare a demo for reviewers. I ran five real jobs, from a bug repro to a changelog clip.">
+<meta property="og:type" content="article">
+<meta property="og:locale" content="en_GB">
+<meta property="og:site_name" content="Sulat AI &amp; Tech News">
+<meta property="og:title" content="OpenAI’s Capture plugin for Codex, tested">
+<meta property="og:description" content="Capture lets Codex record your app, edit the footage and prepare a demo for reviewers. I ran five real jobs, from a bug repro to a changelog clip.">
+<meta property="og:url" content="https://news.sulat.com/2026/12/08/codex-capture/">
+<meta property="og:image" content="https://news.sulat.com/wp-content/uploads/2026/12/hero-codex-capture-plugin-3d-clapperboard-scaled.jpg">
+<meta property="og:image:width" content="2560">
+<meta property="og:image:height" content="1446">
+<meta property="og:image:alt" content="OpenAI logo as a 3D clapperboard for the Codex Capture plugin that records and edits app demos">
+<meta property="article:published_time" content="2026-12-07T22:00:00+00:00">
+<meta property="article:modified_time" content="2026-12-07T23:16:01+00:00">
+<meta property="article:publisher" content="https://www.facebook.com/sulatdotcom">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="OpenAI’s Capture plugin for Codex, tested">
+<meta name="twitter:description" content="Capture lets Codex record your app, edit the footage and prepare a demo for reviewers. I ran five real jobs, from a bug repro to a changelog clip.">
+<meta name="twitter:image" content="https://news.sulat.com/wp-content/uploads/2026/12/hero-codex-capture-plugin-3d-clapperboard-scaled.jpg">
+<meta name="twitter:image:alt" content="OpenAI logo as a 3D clapperboard for the Codex Capture plugin that records and edits app demos">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://news.sulat.com/#/schema/WebSite","url":"https://news.sulat.com/","name":"Sulat AI & Tech News","alternateName":"Sulat News","description":"Original reporting and concise reads on AI, agents, software, security, systems and technology.","inLanguage":"en-NZ","potentialAction":{"@type":"SearchAction","target":{"@type":"EntryPoint","urlTemplate":"https://news.sulat.com/search/{search_term_string}/"},"query-input":"required name=search_term_string"},"publisher":{"@type":"Organization","@id":"https://news.sulat.com/#/schema/Organization","name":"Sulat News","url":"https://news.sulat.com/","sameAs":"https://www.facebook.com/sulatdotcom","logo":"https://news.sulat.com/wp-content/themes/sulat-newsroom/assets/sulat-logo.png"}},{"@type":"WebPage","@id":"https://news.sulat.com/2026/12/08/codex-capture/","url":"https://news.sulat.com/2026/12/08/codex-capture/","name":"OpenAI’s Capture plugin for Codex, tested - Sulat AI & Tech News","description":"Capture lets Codex record your app, edit the footage and prepare a demo for reviewers. I ran five real jobs, from a bug repro to a changelog clip.","inLanguage":"en-NZ","isPartOf":{"@id":"https://news.sulat.com/#/schema/WebSite"},"breadcrumb":{"@type":"BreadcrumbList","@id":"https://news.sulat.com/#/schema/BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"item":"https://news.sulat.com/","name":"Sulat AI & Tech News"},{"@type":"ListItem","position":2,"item":"https://news.sulat.com/category/agents/","name":"Agents"},{"@type":"ListItem","position":3,"item":"https://news.sulat.com/category/agents/agent-engineering/","name":"Agent Engineering"},{"@type":"ListItem","position":4,"name":"OpenAI’s Capture plugin for Codex"}]},"potentialAction":{"@type":"ReadAction","target":"https://news.sulat.com/2026/12/08/codex-capture/"},"datePublished":"2026-12-07T22:00:00+00:00","dateModified":"2026-12-07T23:16:01+00:00","author":{"@type":"Person","@id":"https://news.sulat.com/#/schema/Person/5ddcd47be7d325a54d23358ccec46a4e","name":"JP Caparas","description":"JP Caparas is an Auckland-based technology journalist and software engineer who founded Sulat News. He tests AI models and reports on the companies behind them."}}]}</script>
+<!-- / The SEO Framework by Sybre Waaijer | 3.96ms meta | 0.09ms boot -->
+
+<link rel="alternate" type="application/rss+xml" title="Sulat AI &amp; Tech News &raquo; Feed" href="https://news.sulat.com/feed/" />
+<link rel="alternate" type="application/rss+xml" title="Sulat AI &amp; Tech News &raquo; Comments Feed" href="https://news.sulat.com/comments/feed/" />
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"NewsArticle","headline":"OpenAI\u2019s Capture plugin for Codex","description":"Capture lets Codex record your app, edit the footage and prepare a demo for pull request reviewers. I gave it five real jobs, from a bug repro to a changelog clip, and recorded each.","datePublished":"2026-12-08T11:00:00+13:00","dateModified":"2026-12-08T12:16:01+13:00","mainEntityOfPage":"https://news.sulat.com/2026/12/08/codex-capture/","author":{"@type":"Person","@id":"https://news.sulat.com/author/jpcaparas/#person","name":"JP Caparas","url":"https://news.sulat.com/author/jpcaparas/"},"publisher":{"@type":"NewsMediaOrganization","name":"Sulat AI \u0026 Tech News","url":"https://news.sulat.com/","logo":{"@type":"ImageObject","url":"https://news.sulat.com/wp-content/themes/sulat-newsroom/assets/sulat-logo.png"}},"isAccessibleForFree":true,"articleSection":"Agent Engineering","keywords":["Capture","Codex","Codex plugins","OpenAI"],"image":["https://news.sulat.com/sulat-og/17348.png/?v=1796685361","https://news.sulat.com/wp-content/uploads/2026/12/hero-codex-capture-plugin-3d-clapperboard-1800x1125.jpg","https://news.sulat.com/wp-content/uploads/2026/12/hero-codex-capture-plugin-3d-clapperboard-1800x720.jpg","https://news.sulat.com/wp-content/uploads/2026/12/hero-codex-capture-plugin-3d-clapperboard-960x600.jpg","https://news.sulat.com/wp-content/uploads/2026/12/hero-codex-capture-plugin-3d-clapperboard-1600x900.jpg","https://news.sulat.com/wp-content/uploads/2026/12/hero-codex-capture-plugin-3d-clapperboard-1200x825.jpg","https://news.sulat.com/wp-content/uploads/2026/12/hero-codex-capture-plugin-3d-clapperboard-900x1125.jpg","https://news.sulat.com/wp-content/uploads/2026/12/hero-codex-capture-plugin-3d-clapperboard-1200x1200.jpg","https://news.sulat.com/wp-content/uploads/2026/12/hero-codex-capture-plugin-3d-clapperboard-800x600.jpg"],"isBasedOn":"https://developers.openai.com/codex/plugins"}</script>
+<link rel="alternate" type="application/rss+xml" title="Sulat AI &amp; Tech News &raquo; OpenAI&#8217;s Capture plugin for Codex Comments Feed" href="https://news.sulat.com/2026/12/08/codex-capture/feed/" />
+<link rel="alternate" title="oEmbed (JSON)" type="application/json+oembed" href="https://news.sulat.com/wp-json/oembed/1.0/embed?url=https%3A%2F%2Fnews.sulat.com%2F2026%2F12%2F08%2Fcodex-capture%2F" />
+<link rel="alternate" title="oEmbed (XML)" type="text/xml+oembed" href="https://news.sulat.com/wp-json/oembed/1.0/embed?url=https%3A%2F%2Fnews.sulat.com%2F2026%2F12%2F08%2Fcodex-capture%2F&#038;format=xml" />
+<style id="wp-img-auto-sizes-contain-inline-css">
+img:is([sizes=auto i],[sizes^="auto," i]){contain-intrinsic-size:3000px 1500px}
+/*# sourceURL=wp-img-auto-sizes-contain-inline-css */
+</style>
+<style id="wp-emoji-styles-inline-css">
+
+	img.wp-smiley, img.emoji {
+		display: inline !important;
+		border: none !important;
+		box-shadow: none !important;
+		height: 1em !important;
+		width: 1em !important;
+		margin: 0 0.07em !important;
+		vertical-align: -0.1em !important;
+		background: none !important;
+		padding: 0 !important;
+	}
+/*# sourceURL=wp-emoji-styles-inline-css */
+</style>
+<style id="wp-block-library-inline-css">
+:root{--wp-block-synced-color:#7a00df;--wp-block-synced-color--rgb:122,0,223;--wp-bound-block-color:var(--wp-block-synced-color);--wp-editor-canvas-background:#ddd;--wp-admin-theme-color:#3858e9;--wp-admin-theme-color--rgb:56,88,233;--wp-admin-theme-color-darker-10:#2145e6;--wp-admin-theme-color-darker-10--rgb:33.0384615385,68.7307692308,230.4615384615;--wp-admin-theme-color-darker-20:#183ad6;--wp-admin-theme-color-darker-20--rgb:23.6923076923,58.1538461538,214.3076923077;--wp-admin-border-width-focus:2px}@media (min-resolution:192dpi){:root{--wp-admin-border-width-focus:1.5px}}body.admin-color-fresh{--wp-admin-theme-color:#007cba;--wp-admin-theme-color--rgb:0,124,186;--wp-admin-theme-color-darker-10:#006ba1;--wp-admin-theme-color-darker-10--rgb:0,107,160.5;--wp-admin-theme-color-darker-20:#005a87;--wp-admin-theme-color-darker-20--rgb:0,90,135;--wp-admin-border-width-focus:2px}@media (min-resolution:192dpi){body.admin-color-fresh{--wp-admin-border-width-focus:1.5px}}.wp-element-button{cursor:pointer}:root .has-very-light-gray-background-color{background-color:#eee}:root .has-very-dark-gray-background-color{background-color:#313131}:root .has-very-light-gray-color{color:#eee}:root .has-very-dark-gray-color{color:#313131}:root .has-vivid-green-cyan-to-vivid-cyan-blue-gradient-background{background:linear-gradient(135deg,#00d084,#0693e3)}:root .has-purple-crush-gradient-background{background:linear-gradient(135deg,#34e2e4,#4721fb 50%,#ab1dfe)}:root .has-hazy-dawn-gradient-background{background:linear-gradient(135deg,#faaca8,#dad0ec)}:root .has-subdued-olive-gradient-background{background:linear-gradient(135deg,#fafae1,#67a671)}:root .has-atomic-cream-gradient-background{background:linear-gradient(135deg,#fdd79a,#004a59)}:root .has-nightshade-gradient-background{background:linear-gradient(135deg,#330968,#31cdcf)}:root .has-midnight-gradient-background{background:linear-gradient(135deg,#020381,#2874fc)}:root{--wp--preset--font-size--normal:16px;--wp--preset--font-size--huge:42px}.has-regular-font-size{font-size:1em}.has-larger-font-size{font-size:2.625em}.has-normal-font-size{font-size:var(--wp--preset--font-size--normal)}.has-huge-font-size{font-size:var(--wp--preset--font-size--huge)}:root .has-text-align-center{text-align:center}:root .has-text-align-left{text-align:left}:root .has-text-align-right{text-align:right}:root .has-inline-color,:root .has-link-color a,:root .has-text-color{-webkit-text-fill-color:currentColor}.has-fit-text{white-space:nowrap!important}#end-resizable-editor-section{display:none}.aligncenter{clear:both}.items-justified-left{justify-content:flex-start}.items-justified-center{justify-content:center}.items-justified-right{justify-content:flex-end}.items-justified-space-between{justify-content:space-between}.screen-reader-text{border:0;clip-path:inset(50%);height:1px;margin:-1px;overflow:hidden;overflow-wrap:normal!important;padding:0;position:absolute;width:1px;word-break:normal!important}.screen-reader-text:focus{background-color:#ddd;clip-path:none;color:#444;display:block;font-size:1em;height:auto;left:5px;line-height:normal;padding:15px 23px 14px;text-decoration:none;top:5px;width:auto;z-index:100000}html :where(.has-border-color){border-style:solid}html :where([style^=border-color],[style*=";border-color"],[style*="; border-color"]){border-style:solid}html :where([style^=border-top-color],[style*=";border-top-color"],[style*="; border-top-color"]){border-top-style:solid}html :where([style^=border-right-color],[style*=";border-right-color"],[style*="; border-right-color"]){border-right-style:solid}html :where([style^=border-bottom-color],[style*=";border-bottom-color"],[style*="; border-bottom-color"]){border-bottom-style:solid}html :where([style^=border-left-color],[style*=";border-left-color"],[style*="; border-left-color"]){border-left-style:solid}html :where([style^=border-width],[style*=";border-width"],[style*="; border-width"]){border-style:solid}html :where([style^=border-top-width],[style*=";border-top-width"],[style*="; border-top-width"]){border-top-style:solid}html :where([style^=border-right-width],[style*=";border-right-width"],[style*="; border-right-width"]){border-right-style:solid}html :where([style^=border-bottom-width],[style*=";border-bottom-width"],[style*="; border-bottom-width"]){border-bottom-style:solid}html :where([style^=border-left-width],[style*=";border-left-width"],[style*="; border-left-width"]){border-left-style:solid}html :where(img[class*=wp-image-]){height:auto;max-width:100%}:where(figure){margin:0 0 1em}html :where(.is-position-sticky){--wp-admin--admin-bar--position-offset:var(--wp-admin--admin-bar--height,0px)}@media screen and (max-width:600px){html :where(.is-position-sticky){--wp-admin--admin-bar--position-offset:0px}}@supports (not (-webkit-backdrop-filter:blur(1px))) and (not (-moz-appearance:none)){mtd[columnalign=right]{text-align:-webkit-right}mtd[columnalign=left]{text-align:-webkit-left}menclose[notation~=top]{border-top:.065em solid;padding-top:.1em}menclose[notation~=bottom]{border-bottom:.065em solid;padding-bottom:.1em}}
+
+/*# sourceURL=/wp-includes/css/dist/block-library/common.min.css */
+</style>
+<style id="wp-block-heading-inline-css">
+h1:where(.wp-block-heading).has-background,h2:where(.wp-block-heading).has-background,h3:where(.wp-block-heading).has-background,h4:where(.wp-block-heading).has-background,h5:where(.wp-block-heading).has-background,h6:where(.wp-block-heading).has-background{padding:var(--wp--style--block-background-padding,1.25em 2.375em)}h1.has-text-align-left[style*=writing-mode]:where([style*=vertical-lr]),h1.has-text-align-right[style*=writing-mode]:where([style*=vertical-rl]),h2.has-text-align-left[style*=writing-mode]:where([style*=vertical-lr]),h2.has-text-align-right[style*=writing-mode]:where([style*=vertical-rl]),h3.has-text-align-left[style*=writing-mode]:where([style*=vertical-lr]),h3.has-text-align-right[style*=writing-mode]:where([style*=vertical-rl]),h4.has-text-align-left[style*=writing-mode]:where([style*=vertical-lr]),h4.has-text-align-right[style*=writing-mode]:where([style*=vertical-rl]),h5.has-text-align-left[style*=writing-mode]:where([style*=vertical-lr]),h5.has-text-align-right[style*=writing-mode]:where([style*=vertical-rl]),h6.has-text-align-left[style*=writing-mode]:where([style*=vertical-lr]),h6.has-text-align-right[style*=writing-mode]:where([style*=vertical-rl]){rotate:180deg}
+/*# sourceURL=https://news.sulat.com/wp-includes/blocks/heading/style.min.css */
+</style>
+<style id="wp-block-image-inline-css">
+.wp-block-image>a,.wp-block-image>figure>a{color:inherit;display:inline-block}.wp-block-image img{box-sizing:border-box;height:auto;max-width:100%;vertical-align:bottom}@media not (prefers-reduced-motion){.wp-block-image img.hide{visibility:hidden}.wp-block-image img.show{animation:show-content-image .4s}}.wp-block-image[style*=border-radius] img,.wp-block-image[style*=border-radius]>a{border-radius:inherit}.wp-block-image.has-custom-border img{box-sizing:border-box}.wp-block-image.aligncenter{text-align:center}.wp-block-image.alignfull>a,.wp-block-image.alignwide>a{width:100%}.wp-block-image.alignfull img,.wp-block-image.alignwide img{height:auto;width:100%}.wp-block-image .aligncenter,.wp-block-image .alignleft,.wp-block-image .alignright,.wp-block-image.aligncenter,.wp-block-image.alignleft,.wp-block-image.alignright{display:table}.wp-block-image .aligncenter>figcaption,.wp-block-image .alignleft>figcaption,.wp-block-image .alignright>figcaption,.wp-block-image.aligncenter>figcaption,.wp-block-image.alignleft>figcaption,.wp-block-image.alignright>figcaption{caption-side:bottom;display:table-caption}.wp-block-image .alignleft{float:left;margin:.5em 1em .5em 0}.wp-block-image .alignright{float:right;margin:.5em 0 .5em 1em}.wp-block-image .aligncenter{margin-left:auto;margin-right:auto}.wp-block-image :where(figcaption){margin-bottom:1em;margin-top:.5em}.wp-block-image.is-style-circle-mask img{border-radius:9999px}@supports (mask-image:none) or (-webkit-mask-image:none){.wp-block-image.is-style-circle-mask img{border-radius:0;mask-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='50'/%3E%3C/svg%3E");mask-mode:alpha;mask-position:center;mask-repeat:no-repeat;mask-size:contain}}:root :where(.wp-block-image.is-style-rounded img,.wp-block-image .is-style-rounded img){border-radius:9999px}.wp-block-image figure{margin:0}.wp-lightbox-container{display:flex;flex-direction:column;position:relative}.wp-lightbox-container img{cursor:zoom-in}.wp-lightbox-container:has(img:hover) button{opacity:1}.wp-lightbox-container button{align-items:center;backdrop-filter:blur(16px) saturate(180%);background-color:rgba(90,90,90,.25);border:none;border-radius:4px;cursor:zoom-in;display:flex;height:20px;justify-content:center;opacity:0;padding:0;position:absolute;right:16px;text-align:center;top:16px;width:20px;z-index:100}@media not (prefers-reduced-motion){.wp-lightbox-container button{transition:opacity .2s ease}}.wp-lightbox-container button:focus-visible{outline:3px auto rgba(90,90,90,.25);outline:3px auto -webkit-focus-ring-color;outline-offset:3px}.wp-lightbox-container button:hover{cursor:pointer;opacity:1}.wp-lightbox-container button:focus{opacity:1}.wp-lightbox-container button:focus,.wp-lightbox-container button:hover,.wp-lightbox-container button:not(:hover):not(:active):not(.has-background){background-color:rgba(90,90,90,.25);border:none}.wp-lightbox-overlay{box-sizing:border-box;cursor:zoom-out;height:100vh;left:0;overflow:hidden;position:fixed;top:0;visibility:hidden;width:100%;z-index:100000}.wp-lightbox-overlay .wp-lightbox-close-button{align-items:center;cursor:pointer;display:flex;font-family:inherit;gap:8px;justify-content:center;line-height:1;min-height:40px;min-width:40px;padding:0 4px;position:absolute;right:calc(env(safe-area-inset-right) + 16px);top:calc(env(safe-area-inset-top) + 16px);z-index:5000000}.wp-lightbox-overlay .wp-lightbox-close-button:focus,.wp-lightbox-overlay .wp-lightbox-close-button:hover,.wp-lightbox-overlay .wp-lightbox-close-button:not(:hover):not(:active):not(.has-background){background:none;border:none}.wp-lightbox-overlay .wp-lightbox-close-button:has(.wp-lightbox-close-text:not([hidden])) .wp-lightbox-close-icon svg{height:1em;width:1em}.wp-lightbox-overlay .wp-lightbox-close-icon svg{display:block}.wp-lightbox-overlay .wp-lightbox-navigation-button-next,.wp-lightbox-overlay .wp-lightbox-navigation-button-prev{align-items:center;bottom:16px;cursor:pointer;display:flex;font-family:inherit;gap:4px;justify-content:center;line-height:1;min-height:40px;min-width:40px;padding:0 8px;position:absolute;z-index:2000002}.wp-lightbox-overlay .wp-lightbox-navigation-button-next[hidden],.wp-lightbox-overlay .wp-lightbox-navigation-button-prev[hidden]{display:none}@media (min-width:960px){.wp-lightbox-overlay .wp-lightbox-navigation-button-next,.wp-lightbox-overlay .wp-lightbox-navigation-button-prev{bottom:50%;transform:translateY(-50%)}}.wp-lightbox-overlay .wp-lightbox-navigation-button-next:focus,.wp-lightbox-overlay .wp-lightbox-navigation-button-next:hover,.wp-lightbox-overlay .wp-lightbox-navigation-button-next:not(:hover):not(:active):not(.has-background),.wp-lightbox-overlay .wp-lightbox-navigation-button-prev:focus,.wp-lightbox-overlay .wp-lightbox-navigation-button-prev:hover,.wp-lightbox-overlay .wp-lightbox-navigation-button-prev:not(:hover):not(:active):not(.has-background){background:none;border:none;padding:0 8px}.wp-lightbox-overlay .wp-lightbox-navigation-button-next:has(.wp-lightbox-navigation-text:not([hidden])) .wp-lightbox-navigation-icon svg,.wp-lightbox-overlay .wp-lightbox-navigation-button-prev:has(.wp-lightbox-navigation-text:not([hidden])) .wp-lightbox-navigation-icon svg{display:block;height:1.5em;width:1.5em}.wp-lightbox-overlay .wp-lightbox-navigation-button-prev{left:calc(env(safe-area-inset-left) + 16px)}.wp-lightbox-overlay .wp-lightbox-navigation-button-next{right:calc(env(safe-area-inset-right) + 16px)}.wp-lightbox-overlay .wp-lightbox-navigation-icon svg{vertical-align:middle}.wp-lightbox-overlay .lightbox-image-container{cursor:default;height:var(--wp--lightbox-container-height);left:50%;overflow:hidden;position:absolute;top:50%;transform:translate(calc(-50% + var(--wp--lightbox-drag-offset, 0px)),-50%);transform-origin:top left;width:var(--wp--lightbox-container-width);z-index:2000001}.wp-lightbox-overlay .wp-block-image{align-items:center;box-sizing:border-box;display:flex;height:100%;justify-content:center;margin:0;position:relative;transform-origin:0 0;width:100%;z-index:3000000}.wp-lightbox-overlay .wp-block-image img{height:var(--wp--lightbox-image-height);min-height:var(--wp--lightbox-image-height);min-width:var(--wp--lightbox-image-width);width:var(--wp--lightbox-image-width)}.wp-lightbox-overlay .wp-block-image figcaption{display:none}.wp-lightbox-overlay .lightbox-thumbnail-container{--wp--lightbox-image-width:var(--wp--lightbox-thumbnail-width);--wp--lightbox-image-height:var(--wp--lightbox-thumbnail-height)}.wp-lightbox-overlay button{background:none;border:none}.wp-lightbox-overlay .scrim{background-color:#fff;height:100%;opacity:.9;position:absolute;width:100%;z-index:2000000}.wp-lightbox-overlay.active{visibility:visible}@media not (prefers-reduced-motion){.wp-lightbox-overlay.active{animation:turn-on-visibility .25s both}.wp-lightbox-overlay.active img{animation:turn-on-visibility .35s both}.wp-lightbox-overlay.show-closing-animation:not(.active){animation:turn-off-visibility .35s both}.wp-lightbox-overlay.show-closing-animation:not(.active) img{animation:turn-off-visibility .25s both}.wp-lightbox-overlay.zoom.active{animation:none;opacity:1;visibility:visible}.wp-lightbox-overlay.zoom.active .lightbox-image-container{animation:lightbox-zoom-in .4s}.wp-lightbox-overlay.zoom.active .lightbox-image-container img{animation:none}.wp-lightbox-overlay.zoom.active .scrim{animation:turn-on-visibility .4s forwards}.wp-lightbox-overlay.zoom.show-closing-animation:not(.active){animation:none}.wp-lightbox-overlay.zoom.show-closing-animation:not(.active) .lightbox-image-container{animation:lightbox-zoom-out .4s}.wp-lightbox-overlay.zoom.show-closing-animation:not(.active) .lightbox-image-container img{animation:none}.wp-lightbox-overlay.zoom.show-closing-animation:not(.active) .scrim{animation:turn-off-visibility .4s forwards}}@keyframes show-content-image{0%{visibility:hidden}99%{visibility:hidden}to{visibility:visible}}@keyframes turn-on-visibility{0%{opacity:0}to{opacity:1}}@keyframes turn-off-visibility{0%{opacity:1;visibility:visible}99%{opacity:0;visibility:visible}to{opacity:0;visibility:hidden}}@keyframes lightbox-zoom-in{0%{clip-path:var(--wp--lightbox-initial-clip);transform:translate(calc((-100vw + var(--wp--lightbox-scrollbar-width))/2 + var(--wp--lightbox-initial-left-position)),calc(-50vh + var(--wp--lightbox-initial-top-position))) scale(var(--wp--lightbox-scale))}to{clip-path:inset(0);transform:translate(-50%,-50%) scale(1)}}@keyframes lightbox-zoom-out{0%{clip-path:inset(0);transform:translate(-50%,-50%) scale(1);visibility:visible}99%{visibility:visible}to{clip-path:var(--wp--lightbox-initial-clip);transform:translate(calc((-100vw + var(--wp--lightbox-scrollbar-width))/2 + var(--wp--lightbox-initial-left-position)),calc(-50vh + var(--wp--lightbox-initial-top-position))) scale(var(--wp--lightbox-scale));visibility:hidden}}
+/*# sourceURL=https://news.sulat.com/wp-includes/blocks/image/style.min.css */
+</style>
+<style id="wp-block-list-inline-css">
+ol,ul{box-sizing:border-box}:root :where(.wp-block-list.has-background){padding:var(--wp--style--block-background-padding,1.25em 2.375em)}
+/*# sourceURL=https://news.sulat.com/wp-includes/blocks/list/style.min.css */
+</style>
+<style id="wp-block-paragraph-inline-css">
+.is-small-text{font-size:.875em}.is-regular-text{font-size:1em}.is-large-text{font-size:2.25em}.is-larger-text{font-size:3em}.has-drop-cap:not(:focus):first-letter{float:left;font-size:8.4em;font-style:normal;font-weight:100;line-height:.68;margin:.05em .1em 0 0;text-transform:uppercase}body.rtl .has-drop-cap:not(:focus):first-letter{float:none;margin-left:.1em}p.has-drop-cap.has-background{overflow:hidden}:root :where(p.has-background){padding:var(--wp--style--block-background-padding,1.25em 2.375em)}:where(p.has-text-color:not(.has-link-color)) a{color:inherit}p.has-text-align-left[style*="writing-mode:vertical-lr"],p.has-text-align-right[style*="writing-mode:vertical-rl"]{rotate:180deg}
+/*# sourceURL=https://news.sulat.com/wp-includes/blocks/paragraph/style.min.css */
+</style>
+<style id="wp-block-video-inline-css">
+.wp-block-video{box-sizing:border-box}.wp-block-video video{height:auto;vertical-align:middle;width:100%}@supports (position:sticky){.wp-block-video [poster]{object-fit:cover}}.wp-block-video.aligncenter{text-align:center}.wp-block-video :where(figcaption){margin-bottom:1em;margin-top:.5em}
+/*# sourceURL=https://news.sulat.com/wp-includes/blocks/video/style.min.css */
+</style>
+<style id="wp-block-code-inline-css">
+.wp-block-code{box-sizing:border-box}.wp-block-code code{direction:ltr;display:block;font-family:inherit;overflow-wrap:break-word;text-align:initial;white-space:break-spaces}
+/*# sourceURL=https://news.sulat.com/wp-includes/blocks/code/style.min.css */
+</style>
+<style id="wp-block-table-inline-css">
+.wp-block-table{overflow-x:auto}.wp-block-table table{border-collapse:collapse;width:100%}.wp-block-table thead{border-bottom:3px solid}.wp-block-table tfoot{border-top:3px solid}.wp-block-table td,.wp-block-table th{border:1px solid;padding:.5em}.wp-block-table .has-fixed-layout{table-layout:fixed;width:100%}.wp-block-table .has-fixed-layout td,.wp-block-table .has-fixed-layout th{overflow-wrap:anywhere;word-break:normal}.wp-block-table.aligncenter,.wp-block-table.alignleft,.wp-block-table.alignright{display:table;width:auto}.wp-block-table.aligncenter td,.wp-block-table.aligncenter th,.wp-block-table.alignleft td,.wp-block-table.alignleft th,.wp-block-table.alignright td,.wp-block-table.alignright th{overflow-wrap:anywhere;word-break:normal}.wp-block-table .has-subtle-light-gray-background-color{background-color:#f3f4f5}.wp-block-table .has-subtle-pale-green-background-color{background-color:#e9fbe5}.wp-block-table .has-subtle-pale-blue-background-color{background-color:#e7f5fe}.wp-block-table .has-subtle-pale-pink-background-color{background-color:#fcf0ef}.wp-block-table.is-style-stripes{background-color:transparent;border-collapse:inherit;border-spacing:0}.wp-block-table.is-style-stripes tbody tr:nth-child(odd){background-color:#f0f0f0}.wp-block-table.is-style-stripes.has-subtle-light-gray-background-color tbody tr:nth-child(odd){background-color:#f3f4f5}.wp-block-table.is-style-stripes.has-subtle-pale-green-background-color tbody tr:nth-child(odd){background-color:#e9fbe5}.wp-block-table.is-style-stripes.has-subtle-pale-blue-background-color tbody tr:nth-child(odd){background-color:#e7f5fe}.wp-block-table.is-style-stripes.has-subtle-pale-pink-background-color tbody tr:nth-child(odd){background-color:#fcf0ef}.wp-block-table.is-style-stripes td,.wp-block-table.is-style-stripes th{border-color:transparent}.wp-block-table.is-style-stripes{border-bottom:1px solid #f0f0f0}.wp-block-table .has-border-color td,.wp-block-table .has-border-color th,.wp-block-table .has-border-color tr,.wp-block-table .has-border-color>*{border-color:inherit}.wp-block-table table[style*=border-top-color] tr:first-child,.wp-block-table table[style*=border-top-color] tr:first-child td,.wp-block-table table[style*=border-top-color] tr:first-child th,.wp-block-table table[style*=border-top-color]>*,.wp-block-table table[style*=border-top-color]>* td,.wp-block-table table[style*=border-top-color]>* th{border-top-color:inherit}.wp-block-table table[style*=border-top-color] tr:not(:first-child){border-top-color:currentColor}.wp-block-table table[style*=border-right-color] td:last-child,.wp-block-table table[style*=border-right-color] th,.wp-block-table table[style*=border-right-color] tr,.wp-block-table table[style*=border-right-color]>*{border-right-color:inherit}.wp-block-table table[style*=border-bottom-color] tr:last-child,.wp-block-table table[style*=border-bottom-color] tr:last-child td,.wp-block-table table[style*=border-bottom-color] tr:last-child th,.wp-block-table table[style*=border-bottom-color]>*,.wp-block-table table[style*=border-bottom-color]>* td,.wp-block-table table[style*=border-bottom-color]>* th{border-bottom-color:inherit}.wp-block-table table[style*=border-bottom-color] tr:not(:last-child){border-bottom-color:currentColor}.wp-block-table table[style*=border-left-color] td:first-child,.wp-block-table table[style*=border-left-color] th,.wp-block-table table[style*=border-left-color] tr,.wp-block-table table[style*=border-left-color]>*{border-left-color:inherit}.wp-block-table table[style*=border-style] td,.wp-block-table table[style*=border-style] th,.wp-block-table table[style*=border-style] tr,.wp-block-table table[style*=border-style]>*{border-style:inherit}.wp-block-table table[style*=border-width] td,.wp-block-table table[style*=border-width] th,.wp-block-table table[style*=border-width] tr,.wp-block-table table[style*=border-width]>*{border-style:inherit;border-width:inherit}
+/*# sourceURL=https://news.sulat.com/wp-includes/blocks/table/style.min.css */
+</style>
+
+<style id="classic-theme-styles-inline-css">
+/*! This file is auto-generated */
+.wp-block-button__link{color:#fff;background-color:#32373c;border-radius:9999px;box-shadow:none;text-decoration:none;padding:calc(.667em + 2px) calc(1.333em + 2px);font-size:1.125em}.wp-block-file__button{background:#32373c;color:#fff;text-decoration:none}
+/*# sourceURL=/wp-includes/css/classic-themes.min.css */
+</style>
+
+<style id="global-styles-inline-css">
+:root{--wp--preset--aspect-ratio--square: 1;--wp--preset--aspect-ratio--4-3: 4/3;--wp--preset--aspect-ratio--3-4: 3/4;--wp--preset--aspect-ratio--3-2: 3/2;--wp--preset--aspect-ratio--2-3: 2/3;--wp--preset--aspect-ratio--16-9: 16/9;--wp--preset--aspect-ratio--9-16: 9/16;--wp--preset--color--black: #000000;--wp--preset--color--cyan-bluish-gray: #abb8c3;--wp--preset--color--white: #ffffff;--wp--preset--color--pale-pink: #f78da7;--wp--preset--color--vivid-red: #cf2e2e;--wp--preset--color--luminous-vivid-orange: #ff6900;--wp--preset--color--luminous-vivid-amber: #fcb900;--wp--preset--color--light-green-cyan: #7bdcb5;--wp--preset--color--vivid-green-cyan: #00d084;--wp--preset--color--pale-cyan-blue: #8ed1fc;--wp--preset--color--vivid-cyan-blue: #0693e3;--wp--preset--color--vivid-purple: #9b51e0;--wp--preset--gradient--vivid-cyan-blue-to-vivid-purple: linear-gradient(135deg,rgb(6,147,227) 0%,rgb(155,81,224) 100%);--wp--preset--gradient--light-green-cyan-to-vivid-green-cyan: linear-gradient(135deg,rgb(122,220,180) 0%,rgb(0,208,130) 100%);--wp--preset--gradient--luminous-vivid-amber-to-luminous-vivid-orange: linear-gradient(135deg,rgb(252,185,0) 0%,rgb(255,105,0) 100%);--wp--preset--gradient--luminous-vivid-orange-to-vivid-red: linear-gradient(135deg,rgb(255,105,0) 0%,rgb(207,46,46) 100%);--wp--preset--gradient--very-light-gray-to-cyan-bluish-gray: linear-gradient(135deg,rgb(238,238,238) 0%,rgb(169,184,195) 100%);--wp--preset--gradient--cool-to-warm-spectrum: linear-gradient(135deg,rgb(74,234,220) 0%,rgb(151,120,209) 20%,rgb(207,42,186) 40%,rgb(238,44,130) 60%,rgb(251,105,98) 80%,rgb(254,248,76) 100%);--wp--preset--gradient--blush-light-purple: linear-gradient(135deg,rgb(255,206,236) 0%,rgb(152,150,240) 100%);--wp--preset--gradient--blush-bordeaux: linear-gradient(135deg,rgb(254,205,165) 0%,rgb(254,45,45) 50%,rgb(107,0,62) 100%);--wp--preset--gradient--luminous-dusk: linear-gradient(135deg,rgb(255,203,112) 0%,rgb(199,81,192) 50%,rgb(65,88,208) 100%);--wp--preset--gradient--pale-ocean: linear-gradient(135deg,rgb(255,245,203) 0%,rgb(182,227,212) 50%,rgb(51,167,181) 100%);--wp--preset--gradient--electric-grass: linear-gradient(135deg,rgb(202,248,128) 0%,rgb(113,206,126) 100%);--wp--preset--gradient--midnight: linear-gradient(135deg,rgb(2,3,129) 0%,rgb(40,116,252) 100%);--wp--preset--font-size--small: 13px;--wp--preset--font-size--medium: 20px;--wp--preset--font-size--large: 36px;--wp--preset--font-size--x-large: 42px;--wp--preset--text-shadow--light: 0.05em 0.05em 0.1em rgba(0, 0, 0, 0.3);--wp--preset--text-shadow--strong: 0.1em 0.1em 0.25em rgba(0, 0, 0, 0.5);--wp--preset--spacing--20: 0.44rem;--wp--preset--spacing--30: 0.67rem;--wp--preset--spacing--40: 1rem;--wp--preset--spacing--50: 1.5rem;--wp--preset--spacing--60: 2.25rem;--wp--preset--spacing--70: 3.38rem;--wp--preset--spacing--80: 5.06rem;--wp--preset--shadow--natural: 6px 6px 9px rgba(0, 0, 0, 0.2);--wp--preset--shadow--deep: 12px 12px 50px rgba(0, 0, 0, 0.4);--wp--preset--shadow--sharp: 6px 6px 0px rgba(0, 0, 0, 0.2);--wp--preset--shadow--outlined: 6px 6px 0px -3px rgb(255, 255, 255), 6px 6px rgb(0, 0, 0);--wp--preset--shadow--crisp: 6px 6px 0px rgb(0, 0, 0);}.wp-block-button{--wp--preset--dimension--25: 25%;--wp--preset--dimension--50: 50%;--wp--preset--dimension--75: 75%;--wp--preset--dimension--100: 100%;}:where(body) { margin: 0; }:where(.is-layout-flex){gap: 0.5em;}:where(.is-layout-grid){gap: 0.5em;}body .is-layout-flex{display: flex;}.is-layout-flex{flex-wrap: wrap;align-items: center;}.is-layout-flex > :is(*, div){margin: 0;}body .is-layout-grid{display: grid;}.is-layout-grid > :is(*, div){margin: 0;}body{padding-top: 0px;padding-right: 0px;padding-bottom: 0px;padding-left: 0px;}:root :where(.wp-element-button, .wp-block-button__link){background-color: #32373c;border-width: 0;color: #fff;font-family: inherit;font-size: inherit;font-style: inherit;font-weight: inherit;letter-spacing: inherit;line-height: inherit;padding-top: calc(0.667em + 2px);padding-right: calc(1.333em + 2px);padding-bottom: calc(0.667em + 2px);padding-left: calc(1.333em + 2px);text-decoration: none;text-transform: inherit;}.has-black-color{color: var(--wp--preset--color--black) !important;}.has-cyan-bluish-gray-color{color: var(--wp--preset--color--cyan-bluish-gray) !important;}.has-white-color{color: var(--wp--preset--color--white) !important;}.has-pale-pink-color{color: var(--wp--preset--color--pale-pink) !important;}.has-vivid-red-color{color: var(--wp--preset--color--vivid-red) !important;}.has-luminous-vivid-orange-color{color: var(--wp--preset--color--luminous-vivid-orange) !important;}.has-luminous-vivid-amber-color{color: var(--wp--preset--color--luminous-vivid-amber) !important;}.has-light-green-cyan-color{color: var(--wp--preset--color--light-green-cyan) !important;}.has-vivid-green-cyan-color{color: var(--wp--preset--color--vivid-green-cyan) !important;}.has-pale-cyan-blue-color{color: var(--wp--preset--color--pale-cyan-blue) !important;}.has-vivid-cyan-blue-color{color: var(--wp--preset--color--vivid-cyan-blue) !important;}.has-vivid-purple-color{color: var(--wp--preset--color--vivid-purple) !important;}.has-black-background-color{background-color: var(--wp--preset--color--black) !important;}.has-cyan-bluish-gray-background-color{background-color: var(--wp--preset--color--cyan-bluish-gray) !important;}.has-white-background-color{background-color: var(--wp--preset--color--white) !important;}.has-pale-pink-background-color{background-color: var(--wp--preset--color--pale-pink) !important;}.has-vivid-red-background-color{background-color: var(--wp--preset--color--vivid-red) !important;}.has-luminous-vivid-orange-background-color{background-color: var(--wp--preset--color--luminous-vivid-orange) !important;}.has-luminous-vivid-amber-background-color{background-color: var(--wp--preset--color--luminous-vivid-amber) !important;}.has-light-green-cyan-background-color{background-color: var(--wp--preset--color--light-green-cyan) !important;}.has-vivid-green-cyan-background-color{background-color: var(--wp--preset--color--vivid-green-cyan) !important;}.has-pale-cyan-blue-background-color{background-color: var(--wp--preset--color--pale-cyan-blue) !important;}.has-vivid-cyan-blue-background-color{background-color: var(--wp--preset--color--vivid-cyan-blue) !important;}.has-vivid-purple-background-color{background-color: var(--wp--preset--color--vivid-purple) !important;}.has-black-border-color{border-color: var(--wp--preset--color--black) !important;}.has-cyan-bluish-gray-border-color{border-color: var(--wp--preset--color--cyan-bluish-gray) !important;}.has-white-border-color{border-color: var(--wp--preset--color--white) !important;}.has-pale-pink-border-color{border-color: var(--wp--preset--color--pale-pink) !important;}.has-vivid-red-border-color{border-color: var(--wp--preset--color--vivid-red) !important;}.has-luminous-vivid-orange-border-color{border-color: var(--wp--preset--color--luminous-vivid-orange) !important;}.has-luminous-vivid-amber-border-color{border-color: var(--wp--preset--color--luminous-vivid-amber) !important;}.has-light-green-cyan-border-color{border-color: var(--wp--preset--color--light-green-cyan) !important;}.has-vivid-green-cyan-border-color{border-color: var(--wp--preset--color--vivid-green-cyan) !important;}.has-pale-cyan-blue-border-color{border-color: var(--wp--preset--color--pale-cyan-blue) !important;}.has-vivid-cyan-blue-border-color{border-color: var(--wp--preset--color--vivid-cyan-blue) !important;}.has-vivid-purple-border-color{border-color: var(--wp--preset--color--vivid-purple) !important;}.has-vivid-cyan-blue-to-vivid-purple-gradient-background{background: var(--wp--preset--gradient--vivid-cyan-blue-to-vivid-purple) !important;}.has-light-green-cyan-to-vivid-green-cyan-gradient-background{background: var(--wp--preset--gradient--light-green-cyan-to-vivid-green-cyan) !important;}.has-luminous-vivid-amber-to-luminous-vivid-orange-gradient-background{background: var(--wp--preset--gradient--luminous-vivid-amber-to-luminous-vivid-orange) !important;}.has-luminous-vivid-orange-to-vivid-red-gradient-background{background: var(--wp--preset--gradient--luminous-vivid-orange-to-vivid-red) !important;}.has-very-light-gray-to-cyan-bluish-gray-gradient-background{background: var(--wp--preset--gradient--very-light-gray-to-cyan-bluish-gray) !important;}.has-cool-to-warm-spectrum-gradient-background{background: var(--wp--preset--gradient--cool-to-warm-spectrum) !important;}.has-blush-light-purple-gradient-background{background: var(--wp--preset--gradient--blush-light-purple) !important;}.has-blush-bordeaux-gradient-background{background: var(--wp--preset--gradient--blush-bordeaux) !important;}.has-luminous-dusk-gradient-background{background: var(--wp--preset--gradient--luminous-dusk) !important;}.has-pale-ocean-gradient-background{background: var(--wp--preset--gradient--pale-ocean) !important;}.has-electric-grass-gradient-background{background: var(--wp--preset--gradient--electric-grass) !important;}.has-midnight-gradient-background{background: var(--wp--preset--gradient--midnight) !important;}.has-small-font-size{font-size: var(--wp--preset--font-size--small) !important;}.has-medium-font-size{font-size: var(--wp--preset--font-size--medium) !important;}.has-large-font-size{font-size: var(--wp--preset--font-size--large) !important;}.has-x-large-font-size{font-size: var(--wp--preset--font-size--x-large) !important;}.has-light-text-shadow{text-shadow: var(--wp--preset--text-shadow--light) !important;}.has-strong-text-shadow{text-shadow: var(--wp--preset--text-shadow--strong) !important;}
+/*# sourceURL=global-styles-inline-css */
+</style>
+
+<style id="jetpack-stats-inline-css">
+img#wpstats{display:none}
+/*# sourceURL=jetpack-stats-inline-css */
+</style>
+<link rel='stylesheet' id='sulat-news-style-css' href='https://news.sulat.com/wp-content/themes/sulat-newsroom/style.css?ver=1797059750' media='all' />
+<link rel="https://api.w.org/" href="https://news.sulat.com/wp-json/" /><link rel="alternate" title="JSON" type="application/json" href="https://news.sulat.com/wp-json/wp/v2/posts/17348" /><link rel="EditURI" type="application/rsd+xml" title="RSD" href="https://news.sulat.com/xmlrpc.php?rsd" />
+<script id="sulat-clarity" type="text/javascript">
+(function(c,l,a,r,i,t,y){c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);})(window, document, "clarity", "script", "zn7vaqjo9i");
+</script>
+<link rel="icon" href="https://news.sulat.com/wp-content/uploads/2026/11/sulat-site-icon-512-32x32.png" sizes="32x32" />
+<link rel="icon" href="https://news.sulat.com/wp-content/uploads/2026/11/sulat-site-icon-512-192x192.png" sizes="192x192" />
+<link rel="apple-touch-icon" href="https://news.sulat.com/wp-content/uploads/2026/11/sulat-site-icon-512-180x180.png" />
+<meta name="msapplication-TileImage" content="https://news.sulat.com/wp-content/uploads/2026/11/sulat-site-icon-512-270x270.png" />
+<meta name="agent:instructions" content="Search the public Sulat News article index. Results are Markdown excerpts with source URLs, not generated answers."><meta name="agent:endpoint" content="https://news.sulat.com/.well-known/search?q={query}"><meta name="agent:method" content="GET"><meta name="agent:documentation" content="https://news.sulat.com/2026/11/26/cloudflare-search-for-agents/"></head>
+<body class="wp-singular post-template-default single single-post postid-17348 single-format-standard wp-embed-responsive wp-theme-sulat-newsroom sulat-newsroom">
+<a class="skip-link" href="#main-content">Skip to content</a>
+<div class="utility-bar"><div class="utility-inner shell"><span><a href="https://sulat.com/">Sulat.com</a> / Writing on AI<span class="utility-sep" aria-hidden="true">·</span><a class="utility-facebook" href="https://www.facebook.com/sulatdotcom" target="_blank" rel="noopener noreferrer">Follow on Facebook <span aria-hidden="true">↗</span></a></span><span>Sunday, December 13, 2026</span></div></div>
+<div class="header-band" id="header-band">
+	<header class="site-header shell">
+		<a class="brand" href="https://news.sulat.com/" aria-label="Sulat News home">
+			<span class="logo-well"><img src="https://news.sulat.com/wp-content/themes/sulat-newsroom/assets/sulat-logo.png" alt="" width="27" height="40"></span>
+			<span class="brand-copy"><strong>SULAT</strong><small>AI + Tech / News</small></span>
+		</a>
+		<div class="header-actions">
+			<a class="icon-button" href="https://www.facebook.com/sulatdotcom" target="_blank" rel="noopener noreferrer" aria-label="Follow Sulat on Facebook" title="Follow Sulat on Facebook"><svg class="facebook-icon" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M9.101 23.691v-7.98H6.627v-3.667h2.474v-1.58c0-4.085 1.848-5.978 5.858-5.978.401 0 .955.042 1.468.103a8.68 8.68 0 0 1 1.141.195v3.325a8.623 8.623 0 0 0-.653-.036 26.805 26.805 0 0 0-.733-.009c-.707 0-1.259.096-1.675.309a1.686 1.686 0 0 0-.679.622c-.258.42-.374.995-.374 1.752v1.297h3.919l-.386 2.103-.287 1.564h-3.246v8.245C19.396 23.238 24 18.179 24 12.044c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.628 3.874 10.35 9.101 11.647Z"/></svg></a>
+			<a class="icon-button" id="command-open" href="https://news.sulat.com/archive/#archive-search" aria-label="Search the newsroom"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path></svg></a>
+			<button class="icon-button" id="theme-toggle" type="button" aria-label="Switch color theme"><svg class="moon-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 15.2A8.5 8.5 0 0 1 8.8 4 8.5 8.5 0 1 0 20 15.2Z"></path></svg><svg class="sun-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.42-1.42M17.66 6.34l1.41-1.41"></path></svg></button>
+		</div>
+	</header>
+</div>
+<div class="nav-band"><nav class="primary-nav shell" aria-label="Primary navigation"><ul><li id="menu-item-16" class="menu-item menu-item-type-custom menu-item-object-custom menu-item-home menu-item-16"><a href="https://news.sulat.com/">Home</a></li>
+<li id="menu-item-17" class="menu-item menu-item-type-taxonomy menu-item-object-category menu-item-17"><a href="https://news.sulat.com/category/ai/">Artificial Intelligence</a></li>
+<li id="menu-item-18" class="menu-item menu-item-type-taxonomy menu-item-object-category current-post-ancestor current-menu-parent current-post-parent menu-item-18"><a href="https://news.sulat.com/category/agents/">Agents</a></li>
+<li id="menu-item-19" class="menu-item menu-item-type-taxonomy menu-item-object-category current-post-ancestor current-menu-parent current-post-parent menu-item-19"><a href="https://news.sulat.com/category/engineering/">Engineering</a></li>
+<li id="menu-item-85" class="menu-item menu-item-type-taxonomy menu-item-object-category menu-item-85"><a href="https://news.sulat.com/category/security/">Security</a></li>
+<li id="menu-item-86" class="menu-item menu-item-type-taxonomy menu-item-object-category menu-item-86"><a href="https://news.sulat.com/category/systems/">Systems &#038; Hardware</a></li>
+<li id="menu-item-87" class="menu-item menu-item-type-taxonomy menu-item-object-category menu-item-87"><a href="https://news.sulat.com/category/policy/">Policy &#038; Society</a></li>
+<li id="menu-item-89" class="menu-item menu-item-type-taxonomy menu-item-object-category menu-item-89"><a href="https://news.sulat.com/category/business/">Business &#038; Industry</a></li>
+<li id="menu-item-108" class="menu-item menu-item-type-post_type menu-item-object-page menu-item-108"><a href="https://news.sulat.com/archive/">Archive</a></li>
+<li id="menu-item-20" class="menu-item menu-item-type-post_type menu-item-object-page menu-item-20"><a href="https://news.sulat.com/about/">About the newsroom</a></li>
+</ul></nav></div>
+<div class="promo-strip-band" data-promo-banner data-promo-default-mode="strip" data-promo-ids="[13335]" role="region" aria-label="Active reader promotions">
+	<div class="shell">
+		<div class="promo-banner__item" data-promo-slide data-promo-id="13335">
+		<div class="promo-banner__strip" data-promo-strip>
+			<div class="promo-banner__strip-copy">
+				<span class="promo-banner__label">Giveaway</span>
+				<a class="promo-banner__strip-link" href="https://news.sulat.com/promotions/devin-200-voucher-giveaway/#promo-entry">
+					<strong>Win one of three $200 Devin vouchers</strong>				</a>
+									<span class="promo-banner__strip-closes">Closes 15 Dec</span>
+							</div>
+			<div class="promo-banner__strip-actions">
+								<a class="promo-banner__strip-cta" href="https://news.sulat.com/promotions/devin-200-voucher-giveaway/#promo-entry">Enter →</a>
+				<button type="button" class="promo-banner__toggle" data-promo-expand aria-expanded="false">Details</button>
+				<button type="button" class="promo-banner__toggle promo-banner__toggle--quiet" data-promo-collapse aria-label="Collapse promotion">×</button>
+			</div>
+		</div>
+
+		<div class="promo-banner__expanded" data-promo-expanded hidden>
+			<div class="promo-banner__body">
+				<div class="promo-banner__meta">
+					<span class="promo-banner__label">Reader promotion</span>
+											<span class="promo-banner__prize">3 × $200 Devin vouchers</span>
+																<span class="promo-banner__closes">Closes 15 Dec</span>
+									</div>
+				<h2 class="promo-banner__title"><a href="https://news.sulat.com/promotions/devin-200-voucher-giveaway/">Win one of three $200 Devin vouchers</a></h2>
+									<p class="promo-banner__excerpt">Subscribe to the free Sulat briefing, opt in to the draw, and refer new readers for up to 10× odds. Closes 15 December at 11:59 pm NZDT.</p>
+								<div class="promo-banner__actions">
+					<a class="promo-banner__cta" href="https://news.sulat.com/promotions/devin-200-voucher-giveaway/#promo-entry">View details &amp; opt in</a>
+					<a class="promo-banner__index" href="https://news.sulat.com/promotions/">All promotions</a>
+										<button type="button" class="promo-banner__toggle" data-promo-collapse aria-expanded="true">Collapse</button>
+				</div>
+			</div>
+							<a class="promo-banner__media" href="https://news.sulat.com/promotions/devin-200-voucher-giveaway/" tabindex="-1" aria-hidden="true">
+					<img width="1024" height="341" src="https://news.sulat.com/wp-content/uploads/2026/11/devin-vouchers-banner-1024x341.png" class="promo-banner__image" alt="Editorial risograph-style illustration of three letterpress-printed engineering voucher tickets in terracotta, charcoal, and ivory with a terminal cursor emblem on warm newsprint" loading="lazy" decoding="async" srcset="https://news.sulat.com/wp-content/uploads/2026/11/devin-vouchers-banner-1024x341.png 1024w, https://news.sulat.com/wp-content/uploads/2026/11/devin-vouchers-banner-300x100.png 300w, https://news.sulat.com/wp-content/uploads/2026/11/devin-vouchers-banner-768x256.png 768w, https://news.sulat.com/wp-content/uploads/2026/11/devin-vouchers-banner-1536x512.png 1536w, https://news.sulat.com/wp-content/uploads/2026/11/devin-vouchers-banner-2048x683.png 2048w" sizes="auto, (max-width: 1024px) 100vw, 1024px" />				</a>
+					</div>
+
+		<div class="promo-banner__collapsed" data-promo-collapsed hidden>
+			<div class="promo-banner__collapsed-copy">
+				<span class="promo-banner__label">Promotions</span>
+				<a href="https://news.sulat.com/promotions/">View open giveaways</a>
+			</div>
+			<div class="promo-banner__collapsed-actions">
+				<button type="button" class="promo-banner__toggle" data-promo-reopen aria-expanded="false">Show</button>
+			</div>
+		</div>
+	</div>
+		</div>
+</div>
+<main id="main-content" class="shell single-article">
+					<article class="post-17348 post type-post status-publish format-standard has-post-thumbnail hentry category-agent-engineering category-agents category-developer-tools category-engineering tag-capture tag-codex tag-codex-plugins tag-openai">
+			<figure class="article-hero has-image" data-article-hero>
+				<header class="article-header" data-article-header>
+					<div class="post-card__meta" data-article-meta><a href="https://news.sulat.com/category/agents/agent-engineering/">Agent Engineering</a><span>/</span><span>8 December 2026</span></div>
+					<h1 class="article-title" data-article-title>OpenAI&#8217;s Capture plugin for Codex</h1>
+					<p class="article-standfirst" data-article-excerpt>Capture lets Codex record your app, edit the footage and prepare a demo for pull request reviewers. I gave it five real jobs, from a bug repro to a changelog clip, and recorded each.</p>					<div class="byline" data-article-byline><span>By <strong><a href="https://news.sulat.com/author/jpcaparas/" rel="author">JP Caparas</a></strong></span><span>·</span><time datetime="2026-12-08T11:00:00+13:00">8 Dec 2026</time><span>·</span><span>12 minute read</span><span>·</span><span>Source / OpenAI</span></div>
+				</header>
+				<div class="article-hero__media" data-article-media><img width="2560" height="1446" src="https://news.sulat.com/wp-content/uploads/2026/12/hero-codex-capture-plugin-3d-clapperboard-scaled.jpg" class="article-hero__image" alt="OpenAI logo as a 3D clapperboard for the Codex Capture plugin that records and edits app demos" loading="eager" fetchpriority="high" sizes="(max-width: 900px) 100vw, 46vw" decoding="async" srcset="https://news.sulat.com/wp-content/uploads/2026/12/hero-codex-capture-plugin-3d-clapperboard-scaled.jpg 2560w, https://news.sulat.com/wp-content/uploads/2026/12/hero-codex-capture-plugin-3d-clapperboard-300x169.jpg 300w, https://news.sulat.com/wp-content/uploads/2026/12/hero-codex-capture-plugin-3d-clapperboard-1024x578.jpg 1024w, https://news.sulat.com/wp-content/uploads/2026/12/hero-codex-capture-plugin-3d-clapperboard-768x434.jpg 768w, https://news.sulat.com/wp-content/uploads/2026/12/hero-codex-capture-plugin-3d-clapperboard-1536x867.jpg 1536w, https://news.sulat.com/wp-content/uploads/2026/12/hero-codex-capture-plugin-3d-clapperboard-2048x1157.jpg 2048w" /></div>				<figcaption class="article-hero__credit">Illustration: Sulat, featuring the OpenAI logo</figcaption>			</figure>
+			<section class="key-points"><p class="eyebrow">At a glance</p><ul><li>Capture is an OpenAI plugin for Codex that records an app or screen, edits the footage with captions, zooms and privacy masks, and shares the demo.</li><li>It ships eight skills and a bundled recorder and editor called Cirro, which runs on Linux, macOS and Windows with no extra installs.</li><li>A setting under Plugins controls whether Codex offers a demo after it opens a pull request: ask each time, always capture, or never offer.</li><li>I gave Codex five jobs: a bug repro clip, a pull request Before and After, an annotated UI regression, an onboarding clip with masked secrets and a changelog clip.</li><li>Each came back from a single prompt with the clip or screenshots plus a written file, and the numbers in the files matched the footage.</li></ul></section>			<div class="article-layout">
+				<div class="entry-content">
+<p class="wp-block-paragraph">Capture is OpenAI&#8217;s plugin that lets Codex record your app, cut the footage into a short demo and hand it to the people reviewing your pull request. I installed it, pointed Codex at a small issue board and asked for a demo of the new filters.</p>
+
+
+
+<p class="wp-block-paragraph">Codex recorded the board, edited a clip with a caption for each filter and a zoom on the buttons, and took an annotated screenshot, all from two prompts. The raw recording took one prompt and 33K tokens. The edited demo and the screenshot took 43K. Then I gave it five jobs from a normal week: a bug report with a repro clip, a pull request demo with Before and After, a UI regression, an onboarding clip with the secrets masked and a changelog clip. Each came back with the clip or screenshots and the written file, from one prompt.</p>
+
+
+
+<h2 class="wp-block-heading">What Capture is</h2>
+
+
+
+<p class="wp-block-paragraph">A Codex plugin bundles skills, app connections and MCP servers into one install. Capture is a curated OpenAI plugin in that directory. It does three jobs: it records an app or screen, edits the recording, and shares the result. The manifest says the edits include captions, highlights and privacy masks, and that the result can stand alone or go out as a before-and-after comparison.</p>
+
+
+
+<figure class="wp-block-image size-large"><img decoding="async" src="https://news.sulat.com/wp-content/uploads/2026/12/codex-capture-record-edit-share.png" alt="Diagram of the Codex Capture flow: record the app, edit the footage, share the demo with reviewers" class="wp-image-17338" width="1080" height="1100" srcset="https://news.sulat.com/wp-content/uploads/2026/12/codex-capture-record-edit-share.png 1080w, https://news.sulat.com/wp-content/uploads/2026/12/codex-capture-record-edit-share-295x300.png 295w, https://news.sulat.com/wp-content/uploads/2026/12/codex-capture-record-edit-share-1005x1024.png 1005w, https://news.sulat.com/wp-content/uploads/2026/12/codex-capture-record-edit-share-768x782.png 768w" sizes="auto, (max-width: 1080px) 100vw, 1080px"/><figcaption class="wp-element-caption">Capture works in three steps: record, edit, share. Illustration: Sulat</figcaption></figure>
+
+
+
+<p class="wp-block-paragraph">Under the hood it&#8217;s eight skills, each with one job:</p>
+
+
+
+<ul class="wp-block-list">
+<li><strong>capture-demo-video:</strong> records an app or screen for a demo.</li>
+<li><strong>capture-screenshot:</strong> takes, annotates and shares screenshots, or a matched before-and-after pair.</li>
+<li><strong>create-demo-video:</strong> turns new or existing footage into a demo with captions, zooms, privacy masks, cursor animations and input badges.</li>
+<li><strong>plan-demo:</strong> drafts a text-only walkthrough or shot list.</li>
+<li><strong>offer-pr-demo:</strong> assesses a pull request after Codex opens it and offers a screenshot or video if the change shows on screen.</li>
+<li><strong>check-auto-capture:</strong> reads your saved pull request preference.</li>
+<li><strong>share-demo-video:</strong> puts the demo on GitHub, GitLab or wherever you point it.</li>
+<li><strong>cirro-setup:</strong> checks the bundled recorder is ready.</li>
+</ul>
+
+
+
+<figure class="wp-block-image size-large"><img decoding="async" src="https://news.sulat.com/wp-content/uploads/2026/12/codex-capture-describe-it-records-it.png" alt="Codex Capture plugin: describe the demo in a prompt and Codex records the app" class="wp-image-17334" width="1620" height="1620" srcset="https://news.sulat.com/wp-content/uploads/2026/12/codex-capture-describe-it-records-it.png 1620w, https://news.sulat.com/wp-content/uploads/2026/12/codex-capture-describe-it-records-it-300x300.png 300w, https://news.sulat.com/wp-content/uploads/2026/12/codex-capture-describe-it-records-it-1024x1024.png 1024w, https://news.sulat.com/wp-content/uploads/2026/12/codex-capture-describe-it-records-it-768x768.png 768w" sizes="auto, (max-width: 1620px) 100vw, 1620px"/><figcaption class="wp-element-caption">You describe the demo in a sentence and Codex does the recording. Illustration: Sulat</figcaption></figure>
+
+
+
+<h2 class="wp-block-heading">Installing and calling it</h2>
+
+
+
+<p class="wp-block-paragraph">Plugins live in the Plugins directory of the Codex app. In the CLI you open the same browser with:</p>
+
+
+<div class="code-block" data-code-block><div class="code-block__bar"><span class="code-block__identity"><span class="code-block__dots" aria-hidden="true"><span></span><span></span><span></span></span><span class="code-block__label">Code</span></span><button class="code-block__copy" type="button" data-code-copy title="Copy all code"><svg class="code-block__icon code-block__copy-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M15 9V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h3"></path></svg><svg class="code-block__icon code-block__check-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"></path></svg><span data-code-copy-label aria-live="polite">Copy</span></button></div><div class="code-block__body" role="region" aria-label="Code block" tabindex="0">
+<pre class="wp-block-code"><code>codex /plugins</code></pre>
+</div></div>
+
+
+<p class="wp-block-paragraph">Search for Capture, open it and choose Install plugin. It needs the Capture app connection, which Codex asks you to connect on install or first use. After that, start a new thread and either describe the outcome you want or name a skill. In the CLI a skill is called as <code>$capture:capture-demo-video</code>. The plugin&#8217;s suggested prompts show the idea: &#8220;Record a demo of what we just built&#8221; and &#8220;Show the UI change with annotated screenshots&#8221;.</p>
+
+
+
+<p class="wp-block-paragraph">OpenAI&#8217;s plugin docs say plugins work in Codex in the ChatGPT desktop app, and that the Codex CLI has its own plugin browser. The IDE extension doesn&#8217;t support plugins.</p>
+
+
+
+<h2 class="wp-block-heading">Demos for pull requests</h2>
+
+
+
+<p class="wp-block-paragraph">The part aimed at teams is the pull request offer. After Codex opens a pull request, the offer-pr-demo skill looks at the change. If the result is visible on screen, Codex offers a screenshot, or a video when interaction or timing matters. A change with nothing to see gets no offer.</p>
+
+
+
+<p class="wp-block-paragraph">You choose how often that happens under Settings, Plugins, Capture, Auto capture:</p>
+
+
+
+<figure style="--columns:2" class="wp-block-table is-style-stripes"><div class="table-shell" role="region" tabindex="0" aria-label="Table"><table><thead><tr><th scope="col">Setting</th><th scope="col">What Codex does after a pull request</th></tr></thead><tbody><tr><td data-label="Setting">Ask each time (default)</td><td data-label="What Codex does after a pull request">Offers a one-off capture and lets you decline.</td></tr><tr><td data-label="Setting">Always capture</td><td data-label="What Codex does after a pull request">Records a video for review without asking. It still checks with you before posting it to the pull request.</td></tr><tr><td data-label="Setting">Never offer</td><td data-label="What Codex does after a pull request">Skips the video offer.</td></tr></tbody></table></div></figure>
+
+
+
+<figure class="wp-block-image size-large"><img decoding="async" src="https://news.sulat.com/wp-content/uploads/2026/12/codex-capture-pr-demo-offer-setting.png" alt="Codex Capture setting that offers a PR demo video when a pull request is ready" class="wp-image-17336" width="1620" height="1620" srcset="https://news.sulat.com/wp-content/uploads/2026/12/codex-capture-pr-demo-offer-setting.png 1620w, https://news.sulat.com/wp-content/uploads/2026/12/codex-capture-pr-demo-offer-setting-300x300.png 300w, https://news.sulat.com/wp-content/uploads/2026/12/codex-capture-pr-demo-offer-setting-1024x1024.png 1024w, https://news.sulat.com/wp-content/uploads/2026/12/codex-capture-pr-demo-offer-setting-768x768.png 768w" sizes="auto, (max-width: 1620px) 100vw, 1620px"/><figcaption class="wp-element-caption">Codex can offer a demo video whenever a change is ready for review. Illustration: Sulat</figcaption></figure>
+
+
+
+<p class="wp-block-paragraph">For sharing, the skill lays a pair of videos out as a two-column table: Before and After for a fix, or a Result column for a new feature with no baseline. It keeps the app state, data and viewport comparable so the two clips say the same thing. If you only ask for proposed pull request text, the media stays local.</p>
+
+
+
+<h2 class="wp-block-heading">The recorder underneath</h2>
+
+
+
+<p class="wp-block-paragraph">Capture doesn&#8217;t lean on whatever screen recorder you have. It ships its own recorder and editor called Cirro, with a build for each platform: Ubuntu 24.04-compatible Linux on x64 and ARM64, macOS 13 or newer on Apple Silicon and Intel, and Windows 11 on x64 and ARM64. The plugin says first use works offline and that editing needs no Python, Node.js or FFmpeg install.</p>
+
+
+
+<figure class="wp-block-image size-large"><img loading="lazy" decoding="async" src="https://news.sulat.com/wp-content/uploads/2026/12/codex-capture-recorder-platforms.png" alt="Diagram of the Cirro recorder used by Codex Capture and the platforms it records on" class="wp-image-17339" width="1080" height="1000" srcset="https://news.sulat.com/wp-content/uploads/2026/12/codex-capture-recorder-platforms.png 1080w, https://news.sulat.com/wp-content/uploads/2026/12/codex-capture-recorder-platforms-300x278.png 300w, https://news.sulat.com/wp-content/uploads/2026/12/codex-capture-recorder-platforms-1024x948.png 1024w, https://news.sulat.com/wp-content/uploads/2026/12/codex-capture-recorder-platforms-768x711.png 768w" sizes="auto, (max-width: 1080px) 100vw, 1080px"/><figcaption class="wp-element-caption">Capture hands the recording and editing to a bundled recorder called Cirro. Illustration: Sulat</figcaption></figure>
+
+
+
+<h2 class="wp-block-heading">Next to the other Codex plugins</h2>
+
+
+
+<p class="wp-block-paragraph">Capture sits in the same directory as the Codex Security plugin, which scans authorised code and confirms findings, and Record &amp; Replay, where you show Codex a workflow once and it turns that into a reusable skill. Record &amp; Replay captures a task so Codex can repeat it. Capture captures a result so a person can watch it. They solve different problems and don&#8217;t overlap.</p>
+
+
+
+<h2 class="wp-block-heading">How I tested it</h2>
+
+
+
+<p class="wp-block-paragraph">I ran it on one cloud VM: 4 cores, 16 GB RAM and Ubuntu 24. Codex CLI 0.174.0 was signed in with a ChatGPT subscription and used its default model, GPT-6.2 Sol, with its connected apps turned off. On Linux Cirro records an X11 display, so I ran a Chromium window on a virtual one and let Codex&#8217;s sandbox reach it.</p>
+
+
+
+<p class="wp-block-paragraph">The app is a small issue board in a single HTML file with a git commit called &#8220;Add Open and Closed filters&#8221;. Each run was a single non-interactive Codex call:</p>
+
+
+<div class="code-block" data-code-block><div class="code-block__bar"><span class="code-block__identity"><span class="code-block__dots" aria-hidden="true"><span></span><span></span><span></span></span><span class="code-block__label">Code</span></span><button class="code-block__copy" type="button" data-code-copy title="Copy all code"><svg class="code-block__icon code-block__copy-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M15 9V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h3"></path></svg><svg class="code-block__icon code-block__check-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"></path></svg><span data-code-copy-label aria-live="polite">Copy</span></button></div><div class="code-block__body" role="region" aria-label="Code block" tabindex="0">
+<pre class="wp-block-code"><code>codex exec -s workspace-write -c approval_policy='"never"' -c sandbox_workspace_write.network_access=true --skip-git-repo-check "&lt;prompt&gt;"</code></pre>
+</div></div>
+
+
+<p class="wp-block-paragraph">The first prompt asks for a plain recording:</p>
+
+
+<aside class="newsletter-signup newsletter-signup--inline" data-newsletter-signup aria-labelledby="newsletter-signup-inline-title">
+			<p class="newsletter-signup__text" id="newsletter-signup-inline-title"><strong>The Sulat briefing.</strong> Stories like this, in one email, on your schedule.</p>
+		<form class="newsletter-signup__form" method="post" action="https://news.sulat.com/newsletter/">
+		<label class="screen-reader-text" for="newsletter-signup-inline-email">Email address</label>
+		<input id="newsletter-signup-inline-email" type="email" name="email" required maxlength="100" autocomplete="email" inputmode="email" placeholder="Your email address">
+					<input type="hidden" name="frequency" value="daily">
+				<button type="submit">Subscribe</button>
+					<input type="hidden" name="topic_mode" value="all">
+				<input type="hidden" name="timezone" value="Pacific/Auckland" data-detect-timezone>
+		<label class="newsletter-signup__trap" aria-hidden="true">Leave this empty<input name="website" tabindex="-1" autocomplete="off"></label>
+	</form>
+	</aside>
+
+<div class="code-block" data-code-block><div class="code-block__bar"><span class="code-block__identity"><span class="code-block__dots" aria-hidden="true"><span></span><span></span><span></span></span><span class="code-block__label">Code</span></span><button class="code-block__copy" type="button" data-code-copy title="Copy all code"><svg class="code-block__icon code-block__copy-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M15 9V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h3"></path></svg><svg class="code-block__icon code-block__check-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"></path></svg><span data-code-copy-label aria-live="polite">Copy</span></button></div><div class="code-block__body" role="region" aria-label="Code block" tabindex="0">
+<pre class="wp-block-code"><code>$capture:capture-demo-video Record a short demo of the new filters on the issue board. Switch from All to Open to Closed. Let me review the video before posting.
+
+The board is already open in a Chromium window on the X11 display :99. The app source is in this folder. Save outputs in /tmp/cx/out2.</code></pre>
+</div></div>
+
+
+<p class="wp-block-paragraph">Codex called the skill, ran Cirro against the display, cropped the clip to the board and saved an 8-second silent MP4. It kept the file local, as I&#8217;d asked, and finished with a link to review it.</p>
+
+
+
+<figure class="wp-block-video"><video height="510" style="aspect-ratio: 1438 / 510;aspect-ratio: 1438 / 510;" width="1438" controls preload="none" poster="https://news.sulat.com/wp-content/uploads/2026/12/codex-capture-raw-recording-poster.jpg" src="https://news.sulat.com/wp-content/uploads/2026/12/codex-capture-raw-recording.mp4"></video><figcaption class="wp-element-caption">Codex clicks through the filters on the issue board while Capture records.</figcaption></figure>
+
+
+
+<p class="wp-block-paragraph">The second prompt asks for the edited version and a screenshot, and calls both skills by name:</p>
+
+
+<div class="code-block" data-code-block><div class="code-block__bar"><span class="code-block__identity"><span class="code-block__dots" aria-hidden="true"><span></span><span></span><span></span></span><span class="code-block__label">Code</span></span><button class="code-block__copy" type="button" data-code-copy title="Copy all code"><svg class="code-block__icon code-block__copy-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M15 9V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h3"></path></svg><svg class="code-block__icon code-block__check-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"></path></svg><span data-code-copy-label aria-live="polite">Copy</span></button></div><div class="code-block__body" role="region" aria-label="Code block" tabindex="0">
+<pre class="wp-block-code"><code>$capture:capture-demo-video Record the issue board with the Capture recorder for a PR demo. Show the Open filter and then the Closed filter, with a short caption for each and a zoom on the filter buttons. Then use $capture:capture-screenshot to take one annotated screenshot of the Closed filter result that highlights the filter row.
+
+The board is open in a Chromium window on the X11 display :99. The app source is in this folder. Save outputs in /tmp/cx/out3.</code></pre>
+</div></div>
+
+
+<p class="wp-block-paragraph">This one came back with a captioned, zoomed demo and a highlighted screenshot of the Closed view, both verified by Codex before it reported.</p>
+
+
+
+<figure class="wp-block-video"><video height="900" style="aspect-ratio: 1440 / 900;aspect-ratio: 1440 / 900;" width="1440" controls preload="none" poster="https://news.sulat.com/wp-content/uploads/2026/12/codex-capture-edited-demo-poster.jpg" src="https://news.sulat.com/wp-content/uploads/2026/12/codex-capture-edited-demo.mp4"></video><figcaption class="wp-element-caption">The edited demo Codex produced, with captions and a zoom on the filter buttons.</figcaption></figure>
+
+
+
+<figure class="wp-block-image size-large"><img loading="lazy" decoding="async" src="https://news.sulat.com/wp-content/uploads/2026/12/codex-capture-closed-filter-highlight.png" alt="Annotated screenshot of the issue board with the Closed filter highlighted by Codex Capture" class="wp-image-17340" width="1439" height="785" srcset="https://news.sulat.com/wp-content/uploads/2026/12/codex-capture-closed-filter-highlight.png 1439w, https://news.sulat.com/wp-content/uploads/2026/12/codex-capture-closed-filter-highlight-300x164.png 300w, https://news.sulat.com/wp-content/uploads/2026/12/codex-capture-closed-filter-highlight-1024x559.png 1024w, https://news.sulat.com/wp-content/uploads/2026/12/codex-capture-closed-filter-highlight-768x419.png 768w" sizes="auto, (max-width: 1439px) 100vw, 1439px"/><figcaption class="wp-element-caption">The annotated screenshot Codex took of the Closed filter.</figcaption></figure>
+
+
+
+<p class="wp-block-paragraph">In scripted runs, name the skill with the <code>$capture:</code> prefix as every prompt here does. I kept the demo local rather than posting it, so the share step to GitHub wasn&#8217;t part of these runs.</p>
+
+
+
+<h2 class="wp-block-heading">Five jobs a team would actually give it</h2>
+
+
+
+<p class="wp-block-paragraph">The filter demo is the easy case, so I gave Codex five jobs from a normal week: a bug report, a pull request demo, a UI regression, an onboarding clip and a release note. The apps are small ones I built for the test: a checkout page, a pricing page, a dashboard and the issue board, each in its own git repo. Every job ran as one call with the command above, on its own virtual display, and every prompt below is exactly what I sent. Each run used 21K to 65K tokens.</p>
+
+
+
+<h3 class="wp-block-heading">1. A bug report with a repro clip</h3>
+
+
+
+<p class="wp-block-paragraph">The checkout page has a coupon bug: apply SAVE10 twice and the discount stacks. The prompt describes the complaint the way a support ticket would and tells Codex not to fix anything.</p>
+
+
+<div class="code-block" data-code-block><div class="code-block__bar"><span class="code-block__identity"><span class="code-block__dots" aria-hidden="true"><span></span><span></span><span></span></span><span class="code-block__label">Code</span></span><button class="code-block__copy" type="button" data-code-copy title="Copy all code"><svg class="code-block__icon code-block__copy-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M15 9V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h3"></path></svg><svg class="code-block__icon code-block__check-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"></path></svg><span data-code-copy-label aria-live="polite">Copy</span></button></div><div class="code-block__body" role="region" aria-label="Code block" tabindex="0">
+<pre class="wp-block-code"><code>$capture:capture-demo-video Customers say the SAVE10 coupon takes more than 10% off when it's applied more than once. Reproduce it in the checkout page, record a short repro clip with a caption for each step, and write bug-report.md next to the clip with a title, numbered steps, expected and actual results. Don't fix anything.
+
+The checkout page is open in a Chromium window on the X11 display :101. The app source is in this folder. Save outputs in /tmp/cx/ex/out1.</code></pre>
+</div></div>
+
+
+<figure class="wp-block-video"><video height="800" style="aspect-ratio: 1280 / 800;aspect-ratio: 1280 / 800;" width="1280" controls preload="none" poster="https://news.sulat.com/wp-content/uploads/2026/12/codex-capture-bug-repro-clip-poster.jpg" src="https://news.sulat.com/wp-content/uploads/2026/12/codex-capture-bug-repro-clip.mp4"></video><figcaption class="wp-element-caption">The repro clip Codex recorded, with a caption for each step.</figcaption></figure>
+
+
+
+<p class="wp-block-paragraph">Codex numbered the steps on screen, ended on the $55.20 total, and wrote the report beside the clip. Here&#8217;s the file as it came back:</p>
+
+
+<div class="code-block" data-code-block><div class="code-block__bar"><span class="code-block__identity"><span class="code-block__dots" aria-hidden="true"><span></span><span></span><span></span></span><span class="code-block__label">Code</span></span><button class="code-block__copy" type="button" data-code-copy title="Copy all code"><svg class="code-block__icon code-block__copy-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M15 9V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h3"></path></svg><svg class="code-block__icon code-block__check-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"></path></svg><span data-code-copy-label aria-live="polite">Copy</span></button></div><div class="code-block__body" role="region" aria-label="Code block" tabindex="0">
+<pre class="wp-block-code"><code># Applying SAVE10 twice gives 20% off at checkout
+
+## Steps to reproduce
+
+1. Open a fresh Corner Shop checkout with the default cart. Verify the subtotal and total are both $69.00.
+2. Enter `SAVE10` in the **Coupon code** field.
+3. Click **Apply**. The checkout shows a $6.90 discount and a $62.10 total.
+4. Click **Apply** again with `SAVE10` still in the field.
+
+## Expected result
+
+The coupon applies once. The second click leaves the discount at $6.90 (10%) and the total at $62.10.
+
+## Actual result
+
+The second click applies another 10 percentage points of discount. The subtotal stays at $69.00, the discount increases to $13.80 (20%), and the total drops to $55.20. The checkout still displays “Coupon SAVE10 applied.”
+
+[Captioned reproduction clip](save10-repro.webm)</code></pre>
+</div></div>
+
+
+<h3 class="wp-block-heading">2. A pull request demo with Before and After</h3>
+
+
+
+<p class="wp-block-paragraph">The fix lives on a branch. I started the old version on one port and the branch on another, and asked for a clip of each plus the comparison table the share skill formats. Nothing was posted anywhere.</p>
+
+
+<div class="code-block" data-code-block><div class="code-block__bar"><span class="code-block__identity"><span class="code-block__dots" aria-hidden="true"><span></span><span></span><span></span></span><span class="code-block__label">Code</span></span><button class="code-block__copy" type="button" data-code-copy title="Copy all code"><svg class="code-block__icon code-block__copy-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M15 9V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h3"></path></svg><svg class="code-block__icon code-block__check-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"></path></svg><span data-code-copy-label aria-live="polite">Copy</span></button></div><div class="code-block__body" role="region" aria-label="Code block" tabindex="0">
+<pre class="wp-block-code"><code>$capture:capture-demo-video The PR on the fix-coupon-stacking branch stops the SAVE10 coupon from stacking. Record a Before clip from http://localhost:8771/ (main) and an After clip from http://localhost:8772/ (the branch), each applying SAVE10 twice. Then use $capture:share-demo-video to write pr-description.md with the Before and After comparison table for the PR. Keep everything local and don't post anything.
+
+A Chromium window is open on the X11 display :102 and listening for DevTools on localhost:9302. The app source is in this folder. Save outputs in /tmp/cx/ex/out2.</code></pre>
+</div></div>
+
+
+<figure class="wp-block-video"><video height="472" style="aspect-ratio: 1280 / 472;aspect-ratio: 1280 / 472;" width="1280" controls preload="none" poster="https://news.sulat.com/wp-content/uploads/2026/12/codex-capture-pr-before-poster.jpg" src="https://news.sulat.com/wp-content/uploads/2026/12/codex-capture-pr-before.mp4"></video><figcaption class="wp-element-caption">Before: the second click doubles the discount.</figcaption></figure>
+
+
+
+<figure class="wp-block-video"><video height="472" style="aspect-ratio: 1280 / 472;aspect-ratio: 1280 / 472;" width="1280" controls preload="none" poster="https://news.sulat.com/wp-content/uploads/2026/12/codex-capture-pr-after-poster.jpg" src="https://news.sulat.com/wp-content/uploads/2026/12/codex-capture-pr-after.mp4"></video><figcaption class="wp-element-caption">After: the second click says the coupon is already applied.</figcaption></figure>
+
+
+
+<p class="wp-block-paragraph">The description it wrote is ready to paste into the pull request, table and all:</p>
+
+
+<div class="code-block" data-code-block><div class="code-block__bar"><span class="code-block__identity"><span class="code-block__dots" aria-hidden="true"><span></span><span></span><span></span></span><span class="code-block__label">Code</span></span><button class="code-block__copy" type="button" data-code-copy title="Copy all code"><svg class="code-block__icon code-block__copy-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M15 9V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h3"></path></svg><svg class="code-block__icon code-block__check-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"></path></svg><span data-code-copy-label aria-live="polite">Copy</span></button></div><div class="code-block__body" role="region" aria-label="Code block" tabindex="0">
+<pre class="wp-block-code"><code>### Prevent SAVE10 from stacking
+
+Both recordings start with the same $69.00 cart. The first application of `SAVE10` takes $6.90 off and brings the total to $62.10.
+
+| Before | After |
+| --- | --- |
+| The second click on **Apply** doubles the discount to $13.80 and drops the total to $55.20. | The second click on **Apply** shows “Coupon SAVE10 is already applied.” The discount stays at $6.90 and the total stays at $62.10. |
+| [Watch Before](./before.webm) | [Watch After](./after.webm) |
+| Chromium · `main` | Chromium · `fix-coupon-stacking` |</code></pre>
+</div></div>
+
+
+<h3 class="wp-block-heading">3. A UI regression, shown as a matched pair</h3>
+
+
+
+<p class="wp-block-paragraph">A pricing page release restyled the &#8220;Most popular&#8221; badge. Here the job is stills, so the prompt calls the screenshot skill and asks for an annotated pair and a note to paste into an issue.</p>
+
+
+<div class="code-block" data-code-block><div class="code-block__bar"><span class="code-block__identity"><span class="code-block__dots" aria-hidden="true"><span></span><span></span><span></span></span><span class="code-block__label">Code</span></span><button class="code-block__copy" type="button" data-code-copy title="Copy all code"><svg class="code-block__icon code-block__copy-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M15 9V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h3"></path></svg><svg class="code-block__icon code-block__check-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"></path></svg><span data-code-copy-label aria-live="polite">Copy</span></button></div><div class="code-block__body" role="region" aria-label="Code block" tabindex="0">
+<pre class="wp-block-code"><code>$capture:capture-screenshot The v1.1 release of the pricing page looks wrong next to v1.0. Take a matched before-and-after pair of the three plan cards, annotate what changed on the v1.1 shot, and write regression-note.md with a one-paragraph description I can paste into an issue.
+
+v1.0 is at http://localhost:8773/ and v1.1 is at http://localhost:8774/. A Chromium window is open on the X11 display :103 and listening for DevTools on localhost:9303. The app source for v1.1 is in this folder. Save outputs in /tmp/cx/ex/out3.</code></pre>
+</div></div>
+
+
+<figure class="wp-block-image size-large"><div class="panorama" style="--ratio:3.397" role="group" aria-label="Wide picture, scrolls sideways" data-scroll-row><img loading="lazy" decoding="async" style="width:100%;height:auto" src="https://news.sulat.com/wp-content/uploads/2026/12/codex-capture-pricing-v10-before.png" alt="Pricing page v1.0 screenshot with the Most popular badge above the Team heading and the price readable" class="wp-image-17375" width="1070" height="315" srcset="https://news.sulat.com/wp-content/uploads/2026/12/codex-capture-pricing-v10-before.png 1070w, https://news.sulat.com/wp-content/uploads/2026/12/codex-capture-pricing-v10-before-300x88.png 300w, https://news.sulat.com/wp-content/uploads/2026/12/codex-capture-pricing-v10-before-1024x301.png 1024w, https://news.sulat.com/wp-content/uploads/2026/12/codex-capture-pricing-v10-before-768x226.png 768w" sizes="auto, (max-width: 1070px) 100vw, 1070px"/></div><figcaption class="wp-element-caption">Before: the badge sits above the Team plan and the $29 price reads clearly.</figcaption></figure>
+
+
+
+<figure class="wp-block-image size-large"><img loading="lazy" decoding="async" src="https://news.sulat.com/wp-content/uploads/2026/12/codex-capture-pricing-v11-regression-annotated.png" alt="Annotated pricing page v1.1 screenshot where the Most popular badge covers the Team price" class="wp-image-17376" width="1070" height="431" srcset="https://news.sulat.com/wp-content/uploads/2026/12/codex-capture-pricing-v11-regression-annotated.png 1070w, https://news.sulat.com/wp-content/uploads/2026/12/codex-capture-pricing-v11-regression-annotated-300x121.png 300w, https://news.sulat.com/wp-content/uploads/2026/12/codex-capture-pricing-v11-regression-annotated-1024x412.png 1024w, https://news.sulat.com/wp-content/uploads/2026/12/codex-capture-pricing-v11-regression-annotated-768x309.png 768w" sizes="auto, (max-width: 1070px) 100vw, 1070px"/><figcaption class="wp-element-caption">After: the bigger badge hides the Team price, and the Buy buttons sit lower.</figcaption></figure>
+
+
+
+<p class="wp-block-paragraph">Codex dimmed the unchanged parts, highlighted the badge and the three Buy buttons, and added a caption bar. The note it wrote:</p>
+
+
+<div class="code-block" data-code-block><div class="code-block__bar"><span class="code-block__identity"><span class="code-block__dots" aria-hidden="true"><span></span><span></span><span></span></span><span class="code-block__label">Code</span></span><button class="code-block__copy" type="button" data-code-copy title="Copy all code"><svg class="code-block__icon code-block__copy-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M15 9V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h3"></path></svg><svg class="code-block__icon code-block__check-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"></path></svg><span data-code-copy-label aria-live="polite">Copy</span></button></div><div class="code-block__body" role="region" aria-label="Code block" tabindex="0">
+<pre class="wp-block-code"><code>On the pricing page at a 1200 × 760 desktop viewport, v1.1 enlarges and absolutely positions the Team card’s “Most popular” badge over the price, obscuring the $29/month rate. In v1.0, the smaller badge sits above the Team heading and the full price is readable. v1.1 also adds 22 px of space between the feature list and the Buy button on all three plans, leaving a larger blank gap above each button. Keep the badge clear of the Team price and restore the v1.0 spacing below the feature lists.</code></pre>
+</div></div>
+
+
+<h3 class="wp-block-heading">4. An onboarding clip with the secrets masked</h3>
+
+
+
+<p class="wp-block-paragraph">Onboarding clips are where real emails and keys leak. This dashboard shows a sign-in email, a billing contact and an API key, so the prompt asks for privacy masks.</p>
+
+
+<div class="code-block" data-code-block><div class="code-block__bar"><span class="code-block__identity"><span class="code-block__dots" aria-hidden="true"><span></span><span></span><span></span></span><span class="code-block__label">Code</span></span><button class="code-block__copy" type="button" data-code-copy title="Copy all code"><svg class="code-block__icon code-block__copy-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M15 9V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h3"></path></svg><svg class="code-block__icon code-block__check-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"></path></svg><span data-code-copy-label aria-live="polite">Copy</span></button></div><div class="code-block__body" role="region" aria-label="Code block" tabindex="0">
+<pre class="wp-block-code"><code>$capture:capture-demo-video Record a 30 second onboarding clip for new teammates: sign in, create a project called docs-site, and show where the API key appears. Add a caption for each step, and mask the email addresses and the API key with privacy masks so nothing sensitive is visible. Save the edited clip and a plain list of the steps as steps.md.
+
+The dashboard is open in a Chromium window on the X11 display :104. The app source is in this folder. Save outputs in /tmp/cx/ex/out4.</code></pre>
+</div></div>
+
+
+<figure class="wp-block-video"><video height="698" style="aspect-ratio: 1280 / 698;aspect-ratio: 1280 / 698;" width="1280" controls preload="none" poster="https://news.sulat.com/wp-content/uploads/2026/12/codex-capture-onboarding-masked-poster.jpg" src="https://news.sulat.com/wp-content/uploads/2026/12/codex-capture-onboarding-masked.mp4"></video><figcaption class="wp-element-caption">A new-teammate walkthrough with the email addresses and API key masked.</figcaption></figure>
+
+
+
+<p class="wp-block-paragraph">Codex checked the frames and reported the masks cover the emails and the key throughout. The clip ends on the finished project and the key card, with the key hidden. The step list it saved:</p>
+
+
+<div class="code-block" data-code-block><div class="code-block__bar"><span class="code-block__identity"><span class="code-block__dots" aria-hidden="true"><span></span><span></span><span></span></span><span class="code-block__label">Code</span></span><button class="code-block__copy" type="button" data-code-copy title="Copy all code"><svg class="code-block__icon code-block__copy-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M15 9V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h3"></path></svg><svg class="code-block__icon code-block__check-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"></path></svg><span data-code-copy-label aria-live="polite">Copy</span></button></div><div class="code-block__body" role="region" aria-label="Code block" tabindex="0">
+<pre class="wp-block-code"><code>1. Sign in to Deploybox.
+2. Select New project, enter docs-site, and select Create project.
+3. Find the API key in the Your API key card below Projects.</code></pre>
+</div></div>
+
+
+<h3 class="wp-block-heading">5. A changelog clip and its release note</h3>
+
+
+
+<p class="wp-block-paragraph">The last job points at a git commit. The issue board&#8217;s latest commit adds a search box and an A to Z sort, and the prompt asks for a clip of each plus the release note.</p>
+
+
+<div class="code-block" data-code-block><div class="code-block__bar"><span class="code-block__identity"><span class="code-block__dots" aria-hidden="true"><span></span><span></span><span></span></span><span class="code-block__label">Code</span></span><button class="code-block__copy" type="button" data-code-copy title="Copy all code"><svg class="code-block__icon code-block__copy-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M15 9V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h3"></path></svg><svg class="code-block__icon code-block__check-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"></path></svg><span data-code-copy-label aria-live="polite">Copy</span></button></div><div class="code-block__body" role="region" aria-label="Code block" tabindex="0">
+<pre class="wp-block-code"><code>$capture:capture-demo-video Record a changelog clip for the two things in the latest commit: the search box and the A to Z sort. Show each once with a caption, then write CHANGELOG.md with a short entry for this release in plain language.
+
+The board is open in a Chromium window on the X11 display :105. The app source is in this folder. Save outputs in /tmp/cx/ex/out5.</code></pre>
+</div></div>
+
+
+<figure class="wp-block-video"><video height="800" style="aspect-ratio: 1280 / 800;aspect-ratio: 1280 / 800;" width="1280" controls preload="none" poster="https://news.sulat.com/wp-content/uploads/2026/12/codex-capture-changelog-clip-poster.jpg" src="https://news.sulat.com/wp-content/uploads/2026/12/codex-capture-changelog-clip.mp4"></video><figcaption class="wp-element-caption">Search, then sort: the clip Codex made for the release notes.</figcaption></figure>
+
+
+<div class="code-block" data-code-block><div class="code-block__bar"><span class="code-block__identity"><span class="code-block__dots" aria-hidden="true"><span></span><span></span><span></span></span><span class="code-block__label">Code</span></span><button class="code-block__copy" type="button" data-code-copy title="Copy all code"><svg class="code-block__icon code-block__copy-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M15 9V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h3"></path></svg><svg class="code-block__icon code-block__check-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"></path></svg><span data-code-copy-label aria-live="polite">Copy</span></button></div><div class="code-block__body" role="region" aria-label="Code block" tabindex="0">
+<pre class="wp-block-code"><code># Changelog
+
+## December 7, 2026
+
+- Use the search box to find issues by title.
+- Choose **Sort A to Z** to list issues alphabetically by title.</code></pre>
+</div></div>
+
+
+<h3 class="wp-block-heading">What the five runs show</h3>
+
+
+
+<figure style="--columns:3" class="wp-block-table is-style-stripes"><div class="table-shell" role="region" tabindex="0" aria-label="Table"><table><thead><tr><th scope="col">Job</th><th scope="col">Skill Codex used</th><th scope="col">What it handed back</th></tr></thead><tbody><tr><td data-label="Job">Bug report</td><td data-label="Skill Codex used">capture-demo-video</td><td data-label="What it handed back">Captioned repro clip and bug-report.md</td></tr><tr><td data-label="Job">PR demo</td><td data-label="Skill Codex used">capture-demo-video, share-demo-video</td><td data-label="What it handed back">Before and After clips and a pasteable table</td></tr><tr><td data-label="Job">UI regression</td><td data-label="Skill Codex used">capture-screenshot</td><td data-label="What it handed back">Matched pair with an annotated shot and an issue note</td></tr><tr><td data-label="Job">Onboarding</td><td data-label="Skill Codex used">capture-demo-video</td><td data-label="What it handed back">Masked clip and a step list</td></tr><tr><td data-label="Job">Changelog</td><td data-label="Skill Codex used">capture-demo-video</td><td data-label="What it handed back">Captioned clip and a release entry</td></tr></tbody></table></div></figure>
+
+
+
+<p class="wp-block-paragraph">The written files match the screen every time: the $62.10 and $55.20 totals in the reports are the ones in the clips. The edits came from the prompt alone, with no timeline to open. I kept all five results local, so the GitHub upload and the pull request comment weren&#8217;t part of these runs.</p>
+
+
+
+<h2 class="wp-block-heading">Trying it</h2>
+
+
+
+<ol class="wp-block-list">
+<li>Run <code>codex /plugins</code>, find Capture and install it.</li>
+<li>Connect the Capture app when Codex asks.</li>
+<li>Open your app, then ask Codex for a demo of the change, naming the skill if you&#8217;re scripting it.</li>
+<li>Open Settings, Plugins, Capture and pick an Auto capture mode for pull requests.</li>
+</ol>
+
+
+
+<h2 class="wp-block-heading">Sources</h2>
+
+
+
+<ul class="wp-block-list">
+<li><a href="https://developers.openai.com/codex/plugins">Plugins in Codex, OpenAI Developers</a></li>
+<li><a href="https://help.openai.com/en/articles/20001256-plugins-in-codex">Plugins in ChatGPT and Codex, OpenAI Help Center</a></li>
+<li><a href="https://developers.openai.com/codex/cli">Codex CLI, OpenAI Developers</a></li>
+<li>The Capture plugin&#8217;s own manifest and skills, installed from the Codex plugin directory</li>
+</ul>
+
+
+
+<p class="wp-block-paragraph"><em>Disclosure: I&#8217;m an OpenAI, Firecrawl and Devin ambassador.</em></p>
+<div class="article-tags"><a href="https://news.sulat.com/tag/capture/">#Capture</a><a href="https://news.sulat.com/tag/codex/">#Codex</a><a href="https://news.sulat.com/tag/codex-plugins/">#Codex plugins</a><a href="https://news.sulat.com/tag/openai/">#OpenAI</a></div><aside class="newsletter-signup newsletter-signup--end" data-newsletter-signup aria-labelledby="newsletter-signup-end-title">
+			<p class="newsletter-signup__kicker">Sulat / Briefing</p>
+		<h2 class="newsletter-signup__title" id="newsletter-signup-end-title">Keep up without keeping tabs.</h2>
+		<p class="newsletter-signup__text">New stories from Sulat AI &amp; Tech, gathered into one email as often as you like. Free; confirm once by email.</p>
+		<form class="newsletter-signup__form" method="post" action="https://news.sulat.com/newsletter/">
+		<label class="screen-reader-text" for="newsletter-signup-end-email">Email address</label>
+		<input id="newsletter-signup-end-email" type="email" name="email" required maxlength="100" autocomplete="email" inputmode="email" placeholder="Your email address">
+					<label class="screen-reader-text" for="newsletter-signup-end-frequency">How often</label>
+			<select id="newsletter-signup-end-frequency" name="frequency">
+									<option value="twice-daily" >Twice a day</option>
+									<option value="daily"  selected='selected'>Once a day</option>
+									<option value="twice-weekly" >Twice a week</option>
+									<option value="weekly" >Once a week</option>
+							</select>
+				<button type="submit">Subscribe</button>
+					<fieldset class="newsletter-signup__topics">
+				<legend class="screen-reader-text">Topics</legend>
+				<label><input type="radio" name="topic_mode" value="all" checked> Every topic</label>
+				<label><input type="radio" name="topic_mode" value="chosen"> Just Agents</label>
+				<input type="hidden" name="topics[]" value="3">
+			</fieldset>
+				<input type="hidden" name="timezone" value="Pacific/Auckland" data-detect-timezone>
+		<label class="newsletter-signup__trap" aria-hidden="true">Leave this empty<input name="website" tabindex="-1" autocomplete="off"></label>
+	</form>
+			<p class="newsletter-signup__note">Pick a delivery time and more topics on the <a href="https://news.sulat.com/newsletter/">newsletter page</a>, or <a href="https://www.facebook.com/sulatdotcom" target="_blank" rel="noopener noreferrer">follow Sulat on Facebook</a>. Unsubscribe in one click.</p>
+	</aside>
+</div>
+				<aside class="article-aside">
+					<div class="aside-box"><p class="eyebrow">Primary source</p><h2>OpenAI</h2><p>This briefing is based on the original reporting or technical write-up.</p><a class="source-card" href="https://developers.openai.com/codex/plugins" rel="noopener">Read the complete source</a></div>					<section class="social-share" aria-label="Share this article">
+	<p class="social-share__label">Share this story</p>
+	<div class="social-share__buttons">
+		<a class="social-share__button" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fnews.sulat.com%2F2026%2F12%2F08%2Fcodex-capture%2F&text=OpenAI%E2%80%99s%20Capture%20plugin%20for%20Codex" target="_blank" rel="noopener noreferrer" aria-label="Share on X" title="Share on X"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4l16 16M20 4 4 20"/></svg></a>
+		<a class="social-share__button" href="https://www.facebook.com/sharer/sharer.php?u=https%3A%2F%2Fnews.sulat.com%2F2026%2F12%2F08%2Fcodex-capture%2F" target="_blank" rel="noopener noreferrer" aria-label="Share on Facebook" title="Share on Facebook"><svg class="facebook-icon" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M9.101 23.691v-7.98H6.627v-3.667h2.474v-1.58c0-4.085 1.848-5.978 5.858-5.978.401 0 .955.042 1.468.103a8.68 8.68 0 0 1 1.141.195v3.325a8.623 8.623 0 0 0-.653-.036 26.805 26.805 0 0 0-.733-.009c-.707 0-1.259.096-1.675.309a1.686 1.686 0 0 0-.679.622c-.258.42-.374.995-.374 1.752v1.297h3.919l-.386 2.103-.287 1.564h-3.246v8.245C19.396 23.238 24 18.179 24 12.044c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.628 3.874 10.35 9.101 11.647Z"/></svg></a>
+		<a class="social-share__button" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fnews.sulat.com%2F2026%2F12%2F08%2Fcodex-capture%2F" target="_blank" rel="noopener noreferrer" aria-label="Share on LinkedIn" title="Share on LinkedIn"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M8 10v7M8 7v.01M12 17v-7M12 10c0-1.1.9-2 2-2s2 .9 2 2v5"/></svg></a>
+		<a class="social-share__button" href="/cdn-cgi/l/email-protection#a699d5d3c4ccc3c5d29be9d6c3c8e7ef83e394839e96839f9fd5839496e5c7d6d2d3d4c3839496d6cad3c1cfc8839496c0c9d4839496e5c9c2c3de80c4c9c2df9bced2d2d6d58395e78394e08394e0c8c3d1d588d5d3cac7d288c5c9cb8394e0949694908394e097948394e0969e8394e0c5c9c2c3de8bc5c7d6d2d3d4c38394e0" aria-label="Share by email" title="Share by email"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg></a>
+		<button class="social-share__button" type="button" data-share-copy data-url="https://news.sulat.com/2026/12/08/codex-capture/" aria-label="Copy article link" title="Copy article link"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg></button>
+		<button class="social-share__button" type="button" data-share-native data-url="https://news.sulat.com/2026/12/08/codex-capture/" data-title="OpenAI’s Capture plugin for Codex" aria-label="Open native share sheet" title="Open native share sheet"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="m8.2 10.8 5.6-3.6M8.2 13.2l5.6 3.6"/></svg></button>
+	</div>
+	<span class="social-share__feedback" data-share-feedback role="status" aria-live="polite"></span>
+</section>
+				</aside>
+			</div>
+		</article>
+		<section class="related-stories"><div class="section-heading"><h2>More / Agent Engineering</h2><a href="https://news.sulat.com/category/agents/agent-engineering/">Explore the topic →</a></div><div class="post-grid"><article class="post-card story-feature post-19535 post type-post status-publish format-standard has-post-thumbnail hentry category-agent-engineering category-big-tech category-developer-tools tag-ai-coding-agents tag-code-review tag-github tag-kyle-daigle tag-microsoft tag-octoverse">
+			<a class="post-card__media" href="https://news.sulat.com/2026/12/12/daigle-2027-software/" tabindex="-1" aria-hidden="true"><img width="2560" height="1440" src="https://news.sulat.com/wp-content/uploads/2026/12/hero-kyle-daigle-2027-github-logo-funnel.jpg" class="attachment-full size-full wp-post-image" alt="3D GitHub logo beside a glass funnel full of glowing code cards, with one small box carrying a green check mark below it" loading="lazy" decoding="async" srcset="https://news.sulat.com/wp-content/uploads/2026/12/hero-kyle-daigle-2027-github-logo-funnel.jpg 2560w, https://news.sulat.com/wp-content/uploads/2026/12/hero-kyle-daigle-2027-github-logo-funnel-300x169.jpg 300w, https://news.sulat.com/wp-content/uploads/2026/12/hero-kyle-daigle-2027-github-logo-funnel-1024x576.jpg 1024w, https://news.sulat.com/wp-content/uploads/2026/12/hero-kyle-daigle-2027-github-logo-funnel-768x432.jpg 768w, https://news.sulat.com/wp-content/uploads/2026/12/hero-kyle-daigle-2027-github-logo-funnel-1536x864.jpg 1536w, https://news.sulat.com/wp-content/uploads/2026/12/hero-kyle-daigle-2027-github-logo-funnel-2048x1152.jpg 2048w, https://news.sulat.com/wp-content/uploads/2026/12/hero-kyle-daigle-2027-github-logo-funnel-1600x900.jpg 1600w" sizes="auto, (max-width: 2560px) 100vw, 2560px" /></a>
+		<div class="post-card__body">
+		<div class="post-card__meta"><a href="https://news.sulat.com/category/agents/agent-engineering/">Agent Engineering</a><span>/</span><span>Microsoft Source</span></div>
+		<h2 class="post-card__title"><a href="https://news.sulat.com/2026/12/12/daigle-2027-software/">What Kyle Daigle expects for software in 2027</a></h2>
+		<p class="post-card__excerpt">GitHub&#039;s Kyle Daigle says verifying code, not writing more of it, will set the pace in 2027. Here&#039;s his essay, the studies behind&hellip;</p>
+		<div class="post-card__footer"><span>12 Dec 2026</span><span>·</span><span>8 min read</span><a class="post-card__read" href="https://news.sulat.com/2026/12/12/daigle-2027-software/" aria-label="Read What Kyle Daigle expects for software in 2027">Read story <span aria-hidden="true">↗</span></a></div>
+	</div>
+</article>
+<article class="post-card story-explainer post-19499 post type-post status-publish format-standard has-post-thumbnail hentry category-agent-engineering category-developer-tools category-models tag-codex tag-gpt-6-3-astra tag-openai">
+			<a class="post-card__media" href="https://news.sulat.com/2026/12/12/gpt-6-3-astra-prompting/" tabindex="-1" aria-hidden="true"><img width="2560" height="1440" src="https://news.sulat.com/wp-content/uploads/2026/12/openai-gpt-6-3-astra-prompting-guide-logo-hero.jpg" class="attachment-full size-full wp-post-image" alt="3D glass OpenAI logo above a desk with a short prompt page and a pencil trimming lines" loading="lazy" decoding="async" srcset="https://news.sulat.com/wp-content/uploads/2026/12/openai-gpt-6-3-astra-prompting-guide-logo-hero.jpg 2560w, https://news.sulat.com/wp-content/uploads/2026/12/openai-gpt-6-3-astra-prompting-guide-logo-hero-300x169.jpg 300w, https://news.sulat.com/wp-content/uploads/2026/12/openai-gpt-6-3-astra-prompting-guide-logo-hero-1024x576.jpg 1024w, https://news.sulat.com/wp-content/uploads/2026/12/openai-gpt-6-3-astra-prompting-guide-logo-hero-768x432.jpg 768w, https://news.sulat.com/wp-content/uploads/2026/12/openai-gpt-6-3-astra-prompting-guide-logo-hero-1536x864.jpg 1536w, https://news.sulat.com/wp-content/uploads/2026/12/openai-gpt-6-3-astra-prompting-guide-logo-hero-2048x1152.jpg 2048w, https://news.sulat.com/wp-content/uploads/2026/12/openai-gpt-6-3-astra-prompting-guide-logo-hero-1600x900.jpg 1600w" sizes="auto, (max-width: 2560px) 100vw, 2560px" /></a>
+		<div class="post-card__body">
+		<div class="post-card__meta"><a href="https://news.sulat.com/category/agents/agent-engineering/">Agent Engineering</a><span>/</span><span>OpenAI</span></div>
+		<h2 class="post-card__title"><a href="https://news.sulat.com/2026/12/12/gpt-6-3-astra-prompting/">A guide to prompting GPT-6.3 Astra</a></h2>
+		<p class="post-card__excerpt">I tested the prompting tips in OpenAI&#039;s GPT-6.3 Astra guide on a Laravel app, through the AI SDK and Codex, with the exact&hellip;</p>
+		<div class="post-card__footer"><span>12 Dec 2026</span><span>·</span><span>16 min read</span><a class="post-card__read" href="https://news.sulat.com/2026/12/12/gpt-6-3-astra-prompting/" aria-label="Read A guide to prompting GPT-6.3 Astra">Read story <span aria-hidden="true">↗</span></a></div>
+	</div>
+</article>
+<article class="post-card story-feature post-19478 post type-post status-publish format-standard has-post-thumbnail hentry category-agent-engineering category-developer-tools category-models tag-codex tag-gpt-6-2-astra tag-hyperframes tag-openai">
+			<a class="post-card__media" href="https://news.sulat.com/2026/12/12/astra-launch-video/" tabindex="-1" aria-hidden="true"><img width="2560" height="1440" src="https://news.sulat.com/wp-content/uploads/2026/12/astra-6-3-launch-film-hero.jpg" class="attachment-full size-full wp-post-image" alt="Teal glass 3D OpenAI logo beside an app window with a play button, cursor and film strip, representing a launch film made in Codex" loading="lazy" decoding="async" srcset="https://news.sulat.com/wp-content/uploads/2026/12/astra-6-3-launch-film-hero.jpg 2560w, https://news.sulat.com/wp-content/uploads/2026/12/astra-6-3-launch-film-hero-300x169.jpg 300w, https://news.sulat.com/wp-content/uploads/2026/12/astra-6-3-launch-film-hero-1024x576.jpg 1024w, https://news.sulat.com/wp-content/uploads/2026/12/astra-6-3-launch-film-hero-768x432.jpg 768w, https://news.sulat.com/wp-content/uploads/2026/12/astra-6-3-launch-film-hero-1536x864.jpg 1536w, https://news.sulat.com/wp-content/uploads/2026/12/astra-6-3-launch-film-hero-2048x1152.jpg 2048w, https://news.sulat.com/wp-content/uploads/2026/12/astra-6-3-launch-film-hero-1600x900.jpg 1600w" sizes="auto, (max-width: 2560px) 100vw, 2560px" /></a>
+		<div class="post-card__body">
+		<div class="post-card__meta"><a href="https://news.sulat.com/category/agents/agent-engineering/">Agent Engineering</a><span>/</span><span>Dominik Kundel</span></div>
+		<h2 class="post-card__title"><a href="https://news.sulat.com/2026/12/12/astra-launch-video/">How OpenAI made its Astra 6.3 launch video</a></h2>
+		<p class="post-card__excerpt">Dominik Kundel says OpenAI&#039;s Astra 6.3 launch video came out of one Codex thread. I ran the same loop with Codex, had Astra&hellip;</p>
+		<div class="post-card__footer"><span>12 Dec 2026</span><span>·</span><span>7 min read</span><a class="post-card__read" href="https://news.sulat.com/2026/12/12/astra-launch-video/" aria-label="Read How OpenAI made its Astra 6.3 launch video">Read story <span aria-hidden="true">↗</span></a></div>
+	</div>
+</article>
+<article class="post-card story-feature post-19409 post type-post status-publish format-standard has-post-thumbnail hentry category-agent-engineering category-developer-tools tag-generative-ui tag-json-render tag-lahfir tag-mcp tag-vercel tag-vercel-labs tag-webmcp">
+			<a class="post-card__media" href="https://news.sulat.com/2026/12/12/json-render/" tabindex="-1" aria-hidden="true"><img width="2560" height="1440" src="https://news.sulat.com/wp-content/uploads/2026/12/json-render-lighthouse-dashboard-hero.jpg" class="attachment-full size-full wp-post-image" alt="3D lighthouse on rocks with glowing glass dashboard cards floating around it, for json-render generated interface tests" loading="lazy" decoding="async" srcset="https://news.sulat.com/wp-content/uploads/2026/12/json-render-lighthouse-dashboard-hero.jpg 2560w, https://news.sulat.com/wp-content/uploads/2026/12/json-render-lighthouse-dashboard-hero-300x169.jpg 300w, https://news.sulat.com/wp-content/uploads/2026/12/json-render-lighthouse-dashboard-hero-1024x576.jpg 1024w, https://news.sulat.com/wp-content/uploads/2026/12/json-render-lighthouse-dashboard-hero-768x432.jpg 768w, https://news.sulat.com/wp-content/uploads/2026/12/json-render-lighthouse-dashboard-hero-1536x864.jpg 1536w, https://news.sulat.com/wp-content/uploads/2026/12/json-render-lighthouse-dashboard-hero-2048x1152.jpg 2048w, https://news.sulat.com/wp-content/uploads/2026/12/json-render-lighthouse-dashboard-hero-1600x900.jpg 1600w" sizes="auto, (max-width: 2560px) 100vw, 2560px" /></a>
+		<div class="post-card__body">
+		<div class="post-card__meta"><a href="https://news.sulat.com/category/agents/agent-engineering/">Agent Engineering</a><span>/</span><span>Lahfir</span></div>
+		<h2 class="post-card__title"><a href="https://news.sulat.com/2026/12/12/json-render/">json-render now lets agents drive the UIs it renders</a></h2>
+		<p class="post-card__excerpt">json-render 0.24 lets agents drive generated interfaces over MCP, WebMCP, tasks, elicitation and events. I ran its tests and had seven models build&hellip;</p>
+		<div class="post-card__footer"><span>12 Dec 2026</span><span>·</span><span>10 min read</span><a class="post-card__read" href="https://news.sulat.com/2026/12/12/json-render/" aria-label="Read json-render now lets agents drive the UIs it renders">Read story <span aria-hidden="true">↗</span></a></div>
+	</div>
+</article>
+</div></section>		<nav class="post-navigation" aria-label="More stories"><a href="https://news.sulat.com/2026/12/08/stripe-gptn/"><small>← Previous dispatch</small><strong>Inside Stripe&#8217;s Global Payments and Treasury Network</strong></a><a href="https://news.sulat.com/2026/12/08/majorana-1/"><small>Next dispatch →</small><strong>Syzygy&#8217;s Majorana 1 packs Inkling 2 Mini into 5.59 GB</strong></a></nav>
+	</main>
+<footer class="site-footer shell">
+	<div class="footer-top">
+		<p class="footer-wordmark">Sulat<span class="accent">.</span></p>
+		<div class="footer-aside">
+			<p class="footer-tagline">Writing down what matters in AI and technology—the signal and the longer view.</p>
+			<a class="footer-follow" href="https://www.facebook.com/sulatdotcom" target="_blank" rel="noopener noreferrer"><svg class="facebook-icon" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M9.101 23.691v-7.98H6.627v-3.667h2.474v-1.58c0-4.085 1.848-5.978 5.858-5.978.401 0 .955.042 1.468.103a8.68 8.68 0 0 1 1.141.195v3.325a8.623 8.623 0 0 0-.653-.036 26.805 26.805 0 0 0-.733-.009c-.707 0-1.259.096-1.675.309a1.686 1.686 0 0 0-.679.622c-.258.42-.374.995-.374 1.752v1.297h3.919l-.386 2.103-.287 1.564h-3.246v8.245C19.396 23.238 24 18.179 24 12.044c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.628 3.874 10.35 9.101 11.647Z"/></svg><span>Follow on Facebook</span><span aria-hidden="true">↗</span></a>
+		</div>
+	</div>
+	<div class="footer-bottom">
+		<span>&copy; 2026 Sulat. <a href="https://sulat.com/">/ˈsuː.lat/ — to write</a></span>
+		<nav aria-label="Sulat properties">
+			<a href="https://news.sulat.com/promotions/">Promotions</a>
+			<a href="https://news.sulat.com/advertise/">Advertise</a>
+			<a href="https://news.sulat.com/news-tips/">News tips</a>
+			<a href="https://news.sulat.com/general-enquiries/">Contact</a>
+			<a class="privacy-policy-link" href="https://news.sulat.com/privacy-policy/" rel="privacy-policy">Privacy Policy</a>			<a href="https://models.sulat.com/">Models</a>
+			<a href="https://demos.sulat.com/">Demos</a>
+			<a href="https://ai.sulat.com/">How-tos</a>
+			<a href="https://substack.sulat.com/">Long reads</a>
+			<a href="https://www.facebook.com/sulatdotcom" target="_blank" rel="noopener noreferrer">Facebook</a>
+			<a href="https://news.sulat.com/feed/">RSS</a>
+		</nav>
+	</div>
+</footer>
+<div class="floating-actions" id="floating-actions">
+	<a class="floating-facebook is-context-hidden" id="floating-facebook" href="https://www.facebook.com/sulatdotcom" target="_blank" rel="noopener noreferrer" aria-label="Follow Sulat on Facebook"><svg class="facebook-icon" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M9.101 23.691v-7.98H6.627v-3.667h2.474v-1.58c0-4.085 1.848-5.978 5.858-5.978.401 0 .955.042 1.468.103a8.68 8.68 0 0 1 1.141.195v3.325a8.623 8.623 0 0 0-.653-.036 26.805 26.805 0 0 0-.733-.009c-.707 0-1.259.096-1.675.309a1.686 1.686 0 0 0-.679.622c-.258.42-.374.995-.374 1.752v1.297h3.919l-.386 2.103-.287 1.564h-3.246v8.245C19.396 23.238 24 18.179 24 12.044c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.628 3.874 10.35 9.101 11.647Z"/></svg><span>Follow</span></a>
+		<button type="button" class="subscribe-drawer-toggle is-context-hidden" id="subscribe-drawer-toggle" aria-expanded="false" aria-controls="subscribe-drawer"><span aria-hidden="true">+</span><span>Subscribe</span></button>
+	</div>
+<div class="subscribe-drawer" id="subscribe-drawer" hidden>
+	<div class="subscribe-drawer__backdrop" data-subscribe-close aria-hidden="true"></div>
+	<section class="subscribe-drawer__panel" role="dialog" aria-modal="true" aria-labelledby="subscribe-drawer-title" tabindex="-1">
+		<div class="subscribe-drawer__topline"><p class="eyebrow">Sulat / Newsletter</p><button type="button" data-subscribe-close>Close</button></div>
+		<div class="subscribe-drawer__body">
+			<h2 id="subscribe-drawer-title">The briefing, on your schedule.</h2>
+			<p>Sulat AI &amp; Tech stories gathered into one email, as often as you like. Confirm once by email.</p>
+			<form class="subscribe-drawer__form" method="post" action="https://news.sulat.com/newsletter/">
+				<label for="subscribe-drawer-email">Email address</label>
+				<input id="subscribe-drawer-email" type="email" name="email" required maxlength="100" autocomplete="email" inputmode="email" placeholder="you@example.com">
+				<label for="subscribe-drawer-frequency">How often</label>
+				<select id="subscribe-drawer-frequency" name="frequency">
+											<option value="twice-daily" >Twice a day</option>
+											<option value="daily"  selected='selected'>Once a day</option>
+											<option value="twice-weekly" >Twice a week</option>
+											<option value="weekly" >Once a week</option>
+									</select>
+				<input type="hidden" name="topic_mode" value="all">
+				<input type="hidden" name="timezone" value="Pacific/Auckland" data-detect-timezone>
+				<label class="subscribe-drawer__trap" aria-hidden="true">Leave this empty<input name="website" tabindex="-1" autocomplete="off"></label>
+				<button type="submit">Subscribe</button>
+			</form>
+			<p class="subscribe-drawer__note">Free. All topics to start; <a href="https://news.sulat.com/newsletter/">choose topics and delivery time</a>. Also <a href="https://www.facebook.com/sulatdotcom" target="_blank" rel="noopener noreferrer">follow Sulat on Facebook</a>. Unsubscribe anytime.</p>
+			<button type="button" class="subscribe-drawer__dismiss" data-subscribe-dismiss>Already subscribed? Hide this</button>
+		</div>
+	</section>
+</div>
+<div class="command-overlay" id="command-center" hidden>
+	<div class="command-backdrop" data-command-close></div>
+	<section class="command-panel" role="dialog" aria-modal="true" aria-labelledby="command-title" tabindex="-1">
+		<div class="command-topline"><span id="command-title">SULAT / COMMAND</span><button type="button" data-command-close aria-label="Close global search">ESC</button></div>
+		<form class="command-search" role="search" method="get" action="https://news.sulat.com/">
+			<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path></svg>
+			<input id="command-input" type="search" name="s" required autocomplete="off" spellcheck="false" placeholder="Search articles, sources and topics…" aria-label="Search all articles">
+			<button id="command-clear" type="button" aria-label="Clear search">×</button>
+		</form>
+		<div class="command-filters" id="command-filters" role="group" aria-label="Filter results by topic">
+			<button type="button" class="is-active" aria-pressed="true" data-category="0">All</button>
+							<button type="button" aria-pressed="false" data-category="3">Agents</button>
+							<button type="button" aria-pressed="false" data-category="2">Artificial Intelligence</button>
+							<button type="button" aria-pressed="false" data-category="42">Business &amp; Industry</button>
+							<button type="button" aria-pressed="false" data-category="4">Engineering</button>
+							<button type="button" aria-pressed="false" data-category="38">Policy &amp; Society</button>
+							<button type="button" aria-pressed="false" data-category="5">Security</button>
+							<button type="button" aria-pressed="false" data-category="33">Systems &amp; Hardware</button>
+					</div>
+		<div class="command-body">
+			<div class="command-status" id="command-status" role="status" aria-live="polite">Recent stories</div>
+			<nav class="command-results" id="command-results" aria-label="Search results"></nav>
+			<div class="command-quick" id="command-quick">
+				<div class="command-quick__group"><span>Jump to</span><a href="https://news.sulat.com/archive/">The complete archive ↗</a><a href="https://news.sulat.com/promotions/">Promotions &amp; giveaways ↗</a><a href="https://news.sulat.com/about/">About the newsroom ↗</a><a href="https://www.facebook.com/sulatdotcom" target="_blank" rel="noopener noreferrer">Follow on Facebook ↗</a><a href="https://news.sulat.com/feed/">Subscribe via RSS ↗</a></div>
+				<div class="command-quick__group"><span>Topics</span><a href="https://news.sulat.com/category/agents/">Agents ↗</a><a href="https://news.sulat.com/category/ai/">Artificial Intelligence ↗</a><a href="https://news.sulat.com/category/business/">Business &amp; Industry ↗</a><a href="https://news.sulat.com/category/engineering/">Engineering ↗</a><a href="https://news.sulat.com/category/policy/">Policy &amp; Society ↗</a><a href="https://news.sulat.com/category/security/">Security ↗</a><a href="https://news.sulat.com/category/systems/">Systems &amp; Hardware ↗</a></div>
+			</div>
+		</div>
+		<div class="command-footer"><span>↑ ↓ Navigate</span><span>↵ Open</span><span>Esc Close</span><span>⌘/Ctrl K Toggle</span></div>
+	</section>
+</div>
+<script data-cfasync="false" src="/cdn-cgi/scripts/5c5dd728/cloudflare-static/email-decode.min.js"></script><script type="speculationrules">
+{"prefetch":[{"source":"document","where":{"and":[{"href_matches":"/*"},{"not":{"href_matches":["/wp-*.php","/wp-admin/*","/wp-content/uploads/*","/wp-content/*","/wp-content/plugins/*","/wp-content/themes/sulat-newsroom/*","/*\\?(.+)"]}},{"not":{"selector_matches":"a[rel~=\"nofollow\"]"}},{"not":{"selector_matches":".no-prefetch, .no-prefetch a"}}]},"eagerness":"conservative"}]}
+</script>
+<script id="sulat-internal-views-js-after">
+addEventListener('load', function () {
+  var counted = window._stq && !Array.isArray(window._stq);
+  var internal = document.referrer.indexOf(location.origin + '/') === 0;
+  if (counted && internal) navigator.sendBeacon("https:\/\/news.sulat.com\/wp-json\/sulat\/v1\/internal-views\/17348");
+});
+//# sourceURL=sulat-internal-views-js-after
+</script>
+<script data-wp-strategy="defer" defer id="sulat-pretext-js" src="https://news.sulat.com/wp-content/themes/sulat-newsroom/assets/pretext.min.js?ver=1794787284"></script>
+<script data-wp-strategy="defer" defer id="sulat-news-script-js" src="https://news.sulat.com/wp-content/themes/sulat-newsroom/assets/theme.js?ver=1796942350"></script>
+<script data-wp-strategy="defer" defer id="sulat-newsletter-js" src="https://news.sulat.com/wp-content/themes/sulat-newsroom/assets/newsletter.js?ver=1795834449"></script>
+<script data-wp-strategy="defer" defer id="sulat-lightbox-js" src="https://news.sulat.com/wp-content/themes/sulat-newsroom/assets/lightbox.js?ver=1796031560"></script>
+<script id="sulat-command-center-js-extra">
+var SulatCommand = {"rest":"https://news.sulat.com/wp-json/wp/v2/","search":"https://news.sulat.com/?s="};
+//# sourceURL=sulat-command-center-js-extra
+</script>
+<script data-wp-strategy="defer" defer id="sulat-command-center-js" src="https://news.sulat.com/wp-content/themes/sulat-newsroom/assets/command-center.js?ver=1795721769"></script>
+<script id="jetpack-stats-js-before">
+_stq = window._stq || [];
+_stq.push([ "view", {"v":"ext","blog":"258503247","post":"17348","tz":"13","srv":"news.sulat.com","j":"1:16.5"} ]);
+_stq.push([ "clickTrackerInit", "258503247", "17348" ]);
+//# sourceURL=jetpack-stats-js-before
+</script>
+<script data-wp-strategy="defer" defer fetchpriority="low" id="jetpack-stats-js" src="https://stats.wp.com/e-202650.js"></script>
+<script id="wp-emoji-settings" type="application/json">
+{"baseUrl":"https://s.w.org/images/core/emoji/17.0.2/72x72/","ext":".png","svgUrl":"https://s.w.org/images/core/emoji/17.0.2/svg/","svgExt":".svg","source":{"concatemoji":"https://news.sulat.com/wp-includes/js/wp-emoji-release.min.js?ver=7.2"}}
+</script>
+<script type="module">
+/*! This file is auto-generated */
+var e="script#wp-emoji-settings",t=document.querySelector(e);if(!(t instanceof HTMLScriptElement))throw new Error("Element missing: "+e);const o=JSON.parse(t.text),s=(window._wpemojiSettings=o,"wpEmojiSettingsSupports"),i=["flag","emoji"];function c(e){try{var t={supportTests:e,timestamp:(new Date).valueOf()};sessionStorage.setItem(s,JSON.stringify(t))}catch(e){}}function p(e,t,n){e.clearRect(0,0,e.canvas.width,e.canvas.height),e.fillText(t,0,0);t=new Uint32Array(e.getImageData(0,0,e.canvas.width,e.canvas.height).data);e.clearRect(0,0,e.canvas.width,e.canvas.height),e.fillText(n,0,0);const r=new Uint32Array(e.getImageData(0,0,e.canvas.width,e.canvas.height).data);return t.every((e,t)=>e===r[t])}function f(e,t){e.clearRect(0,0,e.canvas.width,e.canvas.height),e.fillText(t,0,0);var n=e.getImageData(16,16,1,1);for(let e=0;e<n.data.length;e++)if(0!==n.data[e])return!1;return!0}function u(e,t,n,r){switch(t){case"flag":return n(e,"\ud83c\udff3\ufe0f\u200d\u26a7\ufe0f","\ud83c\udff3\ufe0f\u200b\u26a7\ufe0f")?!1:!n(e,"\ud83c\udde8\ud83c\uddf6","\ud83c\udde8\u200b\ud83c\uddf6")&&!n(e,"\ud83c\udff4\udb40\udc67\udb40\udc62\udb40\udc65\udb40\udc6e\udb40\udc67\udb40\udc7f","\ud83c\udff4\u200b\udb40\udc67\u200b\udb40\udc62\u200b\udb40\udc65\u200b\udb40\udc6e\u200b\udb40\udc67\u200b\udb40\udc7f");case"emoji":return!r(e,"\ud83e\udec8")}}function l(e,t,n,r){let a;if(!(a=("undefined"!=typeof WorkerGlobalScope&&self instanceof WorkerGlobalScope?new OffscreenCanvas(300,150):document.createElement("canvas")).getContext("2d",{willReadFrequently:!0})))throw new Error("Unable to obtain a 2D context for the emoji support tests.");a.textBaseline="top",a.font="600 32px Arial";const o={};return e.forEach(e=>{o[e]=t(a,e,n,r)}),o}function g(e){var t=document.createElement("script");t.src=e,t.defer=!0,document.head.appendChild(t)}o.supports={everything:!0,everythingExceptFlag:!0},new Promise(t=>{var e=function(){try{var e=sessionStorage.getItem(s);if(null===e)return null;var t=JSON.parse(e);if("object"==typeof t&&"number"==typeof t.timestamp&&(new Date).valueOf()<t.timestamp+604800&&"object"==typeof t.supportTests)return t.supportTests}catch(e){}return null}();if(e)t(e);else{if("undefined"!=typeof Worker&&"undefined"!=typeof OffscreenCanvas&&"undefined"!=typeof URL&&"function"==typeof URL.createObjectURL&&"undefined"!=typeof Blob)try{var n="postMessage("+l.toString()+"("+[JSON.stringify(i),u.toString(),p.toString(),f.toString()].join(",")+"));",r=new Blob([n],{type:"text/javascript"});const a=new Worker(URL.createObjectURL(r),{name:"wpTestEmojiSupports"});return void(a.onmessage=e=>{c(e.data),a.terminate(),t(e.data)})}catch(e){}e=l(i,u,p,f);c(e),t(e)}}).then(e=>{for(const a in e){var t=a,n=e[t];o.supports[t]=n,o.supports.everything=o.supports.everything&&n,"flag"!==t&&(o.supports.everythingExceptFlag=o.supports.everythingExceptFlag&&n)}var r;o.supports.everythingExceptFlag=o.supports.everythingExceptFlag&&!o.supports.flag,o.supports.everything||((r=o.source||{}).concatemoji?g(r.concatemoji):r.wpemoji&&r.twemoji&&(g(r.twemoji),g(r.wpemoji)))});
+//# sourceURL=https://news.sulat.com/wp-includes/js/wp-emoji-loader.min.js
+</script>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6910b843ec3bc7f',t:'MTc5NzEyMzc2Mw=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6910b843ec3bc7f',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>

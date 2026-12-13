@@ -1,0 +1,540 @@
+<!doctype html>
+<html class="no-js" lang="en" data-content_root="../">
+  <head><meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="color-scheme" content="light dark"><meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="index" title="Index" href="../genindex.html"><link rel="search" title="Search" href="../search.html"><link rel="next" title="Catalog Metadata" href="catalog_metadata.html"><link rel="prev" title="Command Line Reference" href="cli.html">
+        <link rel="canonical" href="https://sdk.meltano.com/en/latest/implementation/discovery.html">
+        <link rel="prefetch" href="../_static/logo.svg" as="image">
+
+    <!-- Generated with Sphinx 9.2.0 and Furo 2025.12.19 -->
+        <title>Catalog Discovery - Meltano Singer SDK 0.54.9 documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=d111a655" />
+    <link rel="stylesheet" type="text/css" href="../_static/styles/furo.css?v=7bdb33bb" />
+    <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
+    <link rel="stylesheet" type="text/css" href="../_static/tabs.css?v=4c969af8" />
+    <link rel="stylesheet" type="text/css" href="../_static/styles/furo-extensions.css?v=8dab3a3b" />
+    <link rel="stylesheet" type="text/css" href="../_static/css/custom.css?v=2ef43317" />
+    
+    
+
+
+<style>
+  body {
+    --color-code-background: #f2f2f2;
+  --color-code-foreground: #1e1e1e;
+  --font-stack: Hanken Grotesk,-apple-system,Helvetica,sans-serif;
+  --color-announcement-background: #3A64FA;
+  --color-announcement-text: #EEEBEE;
+  --color-foreground-primary: #080216;
+  --color-background-primary: #E9E5FB;
+  --color-link: #3A64FA;
+  --color-link-underline: transparent;
+  --color-link--hover: #3A64FA;
+  --color-link-underline--hover: #3A64FA;
+  --color-brand-primary: #311772;
+  --color-brand-content: #311772;
+  --color-sidebar-background: #311772;
+  --color-sidebar-search-background: #E9E5FB;
+  --color-sidebar-item-background--hover: #18c3fa;
+  --color-sidebar-item-expander-background--hover: #311772;
+  --color-sidebar-brand-text: white;
+  --color-sidebar-caption-text: rgba(255, 255, 255, 0.7);
+  --color-sidebar-link-text: white;
+  --color-sidebar-link-text--top-level: white;
+  
+  }
+  @media not print {
+    body[data-theme="dark"] {
+      --color-code-background: #202020;
+  --color-code-foreground: #d0d0d0;
+  --color-background-primary: #080216;
+  --color-link: #18c3fa;
+  --color-link--hover: #18c3fa;
+  --color-link-underline--hover: #18c3fa;
+  --color-brand-content: rgba(255, 255, 255, 0.7);
+  --color-sidebar-search-background: #080216;
+  
+    }
+    @media (prefers-color-scheme: dark) {
+      body:not([data-theme="light"]) {
+        --color-code-background: #202020;
+  --color-code-foreground: #d0d0d0;
+  --color-background-primary: #080216;
+  --color-link: #18c3fa;
+  --color-link--hover: #18c3fa;
+  --color-link-underline--hover: #18c3fa;
+  --color-brand-content: rgba(255, 255, 255, 0.7);
+  --color-sidebar-search-background: #080216;
+  
+      }
+    }
+  }
+</style>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=IBM+Plex+Sans&amp;display=swap">
+  <link rel="apple-touch-icon" sizes="180x180" href="../_static/img/favicon.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="../_static/img/favicon.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="../_static/img/favicon.png">
+  <!-- Google tag (gtag.js) -->
+  <script async src="https://www.googletagmanager.com/gtag/js?id=GTM-WHJMBX2"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+
+    gtag('config', 'GTM-WHJMBX2');
+  </script>
+<script async type="text/javascript" src="/_/static/javascript/readthedocs-addons.js"></script><meta name="readthedocs-project-slug" content="meltano-sdk" /><meta name="readthedocs-version-slug" content="latest" /><meta name="readthedocs-resolver-filename" content="/implementation/discovery.html" /><meta name="readthedocs-http-status" content="200" /></head>
+  <body>
+    
+    <script>
+      document.body.dataset.theme = localStorage.getItem("theme") || "auto";
+    </script>
+    
+
+<svg xmlns="http://www.w3.org/2000/svg" style="display: none;">
+  <symbol id="svg-toc" viewBox="0 0 24 24">
+    <title>Contents</title>
+    <svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 1024 1024">
+      <path d="M408 442h480c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8H408c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8zm-8 204c0 4.4 3.6 8 8 8h480c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8H408c-4.4 0-8 3.6-8 8v56zm504-486H120c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zm0 632H120c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zM115.4 518.9L271.7 642c5.8 4.6 14.4.5 14.4-6.9V388.9c0-7.4-8.5-11.5-14.4-6.9L115.4 505.1a8.74 8.74 0 0 0 0 13.8z"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-menu" viewBox="0 0 24 24">
+    <title>Menu</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather-menu">
+      <line x1="3" y1="12" x2="21" y2="12"></line>
+      <line x1="3" y1="6" x2="21" y2="6"></line>
+      <line x1="3" y1="18" x2="21" y2="18"></line>
+    </svg>
+  </symbol>
+  <symbol id="svg-arrow-right" viewBox="0 0 24 24">
+    <title>Expand</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather-chevron-right">
+      <polyline points="9 18 15 12 9 6"></polyline>
+    </svg>
+  </symbol>
+  <symbol id="svg-sun" viewBox="0 0 24 24">
+    <title>Light mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="feather-sun">
+      <circle cx="12" cy="12" r="5"></circle>
+      <line x1="12" y1="1" x2="12" y2="3"></line>
+      <line x1="12" y1="21" x2="12" y2="23"></line>
+      <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+      <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+      <line x1="1" y1="12" x2="3" y2="12"></line>
+      <line x1="21" y1="12" x2="23" y2="12"></line>
+      <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+      <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+    </svg>
+  </symbol>
+  <symbol id="svg-moon" viewBox="0 0 24 24">
+    <title>Dark mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-moon">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454z" />
+    </svg>
+  </symbol>
+  <symbol id="svg-sun-with-moon" viewBox="0 0 24 24">
+    <title>Auto light/dark, in light mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round"
+      class="icon-custom-derived-from-feather-sun-and-tabler-moon">
+      <path style="opacity: 50%" d="M 5.411 14.504 C 5.471 14.504 5.532 14.504 5.591 14.504 C 3.639 16.319 4.383 19.569 6.931 20.352 C 7.693 20.586 8.512 20.551 9.25 20.252 C 8.023 23.207 4.056 23.725 2.11 21.184 C 0.166 18.642 1.702 14.949 4.874 14.536 C 5.051 14.512 5.231 14.5 5.411 14.5 L 5.411 14.504 Z"/>
+      <line x1="14.5" y1="3.25" x2="14.5" y2="1.25"/>
+      <line x1="14.5" y1="15.85" x2="14.5" y2="17.85"/>
+      <line x1="10.044" y1="5.094" x2="8.63" y2="3.68"/>
+      <line x1="19" y1="14.05" x2="20.414" y2="15.464"/>
+      <line x1="8.2" y1="9.55" x2="6.2" y2="9.55"/>
+      <line x1="20.8" y1="9.55" x2="22.8" y2="9.55"/>
+      <line x1="10.044" y1="14.006" x2="8.63" y2="15.42"/>
+      <line x1="19" y1="5.05" x2="20.414" y2="3.636"/>
+      <circle cx="14.5" cy="9.55" r="3.6"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-moon-with-sun" viewBox="0 0 24 24">
+    <title>Auto light/dark, in dark mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round"
+      class="icon-custom-derived-from-feather-sun-and-tabler-moon">
+      <path d="M 8.282 7.007 C 8.385 7.007 8.494 7.007 8.595 7.007 C 5.18 10.184 6.481 15.869 10.942 17.24 C 12.275 17.648 13.706 17.589 15 17.066 C 12.851 22.236 5.91 23.143 2.505 18.696 C -0.897 14.249 1.791 7.786 7.342 7.063 C 7.652 7.021 7.965 7 8.282 7 L 8.282 7.007 Z"/>
+      <line style="opacity: 50%" x1="18" y1="3.705" x2="18" y2="2.5"/>
+      <line style="opacity: 50%" x1="18" y1="11.295" x2="18" y2="12.5"/>
+      <line style="opacity: 50%" x1="15.316" y1="4.816" x2="14.464" y2="3.964"/>
+      <line style="opacity: 50%" x1="20.711" y1="10.212" x2="21.563" y2="11.063"/>
+      <line style="opacity: 50%" x1="14.205" y1="7.5" x2="13.001" y2="7.5"/>
+      <line style="opacity: 50%" x1="21.795" y1="7.5" x2="23" y2="7.5"/>
+      <line style="opacity: 50%" x1="15.316" y1="10.184" x2="14.464" y2="11.036"/>
+      <line style="opacity: 50%" x1="20.711" y1="4.789" x2="21.563" y2="3.937"/>
+      <circle style="opacity: 50%" cx="18" cy="7.5" r="2.169"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-pencil" viewBox="0 0 24 24">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-pencil-code">
+      <path d="M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4" />
+      <path d="M13.5 6.5l4 4" />
+      <path d="M20 21l2 -2l-2 -2" />
+      <path d="M17 17l-2 2l2 2" />
+    </svg>
+  </symbol>
+  <symbol id="svg-eye" viewBox="0 0 24 24">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-eye-code">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M10 12a2 2 0 1 0 4 0a2 2 0 0 0 -4 0" />
+      <path
+        d="M11.11 17.958c-3.209 -.307 -5.91 -2.293 -8.11 -5.958c2.4 -4 5.4 -6 9 -6c3.6 0 6.6 2 9 6c-.21 .352 -.427 .688 -.647 1.008" />
+      <path d="M20 21l2 -2l-2 -2" />
+      <path d="M17 17l-2 2l2 2" />
+    </svg>
+  </symbol>
+</svg>
+
+<input type="checkbox" class="sidebar-toggle" name="__navigation" id="__navigation" aria-label="Toggle site navigation sidebar">
+<input type="checkbox" class="sidebar-toggle" name="__toc" id="__toc" aria-label="Toggle table of contents sidebar">
+<label class="overlay sidebar-overlay" for="__navigation"></label>
+<label class="overlay toc-overlay" for="__toc"></label>
+
+<a class="skip-to-content muted-link" href="#furo-main-content">Skip to content</a>
+
+
+
+<div class="page">
+  <header class="mobile-header">
+    <div class="header-left">
+      <label class="nav-overlay-icon" for="__navigation">
+        <span class="icon"><svg><use href="#svg-menu"></use></svg></span>
+      </label>
+    </div>
+    <div class="header-center">
+      <a href="../index.html"><div class="brand">Meltano Singer SDK 0.54.9 documentation</div></a>
+    </div>
+    <div class="header-right">
+      <div class="theme-toggle-container theme-toggle-header">
+        <button class="theme-toggle" aria-label="Toggle Light / Dark / Auto color theme">
+          <svg class="theme-icon-when-auto-light"><use href="#svg-sun-with-moon"></use></svg>
+          <svg class="theme-icon-when-auto-dark"><use href="#svg-moon-with-sun"></use></svg>
+          <svg class="theme-icon-when-dark"><use href="#svg-moon"></use></svg>
+          <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
+        </button>
+      </div>
+      <label class="toc-overlay-icon toc-header-icon" for="__toc">
+        <span class="icon"><svg><use href="#svg-toc"></use></svg></span>
+      </label>
+    </div>
+  </header>
+  <aside class="sidebar-drawer">
+    <div class="sidebar-container">
+      
+      <div class="sidebar-sticky"><a class="sidebar-brand" href="../index.html">
+  <div class="sidebar-logo-container">
+    <img class="sidebar-logo" src="../_static/logo.svg" alt="Logo"/>
+  </div>
+  
+  
+</a><form class="sidebar-search-container" method="get" action="../search.html" role="search">
+  <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
+  <input type="hidden" name="check_keywords" value="yes">
+  <input type="hidden" name="area" value="default">
+</form>
+<div id="searchbox"></div><div class="sidebar-scroll"><div class="sidebar-tree">
+  <p class="caption" role="heading"><span class="caption-text">Developer Resources</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../dev_guide.html">Getting Started</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../guides/index.html">In-depth Guides</a><input aria-label="Toggle navigation of In-depth Guides" class="toctree-checkbox" id="toctree-checkbox-1" name="toctree-checkbox-1" role="switch" type="checkbox"/><label for="toctree-checkbox-1"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../guides/porting.html">Singer Tap Porting Guide</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../guides/pagination-classes.html">Migrate your REST tap to use the new pagination classes!</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../guides/schema-sources.html">Schema Sources</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../guides/custom-clis.html">Custom CLIs</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../guides/config-schema.html">Defining a configuration schema</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../guides/performance.html">Tap and target performance</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../guides/sql-tap.html">Building SQL taps</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../guides/sql-target.html">Building SQL targets</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../guides/migrate-to-uv.html">Migrating a plugin from Poetry to uv</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../guides/consolidate-sql-imports.html">Consolidating SQL imports into <code class="docutils literal notranslate"><span class="pre">singer_sdk.sql</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="../guides/decouple-authenticators.html">Decoupling authenticators from streams</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../python_tips.html">Python Tips</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../code_samples.html">Code Samples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../cli_commands.html">Command Line Samples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../faq.html">Frequently Asked Questions</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul class="current">
+<li class="toctree-l1 has-children"><a class="reference internal" href="../reference.html">Classes Reference</a><input aria-label="Toggle navigation of Classes Reference" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../classes/singer_sdk.Tap.html">singer_sdk.Tap</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/singer_sdk.Target.html">singer_sdk.Target</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/singer_sdk.InlineMapper.html">singer_sdk.InlineMapper</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/singer_sdk.sql.SQLTap.html">singer_sdk.sql.SQLTap</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/singer_sdk.sql.SQLTarget.html">singer_sdk.sql.SQLTarget</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/singer_sdk.Stream.html">singer_sdk.Stream</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/singer_sdk.RESTStream.html">singer_sdk.RESTStream</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/singer_sdk.GraphQLStream.html">singer_sdk.GraphQLStream</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/singer_sdk.sql.SQLStream.html">singer_sdk.sql.SQLStream</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/singer_sdk.Sink.html">singer_sdk.Sink</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/singer_sdk.RecordSink.html">singer_sdk.RecordSink</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/singer_sdk.BatchSink.html">singer_sdk.BatchSink</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/singer_sdk.sql.SQLSink.html">singer_sdk.sql.SQLSink</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/singer_sdk.sql.SQLConnector.html">singer_sdk.sql.SQLConnector</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/singer_sdk.authenticators.APIAuthenticatorBase.html">singer_sdk.authenticators.APIAuthenticatorBase</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/singer_sdk.authenticators.APIKeyAuthenticator.html">singer_sdk.authenticators.APIKeyAuthenticator</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/singer_sdk.authenticators.BasicAuthenticator.html">singer_sdk.authenticators.BasicAuthenticator</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/singer_sdk.authenticators.BearerTokenAuthenticator.html">singer_sdk.authenticators.BearerTokenAuthenticator</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/singer_sdk.authenticators.OAuthAuthenticator.html">singer_sdk.authenticators.OAuthAuthenticator</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/singer_sdk.authenticators.OAuthJWTAuthenticator.html">singer_sdk.authenticators.OAuthJWTAuthenticator</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/singer_sdk.authenticators.SimpleAuthenticator.html">singer_sdk.authenticators.SimpleAuthenticator</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/singer_sdk.exceptions.ConfigValidationError.html">singer_sdk.exceptions.ConfigValidationError</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/singer_sdk.exceptions.FatalAPIError.html">singer_sdk.exceptions.FatalAPIError</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/singer_sdk.exceptions.InvalidStreamSortException.html">singer_sdk.exceptions.InvalidStreamSortException</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/singer_sdk.exceptions.MapExpressionError.html">singer_sdk.exceptions.MapExpressionError</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/singer_sdk.exceptions.MaxRecordsLimitException.html">singer_sdk.exceptions.MaxRecordsLimitException</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/singer_sdk.exceptions.RecordsWithoutSchemaException.html">singer_sdk.exceptions.RecordsWithoutSchemaException</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/singer_sdk.exceptions.RetriableAPIError.html">singer_sdk.exceptions.RetriableAPIError</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/singer_sdk.exceptions.StreamMapConfigError.html">singer_sdk.exceptions.StreamMapConfigError</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/singer_sdk.exceptions.TapStreamConnectionFailure.html">singer_sdk.exceptions.TapStreamConnectionFailure</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/singer_sdk.exceptions.TooManyRecordsException.html">singer_sdk.exceptions.TooManyRecordsException</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/typing/singer_sdk.typing.PropertiesList.html">singer_sdk.typing.PropertiesList</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/typing/singer_sdk.typing.ArrayType.html">singer_sdk.typing.ArrayType</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/typing/singer_sdk.typing.BooleanType.html">singer_sdk.typing.BooleanType</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/typing/singer_sdk.typing.Constant.html">singer_sdk.typing.Constant</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/typing/singer_sdk.typing.CustomType.html">singer_sdk.typing.CustomType</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/typing/singer_sdk.typing.DateTimeType.html">singer_sdk.typing.DateTimeType</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/typing/singer_sdk.typing.DateType.html">singer_sdk.typing.DateType</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/typing/singer_sdk.typing.DecimalType.html">singer_sdk.typing.DecimalType</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/typing/singer_sdk.typing.DiscriminatedUnion.html">singer_sdk.typing.DiscriminatedUnion</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/typing/singer_sdk.typing.DurationType.html">singer_sdk.typing.DurationType</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/typing/singer_sdk.typing.EmailType.html">singer_sdk.typing.EmailType</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/typing/singer_sdk.typing.HostnameType.html">singer_sdk.typing.HostnameType</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/typing/singer_sdk.typing.IntegerType.html">singer_sdk.typing.IntegerType</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/typing/singer_sdk.typing.IPv4Type.html">singer_sdk.typing.IPv4Type</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/typing/singer_sdk.typing.IPv6Type.html">singer_sdk.typing.IPv6Type</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/typing/singer_sdk.typing.JSONPointerType.html">singer_sdk.typing.JSONPointerType</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/typing/singer_sdk.typing.ObjectType.html">singer_sdk.typing.ObjectType</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/typing/singer_sdk.typing.OneOf.html">singer_sdk.typing.OneOf</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/typing/singer_sdk.typing.NumberType.html">singer_sdk.typing.NumberType</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/typing/singer_sdk.typing.Property.html">singer_sdk.typing.Property</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/typing/singer_sdk.typing.RegexType.html">singer_sdk.typing.RegexType</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/typing/singer_sdk.typing.RelativeJSONPointerType.html">singer_sdk.typing.RelativeJSONPointerType</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/typing/singer_sdk.typing.StringType.html">singer_sdk.typing.StringType</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/typing/singer_sdk.typing.TimeType.html">singer_sdk.typing.TimeType</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/typing/singer_sdk.typing.URITemplateType.html">singer_sdk.typing.URITemplateType</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/typing/singer_sdk.typing.URIType.html">singer_sdk.typing.URIType</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/typing/singer_sdk.typing.UUIDType.html">singer_sdk.typing.UUIDType</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/singer_sdk.pagination.BaseAPIPaginator.html">singer_sdk.pagination.BaseAPIPaginator</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/singer_sdk.pagination.SinglePagePaginator.html">singer_sdk.pagination.SinglePagePaginator</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/singer_sdk.pagination.BaseHATEOASPaginator.html">singer_sdk.pagination.BaseHATEOASPaginator</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/singer_sdk.pagination.HeaderLinkPaginator.html">singer_sdk.pagination.HeaderLinkPaginator</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/singer_sdk.pagination.JSONPathPaginator.html">singer_sdk.pagination.JSONPathPaginator</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/singer_sdk.pagination.SimpleHeaderPaginator.html">singer_sdk.pagination.SimpleHeaderPaginator</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/singer_sdk.pagination.BasePageNumberPaginator.html">singer_sdk.pagination.BasePageNumberPaginator</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/singer_sdk.pagination.BaseOffsetPaginator.html">singer_sdk.pagination.BaseOffsetPaginator</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/singer_sdk.pagination.LegacyPaginatedStreamProtocol.html">singer_sdk.pagination.LegacyPaginatedStreamProtocol</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/singer_sdk.pagination.LegacyStreamPaginator.html">singer_sdk.pagination.LegacyStreamPaginator</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/singer_sdk.pagination.OffsetPaginator.html">singer_sdk.pagination.OffsetPaginator</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/singer_sdk.pagination.PageNumberPaginator.html">singer_sdk.pagination.PageNumberPaginator</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/singer_sdk.batch.BaseBatcher.html">singer_sdk.batch.BaseBatcher</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/singer_sdk.batch.JSONLinesBatcher.html">singer_sdk.batch.JSONLinesBatcher</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/singer_sdk.sql.connector.SQLToJSONSchema.html">singer_sdk.sql.connector.SQLToJSONSchema</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/singer_sdk.sql.connector.JSONSchemaToSQL.html">singer_sdk.sql.connector.JSONSchemaToSQL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/singer_sdk.streams.rest.HTTPRequest.html">singer_sdk.streams.rest.HTTPRequest</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../classes/singer_sdk.streams.rest.PageContext.html">singer_sdk.streams.rest.PageContext</a></li>
+</ul>
+</li>
+<li class="toctree-l1 current has-children"><a class="reference internal" href="index.html">Singer Implementation Details</a><input aria-label="Toggle navigation of Singer Implementation Details" checked="" class="toctree-checkbox" id="toctree-checkbox-3" name="toctree-checkbox-3" role="switch" type="checkbox"/><label for="toctree-checkbox-3"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="cli.html">Command Line Reference</a></li>
+<li class="toctree-l2 current current-page"><a class="current reference internal" href="#">Catalog Discovery</a></li>
+<li class="toctree-l2"><a class="reference internal" href="catalog_metadata.html">Catalog Metadata</a></li>
+<li class="toctree-l2"><a class="reference internal" href="record_metadata.html">Record Metadata</a></li>
+<li class="toctree-l2"><a class="reference internal" href="metrics.html">Tap and Target Metrics</a></li>
+<li class="toctree-l2"><a class="reference internal" href="logging.html">Logging</a></li>
+<li class="toctree-l2"><a class="reference internal" href="state.html">Stream State</a></li>
+<li class="toctree-l2"><a class="reference internal" href="at_least_once.html">“At Least Once” Delivery Promise</a></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="errors/index.html">Errors</a><input aria-label="Toggle navigation of Errors" class="toctree-checkbox" id="toctree-checkbox-4" name="toctree-checkbox-4" role="switch" type="checkbox"/><label for="toctree-checkbox-4"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3"><a class="reference internal" href="errors/hierarchy.html">Exception Hierarchy</a></li>
+<li class="toctree-l3"><a class="reference internal" href="errors/design.html">Exception Hierarchy — Design</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../typing.html">JSON Schema Helpers</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../capabilities.html">Plugin Capabilities</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Advanced Concepts</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../incremental_replication.html">Incremental Replication</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../parent_streams.html">Parent-Child Streams</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../partitioning.html">Stream Partitioning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../context_object.html">The Context Object</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../stream_maps.html">Inline Stream Maps</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../batch.html">Batch Messages</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../sinks.html">How to design a Sink</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../testing.html">Testing Taps &amp; Targets</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SDK Development</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../CONTRIBUTING.html">Contributing Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../release_process.html">Release Process</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../deprecation.html">Deprecation Timeline</a></li>
+</ul>
+
+</div>
+
+<div
+  id="furo-sidebar-ad-placement"
+  class="flat"
+  data-ea-publisher="readthedocs"
+  data-ea-type="readthedocs-sidebar"
+  data-ea-manual="true"
+></div>
+</div>
+
+
+
+      </div>
+      
+    </div>
+  </aside>
+  <div class="main">
+    <div class="content">
+      <div class="article-container">
+        <a href="#" class="back-to-top muted-link">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+            <path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8v12z"></path>
+          </svg>
+          <span>Back to top</span>
+        </a>
+        <div class="content-icon-container">
+          <div class="view-this-page">
+  <a class="muted-link" href="https://github.com/meltano/sdk/blob/main/docs/implementation/discovery.md?plain=true" title="View this page">
+    <svg><use href="#svg-eye"></use></svg>
+    <span class="visually-hidden">View this page</span>
+  </a>
+</div><div class="edit-this-page">
+  <a class="muted-link" href="https://github.com/meltano/sdk/edit/main/docs/implementation/discovery.md" rel="edit" title="Edit this page">
+    <svg><use href="#svg-pencil"></use></svg>
+    <span class="visually-hidden">Edit this page</span>
+  </a>
+</div><div class="theme-toggle-container theme-toggle-content">
+            <button class="theme-toggle" aria-label="Toggle Light / Dark / Auto color theme">
+              <svg class="theme-icon-when-auto-light"><use href="#svg-sun-with-moon"></use></svg>
+              <svg class="theme-icon-when-auto-dark"><use href="#svg-moon-with-sun"></use></svg>
+              <svg class="theme-icon-when-dark"><use href="#svg-moon"></use></svg>
+              <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
+            </button>
+          </div>
+          <label class="toc-overlay-icon toc-content-icon" for="__toc">
+            <span class="icon"><svg><use href="#svg-toc"></use></svg></span>
+          </label>
+        </div>
+        <article role="main" id="furo-main-content">
+          <section id="catalog-discovery">
+<h1>Catalog Discovery<a class="headerlink" href="#catalog-discovery" title="Link to this heading">¶</a></h1>
+<p>All taps developed using the SDK will automatically support <code class="docutils literal notranslate"><span class="pre">discovery</span></code> as a base
+capability, which is the process of generating and emitting a catalog that describes the
+available streams and stream types.</p>
+<p>The catalog generated is automatically populated by a small number of developer inputs. Most
+importantly:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">Tap.discover_streams()</span></code> - Should return a list of available “discovered” streams.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Stream.schema</span></code> - The JSON Schema definition of each stream,
+provided either directly as a Python <code class="docutils literal notranslate"><span class="pre">dict</span></code>, or through a
+<a class="reference internal" href="../guides/schema-sources.html"><span class="std std-doc"><code class="docutils literal notranslate"><span class="pre">StreamSchema</span></code></span></a> descriptor with a schema source.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Stream.primary_keys</span></code> - a list of strings indicating the primary key(s) of the stream.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Stream.replication_key</span></code> - a single string indicating the name of the stream’s replication
+key (if applicable).</p></li>
+</ul>
+<section id="additional-discovery-mode-references">
+<h2>Additional Discovery Mode References<a class="headerlink" href="#additional-discovery-mode-references" title="Link to this heading">¶</a></h2>
+<ul class="simple">
+<li><p>See the <a class="reference internal" href="../dev_guide.html"><span class="std std-doc">Dev Guide</span></a> and <a class="reference internal" href="../code_samples.html"><span class="std std-doc">Code Samples</span></a> for more
+information on working with dynamic stream schemas.</p></li>
+<li><p><a class="reference external" href="https://hub.meltano.com/singer/spec#discovery-mode">Singer Spec: Discovery (meltano.com)</a></p></li>
+<li><p><a class="reference external" href="https://github.com/singer-io/getting-started/blob/master/docs/DISCOVERY_MODE.md">Singer Spec: Discovery (singer-io)</a></p></li>
+</ul>
+</section>
+</section>
+
+        </article>
+      </div>
+      <footer>
+        
+        <div class="related-pages">
+          <a class="next-page" href="catalog_metadata.html">
+              <div class="page-info">
+                <div class="context">
+                  <span>Next</span>
+                </div>
+                <div class="title">Catalog Metadata</div>
+              </div>
+              <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
+            </a>
+          <a class="prev-page" href="cli.html">
+              <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
+              <div class="page-info">
+                <div class="context">
+                  <span>Previous</span>
+                </div>
+                
+                <div class="title">Command Line Reference</div>
+                
+              </div>
+            </a>
+        </div>
+        <div class="bottom-of-page">
+          <div class="left-details">
+            <div class="copyright">
+                Copyright &#169; 2026, Arch Data, Inc and Contributors
+            </div>
+            Made with <a href="https://www.sphinx-doc.org/">Sphinx</a> and <a class="muted-link" href="https://pradyunsg.me">@pradyunsg</a>'s
+            
+            <a href="https://github.com/pradyunsg/furo">Furo</a>
+            
+          </div>
+          <div class="right-details">
+            <div class="icons">
+              
+            </div>
+          </div>
+        </div>
+        
+      </footer>
+    </div>
+    <aside class="toc-drawer">
+      
+      
+      <div class="toc-sticky toc-scroll">
+        <div class="toc-title-container">
+          <span class="toc-title">
+            On this page
+          </span>
+        </div>
+        <div class="toc-tree-container">
+          <div class="toc-tree">
+            <ul>
+<li><a class="reference internal" href="#">Catalog Discovery</a><ul>
+<li><a class="reference internal" href="#additional-discovery-mode-references">Additional Discovery Mode References</a></li>
+</ul>
+</li>
+</ul>
+
+          </div>
+        </div>
+      </div>
+      
+      
+    </aside>
+  </div>
+</div><script src="../_static/documentation_options.js?v=52b14d18"></script>
+    <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../_static/scripts/furo.js?v=46bd48cc"></script>
+    <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
+    <script src="../_static/copybutton.js?v=f281be69"></script>
+    <script src="../_static/tabs.js?v=3ee01567"></script>
+    </body>
+</html>

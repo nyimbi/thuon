@@ -382,3 +382,127 @@ claims:
   sources:
   strength: measured
   status: supported
+- id: F-CONNECTOR-Q1-01
+  statement: "Codex Capture is an optional OpenAI plugin for Codex announced 7 December 2026; mentioning @Capture records a screenshot, before-and-after pair, or short video attached to a GitHub PR or GitLab MR."
+  sources:
+  - sidekickhero-codex-capture-guide
+  - sulat-codex-capture-review
+  - alphasignal-codex-capture
+  strength: reported
+  status: supported
+- id: F-CONNECTOR-Q1-02
+  statement: "Capture was shipping at version 0.2.1 in the first week (early), with OpenAI warning users to scrub captures for private data before posting to reviewers."
+  sources:
+  - alphasignal-codex-capture
+  strength: reported
+  status: supported
+- id: F-CONNECTOR-Q2-01
+  statement: "Capture ships eight skills: capture-demo-video, capture-screenshot, create-demo-video, plan-demo, offer-pr-demo, check-auto-capture, share-demo-video, cirro-setup."
+  sources:
+  - sulat-codex-capture-review
+  strength: reported
+  status: supported
+- id: F-CONNECTOR-Q2-02
+  statement: "A bundled recorder/editor called Cirro produces captions, zooms, cursor animations, input badges and privacy masks; it runs on macOS, Windows 11 and Linux."
+  sources:
+  - sidekickhero-codex-capture-guide
+  - sulat-codex-capture-review
+  strength: reported
+  status: supported
+- id: F-CONNECTOR-Q2-03
+  statement: "After Codex opens a PR, offer-pr-demo assesses visibility and offers a screenshot or video (Ask each time default, Always capture, or Never offer); share lays out Before/After two-column comparisons."
+  sources:
+  - sulat-codex-capture-review
+  strength: reported
+  status: supported
+- id: F-CONNECTOR-Q3-01
+  statement: "In Sulat's hands-on test the raw recording step took 33K tokens and the edited demo plus annotated screenshot took 43K tokens."
+  sources:
+  - sulat-codex-capture-review
+  strength: reported
+  status: supported
+- id: F-CONNECTOR-Q4-01
+  statement: "The Singer spec defines SCHEMA/RECORD/STATE messages, discovery mode emitting a catalog, and state-based incremental resume that every tap must honour."
+  sources:
+  - singer-io-spec-md
+  strength: reported
+  status: supported
+- id: F-CONNECTOR-Q4-02
+  statement: "In the Meltano SDK, discovery is automatic for SDK taps: the catalog is generated from Tap.discover_streams() plus each Stream's JSON schema."
+  sources:
+  - sdk-meltano-discovery-docs
+  - gh-meltano-sdk-readme
+  strength: reported
+  status: supported
+- id: F-CONNECTOR-Q5-01
+  statement: "tap-gmail is a listed Singer extractor on the Meltano Hub pulling Gmail data into pipelines."
+  sources:
+  - hub-meltano-tap-gmail
+  strength: reported
+  status: supported
+- id: F-CONNECTOR-Q5-02
+  statement: "singer-io/tap-ms-teams pulls users, groups and teams resources from the Microsoft Graph API following the Singer spec."
+  sources:
+  - gh-singer-io-tap-ms-teams-readme
+  strength: reported
+  status: supported
+- id: F-CONNECTOR-Q5-03
+  statement: "Slalom's tap-ms-graph is a Meltano-SDK Singer tap for the Microsoft Graph API, runnable standalone or under Meltano."
+  sources:
+  - gh-slalom-tap-ms-graph-readme
+  strength: reported
+  status: supported
+- id: F-CONNECTOR-Q5-04
+  statement: "tap-netsuite and tap-salesforce are listed Singer extractors on the Meltano Hub; the Salesforce listing warns its recorded capabilities may be out of date."
+  sources:
+  - hub-meltano-tap-netsuite
+  - hub-meltano-tap-salesforce
+  strength: reported
+  status: supported
+- id: F-CONNECTOR-Q6-01
+  statement: "Microsoft Graph throttling is scoped per service, app, tenant and mailbox; exceeding a limit returns 429 with Retry-After (vendor docs, corroborated by the throttling page structure)."
+  sources:
+  - learn-microsoft-graph-throttling
+  strength: reported
+  status: supported
+- id: F-CONNECTOR-Q6-02
+  statement: "Gmail API usage is metered in quota units per minute and per day, per project and per user, with per-method unit costs."
+  sources:
+  - developers-google-gmail-quota
+  strength: reported
+  status: supported
+- id: F-CONNECTOR-Q8-01
+  statement: "Singer taps receive credentials via config files/env at sync time and emit state separately; secrets must stay out of catalog/state artifacts (spec + SDK docs)."
+  sources:
+  - singer-io-spec-md
+  - sdk-meltano-discovery-docs
+  strength: inferred
+  status: supported
+- id: F-CONNECTOR-Q10-01
+  statement: "For Thuon's local-first posture the viable connector order is: adopt Meltano SDK taps where listed and maintained (Graph, Gmail read), hand-roll thin vendor-API connectors where taps are absent/dead (ERP writes), and treat hosted ELT as rejected."
+  sources:
+  - gh-slalom-tap-ms-graph-readme
+  - hub-meltano-tap-gmail
+  - hub-meltano-tap-netsuite
+  strength: inferred
+  status: supported
+- id: F-CONNECTOR-Q1-03
+  statement: "OpenAI has not open-sourced Capture or Cirro: the Codex CLI runtime is Apache-2.0, but Capture ships as a proprietary plugin via the marketplace (verified: not installed in this workspace's ~/.codex/plugins/cache, and absent from the published OSS repo listings)."
+  sources:
+  - codex-docs-open-source
+  - gh-openai-plugins-readme
+  strength: reported
+  status: supported
+- id: F-CONNECTOR-Q1-04
+  statement: "A community Apache-2.0 clone (fcakyon/claude-codex-settings) reimplements all eight capture skills for Claude Code/Codex/Cursor/Antigravity and downloads pinned Cirro builds (sha256 lockfile, v0.4.0) on first use; recording/editing run offline after setup."
+  sources:
+  - gh-fcakyon-claude-codex-settings-readme
+  - gh-fcakyon-capture-plugin
+  strength: reported
+  status: supported
+- id: F-CONNECTOR-Q2-04
+  statement: "Cirro's CLI contract (from the clone's skill prompts): record with --list/--window/--screen and cursor modes plus a synchronized input journal; inspect recordings; author screenplay.json (clips/captions/camera/masks in source ms); validate, render to webm, and frame-preview stills."
+  sources:
+  - gh-fcakyon-capture-plugin
+  strength: reported
+  status: supported
