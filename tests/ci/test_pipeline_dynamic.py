@@ -194,6 +194,70 @@ def test_step_delay_before_s_waits_before_executing(monkeypatch):
 	assert sleeps == [7.0]
 
 
+class _CondPlatform:
+	def __init__(self, count=3):
+		self.count = count
+		self.calls = []
+
+	def check(self, **kw):
+		self.calls.append(('check', kw))
+		return {'status': 'success', 'count': self.count}
+
+	def send(self, **kw):
+		self.calls.append(('send', kw))
+		return {'status': 'success', 'sent': True}
+
+
+def _cond_runner(platform):
+	return PipelineRunner(platform, checkpoint_store=_NoopStore())
+
+
+def test_when_false_skips_and_complementary_when_chooses():
+	platform = _CondPlatform(count=3)
+	spec = {'name': 'choice', 'steps': [
+		{'name': 'check', 'capability': 'check', 'params': {}},
+		{'name': 'branch_a', 'capability': 'send', 'when': '{steps.check.count} > 0', 'params': {}},
+		{'name': 'branch_b', 'capability': 'send', 'when': '{steps.check.count} == 0', 'params': {}},
+	]}
+	result = _cond_runner(platform).run(spec, {})
+	assert [c[0] for c in platform.calls] == ['check', 'send']  # branch_b never ran
+	assert result['steps']['branch_a']['sent'] is True
+	assert result['steps']['branch_b']['skipped'] is True
+
+
+def test_when_false_with_stop_terminates_flow_successfully():
+	platform = _CondPlatform(count=3)
+	spec = {'name': 'gated', 'steps': [
+		{'name': 'check', 'capability': 'check', 'params': {}},
+		{'name': 'gate', 'capability': 'send', 'when': '{steps.check.count} > 100', 'on_false': 'stop', 'params': {}},
+		{'name': 'after', 'capability': 'send', 'params': {}},
+	]}
+	result = _cond_runner(platform).run(spec, {})
+	assert [c[0] for c in platform.calls] == ['check']  # nothing after the gate ran
+	assert result['status'] == 'stopped'
+	assert result['stopped_at'] == 'gate'
+
+
+def test_when_false_with_fail_aborts():
+	platform = _CondPlatform(count=0)
+	spec = {'name': 'strict', 'steps': [
+		{'name': 'check', 'capability': 'check', 'params': {}},
+		{'name': 'must', 'capability': 'send', 'when': '{steps.check.count} > 0', 'on_false': 'fail', 'params': {}},
+	]}
+	with pytest.raises(RuntimeError, match='condition false'):
+		_cond_runner(platform).run(spec, {})
+
+
+def test_unsafe_condition_syntax_is_rejected():
+	platform = _CondPlatform()
+	spec = {'name': 'evil', 'steps': [
+		{'name': 'check', 'capability': 'check', 'params': {}},
+		{'name': 'x', 'capability': 'send', 'when': "{steps.check.count} == len('abc')", 'params': {}},
+	]}
+	with pytest.raises(ValueError, match='unsupported syntax'):
+		_cond_runner(platform).run(spec, {})
+
+
 def test_pipeline_planner_registered_in_facade():
 	from thuon import _REGISTRY
 

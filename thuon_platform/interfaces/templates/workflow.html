@@ -252,6 +252,8 @@ function addNode(capability, opts) {
     label: opts.label || humanize(capability),
     capability,
     method: opts.method || ((_CAPS[capability] || {}).method || ''),
+    when: opts.when || '',
+    onFalse: opts.onFalse || 'skip',
     delayBeforeS: opts.delayBeforeS || 0,
     x: opts.x != null ? opts.x : 90 + (n % 4) * 60,
     y: opts.y != null ? opts.y : 80 + (n % 6) * 44,
@@ -349,7 +351,7 @@ function _incomingDelay(node) {
 function paramsSummary(node) {
   const keys = Object.keys(node.params || {});
   const _d = _incomingDelay(node);
-  const pre = (_d > 0 ? '⏱' + _d + 's · ' : '') + (node.method && node.method !== ((_CAPS[node.capability] || {}).method) ? node.method + ' · ' : '');
+  const pre = (node.when ? 'if ' + String(node.when).slice(0, 28) + ' · ' : '') + (_d > 0 ? '⏱' + _d + 's · ' : '') + (node.method && node.method !== ((_CAPS[node.capability] || {}).method) ? node.method + ' · ' : '');
   if (!keys.length) return pre + 'no params';
   return pre + keys.length + ' params: ' + keys.slice(0, 3).join(', ');
 }
@@ -448,6 +450,13 @@ function renderInspector() {
     '<div class="insp-help">Reads (e.g. <code>gmail_list</code>) feed later steps via <code>{steps.' + _esc(slugify(node.label)) + '.&lt;key&gt;}</code>; writes (<code>gmail_send</code>, <code>calendar_create_meeting</code>, <code>create_meeting</code>) consume them. Switching method resets params to that method\'s fields.</div>' : '';
   host.innerHTML = '<h3>Node</h3><div class="insp-sub">' + _esc(node.capability) + '</div>' +
     '<label for="nodeLabel">Label</label><input type="text" id="nodeLabel" value="' + _esc(node.label) + '">' + methodsHtml +
+    '<label for="nodeWhen">Run only when (condition)</label>' +
+    '<input type="text" id="nodeWhen" value="' + _esc(node.when || '') + '" placeholder="{steps.check.count} > 0" class="mono">' +
+    '<label for="nodeOnFalse">If condition is false</label>' +
+    '<select id="nodeOnFalse">' +
+    ['skip', 'stop', 'fail'].map(v => '<option value="' + v + '"' + ((node.onFalse || 'skip') === v ? ' selected' : '') + '>' + ({ skip: 'Skip this step', stop: 'Stop the whole flow', fail: 'Fail the run' })[v] + '</option>').join('') +
+    '</select>' +
+    '<div class="insp-help">Choice between options: give two downstream nodes complementary conditions, e.g. <code>{steps.check.count} &gt; 0</code> and <code>== 0</code>. Terminate a flow: a gate node with <b>Stop the whole flow</b>.</div>' +
     '<div id="nodeParamsForm">' + (fieldsHtml || '<div class="insp-sub">This capability takes no parameters.</div>') + '</div>' +
     '<div class="insp-err" id="nodeParamsErr"></div>' +
     '<div class="insp-conns">' + (ins.length ? 'Inputs from: ' + _esc(ins.join(', ')) : 'No inputs') + '<br>' +
@@ -460,6 +469,12 @@ function renderInspector() {
     if (el) el.textContent = node.label;
     renderEdges();
   });
+  document.getElementById('nodeWhen').addEventListener('input', e => {
+    node.when = e.target.value;
+    const body = nodeLayer.querySelector('[data-id="' + node.id + '"] .wf-node-body span');
+    if (body) body.textContent = paramsSummary(node);
+  });
+  document.getElementById('nodeOnFalse').addEventListener('change', e => { node.onFalse = e.target.value; });
   const _methodSel = document.getElementById('nodeMethod');
   if (_methodSel) _methodSel.addEventListener('change', () => {
     node.method = _methodSel.value;
@@ -691,7 +706,7 @@ function collect(strict, fromId) {
     if (missingAll.length) throw new Error('Missing required params — ' + missingAll.join('; '));
   }
   const pool = (fromId ? nodes.filter(n => _downstreamIds(fromId).has(n.id)) : nodes).filter(n => n.capability !== '__note__');
-  return pool.map(n => ({ id: n.id, label: n.label, capability: n.capability, ...(n.method && n.method !== ((_CAPS[n.capability] || {}).method) ? { method: n.method } : {}), ...(_incomingDelay(n) > 0 ? { delay_before_s: _incomingDelay(n) } : {}), params: { ...n.params } }));
+  return pool.map(n => ({ id: n.id, label: n.label, capability: n.capability, ...(n.method && n.method !== ((_CAPS[n.capability] || {}).method) ? { method: n.method } : {}), ...(n.when ? { when: n.when, ...(n.onFalse && n.onFalse !== 'skip' ? { on_false: n.onFalse } : {}) } : {}), ...(_incomingDelay(n) > 0 ? { delay_before_s: _incomingDelay(n) } : {}), params: { ...n.params } }));
 }
 function summarize(result) {
   if (!result || typeof result !== 'object') return String(result == null ? 'done' : result).slice(0, 110);
@@ -844,6 +859,8 @@ async function loadNamedWorkflow(name) {
         y: lay.y != null ? lay.y : 100 + (i % 2) * 140,
         params: s.params || {},
         delayBeforeS: s.delay_before_s || 0,
+        when: s.when || '',
+        onFalse: s.on_false || 'skip',
       });
     });
     ((d.layout || {}).edges || []).forEach(ed => {
@@ -870,7 +887,7 @@ document.getElementById('wfRunFrom')?.addEventListener('click', () => { if (sele
 document.getElementById('wfDupNode')?.addEventListener('click', () => {
   const src = nodeById(selectedNode);
   if (!src) return;
-  const copy = addNode(src.capability, { method: src.method || '', delayBeforeS: src.delayBeforeS || 0, label: src.label + ' copy', x: src.x + 40, y: src.y + 40, params: JSON.parse(JSON.stringify(src.params || {})) });
+  const copy = addNode(src.capability, { method: src.method || '', when: src.when || '', onFalse: src.onFalse || 'skip', delayBeforeS: src.delayBeforeS || 0, label: src.label + ' copy', x: src.x + 40, y: src.y + 40, params: JSON.parse(JSON.stringify(src.params || {})) });
   selectNode(copy.id);
   showToast('Duplicated: ' + src.label, '⧉');
 });

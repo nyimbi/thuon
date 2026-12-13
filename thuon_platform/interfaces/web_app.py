@@ -4297,6 +4297,12 @@ def create_app() -> Flask:
 			method = str(step.get('method') or '')
 			if method and method not in _capability_methods(cap):
 				return None, f'capability {cap!r} has no builder-selectable method {method!r}'
+			when = str(step.get('when') or '').strip()
+			on_false = str(step.get('on_false') or 'skip').strip().lower() or 'skip'
+			if on_false not in ('skip', 'stop', 'fail'):
+				return None, f'step {i}: on_false must be skip|stop|fail, got {on_false!r}'
+			if len(when) > 500:
+				return None, f'step {i}: when condition too long (max 500 chars)'
 			base_label = str(step.get('label') or step.get('name') or cap)
 			slug = re.sub(r'[^a-z0-9]+', '_', base_label.lower()).strip('_') or f'step_{i}'
 			name, suffix = slug, 2
@@ -4305,8 +4311,8 @@ def create_app() -> Flask:
 				suffix += 1
 			used_names.add(name)
 			rec = {'id': str(step.get('id') or name), 'name': name, 'label': base_label,
-			       'capability': cap, 'method': method, 'params': params,
-			       'delay_before_s': _delay_of(step.get('delay_before_s'))}
+			       'capability': cap, 'method': method, 'when': when, 'on_false': on_false,
+			       'params': params, 'delay_before_s': _delay_of(step.get('delay_before_s'))}
 			steps.append(rec)
 			by_key[rec['id']] = rec
 			by_key[name] = rec
@@ -4371,6 +4377,7 @@ def create_app() -> Flask:
 					'name': s['name'], 'label': s['label'], 'capability': s['capability'],
 					'params': s['params'], 'missing_required': missing, 'references': refs,
 					'delay_before_s': s.get('delay_before_s', 0),
+					'when': s.get('when', ''), 'on_false': s.get('on_false', 'skip'),
 				})
 			return jsonify({
 				'dry_run': True,
@@ -4383,7 +4390,7 @@ def create_app() -> Flask:
 		spec = {
 			'name': str(body.get('name') or 'visual_workflow'),
 			'description': 'Built in the Thuon visual workflow IDE',
-			'steps': [{'name': s['name'], 'capability': s['capability'], **({'method': s['method']} if s.get('method') else {}), **({'delay_before_s': s['delay_before_s']} if s.get('delay_before_s') else {}), 'params': s['params']} for s in ordered],
+			'steps': [{'name': s['name'], 'capability': s['capability'], **({'method': s['method']} if s.get('method') else {}), **({'delay_before_s': s['delay_before_s']} if s.get('delay_before_s') else {}), **({'when': s['when']} if s.get('when') else {}), **({'on_false': s['on_false']} if s.get('when') and s.get('on_false') != 'skip' else {}), 'params': s['params']} for s in ordered],
 		}
 		inputs = body.get('inputs') if isinstance(body.get('inputs'), dict) else {}
 		results: dict[str, object] = {}
@@ -4426,7 +4433,7 @@ def create_app() -> Flask:
 		spec = {
 			'name': slug,
 			'description': 'Built in the Thuon visual workflow IDE',
-			'steps': [{'name': s['name'], 'capability': s['capability'], **({'method': s['method']} if s.get('method') else {}), **({'delay_before_s': s['delay_before_s']} if s.get('delay_before_s') else {}), 'params': s['params']} for s in ordered],
+			'steps': [{'name': s['name'], 'capability': s['capability'], **({'method': s['method']} if s.get('method') else {}), **({'delay_before_s': s['delay_before_s']} if s.get('delay_before_s') else {}), **({'when': s['when']} if s.get('when') else {}), **({'on_false': s['on_false']} if s.get('when') and s.get('on_false') != 'skip' else {}), 'params': s['params']} for s in ordered],
 		}
 		path = os.path.join(pipelines_dir, slug + '.yaml')
 		with open(path, 'w') as f:

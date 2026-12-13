@@ -218,7 +218,7 @@ class TestWorkflowConnectorMethods:
 		monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
 		client = _create_test_app().test_client()
 		html = client.get('/workflow').get_data(as_text=True)
-		for marker in ('_METHODS', 'nodeMethod', 'calendar_create_meeting', 'gmail_send', 'create_meeting', 'online_meeting_create', 'edgeDelay', 'delay_before_s', '_incomingDelay'):
+		for marker in ('_METHODS', 'nodeMethod', 'calendar_create_meeting', 'gmail_send', 'create_meeting', 'online_meeting_create', 'edgeDelay', 'delay_before_s', '_incomingDelay', 'nodeWhen', 'nodeOnFalse', 'Run only when'):
 			assert marker in html, marker
 
 
@@ -266,6 +266,58 @@ class TestWorkflowTransitionDelays:
 			loaded = client.get('/api/workflow/visual-timed-wf').get_json()
 			by_name = {s['name']: s for s in loaded['steps']}
 			assert by_name['second']['delay_before_s'] == 30
+		finally:
+			yaml_path.unlink(missing_ok=True)
+			layout_path.unlink(missing_ok=True)
+
+
+class TestWorkflowConditions:
+	"""when/on_false: dry-run plans carry them, saved YAML preserves them."""
+
+	def _client(self, tmp_path, monkeypatch):
+		monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
+		return _create_test_app().test_client()
+
+	def test_dry_run_plan_carries_when_and_on_false(self, tmp_path, monkeypatch):
+		client = self._client(tmp_path, monkeypatch)
+		body = {'name': 'choice', 'dry_run': True, 'steps': [
+			{'id': 'a', 'label': 'Check', 'capability': 'calculator', 'params': {'expression': '1'}},
+			{'id': 'b', 'label': 'Gate', 'capability': 'calculator', 'when': '{steps.check.result} > 0',
+			 'on_false': 'stop', 'params': {'expression': '2'}},
+		], 'edges': [{'from': 'a', 'to': 'b'}]}
+		resp = client.post('/api/workflow/run', json=body)
+		assert resp.status_code == 200, resp.get_data(as_text=True)
+		plan = {s['label']: s for s in resp.get_json()['steps']}
+		assert plan['Gate']['when'] == '{steps.check.result} > 0'
+		assert plan['Gate']['on_false'] == 'stop'
+
+	def test_invalid_on_false_rejected(self, tmp_path, monkeypatch):
+		client = self._client(tmp_path, monkeypatch)
+		body = {'name': 'bad', 'dry_run': True, 'steps': [
+			{'id': 'a', 'label': 'X', 'capability': 'calculator', 'when': 'True', 'on_false': 'explode', 'params': {'expression': '1'}},
+		], 'edges': []}
+		resp = client.post('/api/workflow/run', json=body)
+		assert resp.status_code == 400
+
+	def test_saved_yaml_preserves_when_stop(self, tmp_path, monkeypatch):
+		client = self._client(tmp_path, monkeypatch)
+		yaml_path = PIPELINES_DIR / 'visual-gated-wf.yaml'
+		layout_path = PIPELINES_DIR / 'visual-gated-wf.builder.json'
+		try:
+			resp = client.post('/api/workflow/save', json={
+				'name': 'Visual Gated WF',
+				'steps': [
+					{'id': 'n1', 'label': 'Gate', 'capability': 'calculator', 'when': '{input.go} == true',
+					 'on_false': 'stop', 'params': {'expression': '1'}},
+				],
+				'edges': [],
+			})
+			assert resp.status_code == 201, resp.get_data(as_text=True)
+			text = yaml_path.read_text()
+			assert 'when:' in text and 'on_false: stop' in text
+			loaded = client.get('/api/workflow/visual-gated-wf').get_json()
+			assert loaded['steps'][0]['when'] == '{input.go} == true'
+			assert loaded['steps'][0]['on_false'] == 'stop'
 		finally:
 			yaml_path.unlink(missing_ok=True)
 			layout_path.unlink(missing_ok=True)

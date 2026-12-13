@@ -96,6 +96,90 @@ def _resolve_params(params: dict, inputs: dict, step_results: dict) -> dict:
 	}
 
 
+def _eval_condition(expr: Any, inputs: dict, step_results: dict) -> bool:
+	"""Evaluate a step ``when`` condition after {steps.x.y}/{input.x}
+	substitution. Safe subset only: comparisons, and/or/not, membership,
+	arithmetic on numeric literals, string/number constants. Anything
+	else (calls, names, attributes) raises — a silently-misparsed gate
+	is worse than a loud failure."""
+	if isinstance(expr, bool):
+		return expr
+	resolved = _resolve_template(str(expr), inputs, step_results).strip()
+	if resolved in ('', 'None', 'false', 'False', '0'):
+		return False
+	if resolved in ('true', 'True', '1'):
+		return True
+	if '{' in resolved or '}' in resolved:
+		raise ValueError(f'condition references an unavailable value: {expr!r} (resolved: {resolved!r})')
+	import ast as _ast
+
+	try:
+		tree = _ast.parse(resolved, mode='eval')
+	except SyntaxError as exc:
+		raise ValueError(f'invalid condition {expr!r}: {exc}') from exc
+
+	def _ev(node):
+		if isinstance(node, _ast.Expression):
+			return _ev(node.body)
+		if isinstance(node, _ast.Constant):
+			if isinstance(node.value, (str, int, float, bool)) or node.value is None:
+				return node.value
+			raise ValueError(f'unsupported constant in condition {expr!r}')
+		if isinstance(node, _ast.BoolOp):
+			vals = [_ev(v) for v in node.values]
+			if isinstance(node.op, _ast.And):
+				return all(bool(v) for v in vals)
+			if isinstance(node.op, _ast.Or):
+				return any(bool(v) for v in vals)
+			raise ValueError(f'unsupported boolean operator in condition {expr!r}')
+		if isinstance(node, _ast.UnaryOp) and isinstance(node.op, (_ast.Not, _ast.USub, _ast.UAdd)):
+			v = _ev(node.operand)
+			if isinstance(node.op, _ast.Not):
+				return not bool(v)
+			return -v if isinstance(node.op, _ast.USub) else +v
+		if isinstance(node, _ast.Compare):
+			left = _ev(node.left)
+			for op, comp in zip(node.ops, node.comparators):
+				right = _ev(comp)
+				if isinstance(op, _ast.Eq):
+					ok = left == right
+				elif isinstance(op, _ast.NotEq):
+					ok = left != right
+				elif isinstance(op, _ast.Lt):
+					ok = left < right
+				elif isinstance(op, _ast.LtE):
+					ok = left <= right
+				elif isinstance(op, _ast.Gt):
+					ok = left > right
+				elif isinstance(op, _ast.GtE):
+					ok = left >= right
+				elif isinstance(op, _ast.In):
+					ok = left in right
+				elif isinstance(op, _ast.NotIn):
+					ok = left not in right
+				else:
+					raise ValueError(f'unsupported comparison in condition {expr!r}')
+				if not ok:
+					return False
+				left = right
+			return True
+		if isinstance(node, _ast.BinOp) and isinstance(node.op, (_ast.Add, _ast.Sub, _ast.Mult, _ast.Div)):
+			l, r = _ev(node.left), _ev(node.right)
+			if isinstance(node.op, _ast.Add):
+				return l + r
+			if isinstance(node.op, _ast.Sub):
+				return l - r
+			if isinstance(node.op, _ast.Mult):
+				return l * r
+			return l / r
+		if isinstance(node, (_ast.List, _ast.Tuple, _ast.Set)):
+			vals = [_ev(e) for e in node.elts]
+			return set(vals) if isinstance(node, _ast.Set) else vals
+		raise ValueError(f'unsupported syntax in condition {expr!r}: {type(node).__name__}')
+
+	return bool(_ev(tree))
+
+
 class PipelineRunner:
 	def __init__(
 		self,
@@ -163,6 +247,7 @@ class PipelineRunner:
 			resume_from = None
 
 		last_result = None
+		stopped_at = None
 		# None when no hooks are registered, so every fire_* site below is
 		# guarded by a plain truthiness test on this one name.
 		hooks = self._hooks
@@ -189,6 +274,36 @@ class PipelineRunner:
 					logger.debug('Pipeline %s step %s: replaying from checkpoint', pipeline_name, step_name)
 					last_result = step_results[step_name]
 					continue
+
+				# Conditional execution: `when` gates this step on earlier
+				# outputs/inputs. False -> skip (default), stop (terminate
+				# the flow successfully) or fail (abort with an error).
+				# Complementary `when` expressions on sibling steps are how
+				# a flow chooses between options.
+				_when = step.get('when')
+				if _when:
+					if not _eval_condition(_when, inputs, step_results):
+						_on_false = str(step.get('on_false') or 'skip').strip().lower()
+						if _on_false not in ('skip', 'stop', 'fail'):
+							raise ValueError(f'step {step_name}: on_false must be skip|stop|fail, got {_on_false!r}')
+						_skipped = {'status': 'stopped' if _on_false == 'stop' else 'skipped',
+						            'skipped': True, 'condition': str(_when)}
+						if _on_false == 'fail':
+							raise RuntimeError(f'condition false at step {step_name}: {_when}')
+						logger.info('Pipeline %s step %s: condition false (%s) -> %s', pipeline_name, step_name, _when, _on_false)
+						step_results[step_name] = _skipped
+						last_result = _skipped
+						if cs and run_id:
+							cs.save_step(run_id, step_name, cap_name, _skipped, 0.0)
+						if _hooks_active:
+							hooks.fire_after(StepEvent(
+								pipeline_name=pipeline_name, step_name=step_name, cap_name=cap_name,
+								params=params, result=_skipped, elapsed=0.0,
+							))
+						if _on_false == 'stop':
+							stopped_at = step_name
+							break
+						continue
 
 				# Optional inter-step timing: delay_before_s pauses before
 				# this step runs (Workflow Builder connection delay, or set
@@ -278,6 +393,9 @@ class PipelineRunner:
 		from core.result import ThuonResult
 
 		payload: dict[str, Any] = {'pipeline': pipeline_name, 'steps': step_results, 'run_id': run_id}
+		if stopped_at:
+			payload['stopped_at'] = stopped_at
+			payload['status'] = 'stopped'
 		if last_result is not None:
 			# Single-shape contract with backward-compatible keys: the last
 			# step's fields are merged at top level (result['summary'] keeps
