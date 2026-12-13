@@ -218,8 +218,57 @@ class TestWorkflowConnectorMethods:
 		monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
 		client = _create_test_app().test_client()
 		html = client.get('/workflow').get_data(as_text=True)
-		for marker in ('_METHODS', 'nodeMethod', 'calendar_create_meeting', 'gmail_send', 'create_meeting', 'online_meeting_create'):
+		for marker in ('_METHODS', 'nodeMethod', 'calendar_create_meeting', 'gmail_send', 'create_meeting', 'online_meeting_create', 'edgeDelay', 'delay_before_s', '_incomingDelay'):
 			assert marker in html, marker
+
+
+class TestWorkflowTransitionDelays:
+	"""Connection timings: edge delay_s becomes the target step's
+	delay_before_s in dry-run plans and saved YAML."""
+
+	def _client(self, tmp_path, monkeypatch):
+		monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
+		return _create_test_app().test_client()
+
+	def test_edge_delay_flows_into_dry_run_plan(self, tmp_path, monkeypatch):
+		client = self._client(tmp_path, monkeypatch)
+		body = {
+			'name': 'timed_chain', 'dry_run': True,
+			'steps': [
+				{'id': 'a', 'label': 'Step A', 'capability': 'calculator', 'params': {'expression': '1'}},
+				{'id': 'b', 'label': 'Step B', 'capability': 'calculator', 'params': {'expression': '2'}},
+				{'id': 'c', 'label': 'Step C', 'capability': 'calculator', 'params': {'expression': '3'}},
+			],
+			'edges': [{'from': 'a', 'to': 'b', 'delay_s': 45}, {'from': 'b', 'to': 'c', 'delay_s': 'oops'}],
+		}
+		resp = client.post('/api/workflow/run', json=body)
+		assert resp.status_code == 200, resp.get_data(as_text=True)
+		plan = {s['label']: s for s in resp.get_json()['steps']}
+		assert plan['Step A']['delay_before_s'] == 0
+		assert plan['Step B']['delay_before_s'] == 45
+		assert plan['Step C']['delay_before_s'] == 0  # garbage clamps to 0, never errors
+
+	def test_saved_yaml_carries_delay_before_s(self, tmp_path, monkeypatch):
+		client = self._client(tmp_path, monkeypatch)
+		yaml_path = PIPELINES_DIR / 'visual-timed-wf.yaml'
+		layout_path = PIPELINES_DIR / 'visual-timed-wf.builder.json'
+		try:
+			resp = client.post('/api/workflow/save', json={
+				'name': 'Visual Timed WF',
+				'steps': [
+					{'id': 'n1', 'label': 'First', 'capability': 'calculator', 'params': {'expression': '1'}},
+					{'id': 'n2', 'label': 'Second', 'capability': 'calculator', 'params': {'expression': '2'}},
+				],
+				'edges': [{'from': 'n1', 'to': 'n2', 'delay_s': 30}],
+			})
+			assert resp.status_code == 201, resp.get_data(as_text=True)
+			assert 'delay_before_s' in yaml_path.read_text()
+			loaded = client.get('/api/workflow/visual-timed-wf').get_json()
+			by_name = {s['name']: s for s in loaded['steps']}
+			assert by_name['second']['delay_before_s'] == 30
+		finally:
+			yaml_path.unlink(missing_ok=True)
+			layout_path.unlink(missing_ok=True)
 
 
 class TestWorkflowPageAndPins:

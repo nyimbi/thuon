@@ -176,6 +176,24 @@ def test_pipeline_step_unknown_method_raises():
 		runner.run(spec, {})
 
 
+def test_step_delay_before_s_waits_before_executing(monkeypatch):
+	"""delay_before_s (builder connection timing / YAML) pauses before
+	the step runs; zero/absent delay never sleeps."""
+	sleeps = []
+	monkeypatch.setattr('core.pipeline_runner.time.sleep', lambda s: sleeps.append(s))
+	platform = _FakePlatform()
+	runner = PipelineRunner(platform, checkpoint_store=_NoopStore())
+	spec = {
+		'name': 'timed', 'steps': [
+			{'name': 'first', 'capability': 'research_assistant', 'params': {'research_query': 'a'}},
+			{'name': 'second', 'capability': 'research_assistant', 'delay_before_s': 7,
+			 'params': {'research_query': 'b'}},
+		],
+	}
+	runner.run(spec, {})
+	assert sleeps == [7.0]
+
+
 def test_pipeline_planner_registered_in_facade():
 	from thuon import _REGISTRY
 

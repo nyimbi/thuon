@@ -190,6 +190,17 @@ class PipelineRunner:
 					last_result = step_results[step_name]
 					continue
 
+				# Optional inter-step timing: delay_before_s pauses before
+				# this step runs (Workflow Builder connection delay, or set
+				# directly in YAML). Resumed/replayed steps never wait.
+				try:
+					_delay = max(0.0, float(step.get('delay_before_s') or 0))
+				except (TypeError, ValueError):
+					_delay = 0.0
+				if _delay > 0:
+					logger.info('Pipeline %s step %s: waiting %ss (delay_before_s)', pipeline_name, step_name, _delay)
+					time.sleep(_delay)
+
 				if _hooks_active:
 					hooks.fire_before(StepEvent(
 						pipeline_name=pipeline_name,

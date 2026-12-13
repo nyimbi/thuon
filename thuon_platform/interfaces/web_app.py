@@ -4275,6 +4275,12 @@ def create_app() -> Flask:
 		Returns (steps, error): steps are spec-ready dicts with unique slug
 		names; edges may reference nodes by id (preferred) or label.
 		"""
+		def _delay_of(v):
+			try:
+				return max(0.0, min(float(v or 0), 86400.0))
+			except (TypeError, ValueError):
+				return 0.0
+
 		raw_steps = body.get('steps') or []
 		if not isinstance(raw_steps, list) or not raw_steps:
 			return None, 'steps must be a non-empty list'
@@ -4299,13 +4305,15 @@ def create_app() -> Flask:
 				suffix += 1
 			used_names.add(name)
 			rec = {'id': str(step.get('id') or name), 'name': name, 'label': base_label,
-			       'capability': cap, 'method': method, 'params': params}
+			       'capability': cap, 'method': method, 'params': params,
+			       'delay_before_s': _delay_of(step.get('delay_before_s'))}
 			steps.append(rec)
 			by_key[rec['id']] = rec
 			by_key[name] = rec
 			by_key[base_label] = rec
 		edges_in = body.get('edges') or []
 		deps: dict[str, set[str]] = {s['name']: set() for s in steps}
+		delays: dict[str, float] = {}
 		for edge in edges_in if isinstance(edges_in, list) else []:
 			if not isinstance(edge, dict):
 				continue
@@ -4313,6 +4321,13 @@ def create_app() -> Flask:
 			dst = by_key.get(str(edge.get('to') or ''))
 			if src is not None and dst is not None and src['name'] != dst['name']:
 				deps[dst['name']].add(src['name'])
+				_d = _delay_of(edge.get('delay_s'))
+				if _d > delays.get(dst['name'], 0.0):
+					delays[dst['name']] = _d
+		for s in steps:
+			if delays.get(s['name'], 0.0) > s.get('delay_before_s', 0.0):
+				s['delay_before_s'] = delays[s['name']]
+
 		ordered: list[dict] = []
 		done: set[str] = set()
 		remaining = list(steps)
@@ -4355,6 +4370,7 @@ def create_app() -> Flask:
 				plan.append({
 					'name': s['name'], 'label': s['label'], 'capability': s['capability'],
 					'params': s['params'], 'missing_required': missing, 'references': refs,
+					'delay_before_s': s.get('delay_before_s', 0),
 				})
 			return jsonify({
 				'dry_run': True,
@@ -4367,7 +4383,7 @@ def create_app() -> Flask:
 		spec = {
 			'name': str(body.get('name') or 'visual_workflow'),
 			'description': 'Built in the Thuon visual workflow IDE',
-			'steps': [{'name': s['name'], 'capability': s['capability'], **({'method': s['method']} if s.get('method') else {}), 'params': s['params']} for s in ordered],
+			'steps': [{'name': s['name'], 'capability': s['capability'], **({'method': s['method']} if s.get('method') else {}), **({'delay_before_s': s['delay_before_s']} if s.get('delay_before_s') else {}), 'params': s['params']} for s in ordered],
 		}
 		inputs = body.get('inputs') if isinstance(body.get('inputs'), dict) else {}
 		results: dict[str, object] = {}
@@ -4410,7 +4426,7 @@ def create_app() -> Flask:
 		spec = {
 			'name': slug,
 			'description': 'Built in the Thuon visual workflow IDE',
-			'steps': [{'name': s['name'], 'capability': s['capability'], **({'method': s['method']} if s.get('method') else {}), 'params': s['params']} for s in ordered],
+			'steps': [{'name': s['name'], 'capability': s['capability'], **({'method': s['method']} if s.get('method') else {}), **({'delay_before_s': s['delay_before_s']} if s.get('delay_before_s') else {}), 'params': s['params']} for s in ordered],
 		}
 		path = os.path.join(pipelines_dir, slug + '.yaml')
 		with open(path, 'w') as f:

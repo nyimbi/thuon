@@ -252,6 +252,7 @@ function addNode(capability, opts) {
     label: opts.label || humanize(capability),
     capability,
     method: opts.method || ((_CAPS[capability] || {}).method || ''),
+    delayBeforeS: opts.delayBeforeS || 0,
     x: opts.x != null ? opts.x : 90 + (n % 4) * 60,
     y: opts.y != null ? opts.y : 80 + (n % 6) * 44,
     params: opts.params ? { ...opts.params } : defaultParamsFor(capability, opts.method || ((_CAPS[capability] || {}).method || '')),
@@ -340,9 +341,15 @@ function renderNodes() {
   renderEdges();
   syncDeleteBtn();
 }
+function _incomingDelay(node) {
+  let d = node.delayBeforeS || 0;
+  edges.forEach(e => { if (e.to === node.id) d = Math.max(d, e.delay_s || 0); });
+  return d;
+}
 function paramsSummary(node) {
   const keys = Object.keys(node.params || {});
-  const pre = node.method && node.method !== ((_CAPS[node.capability] || {}).method) ? node.method + ' · ' : '';
+  const _d = _incomingDelay(node);
+  const pre = (_d > 0 ? '⏱' + _d + 's · ' : '') + (node.method && node.method !== ((_CAPS[node.capability] || {}).method) ? node.method + ' · ' : '');
   if (!keys.length) return pre + 'no params';
   return pre + keys.length + ' params: ' + keys.slice(0, 3).join(', ');
 }
@@ -359,8 +366,17 @@ function renderInspector() {
     const e = edges[selectedEdge];
     const a = nodeById(e.from), b = nodeById(e.to);
     host.innerHTML = '<h3>Connection</h3><div class="insp-sub">' + _esc(a ? a.label : e.from) + ' → ' + _esc(b ? b.label : e.to) + '</div>' +
+      '<label for="edgeDelay">Delay before next step (seconds)</label>' +
+      '<input type="number" id="edgeDelay" min="0" max="86400" step="1" value="' + _esc(String(e.delay_s || 0)) + '">' +
+      '<div class="insp-help">Pauses this many seconds after the source step finishes, before the next step runs. Saved onto the next step as <code>delay_before_s</code> in YAML; 0 = immediate.</div>' +
       '<button type="button" class="wf-danger" id="inspDelEdge">Delete connection</button>';
     document.getElementById('inspDelEdge').addEventListener('click', deleteSelectedEdge);
+    document.getElementById('edgeDelay').addEventListener('change', ev2 => {
+      const v = Math.max(0, Math.min(86400, parseFloat(ev2.target.value || '0') || 0));
+      e.delay_s = v;
+      ev2.target.value = v;
+      renderNodes();
+    });
     return;
   }
   const node = nodeById(selectedNode);
@@ -675,7 +691,7 @@ function collect(strict, fromId) {
     if (missingAll.length) throw new Error('Missing required params — ' + missingAll.join('; '));
   }
   const pool = (fromId ? nodes.filter(n => _downstreamIds(fromId).has(n.id)) : nodes).filter(n => n.capability !== '__note__');
-  return pool.map(n => ({ id: n.id, label: n.label, capability: n.capability, ...(n.method && n.method !== ((_CAPS[n.capability] || {}).method) ? { method: n.method } : {}), params: { ...n.params } }));
+  return pool.map(n => ({ id: n.id, label: n.label, capability: n.capability, ...(n.method && n.method !== ((_CAPS[n.capability] || {}).method) ? { method: n.method } : {}), ...(_incomingDelay(n) > 0 ? { delay_before_s: _incomingDelay(n) } : {}), params: { ...n.params } }));
 }
 function summarize(result) {
   if (!result || typeof result !== 'object') return String(result == null ? 'done' : result).slice(0, 110);
@@ -789,7 +805,7 @@ async function saveWorkflow() {
           nodes: nodes.map(n => ({ id: n.id, label: n.label, x: n.x, y: n.y })),
           edges: edges.map(e => ({
             from: e.from, to: e.to,
-            fromLabel: (nodeById(e.from) || {}).label, toLabel: (nodeById(e.to) || {}).label,
+            fromLabel: (nodeById(e.from) || {}).label, toLabel: (nodeById(e.to) || {}).label, delay_s: e.delay_s || 0,
           })),
         },
       }),
@@ -827,12 +843,13 @@ async function loadNamedWorkflow(name) {
         x: lay.x != null ? lay.x : 90 + i * 300,
         y: lay.y != null ? lay.y : 100 + (i % 2) * 140,
         params: s.params || {},
+        delayBeforeS: s.delay_before_s || 0,
       });
     });
     ((d.layout || {}).edges || []).forEach(ed => {
       const a = nodes.find(n => slugify(n.label) === slugify(ed.fromLabel || '')) || nodeById(ed.from);
       const b = nodes.find(n => slugify(n.label) === slugify(ed.toLabel || '')) || nodeById(ed.to);
-      if (a && b) edges.push({ from: a.id, to: b.id });
+      if (a && b) edges.push({ from: a.id, to: b.id, delay_s: ed.delay_s || 0 });
     });
     document.getElementById('wfName').value = d.name;
     selectedNode = null;
@@ -853,7 +870,7 @@ document.getElementById('wfRunFrom')?.addEventListener('click', () => { if (sele
 document.getElementById('wfDupNode')?.addEventListener('click', () => {
   const src = nodeById(selectedNode);
   if (!src) return;
-  const copy = addNode(src.capability, { method: src.method || '', label: src.label + ' copy', x: src.x + 40, y: src.y + 40, params: JSON.parse(JSON.stringify(src.params || {})) });
+  const copy = addNode(src.capability, { method: src.method || '', delayBeforeS: src.delayBeforeS || 0, label: src.label + ' copy', x: src.x + 40, y: src.y + 40, params: JSON.parse(JSON.stringify(src.params || {})) });
   selectNode(copy.id);
   showToast('Duplicated: ' + src.label, '⧉');
 });
