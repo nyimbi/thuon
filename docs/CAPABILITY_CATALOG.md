@@ -1,8 +1,8 @@
 # Thuon Platform — Capability Catalog
 
-144 capabilities across 9 business categories (plus the skills meta-tools). This
+152 capabilities across 9 business categories (plus the skills meta-tools). This
 catalog gives every capability a full entry: the 36 core business capabilities
-are documented inline by category, and the remaining 108 appear under
+are documented inline by category, and the remaining 116 appear under
 [Additional capabilities](#additional-capabilities) at the end.
 `CAPABILITY_REGISTRY` in `thuon_platform/interfaces/web_app.py` is the source of
 truth for both the web UI and the pipeline runner.
@@ -2116,6 +2116,21 @@ Desktop RPA node via cua-driver: optionally launch an app (name or bundle id), t
 
 **Output schema:** structured dict result (see capability method); connector caps expose further methods in the Workflow Builder method picker.
 
+### `discord_bot`
+
+Discord bot messaging: post text to a channel via the bot API (THUON_DISCORD_BOT_TOKEN).
+
+**Dependencies:** none
+
+**Parameters (send):**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `channel_id` | str | yes | `` | Discord channel id |
+| `message` | str | yes | `` | Message text (max 2000 chars) |
+
+**Output schema:** structured dict result (see capability method); connector caps expose further methods in the Workflow Builder method picker.
+
 ### `document_generator`
 
 Generates a real document file (DOCX, PDF, PPTX, or XLSX) from a topic and document type. The LLM writes structured content, a title is extracted from the first heading, and the file is produced through the document engine. PPTX slides can be extracted from `##` headings or supplied explicitly; XLSX can bypass the LLM entirely with explicit `rows`.
@@ -2297,6 +2312,21 @@ curl -X POST http://localhost:5000/api/file_writer \
 
 ---
 
+### `finance_intelligence`
+
+Deterministic personal-finance intelligence over user-supplied JSON: budget burn/runway/anomalies (default), portfolio weights, net worth. Informational only, never advice.
+
+**Dependencies:** none
+
+**Parameters (budget):**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `transactions` | str | yes | `` | JSON list of {date, amount, category, merchant} |
+| `balance` | str | no | `` | Optional current balance for runway calculation |
+
+**Output schema:** structured dict result (see capability method); connector caps expose further methods in the Workflow Builder method picker.
+
 ### `firewall_manager`
 
 Manages UFW rules on fleet hosts over SSH. Read-only actions (`status`, `list_rules`, `audit`) execute immediately; mutating actions (`allow`, `deny`, `delete`, `enable`, `disable`) default to `dry_run=True`, returning only the planned command and target hosts. It refuses to deny SSH ports 22/2222, rejects `reset` as too destructive, and for `audit` feeds firewall/open-port output to the LLM for an exposure analysis.
@@ -2426,6 +2456,21 @@ curl -X POST http://localhost:5000/api/fx_rates_tool \
 
 ---
 
+### `google_chat`
+
+Google Chat messaging via incoming webhooks: post text to a space (THUON_GOOGLE_CHAT_WEBHOOK_URL), optionally threaded via thread_key.
+
+**Dependencies:** none
+
+**Parameters (send):**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `message` | str | yes | `` | Message text |
+| `thread_key` | str | no | `` | Optional thread key to post into an existing thread |
+
+**Output schema:** structured dict result (see capability method); connector caps expose further methods in the Workflow Builder method picker.
+
 ### `google_workspace`
 
 Two-way Google Workspace connector (Gmail + Google Calendar) over env OAuth
@@ -2492,6 +2537,21 @@ Hybrid KB search: fuses the BM25 knowledge index with vector search via reciproc
 | `query` | str | yes | `` | Search query |
 | `top_k` | int | no | `10` | Results (1-50) |
 | `collection` | str | no | `default` | Vector collection name |
+
+**Output schema:** structured dict result (see capability method); connector caps expose further methods in the Workflow Builder method picker.
+
+### `imessage`
+
+iMessage on macOS only: send via the Messages app and read recent messages from the local chat.db (read-only, Full Disk Access). Structured unsupported error on other platforms.
+
+**Dependencies:** none
+
+**Parameters (send):**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `to` | str | yes | `` | Recipient handle (phone number or email) |
+| `message` | str | yes | `` | Message text |
 
 **Output schema:** structured dict result (see capability method); connector caps expose further methods in the Workflow Builder method picker.
 
@@ -4174,6 +4234,20 @@ Detect subscriptions/renewals/price changes from Gmail and report vendor, amount
 
 **Output schema:** structured dict result (see capability method); connector caps expose further methods in the Workflow Builder method picker.
 
+### `system_optimize`
+
+Cross-platform laptop audit (memory, disk, battery, top processes, cache sizes) and safe optimization planning; purge_caches is dry-run by default and allowlist-scoped to regenerable cache dirs.
+
+**Dependencies:** none
+
+**Parameters (audit):**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+
+
+**Output schema:** structured dict result (see capability method); connector caps expose further methods in the Workflow Builder method picker.
+
 ### `telegram_notify`
 
 Telegram bot notifications: send messages and approval requests with Approve/Reject inline buttons (decisions land via /api/telegram/webhook). Env: THUON_TELEGRAM_BOT_TOKEN, THUON_TELEGRAM_CHAT_ID.
@@ -4291,6 +4365,23 @@ curl -X POST http://localhost:5000/api/vector_search \
 
 ---
 
+### `voice`
+
+Unified voice: speak text with the pluggable TTS engines (core.tts auto-detect) and transcribe audio files locally-first (Cohere Nano via core.transcribe, openai-whisper fallback).
+
+**Dependencies:** none
+
+**Parameters (speak):**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `text` | str | yes | `` | Text to speak (max 2000 chars) |
+| `engine` | str | no | `` | TTS engine: edge-tts/gtts/pyttsx3/say/espeak-ng/espeak (auto-detects) |
+| `voice` | str | no | `` | TTS voice name (engine-dependent) |
+| `rate` | int | no | `0` | Speech rate offset (engine-dependent) |
+
+**Output schema:** structured dict result (see capability method); connector caps expose further methods in the Workflow Builder method picker.
+
 ### `wait_node`
 
 Timed wait step: pauses the pipeline for the given seconds (0-86400), then continues.
@@ -4302,6 +4393,20 @@ Timed wait step: pauses the pipeline for the given seconds (0-86400), then conti
 | Name | Type | Required | Default | Notes |
 |---|---|---|---|---|
 | `seconds` | number | no | `0` | Seconds to wait |
+
+**Output schema:** structured dict result (see capability method); connector caps expose further methods in the Workflow Builder method picker.
+
+### `wearable_events`
+
+Wearable micro-interaction events (watch/phone companions POST to /api/wearables/events): list/clear stored events and combined status. Event actions (capture/approve/dictate) execute at ingest.
+
+**Dependencies:** none
+
+**Parameters (list_events):**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `limit` | int | no | `20` | Max events to return (1-200) |
 
 **Output schema:** structured dict result (see capability method); connector caps expose further methods in the Workflow Builder method picker.
 
@@ -4609,6 +4714,21 @@ curl -X POST http://localhost:5000/api/weekly_review_generator \
 
 
 ---
+
+### `whatsapp`
+
+WhatsApp messaging via the official Meta Cloud API: send text messages to phone numbers (THUON_WHATSAPP_TOKEN, THUON_WHATSAPP_PHONE_ID). Inbound events arrive at /api/whatsapp/webhook (HMAC-verified, fail-closed without THUON_WHATSAPP_APP_SECRET).
+
+**Dependencies:** none
+
+**Parameters (send_text):**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `to` | str | yes | `` | Recipient phone number (E.164, + optional) |
+| `message` | str | yes | `` | Message text (max 4096 chars) |
+
+**Output schema:** structured dict result (see capability method); connector caps expose further methods in the Workflow Builder method picker.
 
 ### `whisper_transcriber`
 

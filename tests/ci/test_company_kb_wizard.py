@@ -129,9 +129,24 @@ class TestKBUIAndEndpoint:
 
 	def test_extract_endpoint(self, monkeypatch):
 		monkeypatch.setattr('tools.web_fetch.WebFetcher', _FakeFetcher)
-		with patch('core.settings_manager.get_settings') as gs:
+		# Hold the OllamaModel patch across the REQUEST, not just app
+		# creation: the endpoint builds ai_engine lazily via
+		# _get_services() at request time. Exiting the patch after
+		# create_app (as _create_test_app does) reaches the real LLM —
+		# quota-dependent flake this test previously survived by luck.
+		with patch('interfaces.web_app.OllamaModel', return_value=_ExtractAI()), \
+		     patch('interfaces.web_app.DuckDuckGoSearch', return_value=MagicMock(search=lambda *a, **k: [])), \
+		     patch('interfaces.web_app.DatabaseHandler'), \
+		     patch('interfaces.web_app.KnowledgeGraphManager'), \
+		     patch('interfaces.web_app.RAGEngine'), \
+		     patch('interfaces.web_app.TemplateManager'), \
+		     patch('core.settings_manager.get_settings') as gs:
 			gs.return_value.get_setting.return_value = True
-			resp = _create_test_app(fake_ai=_ExtractAI()).test_client().post(
+			from interfaces.web_app import create_app
+
+			app = create_app()
+			app.config['TESTING'] = True
+			resp = app.test_client().post(
 				'/api/settings/company/extract', json={'url': 'https://acme.example/'},
 			)
 		assert resp.status_code == 200, resp.get_data(as_text=True)

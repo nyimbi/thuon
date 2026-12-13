@@ -163,10 +163,18 @@ def start(app=None) -> None:
 			return
 		_started = True
 
-	interval_h = settings.get_setting('scheduler.rfp_discovery_interval_hours', 6)
-	blog_day   = settings.get_setting('scheduler.blog_suggestions_day', 'monday').lower()
-	social_h   = settings.get_setting('scheduler.social_daily_hour', 8)
-	website_day = settings.get_setting('scheduler.website_refresh_day', 'sunday').lower()
+	# Coerce defensively: a malformed config value must not crash app
+	# startup (scheduler.start runs inside create_app).
+	try:
+		interval_h = max(1, int(settings.get_setting('scheduler.rfp_discovery_interval_hours', 6)))
+	except (TypeError, ValueError):
+		interval_h = 6
+	blog_day   = str(settings.get_setting('scheduler.blog_suggestions_day', 'monday') or 'monday').lower()
+	try:
+		social_h = int(settings.get_setting('scheduler.social_daily_hour', 8))
+	except (TypeError, ValueError):
+		social_h = 8
+	website_day = str(settings.get_setting('scheduler.website_refresh_day', 'sunday') or 'sunday').lower()
 
 	schedule.every(interval_h).hours.do(lambda: _run_job('rfp_discovery', _job_rfp_discovery))
 	schedule.every(1).hours.do(lambda: _run_job('kb_reload', _job_kb_reload))

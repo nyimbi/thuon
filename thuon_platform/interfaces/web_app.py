@@ -1449,6 +1449,98 @@ CAPABILITY_REGISTRY: dict[str, dict[str, Any]] = {
 		'module': 'capabilities.productivity',
 		'class': 'TravelBriefCap',
 	},
+
+	'whatsapp': {
+		'description': 'WhatsApp messaging via the official Meta Cloud API: send text messages to phone numbers (THUON_WHATSAPP_TOKEN, THUON_WHATSAPP_PHONE_ID). Inbound events arrive at /api/whatsapp/webhook (HMAC-verified, fail-closed without THUON_WHATSAPP_APP_SECRET).',
+		'method': 'send_text',
+		'params': [
+			{'name': 'to', 'type': 'str', 'required': True, 'default': '', 'description': 'Recipient phone number (E.164, + optional)'},
+			{'name': 'message', 'type': 'str', 'required': True, 'default': '', 'description': 'Message text (max 4096 chars)'},
+		],
+		'deps': [],
+		'module': 'capabilities.whatsapp',
+		'class': 'WhatsAppCap',
+		'connector': {'substrate': 'vendor-api', 'apps': ['whatsapp']},
+	},
+	'google_chat': {
+		'description': 'Google Chat messaging via incoming webhooks: post text to a space (THUON_GOOGLE_CHAT_WEBHOOK_URL), optionally threaded via thread_key.',
+		'method': 'send',
+		'params': [
+			{'name': 'message', 'type': 'str', 'required': True, 'default': '', 'description': 'Message text'},
+			{'name': 'thread_key', 'type': 'str', 'required': False, 'default': '', 'description': 'Optional thread key to post into an existing thread'},
+		],
+		'deps': [],
+		'module': 'capabilities.google_chat',
+		'class': 'GoogleChatCap',
+		'connector': {'substrate': 'vendor-api', 'apps': ['google-chat']},
+	},
+	'imessage': {
+		'description': 'iMessage on macOS only: send via the Messages app and read recent messages from the local chat.db (read-only, Full Disk Access). Structured unsupported error on other platforms.',
+		'method': 'send',
+		'params': [
+			{'name': 'to', 'type': 'str', 'required': True, 'default': '', 'description': 'Recipient handle (phone number or email)'},
+			{'name': 'message', 'type': 'str', 'required': True, 'default': '', 'description': 'Message text'},
+		],
+		'deps': [],
+		'module': 'capabilities.imessage',
+		'class': 'IMessageCap',
+		'connector': {'substrate': 'builtin', 'apps': ['imessage']},
+	},
+	'discord_bot': {
+		'description': 'Discord bot messaging: post text to a channel via the bot API (THUON_DISCORD_BOT_TOKEN).',
+		'method': 'send',
+		'params': [
+			{'name': 'channel_id', 'type': 'str', 'required': True, 'default': '', 'description': 'Discord channel id'},
+			{'name': 'message', 'type': 'str', 'required': True, 'default': '', 'description': 'Message text (max 2000 chars)'},
+		],
+		'deps': [],
+		'module': 'capabilities.discord_bot',
+		'class': 'DiscordBotCap',
+		'connector': {'substrate': 'vendor-api', 'apps': ['discord']},
+	},
+
+	'voice': {
+		'description': 'Unified voice: speak text with the pluggable TTS engines (core.tts auto-detect) and transcribe audio files locally-first (Cohere Nano via core.transcribe, openai-whisper fallback).',
+		'method': 'speak',
+		'params': [
+			{'name': 'text', 'type': 'str', 'required': True, 'default': '', 'description': 'Text to speak (max 2000 chars)'},
+			{'name': 'engine', 'type': 'str', 'required': False, 'default': '', 'description': 'TTS engine: edge-tts|gtts|pyttsx3|say|espeak-ng|espeak (auto-detects)'},
+			{'name': 'voice', 'type': 'str', 'required': False, 'default': '', 'description': 'TTS voice name (engine-dependent)'},
+			{'name': 'rate', 'type': 'int', 'required': False, 'default': 0, 'description': 'Speech rate offset (engine-dependent)'},
+		],
+		'deps': [],
+		'module': 'capabilities.voice',
+		'class': 'VoiceCap',
+	},
+	'system_optimize': {
+		'description': 'Cross-platform laptop audit (memory, disk, battery, top processes, cache sizes) and safe optimization planning; purge_caches is dry-run by default and allowlist-scoped to regenerable cache dirs.',
+		'method': 'audit',
+		'params': [],
+		'deps': [],
+		'module': 'capabilities.system_optimize',
+		'class': 'SystemOptimizeCap',
+	},
+	'wearable_events': {
+		'description': 'Wearable micro-interaction events (watch/phone companions POST to /api/wearables/events): list/clear stored events and combined status. Event actions (capture/approve/dictate) execute at ingest.',
+		'method': 'list_events',
+		'params': [
+			{'name': 'limit', 'type': 'int', 'required': False, 'default': 20, 'description': 'Max events to return (1-200)'},
+		],
+		'deps': [],
+		'module': 'capabilities.wearables',
+		'class': 'WearableEventsCap',
+	},
+	'finance_intelligence': {
+		'description': 'Deterministic personal-finance intelligence over user-supplied JSON: budget burn/runway/anomalies (default), portfolio weights, net worth. Informational only, never advice.',
+		'method': 'budget',
+		'params': [
+			{'name': 'transactions', 'type': 'str', 'required': True, 'default': '', 'description': 'JSON list of {date, amount, category, merchant}'},
+			{'name': 'balance', 'type': 'str', 'required': False, 'default': '', 'description': 'Optional current balance for runway calculation'},
+		],
+		'deps': [],
+		'module': 'capabilities.finance_intelligence',
+		'class': 'FinanceIntelligenceCap',
+	},
 	'google_workspace': {
 		'description': 'Two-way Google Workspace connector: Gmail list/get/send/modify/trash and Google Calendar list/create/update/delete via env OAuth (THUON_GOOGLE_CLIENT_ID/SECRET/REFRESH_TOKEN). Quota-aware (429 + Retry-After surfaced).',
 		'method': 'gmail_list',
@@ -2078,6 +2170,14 @@ _CATEGORY_MAP = {
 	'vault_export':        'content',
 	'usage_stats':         'analytics',
 	'hybrid_search':       'research',
+	'voice':               'data',
+	'system_optimize':     'data',
+	'wearable_events':     'data',
+	'finance_intelligence': 'analytics',
+	'whatsapp':            'data',
+	'google_chat':         'data',
+	'imessage':            'data',
+	'discord_bot':         'data',
 	'telegram_notify':     'data',
 	'travel_brief':        'research',
 	'singer_tap':         'data',
@@ -2131,7 +2231,9 @@ def create_app() -> Flask:
 	# fleet as root; a wildcard CORS policy lets any page in the browser drive
 	# them. Opt into extra origins explicitly via flask.cors_origins.
 	_origins = settings.get_setting('flask.cors_origins', []) or []
-	if _origins:
+	if isinstance(_origins, str):
+		_origins = [_origins]
+	if isinstance(_origins, (list, tuple)) and _origins:
 		CORS(app, origins=list(_origins))
 
 	# The API is unauthenticated and reaches capabilities that execute code
@@ -2144,7 +2246,7 @@ def create_app() -> Flask:
 		# The Telegram webhook is machine-to-machine (no browser Origin,
 		# public Host via tunnel/proxy) and is authenticated by its
 		# mandatory shared-secret header instead — fail-closed there.
-		if request.path == '/api/telegram/webhook':
+		if request.path in ('/api/telegram/webhook', '/api/whatsapp/webhook'):
 			return None
 		# 1) DNS-rebinding defence: while the server is loopback-bound, only
 		#    loopback Host headers are legitimate. A public bind is an
@@ -2166,14 +2268,18 @@ def create_app() -> Flask:
 
 	# Optional token auth. Off by default for loopback-only single-user use;
 	# set flask.auth_token (or THUON_AUTH_TOKEN) before exposing the API.
-	_auth_token = (
+	_raw_auth_token = (
 		os.environ.get('THUON_AUTH_TOKEN')
 		or settings.get_setting('flask.auth_token', '')
 		or ''
 	)
+	# A non-string config value (misconfig) must not become a truthy
+	# token like True/"True" that locks every client out.
+	_auth_token = _raw_auth_token if isinstance(_raw_auth_token, str) else ''
 	# Scoped token for the clip endpoint only (browser extension / hotkey
 	# capture should hold this, not the full API token).
 	_clip_token = (os.environ.get('THUON_CLIP_TOKEN') or '').strip()
+	_wearable_token = (os.environ.get('THUON_WEARABLE_TOKEN') or '').strip()
 	# Thuon is personal/single-user: one shared token (or passkey/SSO
 	# session, which stores that same token) is the whole auth model.
 	# There is intentionally no multi-user RBAC.
@@ -2187,7 +2293,7 @@ def create_app() -> Flask:
 				or request.path == '/login/sso' or request.path.startswith('/login/sso/')
 				or request.path.startswith('/api/connectors/google/')
 				or request.path.startswith('/api/connectors/microsoft/')
-				or request.path == '/api/telegram/webhook'):
+				or request.path in ('/api/telegram/webhook', '/api/whatsapp/webhook')):
 			return None
 		auth_header = request.headers.get('Authorization', '')
 		supplied = (
@@ -2198,6 +2304,8 @@ def create_app() -> Flask:
 		if supplied and hmac.compare_digest(supplied, _auth_token):
 			return None
 		if _clip_token and request.path == '/api/clip' and supplied and hmac.compare_digest(supplied, _clip_token):
+			return None
+		if _wearable_token and request.method == 'POST' and request.path == '/api/wearables/events' and supplied and hmac.compare_digest(supplied, _wearable_token):
 			return None
 		if request.method == 'GET' and request.accept_mimetypes.accept_html and not request.path.startswith('/api/'):
 			_kwargs = {'next': request.path}
@@ -4628,7 +4736,7 @@ def create_app() -> Flask:
 	# as selectable node operations (connectors act through methods:
 	# reads feed steps, writes consume them). Params are derived from the
 	# live signatures so the builder form can never drift from the code.
-	_BUILDER_METHOD_CAPS = {'google_workspace', 'microsoft_graph', 'slack_api', 'zoom_meetings', 'singer_tap', 'webhook_trigger', 'http_request', 'code_node', 'loop_items', 'merge_items', 'wait_node', 'human_approval', 'sub_workflow', 'poll_source', 'transform', 'data_table', 'ai_agent', 'browser_automation', 'chat_trigger', 'form_trigger', 'desktop_automation', 'situation_picture', 'action_extract', 'decision_log', 'news_radar', 'subscription_radar', 'vault_export', 'usage_stats', 'hybrid_search', 'agent_terminal', 'telegram_notify', 'travel_brief'}
+	_BUILDER_METHOD_CAPS = {'google_workspace', 'microsoft_graph', 'slack_api', 'zoom_meetings', 'singer_tap', 'webhook_trigger', 'http_request', 'code_node', 'loop_items', 'merge_items', 'wait_node', 'human_approval', 'sub_workflow', 'poll_source', 'transform', 'data_table', 'ai_agent', 'browser_automation', 'chat_trigger', 'form_trigger', 'desktop_automation', 'situation_picture', 'action_extract', 'decision_log', 'news_radar', 'subscription_radar', 'vault_export', 'usage_stats', 'hybrid_search', 'agent_terminal', 'telegram_notify', 'travel_brief', 'whatsapp', 'google_chat', 'imessage', 'discord_bot', 'voice', 'system_optimize', 'wearable_events', 'finance_intelligence'}
 
 	def _capability_methods(cap: str) -> dict:
 		import importlib as _il
@@ -5074,6 +5182,48 @@ def create_app() -> Flask:
 		status, payload = _tg.decide_callback(cq)
 		return jsonify(payload), status
 
+	@app.route('/api/whatsapp/webhook', methods=['GET', 'POST'])
+	def whatsapp_webhook():
+		"""Meta WhatsApp Cloud webhook: GET hub verification handshake,
+		POST inbound messages (HMAC-verified; fail-closed 503 without
+		THUON_WHATSAPP_APP_SECRET). Events are published to the
+		notification bus as 'whatsapp_message'."""
+		from capabilities.whatsapp import verify_signature as _wa_verify
+
+		if request.method == 'GET':
+			expected = str(os.environ.get('THUON_WHATSAPP_VERIFY_TOKEN') or '').strip()
+			if expected and request.args.get('hub.verify_token') == expected:
+				return str(request.args.get('hub.challenge') or ''), 200
+			return jsonify({'error': 'verification failed'}), 403
+		if not str(os.environ.get('THUON_WHATSAPP_APP_SECRET') or '').strip():
+			return jsonify({'error': 'whatsapp webhook not configured (set THUON_WHATSAPP_APP_SECRET)'}), 503
+		if not _wa_verify(request.get_data(cache=True) or b'', request.headers.get('X-Hub-Signature-256', '')):
+			return jsonify({'error': 'invalid signature'}), 401
+		payload = request.get_json(force=True, silent=True) or {}
+		count = 0
+		try:
+			from core.notification_bus import get_notification_bus
+
+			bus = get_notification_bus()
+		except Exception:
+			bus = None
+		for entry in payload.get('entry') or []:
+			if not isinstance(entry, dict):
+				continue
+			for change in entry.get('changes') or []:
+				if not isinstance(change, dict):
+					continue
+				value = change.get('value') if isinstance(change.get('value'), dict) else {}
+				for msg in value.get('messages') or []:
+					if not isinstance(msg, dict):
+						continue
+					count += 1
+					text = ((msg.get('text') or {}).get('body') or '') if isinstance(msg.get('text'), dict) else ''
+					if bus is not None:
+						bus.publish('whatsapp_message', f"WhatsApp from {msg.get('from') or '?'}",
+							body=str(text)[:300], url='/inbox')
+		return jsonify({'ok': True, 'events': count})
+
 	@app.route('/api/clip', methods=['POST'])
 	def clip_ingest():
 		"""Clip-to-KB: ingest {url,title,text} into the BM25 company KB via
@@ -5107,6 +5257,72 @@ def create_app() -> Flask:
 		return jsonify({'status': 'success', 'ingested': result.get('ingested'),
 		                'chunks_added': result.get('chunks_added', 0),
 			            'clip_file': result.get('clip_file'), 'truncated': truncated})
+
+	@app.route('/api/wearables/events', methods=['GET', 'POST'])
+	def wearable_events_endpoint():
+		"""Wearable micro-interactions. POST {type, text?, approval_id?, audio_path?, source?}
+		types: capture (ingest text as KB clip), approve/reject (decide approval),
+		dictate (transcribe audio_path then capture), status (counts), note (store only).
+		POST accepts the scoped THUON_WEARABLE_TOKEN or the full API token; GET needs full auth."""
+		from core.wearables import get_wearable_store
+
+		store = get_wearable_store()
+		if request.method == 'GET':
+			try:
+				limit = max(1, min(200, int(request.args.get('limit') or 50)))
+			except (TypeError, ValueError):
+				limit = 50
+			return jsonify({'events': store.recent(limit=limit), 'count': store.count()})
+		body = request.get_json(force=True, silent=True)
+		if not isinstance(body, dict):
+			return jsonify({'error': 'JSON object body required'}), 400
+		type_ = str(body.get('type') or 'note').strip().lower()
+		text = str(body.get('text') or '') if isinstance(body.get('text'), str) else ''
+		approval_id = str(body.get('approval_id') or '') if isinstance(body.get('approval_id'), str) else ''
+		source = str(body.get('source') or 'wearable')[:80]
+		action: dict = {}
+		if type_ == 'capture':
+			if not text.strip():
+				return jsonify({'error': 'text is required for capture'}), 400
+			from core.company_profile import get_company_profile
+
+			try:
+				action = get_company_profile().ingest_clip('Wearable capture', '', text.strip()[:200000])
+			except Exception as exc:
+				return jsonify({'error': f'capture ingest failed: {exc}'}), 500
+		elif type_ in ('approve', 'reject'):
+			if not approval_id:
+				return jsonify({'error': 'approval_id is required'}), 400
+			from core.approvals import get_approval_store
+
+			decided = get_approval_store().decide(approval_id, type_ == 'approve')
+			action = {'decided': decided, 'approval_id': approval_id}
+		elif type_ == 'dictate':
+			audio_path = str(body.get('audio_path') or '') if isinstance(body.get('audio_path'), str) else ''
+			if not audio_path:
+				return jsonify({'error': 'audio_path is required for dictate'}), 400
+			from tools.whisper_transcribe import WhisperTranscriber
+
+			tr = WhisperTranscriber().transcribe(audio_path)
+			if tr.get('status') != 'success':
+				return jsonify({'error': tr.get('error', 'transcription failed')}), 502
+			text = str(tr.get('text') or '')
+			action = {'transcribed_chars': len(text), 'engine': tr.get('engine')}
+			if text.strip():
+				from core.company_profile import get_company_profile
+
+				action['clip'] = get_company_profile().ingest_clip('Wearable dictation', '', text.strip()[:200000])
+		elif type_ == 'status':
+			from core.approvals import get_approval_store
+
+			try:
+				pending = len(get_approval_store().pending())
+			except Exception:
+				pending = None
+			action = {'pending_approvals': pending, 'events_stored': store.count()}
+		event = store.record(type_, text=text, approval_id=approval_id, source=source,
+		                   result_status='success', result_detail=str(action.get('clip_file') or action.get('decided') or '')[:500])
+		return jsonify({'status': 'success', 'event': event, 'action': action})
 
 	@app.route('/approvals')
 	def approvals_page():

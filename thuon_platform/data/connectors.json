@@ -421,5 +421,94 @@
     "maturity": "vendor",
     "thuon_status": "available",
     "notes": "Create/list online meetings with join URLs and attendee invites."
+  },
+  {
+    "id": "whatsapp",
+    "name": "WhatsApp (Cloud API)",
+    "category": "chat",
+    "substrate": "vendor-api",
+    "tap": null,
+    "streams": [
+      "messages.outbound",
+      "messages.inbound"
+    ],
+    "auth_env": [
+      "THUON_WHATSAPP_TOKEN",
+      "THUON_WHATSAPP_PHONE_ID"
+    ],
+    "quota": "Meta tiered messaging limits (business-initiated conversations); 24h customer-service window rules apply.",
+    "maturity": "vendor",
+    "thuon_status": "available",
+    "notes": "Official Cloud API only. Inbound /api/whatsapp/webhook requires THUON_WHATSAPP_APP_SECRET (fail-closed)."
+  },
+  {
+    "id": "google-chat",
+    "name": "Google Chat (webhooks)",
+    "category": "chat",
+    "substrate": "vendor-api",
+    "tap": null,
+    "streams": [
+      "messages.outbound"
+    ],
+    "auth_env": [
+      "THUON_GOOGLE_CHAT_WEBHOOK_URL"
+    ],
+    "quota": "Webhook rate limits per space apply.",
+    "maturity": "vendor",
+    "thuon_status": "available",
+    "notes": "Incoming-webhook send path. Full Chat API (spaces/messages list) needs Google Workspace OAuth scopes."
+  },
+  {
+    "id": "imessage",
+    "name": "iMessage (macOS)",
+    "category": "chat",
+    "substrate": "builtin",
+    "tap": null,
+    "streams": [
+      "messages.outbound",
+      "messages.recent"
+    ],
+    "auth_env": [],
+    "quota": "Local Messages app; reads need Full Disk Access.",
+    "maturity": "builtin",
+    "thuon_status": "available",
+    "notes": "macOS only. Send via Messages AppleScript; recent reads from local chat.db (read-only)."
+  },
+  {
+    "id": "discord",
+    "name": "Discord (bot)",
+    "category": "chat",
+    "substrate": "vendor-api",
+    "tap": null,
+    "streams": [
+      "messages.outbound"
+    ],
+    "auth_env": [
+      "THUON_DISCORD_BOT_TOKEN"
+    ],
+    "quota": "Discord API rate limits (429 + Retry-After).",
+    "maturity": "vendor",
+    "thuon_status": "available",
+    "notes": "Bot posts to channels the bot was invited to."
+  },
+  {
+    "id": "telegram",
+    "name": "Telegram (bot)",
+    "category": "chat",
+    "substrate": "builtin",
+    "tap": null,
+    "streams": [
+      "messages.outbound",
+      "approvals.callbacks"
+    ],
+    "auth_env": [
+      "THUON_TELEGRAM_BOT_TOKEN",
+      "THUON_TELEGRAM_CHAT_ID"
+    ],
+    "quota": "Telegram bot limits (~30 msg/s global, per-chat pacing).",
+    "maturity": "builtin",
+    "thuon_status": "available",
+    "notes": "Send + approval buttons; decisions via signed webhook (fail-closed) or opt-in getUpdates polling."
   }
+
 ]

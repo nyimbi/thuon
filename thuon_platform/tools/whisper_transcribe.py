@@ -45,11 +45,33 @@ class WhisperTranscriber:
 				'error': f'unknown model_size {model_size!r}; expected one of {list(_MODEL_SIZES)}',
 			}
 
+		# Local-first: prefer the Cohere Nano core engine (runs locally,
+		# per product mandate); fall back to openai-whisper when the
+		# local stack cannot run.
+		try:
+			from core.transcribe import transcribe_file
+
+			out = transcribe_file(file_path, language=language or 'auto')
+			return {
+				'status': 'success',
+				'file_path': file_path,
+				'text': str(out.get('text') or '').strip(),
+				'language': language or 'auto',
+				'segments': [],
+				'duration_seconds': 0.0,
+				'model_size': model_size,
+				'engine': 'cohere-local',
+				'model': out.get('model'),
+				'elapsed_ms': out.get('elapsed_ms'),
+			}
+		except Exception:
+			pass  # fall through to whisper
+
 		try:
 			try:
 				import whisper
 			except ImportError:
-				return {'status': 'error', 'error': 'openai-whisper not installed. Run: uv add openai-whisper'}
+				return {'status': 'error', 'error': 'local Cohere transcription unavailable and openai-whisper not installed. Run: uv add openai-whisper'}
 
 			model = whisper.load_model(model_size)
 			options: dict[str, Any] = {'language': language} if language else {}
@@ -65,6 +87,7 @@ class WhisperTranscriber:
 				'segments': segments,
 				'duration_seconds': max((s['end'] for s in segments), default=0.0),
 				'model_size': model_size,
+				'engine': 'openai-whisper',
 			}
 		except Exception as e:
 			return {'status': 'error', 'error': str(e)}

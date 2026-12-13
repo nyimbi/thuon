@@ -31,6 +31,8 @@ def _resolve_company_dir(profile_dir: Path | str | None = None) -> Path:
 	default = str(_default_company_dir())
 	env_override = os.environ.get('THUON_DATA_DIR') or os.environ.get('THUON_CHAT_DATA_DIR')
 	configured = None if (profile_dir or env_override) else settings.get_setting('company.profile_dir', default)
+	if not isinstance(configured, (str, Path)):
+		configured = None  # misconfigured value (e.g. bool) falls back to the default dir
 	raw = Path(profile_dir or configured or default)
 	return raw if raw.is_absolute() else (app_root().parent / raw)
 

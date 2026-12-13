@@ -824,6 +824,11 @@ CAP_TO_CONNECTOR_IDS = {
 	'slack_api': ['slack-api'],
 	'zoom_meetings': ['zoom-meetings'],
 	'singer_tap': ['singer-taps-runner'],
+	'whatsapp': ['whatsapp'],
+	'google_chat': ['google-chat'],
+	'imessage': ['imessage'],
+	'discord_bot': ['discord'],
+	'telegram_notify': ['telegram'],
 }
 
 
@@ -853,6 +858,18 @@ CAPABILITY_CONFIG_FIELDS: dict[str, list[tuple[str, bool, str]]] = {
 		('THUON_ZOOM_ACCESS_TOKEN', False, 'Optional preset access token — alternative to the three app credentials'),
 	],
 	'singer_tap': [],
+	'whatsapp': [
+		('THUON_WHATSAPP_TOKEN', True, 'Permanent token from Meta app -> WhatsApp -> API Setup (system user token recommended)'),
+		('THUON_WHATSAPP_PHONE_ID', True, 'Sender phone number ID from the same setup page'),
+		('THUON_WHATSAPP_VERIFY_TOKEN', False, 'Any string you choose; echoed by Meta during webhook setup'),
+		('THUON_WHATSAPP_APP_SECRET', False, 'Meta app secret — required to accept inbound webhook events (HMAC)'),
+	],
+	'google_chat': [
+		('THUON_GOOGLE_CHAT_WEBHOOK_URL', True, 'Space settings -> Apps & integrations -> Webhooks -> Add webhook'),
+	],
+	'discord_bot': [
+		('THUON_DISCORD_BOT_TOKEN', True, 'Bot token from the Discord developer portal (invite the bot to the server first)'),
+	]
 }
 
 _ENV_TOKEN_RE = __import__('re').compile(r'THUON_[A-Z0-9_]+')
@@ -883,6 +900,10 @@ HELP_LINKS_BY_CAP: dict[str, list[tuple[str, str]]] = {
 	'singer_tap': [
 		('Meltano Hub — browse Singer taps', 'https://hub.meltano.com/'),
 	],
+	'whatsapp': [('Meta WhatsApp Cloud API docs', 'https://developers.facebook.com/docs/whatsapp/cloud-api')],
+	'google_chat': [('Google Chat webhooks', 'https://developers.google.com/workspace/chat/how-tos/webhooks')],
+	'discord_bot': [('Discord bot API', 'https://discord.com/developers/docs/intro')],
+	'telegram_notify': [('Telegram Bot API', 'https://core.telegram.org/bots/api')]
 }
 
 _TAP_NAME_RE = __import__('re').compile(r'tap-[a-z0-9][a-z0-9-]*')
