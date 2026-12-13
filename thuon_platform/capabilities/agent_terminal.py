@@ -257,6 +257,29 @@ class AgentTerminal:
 		return {'status': 'success', 'count': len(sessions), 'sessions': sessions,
 		        'tmux_available': self.manager.available()}
 
+	def rank_sessions(self, project_id: str = '') -> dict:
+		"""Goal-score sessions: waiting-on-you first, then longest-running.
+	
+		Scoring: waiting states 100, blocked 90, running 60 (+age up to +30),
+		idle 20, other 40; +10 if autopilot is on. Sorts descending."""
+		sessions = self.manager.list_sessions(project_id or None)
+		import time as _time
+
+		now = _time.time()
+	
+		def _score(s: dict) -> float:
+			state = str(s.get('state') or '').lower()
+			base = {'waiting': 100, 'waiting_user': 100, 'awaiting_input': 100, 'blocked': 90, 'running': 60, 'idle': 20}.get(state, 40)
+			try:
+				age_min = max(0.0, (now - float(s.get('updated_at') or s.get('created_at') or now)) / 60)
+			except Exception:
+				age_min = 0.0
+			return round(base + min(30.0, age_min * 0.1) + (10 if s.get('autopilot') else 0), 1)
+
+		ranked = sorted(sessions, key=lambda s: -_score(s))
+		return {'status': 'success', 'count': len(ranked),
+		        'sessions': [{**s, 'goal_score': _score(s)} for s in ranked]}
+
 	def send_prompt(self, session_id: str, text: str = '') -> dict:
 		require_text(session_id=session_id)
 		rec = self.manager.prompt(session_id, text or '', enter=True)

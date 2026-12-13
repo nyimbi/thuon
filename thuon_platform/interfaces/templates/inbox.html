@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}Inbox — Thuon{% endblock %}
+{% block breadcrumb %}<span class="tb-bc-current">Inbox</span>{% endblock %}
+
+{% block extra_styles %}
+.inbox-wrap { max-width: 960px; margin: 0 auto; padding: 26px 28px 48px; }
+.inbox-wrap h1 { font-family: var(--heading-font); font-size: 22px; letter-spacing: -.02em; margin-bottom: 6px; }
+.inbox-sub { color: var(--text-secondary); font-size: 13.5px; margin-bottom: 18px; max-width: 720px; }
+.inbox-sec { border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-surface); padding: 14px 16px; margin-bottom: 12px; }
+.inbox-sec h3 { font-size: 13px; margin: 0 0 10px; }
+.inbox-sec table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.inbox-sec th, .inbox-sec td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--border); }
+.inbox-sec th { color: var(--text-muted); font-weight: 650; }
+.inbox-empty { color: var(--text-muted); font-size: 12.5px; }
+.inbox-sec a { color: var(--accent); font-weight: 600; text-decoration: none; }
+{% endblock %}
+
+{% block content %}
+<div class="inbox-wrap">
+  <h1>Inbox</h1>
+  <p class="inbox-sub">Everything that needs you, in one place: pending approvals, failed runs, overdue and upcoming schedules, and open decisions.</p>
+
+  <div class="inbox-sec">
+    <h3>Pending approvals ({{ pending_approvals | length }})</h3>
+    {% if pending_approvals %}
+    <table><thead><tr><th>Message</th><th>Approver</th><th>Waiting</th><th></th></tr></thead><tbody>
+    {% for a in pending_approvals %}
+    <tr><td>{{ a.message }}</td><td>{{ a.approver or '—' }}</td><td>{{ a.age_s }}s</td><td><a href="/approvals">Decide →</a></td></tr>
+    {% endfor %}
+    </tbody></table>
+    {% else %}<p class="inbox-empty">Nothing waiting on you. 🎉</p>{% endif %}
+  </div>
+
+  <div class="inbox-sec">
+    <h3>Failed runs ({{ failed_runs | length }})</h3>
+    {% if failed_runs %}
+    <table><thead><tr><th>Pipeline</th><th>Step</th><th>Error</th><th></th></tr></thead><tbody>
+    {% for r in failed_runs %}
+    <tr><td>{{ r.pipeline_name }}</td><td>{{ r.current_step or '—' }}</td><td>{{ (r.error or '')[:90] }}</td><td><a href="/pipelines/runs/{{ r.id }}">Inspect →</a></td></tr>
+    {% endfor %}
+    </tbody></table>
+    {% else %}<p class="inbox-empty">No failed runs.</p>{% endif %}
+  </div>
+
+  <div class="inbox-sec">
+    <h3>Schedules — overdue &amp; due in 24h ({{ schedules | length }})</h3>
+    {% if schedules %}
+    <table><thead><tr><th>Name</th><th>Spec</th><th>Next run</th><th>Overdue</th></tr></thead><tbody>
+    {% for j in schedules %}
+    <tr><td>{{ j.name }}</td><td><code>{{ j.schedule }}</code></td><td>{{ j.next_run_at or '—' }}</td><td>{{ 'yes' if j.overdue else '' }}</td></tr>
+    {% endfor %}
+    </tbody></table>
+    {% else %}<p class="inbox-empty">Nothing due soon.</p>{% endif %}
+  </div>
+
+  <div class="inbox-sec">
+    <h3>Open decisions ({{ open_decisions | length }})</h3>
+    {% if open_decisions %}
+    <table><thead><tr><th>Decision</th><th>Forecast</th><th>Since</th></tr></thead><tbody>
+    {% for d in open_decisions %}
+    <tr><td>{{ d.decision }}</td><td>{{ d.forecast_pct }}%</td><td>{{ d.created_at or '—' }}</td></tr>
+    {% endfor %}
+    </tbody></table>
+    {% else %}<p class="inbox-empty">No open decisions.</p>{% endif %}
+  </div>
+</div>
+{% endblock %}

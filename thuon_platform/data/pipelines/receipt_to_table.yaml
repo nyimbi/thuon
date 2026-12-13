@@ -1,0 +1,41 @@
+name: receipt_to_table
+description: Gmail receipts/invoices -> parsed fields -> data_table receipts (needs Google connected)
+
+steps:
+  - name: inbox
+    capability: google_workspace
+    method: gmail_list
+    params:
+      query: "receipt OR invoice"
+      max_results: 5
+
+  - name: receipts
+    capability: google_workspace
+    method: gmail_get
+    when: "{steps.inbox.status} == 'success'"
+    on_false: stop
+    for_each: "{steps.inbox.message_ids}"
+    params:
+      message_id: "{input.item}"
+
+  - name: vendor
+    capability: transform
+    method: text
+    when: "{steps.receipts.count} > 0"
+    params:
+      value: "{steps.receipts.results}"
+      op: extract
+      pattern: "'vendor'[^a-z0-9]{0,4}'([^']+)'"
+
+  - name: record
+    capability: data_table
+    method: put
+    when: "{steps.vendor.value} != ''"
+    params:
+      table: receipts
+      key: "{steps.vendor.value}"
+      data: "{steps.receipts.results}"
+
+destinations:
+  - type: file
+    path: "~/src/pjs/Thuon/thuon_platform/data/receipts.jsonl"

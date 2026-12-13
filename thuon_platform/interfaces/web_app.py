@@ -1335,6 +1335,96 @@ CAPABILITY_REGISTRY = {
 		'module': 'capabilities.desktop_automation',
 		'class': 'DesktopAutomationCap',
 	},
+
+	'situation_picture': {
+		'description': 'Fused situation picture + advisory learning: aggregates approvals, failed runs, due schedules, overdue tasks, unconfigured connectors and waiting terminals into prioritised advisories (deduped, acceptance-tracked).',
+		'method': 'build',
+		'params': [
+			{'name': 'window_hours', 'type': 'int', 'required': False, 'default': 24, 'description': 'Schedule lookahead window in hours'},
+		],
+		'deps': [],
+		'module': 'capabilities.situation_picture',
+		'class': 'SituationPictureCap',
+	},
+	'action_extract': {
+		'description': 'Action compiler: extract structured actions, decisions and commitments from free text (LLM when available, deterministic heuristics offline).',
+		'method': 'extract',
+		'params': [
+			{'name': 'text', 'type': 'textarea', 'required': True, 'default': '', 'description': 'Transcript or notes text'},
+			{'name': 'assignees', 'type': 'str', 'required': False, 'default': '', 'description': 'Known assignee names (comma-separated)'},
+		],
+		'deps': ['ai_engine'],
+		'module': 'capabilities.action_extract',
+		'class': 'ActionExtractCap',
+	},
+	'decision_log': {
+		'description': 'Decision log with probability forecasts: log decisions with forecast %, resolve outcomes, read calibration (Brier score + buckets).',
+		'method': 'log',
+		'params': [
+			{'name': 'decision', 'type': 'str', 'required': True, 'default': '', 'description': 'The decision / predicted outcome'},
+			{'name': 'forecast_pct', 'type': 'number', 'required': False, 'default': 50, 'description': 'Forecast probability 0-100'},
+			{'name': 'rationale', 'type': 'str', 'required': False, 'default': '', 'description': 'Why this forecast'},
+			{'name': 'context', 'type': 'str', 'required': False, 'default': '', 'description': 'Context notes'},
+		],
+		'deps': [],
+		'module': 'capabilities.decision_log',
+		'class': 'DecisionLogCap',
+	},
+	'news_radar': {
+		'description': 'RSS/Atom radar: fetch and digest feeds into deduped, date-sorted headlines for briefings.',
+		'method': 'digest',
+		'params': [
+			{'name': 'feeds', 'type': 'str', 'required': False, 'default': '', 'description': 'Comma/newline-separated feed URLs (defaults to HN/Ars/Vege)'},
+			{'name': 'max_items', 'type': 'int', 'required': False, 'default': 20, 'description': 'Max digest items'},
+		],
+		'deps': [],
+		'module': 'capabilities.radars',
+		'class': 'NewsRadarCap',
+	},
+	'subscription_radar': {
+		'description': 'Detect subscriptions/renewals/price changes from Gmail and report vendor, amount and date cues.',
+		'method': 'scan',
+		'params': [
+			{'name': 'max_messages', 'type': 'int', 'required': False, 'default': 10, 'description': 'Max messages to scan (1-25)'},
+		],
+		'deps': [],
+		'module': 'capabilities.radars',
+		'class': 'SubscriptionRadarCap',
+	},
+	'vault_export': {
+		'description': 'Export decisions and recent runs into an Obsidian vault as Obsidian-flavoured markdown with wikilinks.',
+		'method': 'export',
+		'params': [
+			{'name': 'vault_path', 'type': 'str', 'required': False, 'default': '', 'description': 'Vault root (defaults to ~/src/pjs/work_docs if present)'},
+			{'name': 'include_decisions', 'type': 'str', 'required': False, 'default': 'true', 'description': 'true|false'},
+			{'name': 'limit', 'type': 'int', 'required': False, 'default': 100, 'description': 'Max decisions exported'},
+		],
+		'deps': [],
+		'module': 'capabilities.productivity',
+		'class': 'VaultExportCap',
+	},
+	'usage_stats': {
+		'description': 'Per-capability usage rollups (count, errors, avg elapsed) over persisted capability runs.',
+		'method': 'summary',
+		'params': [
+			{'name': 'window_days', 'type': 'int', 'required': False, 'default': 30, 'description': 'Lookback window in days'},
+		],
+		'deps': [],
+		'module': 'capabilities.productivity',
+		'class': 'UsageStatsCap',
+	},
+	'hybrid_search': {
+		'description': 'Hybrid KB search: fuses the BM25 knowledge index with vector search via reciprocal rank fusion.',
+		'method': 'search',
+		'params': [
+			{'name': 'query', 'type': 'str', 'required': True, 'default': '', 'description': 'Search query'},
+			{'name': 'top_k', 'type': 'int', 'required': False, 'default': 10, 'description': 'Results (1-50)'},
+			{'name': 'collection', 'type': 'str', 'required': False, 'default': 'default', 'description': 'Vector collection name'},
+		],
+		'deps': [],
+		'module': 'capabilities.productivity',
+		'class': 'HybridSearchCap',
+	},
 	'google_workspace': {
 		'description': 'Two-way Google Workspace connector: Gmail list/get/send/modify/trash and Google Calendar list/create/update/delete via env OAuth (THUON_GOOGLE_CLIENT_ID/SECRET/REFRESH_TOKEN). Quota-aware (429 + Retry-After surfaced).',
 		'method': 'gmail_list',
@@ -1956,6 +2046,14 @@ _CATEGORY_MAP = {
 	'chat_trigger':       'dev',
 	'form_trigger':       'dev',
 	'desktop_automation': 'dev',
+	'situation_picture':   'research',
+	'action_extract':      'content',
+	'decision_log':        'analytics',
+	'news_radar':          'research',
+	'subscription_radar':  'data',
+	'vault_export':        'content',
+	'usage_stats':         'analytics',
+	'hybrid_search':       'research',
 	'singer_tap':         'data',
 	'calculator':         'analytics',
 	'chart_generator':    'analytics',
@@ -4452,7 +4550,7 @@ def create_app() -> Flask:
 	# as selectable node operations (connectors act through methods:
 	# reads feed steps, writes consume them). Params are derived from the
 	# live signatures so the builder form can never drift from the code.
-	_BUILDER_METHOD_CAPS = {'google_workspace', 'microsoft_graph', 'slack_api', 'zoom_meetings', 'singer_tap', 'webhook_trigger', 'http_request', 'code_node', 'loop_items', 'merge_items', 'wait_node', 'human_approval', 'sub_workflow', 'poll_source', 'transform', 'data_table', 'ai_agent', 'browser_automation', 'chat_trigger', 'form_trigger', 'desktop_automation'}
+	_BUILDER_METHOD_CAPS = {'google_workspace', 'microsoft_graph', 'slack_api', 'zoom_meetings', 'singer_tap', 'webhook_trigger', 'http_request', 'code_node', 'loop_items', 'merge_items', 'wait_node', 'human_approval', 'sub_workflow', 'poll_source', 'transform', 'data_table', 'ai_agent', 'browser_automation', 'chat_trigger', 'form_trigger', 'desktop_automation', 'situation_picture', 'action_extract', 'decision_log', 'news_radar', 'subscription_radar', 'vault_export', 'usage_stats', 'hybrid_search', 'agent_terminal'}
 
 	def _capability_methods(cap: str) -> dict:
 		import importlib as _il
@@ -4827,6 +4925,49 @@ def create_app() -> Flask:
 		result = _make_pipeline_runner().run(spec, run.get('inputs') or {}, run_id=run_id, resume_from_step=step_name)
 		data = result.to_dict() if hasattr(result, 'to_dict') else result
 		return jsonify(data if isinstance(data, dict) else {'result': data})
+
+	@app.route('/inbox')
+	def inbox_page():
+		"""Unified inbox: pending approvals, failed runs, due schedules, open decisions."""
+		import time as _time
+
+		approvals: list = []
+		failed_runs: list = []
+		schedules: list = []
+		open_decisions: list = []
+		try:
+			from core.approvals import get_approval_store
+
+			approvals = get_approval_store().pending()
+		except Exception:
+			pass
+		try:
+			from core.pipeline_checkpoint_store import get_checkpoint_store
+
+			failed_runs = get_checkpoint_store().list_runs(status='failed', limit=10)
+		except Exception:
+			pass
+		try:
+			from core.job_scheduler import JobStore
+
+			now = _time.time()
+			for job in JobStore().list():
+				if not job.get('enabled'):
+					continue
+				nxt = job.get('next_run_at')
+				if nxt is not None and nxt <= now + 86400:
+					job['overdue'] = nxt < now
+					schedules.append(job)
+		except Exception:
+			pass
+		try:
+			from capabilities.decision_log import DecisionStore
+
+			open_decisions = DecisionStore().list(status='open', limit=10)
+		except Exception:
+			pass
+		return render_template('inbox.html', pending_approvals=approvals, failed_runs=failed_runs,
+		                       schedules=schedules, open_decisions=open_decisions)
 
 	@app.route('/approvals')
 	def approvals_page():

@@ -1,8 +1,8 @@
 # Thuon Platform — Capability Catalog
 
-134 capabilities across 9 business categories (plus the skills meta-tools). This
+142 capabilities across 9 business categories (plus the skills meta-tools). This
 catalog gives every capability a full entry: the 36 core business capabilities
-are documented inline by category, and the remaining 98 appear under
+are documented inline by category, and the remaining 106 appear under
 [Additional capabilities](#additional-capabilities) at the end.
 `CAPABILITY_REGISTRY` in `thuon_platform/interfaces/web_app.py` is the source of
 truth for both the web UI and the pipeline runner.
@@ -1332,6 +1332,21 @@ Full entries for every remaining capability, in alphabetical order. Generated fr
 `CAPABILITY_REGISTRY` and each capability's implementation; the registry in
 `thuon_platform/interfaces/web_app.py` remains the source of truth.
 
+### `action_extract`
+
+Action compiler: extract structured actions, decisions and commitments from free text (LLM when available, deterministic heuristics offline).
+
+**Dependencies:** ai_engine
+
+**Parameters (extract):**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `text` | textarea | yes | `` | Transcript or notes text |
+| `assignees` | str | no | `` | Known assignee names (comma-separated) |
+
+**Output schema:** structured dict result (see capability method); connector caps expose further methods in the Workflow Builder method picker.
+
 ### `ai_agent`
 
 In-flow AI agent node: bounded JSON-action loop calling allow-listed capability tools, returning result + memory scratchpad. Needs the ai_engine dep.
@@ -2023,6 +2038,28 @@ Flow-native data tables: named key->JSON tables in SQLite for lookups, dedupe ma
 
 **Output schema:** structured dict result (see capability method); connector caps expose further methods in the Workflow Builder method picker.
 
+### `decision_log`
+
+Decision log with probability forecasts: log decisions with forecast %, resolve outcomes, read calibration (Brier score + buckets).
+
+**Dependencies:** none
+
+**Parameters (log):**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `decision` | str | yes | `` | The decision / predicted outcome |
+| `forecast_pct` | number | no | `50` | Forecast probability 0-100 |
+| `rationale` | str | no | `` | Why this forecast |
+| `context` | str | no | `` | Context notes |
+| `decision_id` | str | no | `` | For resolve method |
+| `outcome` | str | no | `` | For resolve: yes/no |
+| `actual` | str | no | `` | What actually happened (resolve) |
+| `status` | str | no | `open` | For list method: open/resolved/all |
+| `limit` | int | no | `50` | List limit |
+
+**Output schema:** structured dict result (see capability method); connector caps expose further methods in the Workflow Builder method picker.
+
 ### `deployment_runner`
 
 Deploys to a remote host over SSH: `git pull --ff-only` in a repo, run a deploy script, and `systemctl reload-or-restart` services, stopping at the first failed step. Each step records its exit code, stdout, stderr, and success; the AI engine summarizes the outcome. Defaults to `dry_run=True`, which returns planned commands without touching the server.
@@ -2442,6 +2479,22 @@ Human-in-the-loop approval node: pauses the flow until a person approves/rejects
 
 **Output schema:** structured dict result (see capability method); connector caps expose further methods in the Workflow Builder method picker.
 
+### `hybrid_search`
+
+Hybrid KB search: fuses the BM25 knowledge index with vector search via reciprocal rank fusion.
+
+**Dependencies:** none
+
+**Parameters (search):**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `query` | str | yes | `` | Search query |
+| `top_k` | int | no | `10` | Results (1-50) |
+| `collection` | str | no | `default` | Vector collection name |
+
+**Output schema:** structured dict result (see capability method); connector caps expose further methods in the Workflow Builder method picker.
+
 ### `incident_analyst`
 
 Gathers a broad diagnostic bundle from a host over SSH (load, memory, disk, top CPU/memory processes, failed units, recent journal errors, network summary, dmesg errors, OOM events, disk I/O) plus optional extra journal/log tails, then asks the LLM for a root-cause analysis. The LLM response is validated against required keys; if parsing fails, a conservative fallback marks severity `unknown` and escalates. Uses the frontier model tier.
@@ -2844,6 +2897,23 @@ work for directory reads. Graph 429 throttling surfaces with `Retry-After`.
 | `query` | str | no | `''` | KQL search text |
 
 **Output schema:** `{status, value: [...]}` pass-through on success; `{status: error, error, retry_after?}` on failure.
+
+### `news_radar`
+
+RSS/Atom radar: fetch and digest feeds into deduped, date-sorted headlines for briefings.
+
+**Dependencies:** none
+
+**Parameters (digest):**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `feeds` | str | no | `` | Comma/newline-separated feed URLs (defaults to HN/Ars/Vege) |
+| `max_items` | int | no | `20` | Max digest items |
+| `feed_url` | str | no | `` | For fetch method: single feed URL |
+| `timeout_s` | int | no | `30` | Fetch timeout seconds |
+
+**Output schema:** structured dict result (see capability method); connector caps expose further methods in the Workflow Builder method picker.
 
 ### `news_searcher`
 
@@ -3788,6 +3858,23 @@ Runs a Singer tap (Meltano SDK ecosystem) as a subprocess: `discover` emits the 
 
 **Output schema:** `discover` → `{status, streams, stream_count}`; `sync` → `{status, records, by_stream, schemas, state_path, artifact_id, elapsed_s}`.
 
+### `situation_picture`
+
+Fused situation picture + advisory learning: aggregates approvals, failed runs, due schedules, overdue tasks, unconfigured connectors and waiting terminals into prioritised advisories (deduped, acceptance-tracked).
+
+**Dependencies:** none
+
+**Parameters (build):**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `window_hours` | int | no | `24` | Schedule lookahead window in hours |
+| `suggestion_id` | str | no | `` | For decide method: suggestion id |
+| `accepted` | str | no | `true` | For decide method: true/false |
+| `status` | str | no | `proposed` | For list_suggestions: proposed/accepted/dismissed/all |
+
+**Output schema:** structured dict result (see capability method); connector caps expose further methods in the Workflow Builder method picker.
+
 ### `skills_list`
 
 Lists the actual SKILL.md corpus (`thuon_platform/skills/*/SKILL.md` and `~/.thuon/skills/`) by parsing the files directly, optionally filtered by category or query. Each entry reports its kind (`python`, `pipeline`, or `prompt`), any capability alias it merges into, model tier, params, and body size.
@@ -4073,6 +4160,20 @@ Run another saved pipeline as a single step (inputs as JSON object). Nesting up 
 
 **Output schema:** structured dict result (see capability method); connector caps expose further methods in the Workflow Builder method picker.
 
+### `subscription_radar`
+
+Detect subscriptions/renewals/price changes from Gmail and report vendor, amount and date cues.
+
+**Dependencies:** none
+
+**Parameters (scan):**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `max_messages` | int | no | `10` | Max messages to scan (1-25) |
+
+**Output schema:** structured dict result (see capability method); connector caps expose further methods in the Workflow Builder method picker.
+
 ### `transform`
 
 Utility transforms (Zapier Formatter-style): text ops (trim/upper/lower/split/join/replace/extract), date ops (format/add_days/weekday/epoch), list ops (sort/reverse/unique/pluck/filter_eq/take).
@@ -4090,6 +4191,36 @@ Utility transforms (Zapier Formatter-style): text ops (trim/upper/lower/split/jo
 | `sep` | str | no | `,` | Separator for split/join |
 | `key` | str | no | `` | Field name for lists sort/pluck/filter_eq |
 | `days` | int | no | `0` | Days to add for dates.add_days |
+
+**Output schema:** structured dict result (see capability method); connector caps expose further methods in the Workflow Builder method picker.
+
+### `usage_stats`
+
+Per-capability usage rollups (count, errors, avg elapsed) over persisted capability runs.
+
+**Dependencies:** none
+
+**Parameters (summary):**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `window_days` | int | no | `30` | Lookback window in days |
+
+**Output schema:** structured dict result (see capability method); connector caps expose further methods in the Workflow Builder method picker.
+
+### `vault_export`
+
+Export decisions and recent runs into an Obsidian vault as Obsidian-flavoured markdown with wikilinks.
+
+**Dependencies:** none
+
+**Parameters (export):**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `vault_path` | str | no | `` | Vault root (defaults to ~/src/pjs/work_docs if present) |
+| `include_decisions` | str | no | `true` | true/false |
+| `limit` | int | no | `100` | Max decisions exported |
 
 **Output schema:** structured dict result (see capability method); connector caps expose further methods in the Workflow Builder method picker.
 
