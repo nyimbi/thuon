@@ -130,6 +130,37 @@ class CompanyProfile:
 			self._kb.clear()
 			self._load_all()
 
+	def search(self, query: str, top_k: int = 5) -> list[dict]:
+		"""BM25 search over the KB (raw hits for hybrid_search fusion)."""
+		with self._lock:
+			return self._kb.search(query, top_k=top_k)
+
+	def _index_vectors(self, chunks: list[dict], full_sync: bool = False) -> None:
+		"""Best-effort semantic indexing of KB chunks into the vector store
+		(SQLite-backed VectorSearchTool). Failures are logged, never fatal
+		to ingestion: BM25 remains authoritative, vectors are the second
+		leg. Indexing is sha-incremental (unchanged chunks are not
+		re-embedded); full_sync (post-reload) also deletes vectors whose
+		source chunk no longer exists, so edits/deletes do not linger."""
+		if not chunks:
+			return
+		try:
+			from tools.vector_search import VectorSearchTool, _stable_ids
+
+			texts = [str(c.get('text') or '') for c in chunks if str(c.get('text') or '').strip()]
+			metas = [{'source': str(c.get('source') or ''), 'chunk_id': str(c.get('id') or '')}
+					 for c in chunks if str(c.get('text') or '').strip()]
+			if texts:
+				VectorSearchTool().add_documents(texts, metas)
+				if full_sync:
+					from core.vector_store import get_vector_store
+
+					get_vector_store().delete_missing(set(_stable_ids(texts, metas)))
+		except Exception as exc:
+			import logging
+
+			logging.getLogger('thuon.company_profile').warning('Vector indexing failed (BM25 unaffected): %s', exc)
+
 	def ingest_clip(self, title: str, url: str, text: str) -> dict:
 		"""Clip-to-KB single owner: persist the clip as a company markdown
 		file (so the hourly reload re-ingests it instead of dropping it)
@@ -145,7 +176,10 @@ class CompanyProfile:
 		with self._lock:
 			self._dir.mkdir(parents=True, exist_ok=True)
 			(self._dir / filename).write_text(content, encoding='utf-8')
+			before = {c.get('sha256') for c in self._kb.all_chunks()}
 			result = self._kb.ingest_text(content, source=filename)
+			new_chunks = [c for c in self._kb.all_chunks() if c.get('sha256') not in before]
+		self._index_vectors(new_chunks)
 		return {'status': 'success', 'clip_file': filename,
 				'chunks_added': result.get('chunks_added', 0),
 				'ingested': result.get('status')}
@@ -165,6 +199,7 @@ class CompanyProfile:
 			except Exception as exc:
 				import logging
 				logging.getLogger('thuon.company_profile').warning('Failed to ingest %s: %s', md_file.name, exc)
+		self._index_vectors(self._kb.all_chunks(), full_sync=True)
 
 
 # Module-level singleton (created lazily)

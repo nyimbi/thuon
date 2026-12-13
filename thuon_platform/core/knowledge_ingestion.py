@@ -142,6 +142,11 @@ class KnowledgeIngestionPipeline:
 		parts = [f"[Source: {r['source']}]\n{r['text']}" for r in results]
 		return '\n\n---\n\n'.join(parts)
 
+	def all_chunks(self) -> list[dict]:
+		"""Snapshot copies of every stored chunk (for vector indexing)."""
+		with self._lock:
+			return [dict(c) for c in self._chunks]
+
 	@property
 	def chunk_count(self) -> int:
 		return len(self._chunks)

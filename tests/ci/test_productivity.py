@@ -206,8 +206,8 @@ class TestProductivityCaps:
 		assert out['total'] == 2 and out['errors'] == 1
 		assert out['by_capability'][0]['capability'] == 'calculator'
 
-	def test_hybrid_search_fuses(self, monkeypatch):
-		import core.knowledge_ingestion as ki_mod
+	def test_hybrid_search_fuses(self, monkeypatch, tmp_path):
+		import core.company_profile as cp_mod
 		import tools.vector_search as vs_mod
 
 		class _FakePipe:
@@ -217,6 +217,9 @@ class TestProductivityCaps:
 			def search(self, query, top_k=5):
 				return [{'score': 2.0, 'source': 'doc1', 'text': 'alpha beta'}]
 
+			def all_chunks(self):
+				return []
+
 		class _FakeVec:
 			def search(self, query, collection='default', max_results=10):
 				return {'status': 'success', 'results': [
@@ -224,11 +227,19 @@ class TestProductivityCaps:
 					{'text': 'gamma only', 'score': 0.5, 'metadata': {'source': 'doc2'}, 'id': 'v2'},
 				]}
 
-		monkeypatch.setattr(ki_mod, 'KnowledgeIngestionPipeline', _FakePipe)
+			def add_documents(self, texts, metadata=None, collection='default'):
+				return {'status': 'success', 'added': len(texts)}
+
+		# BM25 now reads through the CompanyProfile singleton: patch its
+		# pipeline class and isolate the profile to a tmp data dir.
+		monkeypatch.setattr(cp_mod, 'KnowledgeIngestionPipeline', _FakePipe)
 		monkeypatch.setattr(vs_mod, 'VectorSearchTool', _FakeVec)
+		monkeypatch.setenv('THUON_DATA_DIR', str(tmp_path))
+		cp_mod.reset_company_profile()
 		from capabilities.productivity import HybridSearchCap
 
 		out = HybridSearchCap().search(query='alpha', top_k=5)
+		cp_mod.reset_company_profile()
 		assert out['status'] == 'success'
 		top = out['results'][0]
 		assert top['text'] == 'alpha beta' and set(top['sources']) == {'bm25', 'vector'}

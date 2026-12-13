@@ -416,6 +416,73 @@ class TestExtractToTable:
 		reset_company_profile()
 
 
+class TestSemanticIndexing:
+	def test_ingest_indexes_vectors(self, tmp_path, monkeypatch):
+		import tools.vector_search as vs_mod
+
+		calls = []
+
+		class _RecordingVec:
+			def add_documents(self, texts, metadata=None, collection='default'):
+				calls.append({'texts': list(texts), 'metadata': list(metadata or []), 'collection': collection})
+				return {'status': 'success', 'added': len(texts)}
+
+		monkeypatch.setattr(vs_mod, 'VectorSearchTool', _RecordingVec)
+		monkeypatch.setenv('THUON_DATA_DIR', str(tmp_path))
+		from core.company_profile import CompanyProfile
+
+		profile = CompanyProfile(profile_dir=tmp_path / 'company')
+		body = ('automobile coverage policy details for the family car with '
+              'comprehensive collision protection and roadside assistance benefits june')
+		res = profile.ingest_clip('Insurance', 'https://e.com', body)
+		assert res['chunks_added'] >= 1
+		assert calls, 'ingest_clip must index chunks into the vector store'
+		assert any('automobile coverage' in t for t in calls[-1]['texts'])
+		assert calls[-1]['metadata'][0]['source'].endswith('.md')
+
+	def test_persist_dir_under_data_dir(self, monkeypatch, tmp_path):
+		monkeypatch.setenv('THUON_DATA_DIR', str(tmp_path))
+		monkeypatch.delenv('THUON_CHAT_DATA_DIR', raising=False)
+		from tools.vector_search import _persist_dir
+
+		# the store DB file lives directly under the data dir
+		assert _persist_dir() == str(tmp_path)
+
+
+class TestVectorStore:
+	def _store(self, tmp_path):
+		from core.vector_store import VectorStore
+
+		def fake_embed(texts):
+			out = []
+			for t in texts:
+				low = str(t).lower()
+				out.append([low.count('car'), low.count('insurance'), low.count('recipe'), len(low) % 7])
+			return out
+
+		return VectorStore(tmp_path / 'vectors.sqlite3', embedder=fake_embed)
+
+	def test_add_search_dedupe_delete(self, tmp_path):
+		store = self._store(tmp_path)
+		added = store.add(['car insurance policy', 'pasta recipe steps', 'car accident claim'],
+						  [{'source': 'a.md'}, {'source': 'b.md'}, {'source': 'a.md'}])
+		assert added == {'added': 3, 'skipped': 0}
+		# re-adding identical content is a no-op (no re-embed)
+		again = store.add(['car insurance policy'], [{'source': 'a.md'}])
+		assert again == {'added': 0, 'skipped': 1}
+		assert store.count() == 3
+
+		hits = store.search('car insurance', top_k=2)
+		assert hits and hits[0]['text'] == 'car insurance policy'
+		assert hits[0]['score'] > hits[-1]['score']
+
+		# full-sync reconciliation drops stale vectors
+		keep = store.shas()
+		keep.discard(hits[0]['id'])
+		removed = store.delete_missing(keep)
+		assert removed == 1 and store.count() == 2
+
+
 class TestTrayCompanion:
 	def _load(self, name, path):
 		spec = importlib.util.spec_from_file_location(name, path)

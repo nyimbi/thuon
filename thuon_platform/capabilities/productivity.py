@@ -126,13 +126,13 @@ class HybridSearchCap:
 		bm25_hits: list[dict] = []
 		bm25_error = ''
 		try:
-			from core.chat_store import data_dir
-			from core.knowledge_ingestion import KnowledgeIngestionPipeline
+			# BM25 leg reads the live CompanyProfile singleton (same store
+			# clips/imports write to) instead of rglobbing for an arbitrary
+			# _company_kb.json; falls back to a fresh pipeline over the
+			# resolved store path only if the profile cannot be built.
+			from core.company_profile import get_company_profile
 
-			candidates = list(data_dir().rglob('_company_kb.json'))
-			pipe = (KnowledgeIngestionPipeline(store_path=str(candidates[0]))
-					if candidates else KnowledgeIngestionPipeline())
-			bm25_hits = pipe.search(str(query), top_k=limit)
+			bm25_hits = get_company_profile().search(str(query), top_k=limit)
 		except Exception as exc:
 			bm25_error = str(exc)
 		for rank, hit in enumerate(bm25_hits):

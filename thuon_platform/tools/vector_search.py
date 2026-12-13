@@ -3,7 +3,6 @@ import json
 from typing import Any
 
 from core.capability_support import clamp, require_list, require_text
-from core.settings_manager import get_settings
 
 
 def _stable_ids(texts: list[str], metadata: list) -> list[str]:
@@ -14,6 +13,14 @@ def _stable_ids(texts: list[str], metadata: list) -> list[str]:
 		payload = json.dumps({'text': text, 'metadata': meta}, sort_keys=True, default=str)
 		ids.append(hashlib.sha1(payload.encode()).hexdigest())
 	return ids
+
+
+def _persist_dir() -> str:
+	"""Directory holding the local vector store (kept for compatibility;
+	the store itself is core.vector_store's single SQLite file)."""
+	from core.vector_store import db_path
+
+	return str(db_path().parent)
 
 
 def _score(value) -> float:
@@ -48,32 +55,15 @@ class VectorSearchTool:
 					})
 				return {'status': 'success', 'query': query, 'collection': collection, 'results': results, 'count': len(results)}
 
-			try:
-				import chromadb  # type: ignore[import]
-			except ImportError:
-				return {'status': 'error', 'error': 'Package chromadb not installed. Run: uv add chromadb'}
+			# Local store: SQLite+numpy (core.vector_store). Chroma's
+			# PersistentClient was replaced (see vector_store docstring:
+			# single-process segments, compaction risk, format churn);
+			# Chroma now supplies only the ONNX embedding function.
+			from core.vector_store import get_vector_store
 
-			settings = get_settings()
-			persist_dir = settings.get_setting('tools.vector_search.persist_dir', '/tmp/thuon_vectors')
-			client = chromadb.PersistentClient(path=persist_dir)
-			col = client.get_or_create_collection(collection)
-
-			raw = col.query(query_texts=[query], n_results=max_results)
-			docs = raw.get('documents', [[]])[0]
-			distances = raw.get('distances', [[]])[0]
-			metadatas = raw.get('metadatas', [[]])[0]
-			ids = raw.get('ids', [[]])[0]
-
-			results = []
-			for i, text in enumerate(docs):
-				results.append({
-					'text': text,
-					# chroma returns L2 distance; invert so lower distance = higher score
-					'score': 1.0 / (1.0 + _score(distances[i])) if i < len(distances) else 0.0,
-					'metadata': metadatas[i] if i < len(metadatas) else {},
-					'id': ids[i] if i < len(ids) else '',
-				})
-			return {'status': 'success', 'query': query, 'collection': collection, 'results': results, 'count': len(results)}
+			results = get_vector_store().search(str(query), top_k=max_results, collection=collection)
+			return {'status': 'success', 'query': query, 'collection': collection,
+					'results': results, 'count': len(results)}
 
 		except Exception as e:
 			return {'status': 'error', 'error': str(e)}
@@ -99,23 +89,17 @@ class VectorSearchTool:
 			ids = _stable_ids(clean_texts, metas)
 
 			if self.rag_engine is not None:
-				docs = [{'text': t, **m} for t, m in zip(clean_texts, metas)]
+				docs = [{'text': t, **m} for t, m in zip(clean_texts, metas, strict=True)]
 				if not self.rag_engine.index_documents(collection, docs, text_key='text'):
 					return {'status': 'error', 'error': 'Indexing failed - check the vector store connection'}
 				return {'status': 'success', 'collection': collection, 'added': len(clean_texts), 'ids': ids, 'warnings': warnings}
 
-			try:
-				import chromadb  # type: ignore[import]
-			except ImportError:
-				return {'status': 'error', 'error': 'Package chromadb not installed. Run: uv add chromadb'}
+			from core.vector_store import get_vector_store
 
-			settings = get_settings()
-			persist_dir = settings.get_setting('tools.vector_search.persist_dir', '/tmp/thuon_vectors')
-			client = chromadb.PersistentClient(path=persist_dir)
-			col = client.get_or_create_collection(collection)
-			col.add(documents=clean_texts, ids=ids, metadatas=metas)
-
-			return {'status': 'success', 'collection': collection, 'added': len(clean_texts), 'ids': ids, 'warnings': warnings}
+			added = get_vector_store().add(clean_texts, metas, collection=collection)
+			return {'status': 'success', 'collection': collection,
+					'added': added.get('added', 0), 'skipped': added.get('skipped', 0),
+					'ids': ids, 'warnings': warnings}
 
 		except Exception as e:
 			return {'status': 'error', 'error': str(e)}
