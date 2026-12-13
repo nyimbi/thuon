@@ -5324,6 +5324,25 @@ def create_app() -> Flask:
 		                   result_status='success', result_detail=str(action.get('clip_file') or action.get('decided') or '')[:500])
 		return jsonify({'status': 'success', 'event': event, 'action': action})
 
+	@app.route('/api/imessage/messages')
+	def imessage_messages():
+		"""Query iMessages (params: query, handle, from_me, since, order, limit, offset)."""
+		from capabilities.imessage import query as _im_query
+
+		return jsonify(_im_query(
+			query=str(request.args.get('query') or ''), handle=str(request.args.get('handle') or ''),
+			from_me=str(request.args.get('from_me') or ''), since=str(request.args.get('since') or ''),
+			order=str(request.args.get('order') or 'date_desc'),
+			limit=int(request.args.get('limit') or 50), offset=int(request.args.get('offset') or 0)))
+
+	@app.route('/api/imessage/conversations')
+	def imessage_conversations():
+		"""Arrange iMessages by contact, latest activity first (params: limit, offset)."""
+		from capabilities.imessage import conversations as _im_convs
+
+		return jsonify(_im_convs(limit=int(request.args.get('limit') or 20),
+			offset=int(request.args.get('offset') or 0)))
+
 	@app.route('/approvals')
 	def approvals_page():
 		from core.approvals import get_approval_store

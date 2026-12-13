@@ -253,6 +253,96 @@ class TestFinanceIntelligence:
 		assert out['net_worth'] == 140000.0
 
 
+class TestIMessageQuery:
+	def _fake_db(self, tmp_path, monkeypatch):
+		import sqlite3 as _sq
+
+		import capabilities.imessage as im
+
+		db = tmp_path / 'chat.db'
+		conn = _sq.connect(str(db))
+		conn.executescript(
+			'CREATE TABLE handle (rowid INTEGER PRIMARY KEY, id TEXT);'
+			'CREATE TABLE message (rowid INTEGER PRIMARY KEY, text TEXT, date INTEGER, is_from_me INTEGER, handle_id INTEGER);'
+		)
+		conn.executemany('INSERT INTO handle VALUES (?, ?)', [(1, '+254700000001'), (2, 'alice@example.com')])
+		# apple-epoch ns for the fixture timestamps
+		from datetime import datetime, timezone
+
+		def ns(iso):
+			return int((datetime.fromisoformat(iso).replace(tzinfo=timezone.utc)
+						- datetime(2001, 1, 1, tzinfo=timezone.utc)).total_seconds() * 1e9)
+
+		rows = [
+			('Lunch tomorrow?', ns('2026-12-01T10:00:00'), 0, 1),
+			('Yes, noon works', ns('2026-12-01T10:05:00'), 1, 1),
+			('Invoice attached', ns('2026-12-10T09:00:00'), 0, 2),
+			('Lunch invoice paid', ns('2026-12-12T18:00:00'), 1, 1),
+		]
+		conn.executemany('INSERT INTO message (text, date, is_from_me, handle_id) VALUES (?, ?, ?, ?)', rows)
+		conn.commit()
+		conn.close()
+		monkeypatch.setattr(im, '_db_path', lambda: db)
+		monkeypatch.setattr(im, '_supported', lambda: True)
+		return im
+
+	def test_query_search_filter_sort_page(self, tmp_path, monkeypatch):
+		im = self._fake_db(tmp_path, monkeypatch)
+		# text search, case-insensitive substring
+		out = im.query(query='lunch')
+		assert out['status'] == 'success' and out['total'] == 2
+		# from_me filter
+		assert im.query(from_me='me')['total'] == 2
+		assert im.query(from_me='them')['total'] == 2
+		# handle filter
+		assert im.query(handle='alice')['total'] == 1
+		# since bound
+		assert im.query(since='2026-12-10')['total'] == 2
+		# order ascending reverses date order
+		asc = im.query(order='date_asc', limit=2)
+		assert [m['text'] for m in asc['messages']] == ['Lunch tomorrow?', 'Yes, noon works']
+		assert asc['total'] == 4
+		# pagination: second page continues where first stopped
+		page2 = im.query(order='date_asc', limit=2, offset=2)
+		assert page2['messages'][0]['text'] == 'Invoice attached'
+		# dates rendered ISO
+		assert asc['messages'][0]['date'].startswith('2026-12-01')
+
+	def test_capability_class_query_method(self, tmp_path, monkeypatch):
+		# Regression: IMessageCap.query's parameter shadows the module
+		# function — the class method must still dispatch correctly.
+		self._fake_db(tmp_path, monkeypatch)
+		from capabilities.imessage import IMessageCap
+
+		out = IMessageCap().query(query='lunch', order='date_asc', limit=1)
+		assert out['status'] == 'success' and out['messages'][0]['text'] == 'Lunch tomorrow?'
+
+	def test_conversations_and_stats(self, tmp_path, monkeypatch):
+		im = self._fake_db(tmp_path, monkeypatch)
+		convs = im.conversations()
+		assert convs['status'] == 'success' and convs['count'] == 2
+		# newest activity first: +2547... last spoke 2026-12-12
+		assert convs['conversations'][0]['handle'] == '+254700000001'
+		assert convs['conversations'][0]['message_count'] == 3
+		assert convs['conversations'][0]['last_text'] == 'Lunch invoice paid'
+		stats = im.stats()
+		assert stats['total_messages'] == 4 and stats['from_me'] == 2 and stats['distinct_handles'] == 2
+		assert stats['latest'].startswith('2026-12-12')
+
+	def test_http_endpoints(self, tmp_path, monkeypatch):
+		self._fake_db(tmp_path, monkeypatch)
+		monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
+		from tests.ci.test_core_nodes import _create_test_app
+
+		client = _create_test_app().test_client()
+		resp = client.get('/api/imessage/messages?query=lunch&order=date_asc')
+		assert resp.status_code == 200, resp.get_data(as_text=True)
+		body = resp.get_json()
+		assert body['total'] == 2 and body['messages'][0]['text'] == 'Lunch tomorrow?'
+		resp = client.get('/api/imessage/conversations?limit=1')
+		assert resp.get_json()['conversations'][0]['handle'] == '+254700000001'
+
+
 class TestTrayCompanion:
 	def _load(self, name, path):
 		spec = importlib.util.spec_from_file_location(name, path)
