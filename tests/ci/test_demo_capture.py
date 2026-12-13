@@ -247,3 +247,41 @@ class TestAutoZoom:
 		out = render_screenplay(sp, tmp_path / 'out')
 		assert out['backend'] == 'native'
 		assert os.path.getsize(out['file']) > 1000
+
+
+class TestDressing:
+	def test_intro_outro_fade_music_render(self, tmp_path):
+		import shutil
+		import subprocess
+
+		if not shutil.which('ffmpeg'):
+			pytest.skip('ffmpeg not available')
+		from core.demo_capture_engine import probe_video, render_screenplay
+
+		src = tmp_path / 'src.webm'
+		subprocess.run(['ffmpeg', '-y', '-v', 'error', '-f', 'lavfi', '-i',
+						'testsrc=duration=2:size=640x360:rate=30', '-c:v', 'libvpx-vp9', str(src)],
+					   check=True, timeout=120)
+		music = tmp_path / 'music.wav'
+		subprocess.run(['ffmpeg', '-y', '-v', 'error', '-f', 'lavfi', '-i',
+						'sine=frequency=440:duration=10', '-c:a', 'pcm_s16le', str(music)],
+					   check=True, timeout=120)
+		sp = {
+			'version': 1,
+			'recording': {'path': str(src), 'events': [
+				{'type': 'click', 'source_ms': 900, 'position': {'x': 320, 'y': 180}},
+			]},
+			'edit': {'clips': [{'start_ms': 0, 'end_ms': 2000, 'speed': 1.0}],
+					 'intro': {'title': 'My Product', 'subtitle': 'It works', 'duration_ms': 800},
+					 'outro': {'title': 'Try it', 'duration_ms': 600},
+					 'transition': {'type': 'fade', 'ms': 250},
+					 'music': {'path': str(music), 'volume': 0.12},
+					 'cover': {'at_ms': 0}},
+			'render': {'width': 640, 'fps': 30, 'format': 'mp4'},
+		}
+		out = render_screenplay(sp, tmp_path / 'out')
+		assert out['backend'] == 'native'
+		probed = probe_video(out['file'])
+		# 800 intro + 2000 content + 600 outro + 500 cover freeze ≈ 3900ms
+		assert probed['duration_ms'] >= 3400
+		assert out['segments'] >= 3

@@ -190,7 +190,51 @@ _CAP_SCENE_FILLS = {
 }
 
 
-def _scene_actions(kind: str, cap_module: str = '') -> list[dict]:
+_CAP_SCENE_SCRIPTS = {
+	'calculator': lambda base_url: [
+		{'type': 'wait', 'ms': 800},
+		{'type': 'fill', 'selector': '#capForm [name="expression"]', 'text': '6*7'},
+		{'type': 'wait', 'ms': 400},
+		{'type': 'click', 'selector': '#runBtn'},
+		{'type': 'wait', 'ms': 1500},
+		{'type': 'scroll', 'ms': -300},
+	],
+	'deep_researcher': lambda base_url: [
+		{'type': 'wait', 'ms': 800},
+		{'type': 'fill', 'selector': '#capForm textarea >> nth=0', 'text': 'AI workflow automation market'},
+		{'type': 'wait', 'ms': 600},
+		{'type': 'scroll', 'ms': 800},
+		{'type': 'wait', 'ms': 700},
+		{'type': 'scroll', 'ms': -800},
+	],
+	'lead_discovery': lambda base_url: [
+		{'type': 'wait', 'ms': 800},
+		{'type': 'fill', 'selector': '#capForm input >> nth=0', 'text': 'San Francisco'},
+		{'type': 'wait', 'ms': 600},
+		{'type': 'scroll', 'ms': 800},
+		{'type': 'wait', 'ms': 600},
+		{'type': 'scroll', 'ms': -800},
+	],
+	'demo_capture': lambda base_url: [
+		{'type': 'wait', 'ms': 800},
+		{'type': 'fill', 'selector': '#capForm [name="target"]', 'text': base_url or 'http://127.0.0.1:5111/'},
+		{'type': 'wait', 'ms': 600},
+		{'type': 'scroll', 'ms': 800},
+		{'type': 'wait', 'ms': 600},
+		{'type': 'scroll', 'ms': -800},
+	],
+	'agent_terminal': lambda base_url: [
+		{'type': 'wait', 'ms': 800},
+		{'type': 'fill', 'selector': '#capForm input >> nth=0', 'text': 'Build a demo landing page'},
+		{'type': 'wait', 'ms': 600},
+		{'type': 'scroll', 'ms': 800},
+		{'type': 'wait', 'ms': 600},
+		{'type': 'scroll', 'ms': -800},
+	],
+}
+
+
+def _scene_actions(kind: str, cap_module: str = '', base_url: str = '') -> list[dict]:
 	base = [{'type': 'wait', 'ms': 700}, {'type': 'scroll', 'ms': 900},
 	        {'type': 'wait', 'ms': 900}, {'type': 'scroll', 'ms': 900},
 	        {'type': 'wait', 'ms': 700}]
@@ -200,6 +244,9 @@ def _scene_actions(kind: str, cap_module: str = '') -> list[dict]:
 		        {'type': 'wait', 'ms': 1400},
 		        {'type': 'scroll', 'ms': 500}] + base
 	if kind == 'capability':
+		script = _CAP_SCENE_SCRIPTS.get(cap_module)
+		if script:
+			return script(base_url)
 		actions = [{'type': 'wait', 'ms': 800}]
 		fill = _CAP_SCENE_FILLS.get(cap_module)
 		if fill:
@@ -253,7 +300,7 @@ def plan_demo(inventory: dict, moat: dict, goal: str = '', base_url: str = 'http
 		scenes.append({
 			'title': f'Capability highlight: {noun}',
 			'url': f'{base_url}{route}',
-			'actions': _scene_actions('capability', mod),
+			'actions': _scene_actions('capability', mod, base_url),
 			'caption': f'Highlight: {noun}',
 			'voiceover': (f'Here is {noun}. ' + (caps[mod].get('summary') or 'It does the work end to end.') +
 			              ' No copy-pasting between tools — the result lands as a durable artifact.'),

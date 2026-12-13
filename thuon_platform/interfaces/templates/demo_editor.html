@@ -1,0 +1,265 @@
+{% extends "base.html" %}
+{% block title %}Demo editor — Thuon{% endblock %}
+{% block breadcrumb %}
+<a href="/pipelines" class="tb-bc-link">Pipelines</a>
+<span class="tb-bc-sep">/</span>
+<span class="tb-bc-current">Demo editor</span>
+{% endblock %}
+
+{% block extra_styles %}
+.de-wrap { max-width: 1020px; margin: 0 auto; padding: 26px 28px 48px; }
+.de-wrap h1 { font-family: var(--heading-font); font-size: 22px; letter-spacing: -.02em; margin-bottom: 6px; }
+.de-sub { color: var(--text-secondary); font-size: 13.5px; margin-bottom: 16px; max-width: 760px; }
+.de-section { border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-surface); padding: 14px 16px; margin-bottom: 12px; }
+.de-section h3 { font-size: 13px; margin: 0 0 10px; }
+.de-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: end; margin-bottom: 8px; }
+.de-field label { display: block; font-size: 10.5px; font-weight: 650; color: var(--text-muted); margin-bottom: 3px; }
+.de-field input, .de-field select { width: auto; }
+.de-del { align-self: center; }
+.de-add { margin-top: 4px; }
+#deJson { width: 100%; min-height: 240px; }
+#dePlayer { width: 100%; border-radius: var(--r-lg); background: #000; margin-top: 14px; display: none; }
+{% endblock %}
+
+{% block content %}
+<div class="de-wrap">
+  <h1>Demo editor</h1>
+  <p class="de-sub">Edit a capture's Screenplay visually — segments, captions, zoom cameras, redactions, title cards, fade and music — then re-render. Empty camera list auto-zooms around recorded clicks at render time.</p>
+
+  <div class="de-row">
+    <div class="de-field">
+      <label for="deCapture">Capture</label>
+      <select id="deCapture" class="t-input"><option value="">Select a capture…</option></select>
+    </div>
+    <button type="button" class="t-btn t-btn-secondary" id="deLoad">Load screenplay</button>
+    <button type="button" class="t-btn t-btn-secondary" id="deAutoCams" title="Generate zoom windows from recorded click events">Auto-zoom from clicks</button>
+    <span style="flex:1"></span>
+    <button type="button" class="t-btn t-btn-primary" id="deRender">Render ▷</button>
+  </div>
+  <div id="deMeta" style="font-size:12px;color:var(--text-muted);margin-bottom:12px"></div>
+
+  <div id="deSections"></div>
+
+  <div class="de-section">
+    <h3>Raw Screenplay JSON</h3>
+    <textarea id="deJson" class="mono" spellcheck="false"></textarea>
+    <div style="display:flex;gap:8px;margin-top:10px">
+      <button type="button" class="t-btn t-btn-secondary" id="deFromJson">Rebuild structured editors from JSON</button>
+      <span id="deJsonErr" style="color:var(--red);font-size:12px"></span>
+    </div>
+  </div>
+
+  <video id="dePlayer" controls playsinline></video>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const _initialDir = {{ initial_dir | tojson }};
+let SP = null;
+
+function _num(v, dflt) { const n = parseFloat(v); return Number.isFinite(n) ? n : (dflt || 0); }
+function _esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+function _field(label, kind, idx, field, value, cls) {
+  return '<div class="de-field"><label>' + label + '</label>' +
+    '<input type="' + (kind === 'n' ? 'number' : 'text') + '" class="t-input ' + (cls || '') + '" data-kind="' + kind + '" data-idx="' + idx + '" data-field="' + field + '" value="' + _esc(value == null ? '' : value) + '"></div>';
+}
+function _section(title, kind, rows, fields, addLabel) {
+  let h = '<div class="de-section"><h3>' + title + '</h3>';
+  rows.forEach((r, idx) => {
+    h += '<div class="de-row">';
+    fields.forEach(f => { h += _field(f[0], f[1], idx, f[2], r[f[2]]); });
+    h += '<button type="button" class="t-btn t-btn-secondary de-del" data-kind="' + kind + '" data-idx="' + idx + '">Remove</button></div>';
+  });
+  h += '<button type="button" class="t-btn t-btn-secondary de-add" data-kind="' + kind + '">' + addLabel + '</button></div>';
+  return h;
+}
+function _renderStructured() {
+  const host = document.getElementById('deSections');
+  if (!SP) { host.innerHTML = ''; return; }
+  const ed = SP.edit || (SP.edit = {});
+  ed.clips = ed.clips || []; ed.captions = ed.captions || []; ed.camera = ed.camera || []; ed.redactions = ed.redactions || [];
+  let h = '';
+  h += _section('Segments (clips)', 'clips', ed.clips, [['Start ms','n','start_ms'],['End ms','n','end_ms'],['Speed','n','speed']], '+ Add segment');
+  h += _section('Captions', 'captions', ed.captions, [['Start ms','n','start_ms'],['End ms','n','end_ms'],['Text','s','text']], '+ Add caption');
+  h += _section('Zoom cameras (empty = auto-zoom clicks)', 'camera', ed.camera,
+    [['Start ms','n','start_ms'],['End ms','n','end_ms'],['X','n','_x'],['Y','n','_y'],['W','n','_w'],['H','n','_h']], '+ Add camera');
+  h += _section('Redactions', 'redactions', ed.redactions,
+    [['Start ms','n','start_ms'],['End ms','n','end_ms'],['X','n','_x'],['Y','n','_y'],['W','n','_w'],['H','n','_h']], '+ Add redaction');
+  const intro = ed.intro || {}, outro = ed.outro || {}, trans = ed.transition || {}, music = ed.music || {};
+  h += '<div class="de-section"><h3>Intro / outro cards</h3><div class="de-row">' +
+    _field('Intro title','o','intro','title',intro.title) + _field('Intro subtitle','o','intro','subtitle',intro.subtitle) + _field('Intro ms','n','intro','duration_ms',intro.duration_ms == null ? 1800 : intro.duration_ms) +
+    '</div><div class="de-row">' +
+    _field('Outro title','o','outro','title',outro.title) + _field('Outro subtitle','o','outro','subtitle',outro.subtitle) + _field('Outro ms','n','outro','duration_ms',outro.duration_ms == null ? 1800 : outro.duration_ms) +
+    '</div></div>';
+  h += '<div class="de-section"><h3>Transition &amp; music</h3><div class="de-row">' +
+    '<div class="de-field"><label>Type</label><select id="deTransType" class="t-input"><option value="">none</option><option value="fade"' + (trans.type === 'fade' ? ' selected' : '') + '>fade in/out</option></select></div>' +
+    _field('Fade ms','n','transition','ms', trans.ms == null ? 300 : trans.ms) +
+    _field('Music path (wav/mp3)','o','music','path',music.path) +
+    _field('Music volume 0-1','n','music','volume',music.volume == null ? 0.15 : music.volume) +
+    '</div><div class="de-row">' + _field('Cover at ms','n','cover','at_ms',(ed.cover||{}).at_ms || 0) + '</div></div>';
+  host.innerHTML = h;
+  // rect flattening for camera/redaction rows
+  host.querySelectorAll('[data-field^="_"]').forEach(inp => {
+    const kind = inp.dataset.kind, idx = +inp.dataset.idx, f = inp.dataset.field.slice(1);
+    const rect = (ed[kind][idx].rect = ed[kind][idx].rect || {});
+    inp.value = rect[f] == null ? '' : rect[f];
+    inp.dataset.field = f; inp.dataset.rect = '1';
+  });
+  host.querySelectorAll('input[data-kind]').forEach(inp => {
+    inp.addEventListener('input', () => _collectFromEditors(false));
+  });
+  host.querySelectorAll('.de-del').forEach(b => b.addEventListener('click', () => {
+    const kind = b.dataset.kind, idx = +b.dataset.idx;
+    _collectFromEditors(false);
+    SP.edit[kind].splice(idx, 1);
+    _syncJson(); _renderStructured();
+  }));
+  host.querySelectorAll('.de-add').forEach(b => b.addEventListener('click', () => {
+    _collectFromEditors(false);
+    const kind = b.dataset.kind;
+    const base = { start_ms: 0, end_ms: 1000 };
+    if (kind === 'clips') { base.start_ms = 0; base.end_ms = 2000; base.speed = 1.0; }
+    if (kind === 'captions') base.text = 'Caption';
+    if (kind === 'camera' || kind === 'redactions') base.rect = { x: 0, y: 0, width: 320, height: 200 };
+    SP.edit[kind].push(base);
+    _syncJson(); _renderStructured();
+  }));
+  const transSel = document.getElementById('deTransType');
+  if (transSel) transSel.addEventListener('change', () => _collectFromEditors(false));
+}
+function _collectFromEditors(updateJson) {
+  if (!SP) return;
+  const ed = SP.edit;
+  document.querySelectorAll('#deSections input[data-kind]').forEach(inp => {
+    const kind = inp.dataset.kind, field = inp.dataset.field;
+    const val = inp.type === 'number' ? _num(inp.value, 0) : inp.value;
+    if (kind === 'o') {
+      const obj = field === 'title' || field === 'subtitle' || field === 'duration_ms' ? null : null;
+      const target = inp.closest('.de-section');
+      // intro/outro/music/cover handled below by section scan
+      return;
+    }
+    const idx = +inp.dataset.idx;
+    if (!ed[kind] || !ed[kind][idx]) return;
+    if (inp.dataset.rect) { ed[kind][idx].rect = ed[kind][idx].rect || {}; ed[kind][idx].rect[field] = val; }
+    else ed[kind][idx][field] = val;
+  });
+  // intro/outro/music/cover/transition from their dedicated inputs
+  const q = sel => document.querySelector(sel);
+  const introTitle = q('[data-kind="o"][data-field="title"]');
+  function _cardInputs(prefix) {
+    const title = document.querySelector('[data-kind="o"][data-field="title"][data-idx="' + prefix + '"]');
+    return title;
+  }
+  // simpler: read by walking fields with data-kind="o" grouped in DOM order pairs (intro, outro)
+  const cards = document.querySelectorAll('input[data-kind="o"]');
+  const byGroup = {};
+  cards.forEach(inp => { (byGroup[inp.dataset.field] = byGroup[inp.dataset.field] || []).push(inp); });
+  const tEls = byGroup['title'] || [], sEls = byGroup['subtitle'] || [], dEls = byGroup['duration_ms'] || [];
+  if (tEls[0] && tEls[0].value) ed.intro = { title: tEls[0].value, subtitle: sEls[0] ? sEls[0].value : '', duration_ms: _num(dEls[0] && dEls[0].value, 1800) }; else delete ed.intro;
+  if (tEls[1] && tEls[1].value) ed.outro = { title: tEls[1].value, subtitle: sEls[1] ? sEls[1].value : '', duration_ms: _num(dEls[1] && dEls[1].value, 1800) }; else delete ed.outro;
+  const transType = (document.getElementById('deTransType') || {}).value || '';
+  const transMsInp = document.querySelector('[data-kind="n"][data-field="ms"]');
+  if (transType === 'fade') ed.transition = { type: 'fade', ms: _num(transMsInp && transMsInp.value, 300) }; else delete ed.transition;
+  const musicPath = document.querySelector('[data-kind="o"][data-field="path"]');
+  const musicVol = document.querySelector('[data-kind="n"][data-field="volume"]');
+  if (musicPath && musicPath.value) ed.music = { path: musicPath.value, volume: _num(musicVol && musicVol.value, 0.15) }; else delete ed.music;
+  const coverInp = document.querySelector('[data-kind="n"][data-field="at_ms"]');
+  if (coverInp) ed.cover = { at_ms: _num(coverInp.value, 0) };
+  if (updateJson !== false) _syncJson();
+}
+function _syncJson() {
+  document.getElementById('deJson').value = JSON.stringify(SP, null, 2);
+}
+async function _loadCaptures() {
+  const sel = document.getElementById('deCapture');
+  try {
+    const d = await (await fetch('/api/demo-captures')).json();
+    (d.captures || []).filter(c => c.has_screenplay).forEach(c => {
+      const o = document.createElement('option');
+      o.value = c.dir; o.textContent = c.dir + (c.video ? ' · ' + c.video : '');
+      sel.appendChild(o);
+    });
+    if (_initialDir) { sel.value = _initialDir; _loadScreenplay(_initialDir); }
+  } catch (e) { showToast('Could not list captures: ' + e.message, '✗'); }
+}
+async function _loadScreenplay(dirName) {
+  if (!dirName) return;
+  const r = await fetch('/api/demo-captures/' + encodeURIComponent(dirName) + '/screenplay');
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) { showToast('Load failed: ' + (d.error || r.status), '✗'); return; }
+  SP = d;
+  document.getElementById('deMeta').textContent =
+    'Recording: ' + ((SP.recording || {}).path || '—') + ' · events: ' + (((SP.recording || {}).events || []).length);
+  _syncJson(); _renderStructured();
+  showToast('Screenplay loaded', '✓');
+}
+document.getElementById('deLoad').addEventListener('click', () => _loadScreenplay(document.getElementById('deCapture').value));
+document.getElementById('deJson').addEventListener('change', () => {
+  try {
+    SP = JSON.parse(document.getElementById('deJson').value);
+    document.getElementById('deJsonErr').textContent = '';
+    _renderStructured();
+  } catch (e) { document.getElementById('deJsonErr').textContent = e.message; }
+});
+document.getElementById('deAutoCams').addEventListener('click', () => {
+  if (!SP) { showToast('Load a screenplay first', '✗'); return; }
+  const events = ((SP.recording || {}).events || []).filter(e => e.type === 'click' || e.type === 'double_click');
+  const clips = (SP.edit || {}).clips || [];
+  function toStory(srcMs) {
+    let cur = 0;
+    for (const c of clips) {
+      const seg = (c.end_ms - c.start_ms) / (c.speed || 1);
+      if (srcMs >= c.start_ms && srcMs < c.end_ms) return cur + (srcMs - c.start_ms) / (c.speed || 1);
+      cur += seg;
+    }
+    return null;
+  }
+  const wins = [];
+  events.forEach(ev => {
+    if (!ev.position) return;
+    const s = toStory(+ev.source_ms || 0);
+    if (s == null) return;
+    wins.push([s - 250, s + 1750, +ev.position.x, +ev.position.y]);
+  });
+  wins.sort((a, b) => a[0] - b[0]);
+  const merged = [];
+  wins.forEach(w => {
+    const last = merged[merged.length - 1];
+    if (last && w[0] <= last[1] + 300) { last[1] = Math.max(last[1], w[1]); last[2] = (last[2] + w[2]) / 2; last[3] = (last[3] + w[3]) / 2; }
+    else merged.push([...w]);
+  });
+  SP.edit = SP.edit || {};
+  SP.edit.camera = merged.map(w => {
+    const cw = 752, ch = 470;
+    return { start_ms: Math.max(0, Math.round(w[0])), end_ms: Math.round(w[1]),
+             rect: { x: Math.max(0, Math.min(1280 - cw, Math.round(w[2] - cw / 2))),
+                     y: Math.max(0, Math.min(800 - ch, Math.round(w[3] - ch / 2))), width: cw, height: ch } };
+  });
+  _syncJson(); _renderStructured();
+  showToast('Generated ' + SP.edit.camera.length + ' zoom window(s) from clicks', '✓');
+});
+document.getElementById('deRender').addEventListener('click', async () => {
+  if (!SP) { showToast('Load a screenplay first', '✗'); return; }
+  _collectFromEditors(true);
+  const btn = document.getElementById('deRender');
+  btn.disabled = true;
+  try {
+    const r = await fetch('/api/demo-capture/render', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ screenplay: SP }),
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
+    const player = document.getElementById('dePlayer');
+    player.src = d.file_url;
+    player.style.display = '';
+    showToast('Rendered → ' + d.file, '✓');
+  } catch (e) { showToast('Render failed: ' + e.message, '✗'); }
+  btn.disabled = false;
+});
+_loadCaptures();
+</script>
+{% endblock %}

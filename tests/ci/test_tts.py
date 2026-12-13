@@ -20,6 +20,7 @@ def test_missing_engine_returns_error(monkeypatch):
 	import core.tts as tts
 
 	monkeypatch.setattr(tts.shutil, 'which', lambda _: None)
+	monkeypatch.setattr(tts.importlib.util, 'find_spec', lambda _: None)
 	out = tts.synthesize('hello')
 	assert out['status'] == 'error'
 	assert 'No TTS engine available' in out['error']
@@ -28,7 +29,7 @@ def test_missing_engine_returns_error(monkeypatch):
 
 @pytest.mark.skipif(not _HAS_SAY, reason='macOS `say` not available')
 def test_synthesizes_audio_file():
-	out = synthesize('Thuon test')
+	out = synthesize('Thuon test', engine='say')
 	try:
 		assert out['status'] == 'success'
 		assert os.path.getsize(out['path']) > 0

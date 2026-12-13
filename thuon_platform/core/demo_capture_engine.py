@@ -372,6 +372,55 @@ def _run(cmd: list[str], timeout: float = 600) -> subprocess.CompletedProcess:
 	return subprocess.run(cmd, capture_output=True, timeout=timeout)
 
 
+def _title_card_mp4(ffmpeg: str, work: Path, name: str, title: str, subtitle: str,
+                    dur_ms: int, out_w: int, out_fps: int) -> Path | None:
+	"""Rendered title card segment (dark card, accent bar, centred text)."""
+	from PIL import Image, ImageDraw, ImageFont
+
+	out_h = int(round(out_w * 9 / 16 / 2) * 2) or 720
+	img = Image.new('RGB', (out_w, out_h), (17, 19, 24))
+	draw = ImageDraw.Draw(img)
+	draw.rectangle([0, out_h - 10, out_w, out_h], fill=(124, 106, 247))
+
+	def _font(size: int):
+		try:
+			return ImageFont.truetype('/System/Library/Fonts/Helvetica.ttc', size)
+		except Exception:
+			return ImageFont.load_default()
+
+	title_font = _font(max(24, int(out_w * 0.045)))
+	sub_font = _font(max(14, int(out_w * 0.024)))
+	max_w = out_w * 0.82
+	lines: list[str] = []
+	cur = ''
+	for word in str(title).split():
+		trial = f'{cur} {word}'.strip()
+		if draw.textlength(trial, font=title_font) <= max_w or not cur:
+			cur = trial
+		else:
+			lines.append(cur)
+			cur = word
+	if cur:
+		lines.append(cur)
+	line_h = int(title_font.size * 1.3) if hasattr(title_font, 'size') else 40
+	total_h = len(lines) * line_h + (int(sub_font.size * 1.4) if hasattr(sub_font, 'size') else 24)
+	y = int((out_h - total_h) / 2)
+	for line in lines:
+		w = draw.textlength(line, font=title_font)
+		draw.text(((out_w - w) / 2, y), line, font=title_font, fill=(255, 255, 255, 255))
+		y += line_h
+	if subtitle:
+		w = draw.textlength(subtitle, font=sub_font)
+		draw.text(((out_w - w) / 2, y + 8), subtitle, font=sub_font, fill=(180, 186, 200, 255))
+	png = work / f'{name}.png'
+	img.save(str(png))
+	seg = work / f'{name}.mp4'
+	proc = _run([ffmpeg, '-y', '-v', 'error', '-loop', '1', '-t', f'{max(0.2, dur_ms / 1000):.3f}',
+	             '-i', str(png), '-vf', f'scale={out_w}:{out_h},fps={out_fps},format=yuv420p',
+	             '-c:v', 'libx264', '-an', str(seg)])
+	return seg if proc.returncode == 0 and seg.is_file() else None
+
+
 def render_screenplay(screenplay: dict, work_dir: str | Path) -> dict:
 	"""Validate + render. Returns {file, format, backend:'native', report}."""
 	ffmpeg = _tool('ffmpeg')
@@ -455,6 +504,19 @@ def render_screenplay(screenplay: dict, work_dir: str | Path) -> dict:
 			story_cursor += _local_ms
 			seg_files.append(seg_out)
 
+	intro = edit.get('intro') or {}
+	outro = edit.get('outro') or {}
+	if isinstance(intro, dict) and intro.get('title'):
+		_card = _title_card_mp4(ffmpeg, work, 'intro', str(intro['title']),
+		                        str(intro.get('subtitle') or ''), int(intro.get('duration_ms') or 1800), out_w, out_fps)
+		if _card:
+			seg_files.insert(0, _card)
+	if isinstance(outro, dict) and outro.get('title'):
+		_card = _title_card_mp4(ffmpeg, work, 'outro', str(outro['title']),
+		                        str(outro.get('subtitle') or ''), int(outro.get('duration_ms') or 1800), out_w, out_fps)
+		if _card:
+			seg_files.append(_card)
+
 	# Concat segments (re-encode: uniform params; intermediate mp4s).
 	concat_list = work / 'concat.txt'
 	concat_list.write_text(''.join(f"file '{p.resolve()}'\n" for p in seg_files), encoding='utf-8')
@@ -518,6 +580,54 @@ def render_screenplay(screenplay: dict, work_dir: str | Path) -> dict:
 			             '-map', '[out]', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-an', str(base)])
 			if proc.returncode == 0 and base.is_file():
 				current = base
+	# Dressing: fade in/out + background music (never lose the render over dressing).
+	transition = edit.get('transition') or {}
+	if isinstance(transition, dict) and transition.get('type') == 'fade':
+		try:
+			_fade_ms = max(50, int(transition.get('ms') or 300))
+			_dur_ms = probe_video(current)['duration_ms']
+			_faded = work / '_faded.mp4'
+			_proc = _run([ffmpeg, '-y', '-v', 'error', '-i', str(current), '-vf',
+			              f"fade=t=in:st=0:d={_fade_ms / 1000:.3f},fade=t=out:st={max(0.0, (_dur_ms - _fade_ms) / 1000):.3f}:d={_fade_ms / 1000:.3f}",
+			              '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', str(_faded)])
+			if _proc.returncode == 0 and _faded.is_file():
+				current = _faded
+		except Exception:
+			pass
+	music = edit.get('music') or {}
+	if isinstance(music, dict) and music.get('path'):
+		try:
+			_mpath = Path(str(music['path'])).expanduser()
+			if _mpath.is_file():
+				_vol = float(music.get('volume') or 0.15)
+				_dur_s = probe_video(current)['duration_ms'] / 1000
+				_mixed = work / '_music.mp4'
+				_has_audio = False
+				try:
+					_ff = shutil.which('ffprobe')
+					if _ff:
+						_pr = subprocess.run([_ff, '-v', 'error', '-select_streams', 'a', '-show_entries',
+						                    'stream=codec_type', '-of', 'csv=p=0', str(current)],
+						                   capture_output=True, text=True, timeout=60)
+						_has_audio = bool(_pr.stdout.strip())
+				except Exception:
+					_has_audio = False
+				if _has_audio:
+					_fc = f"[1:a]volume={_vol}[bg];[0:a][bg]amix=inputs=2:duration=first:dropout_transition=0[aout]"
+					_cmd = [ffmpeg, '-y', '-v', 'error', '-i', str(current), '-stream_loop', '-1', '-i', str(_mpath),
+						     '-filter_complex', _fc, '-map', '0:v', '-map', '[aout]',
+						     '-c:v', 'copy', '-c:a', 'aac', '-t', f'{_dur_s:.3f}', str(_mixed)]
+				else:
+					_fc = f"[1:a]volume={_vol},atrim=0:{_dur_s:.3f}[bg]"
+					_cmd = [ffmpeg, '-y', '-v', 'error', '-i', str(current), '-stream_loop', '-1', '-i', str(_mpath),
+						     '-filter_complex', _fc, '-map', '0:v', '-map', '[bg]',
+						     '-c:v', 'copy', '-c:a', 'aac', str(_mixed)]
+				_proc = _run(_cmd, timeout=600)
+				if _proc.returncode == 0 and _mixed.is_file():
+					current = _mixed
+		except Exception:
+			pass
+
 	if fmt == 'gif':
 		cmd = [ffmpeg, '-y', '-v', 'error', '-i', str(current), '-vf',
 		       f'fps={out_fps},scale={out_w}:-1:flags=lanczos,split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse',

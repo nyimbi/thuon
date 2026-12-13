@@ -284,3 +284,26 @@ class TestRenderFailExclusion:
 		assert 'render failed: http 404' in bad['record_error']
 		# final concat only received the good scene: narrated list has one entry
 		assert out['narrated_scenes'] == 1
+
+
+class TestSemanticScripts:
+	def test_calculator_scene_clicks_run(self):
+		from capabilities.app_demo import _scene_actions
+
+		actions = _scene_actions('capability', 'calculator', 'http://127.0.0.1:5111')
+		types = [(a['type'], a.get('selector', '')) for a in actions]
+		assert ('fill', '#capForm [name="expression"]') in types
+		assert ('click', '#runBtn') in types
+
+	def test_demo_capture_scene_fills_target_url(self):
+		from capabilities.app_demo import _scene_actions
+
+		actions = _scene_actions('capability', 'demo_capture', 'http://127.0.0.1:5111')
+		fills = [a for a in actions if a['type'] == 'fill']
+		assert fills and fills[0]['text'] == 'http://127.0.0.1:5111'
+
+	def test_google_workspace_scene_never_fills(self):
+		from capabilities.app_demo import _scene_actions
+
+		actions = _scene_actions('capability', 'google_workspace', 'http://127.0.0.1:5111')
+		assert all(a['type'] != 'fill' for a in actions)

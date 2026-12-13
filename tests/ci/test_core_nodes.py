@@ -579,3 +579,23 @@ class TestHardening:
 
 		out = DesktopAutomationCap().act(actions='[{"nope": 1}]')
 		assert out['status'] == 'error' and 'invalid action' in out['error']
+
+
+class TestDemoEditorEndpoints:
+	def test_editor_page_and_lists(self, tmp_path, monkeypatch):
+		monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
+		client = _create_test_app().test_client()
+		page = client.get('/demo-editor')
+		assert page.status_code == 200
+		body = page.get_data(as_text=True)
+		assert 'deRender' in body and 'deCapture' in body and 'Auto-zoom from clicks' in body
+		listing = client.get('/api/demo-captures')
+		assert listing.status_code == 200 and 'captures' in listing.get_json()
+		assert client.get('/api/demo-captures/no-such-dir/screenplay').status_code == 404
+
+	def test_render_endpoint_rejects_bad_screenplay(self, tmp_path, monkeypatch):
+		monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
+		client = _create_test_app().test_client()
+		bad = client.post('/api/demo-capture/render', json={'screenplay': {'version': 1, 'recording': {'path': '/nonexistent/x.webm'}, 'edit': {'clips': []}}})
+		assert bad.status_code in (400, 404, 500)
+		assert client.post('/api/demo-capture/render', json={}).status_code == 400
