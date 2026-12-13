@@ -1,8 +1,8 @@
 # Thuon Platform — Capability Catalog
 
-154 capabilities across 9 business categories (plus the skills meta-tools). This
+155 capabilities across 9 business categories (plus the skills meta-tools). This
 catalog gives every capability a full entry: the 36 core business capabilities
-are documented inline by category, and the remaining 118 appear under
+are documented inline by category, and the remaining 119 appear under
 [Additional capabilities](#additional-capabilities) at the end.
 `CAPABILITY_REGISTRY` in `thuon_platform/interfaces/web_app.py` is the source of
 truth for both the web UI and the pipeline runner.
@@ -2132,6 +2132,24 @@ Desktop RPA node via cua-driver: optionally launch an app (name or bundle id), t
 | `app` | str | no | `` | App name or bundle id to launch first |
 | `actions` | str | no | `` | JSON list of {tool,args} cua-driver calls |
 | `timeout_s` | int | no | `120` | Per-call timeout seconds (5-600) |
+
+**Output schema:** structured dict result (see capability method); connector caps expose further methods in the Workflow Builder method picker.
+
+### `directory_import`
+
+Import a whole directory tree (Obsidian vault, iCloud Notes export, document folders) into the KB: extracts md/txt/docx/pdf/xlsx/pptx text, stores normalized markdown under company/imports/<label>/, BM25 + vector indexed. Resumable, dry-run countable.
+
+**Dependencies:** none
+
+**Parameters (import_directory):**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `path` | str | yes | `` | Directory to import |
+| `include` | str | no | `` | Comma-separated suffixes (default md,txt,docx,pdf,xlsx,pptx) |
+| `label` | str | no | `import` | Subdirectory label under company/imports/ |
+| `limit` | int | no | `0` | Max files to process (0 = all matched) |
+| `dry_run` | str | no | `false` | true = count files/words/chunks without writing |
 
 **Output schema:** structured dict result (see capability method); connector caps expose further methods in the Workflow Builder method picker.
 

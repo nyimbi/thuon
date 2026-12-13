@@ -586,6 +586,70 @@ class TestBookmarkImport:
 		reset_company_profile()
 
 
+class TestDirectoryImport:
+	def _vault(self, tmp_path):
+		import shutil as _sh
+
+		_sh.rmtree(tmp_path / 'company', ignore_errors=True)
+		root = tmp_path / 'vault'
+		(root / 'sub').mkdir(parents=True)
+		(root / '.lake' / 'build').mkdir(parents=True)
+		(root / 'note1.md').write_text('# Alpha\n' + 'alpha beta gamma delta ' * 40, encoding='utf-8')
+		(root / 'sub' / 'note2.txt').write_text('second note body ' * 30, encoding='utf-8')
+		(root / '.lake' / 'build' / 'ignored.md').write_text('should not be imported at all here', encoding='utf-8')
+		from openpyxl import Workbook
+
+		wb = Workbook()
+		ws = wb.active
+		ws.title = 'Data'
+		ws.append(['item', 'qty'])
+		ws.append(['widget', 3])
+		wb.save(str(root / 'sheet.xlsx'))
+		return root
+
+	def _cap(self, tmp_path, monkeypatch):
+		monkeypatch.setenv('THUON_DATA_DIR', str(tmp_path))
+		import tools.vector_search as vs_mod
+
+		class _FakeVec:
+			def add_documents(self, texts, metadata=None, collection='default'):
+				return {'status': 'success', 'added': len(texts)}
+
+		monkeypatch.setattr(vs_mod, 'VectorSearchTool', _FakeVec)
+		from core.company_profile import reset_company_profile
+
+		reset_company_profile()
+		from capabilities.directory_import import DirectoryImportCap
+
+		return DirectoryImportCap()
+
+	def test_import_md_txt_xlsx_and_exclusions(self, tmp_path, monkeypatch):
+		root = self._vault(tmp_path)
+		cap = self._cap(tmp_path, monkeypatch)
+		out = cap.import_directory(path=str(root), label='vault-test')
+		assert out['status'] == 'success'
+		assert out['matched'] == 3 and out['imported'] == 3
+		files = sorted(p.name for p in (tmp_path / 'company' / 'imports' / 'vault-test').rglob('*.md'))
+		assert 'note1.md' in files and 'sheet.md' in files
+		assert not (tmp_path / 'company' / 'imports' / 'vault-test' / '.lake').exists()
+		# resumable: second run imports nothing new
+		out2 = cap.import_directory(path=str(root), label='vault-test')
+		assert out2['skipped_existing'] == 3 and out2['imported'] == 0
+		from core.company_profile import reset_company_profile
+
+		reset_company_profile()
+
+	def test_dry_run_counts_without_writing(self, tmp_path, monkeypatch):
+		root = self._vault(tmp_path)
+		cap = self._cap(tmp_path, monkeypatch)
+		out = cap.import_directory(path=str(root), dry_run='true')
+		assert out['dry_run'] is True and out['matched'] == 3
+		assert not (tmp_path / 'company' / 'imports').exists()
+		from core.company_profile import reset_company_profile
+
+		reset_company_profile()
+
+
 class TestTrayCompanion:
 	def _load(self, name, path):
 		spec = importlib.util.spec_from_file_location(name, path)

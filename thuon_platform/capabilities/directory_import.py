@@ -1,0 +1,158 @@
+# capabilities/directory_import.py
+"""General directory import into the KB: walk a tree (Obsidian vault,
+iCloud Notes export, document folders), extract text per file type, and
+ingest normalized markdown copies under company/imports/<label>/ —
+so the hourly reload re-ingests them (BM25) and vectors sync along.
+
+Resumable: existing target files are skipped. Excluded dir names prune
+build/cache trees (.git, .lake, .obsidian, node_modules...). Extractors:
+md/txt direct, docx/pdf via knowledge_ingestion, xlsx via openpyxl,
+pptx via slide-XML text nodes.
+"""
+
+import re
+import time
+import zipfile
+from html import unescape as _unescape
+from pathlib import Path
+
+from core.capability_support import require_text
+
+_EXCLUDE_DIRS = {'.git', '.obsidian', '.lake', 'node_modules', '__pycache__', '.venv', '.trash'}
+_DEFAULT_INCLUDE = 'md,txt,docx,pdf,xlsx,pptx'
+
+
+def _extract_xlsx(path: Path) -> str:
+	from openpyxl import load_workbook
+
+	wb = load_workbook(str(path), read_only=True, data_only=True)
+	parts: list[str] = []
+	for ws in wb.worksheets:
+		parts.append(f'## Sheet: {ws.title}')
+		for row in ws.iter_rows(values_only=True):
+			cells = [str(c) for c in row if c is not None]
+			if cells:
+				parts.append(' | '.join(cells))
+	wb.close()
+	return '\n'.join(parts)
+
+
+def _extract_pptx(path: Path) -> str:
+	parts: list[str] = []
+	with zipfile.ZipFile(str(path)) as zf:
+		for name in sorted(n for n in zf.namelist() if n.startswith('ppt/slides/slide')):
+			xml = zf.read(name).decode('utf-8', errors='replace')
+			texts = [_unescape(t) for t in re.findall(r'<a:t>([^<]+)</a:t>', xml)]
+			if texts:
+				parts.append(' '.join(texts))
+	return '\n'.join(parts)
+
+
+def extract_file_text(path: Path) -> str:
+	suffix = path.suffix.lower().lstrip('.')
+	if suffix == 'pdf':
+		from core.knowledge_ingestion import _extract_pdf
+
+		return _extract_pdf(str(path))
+	if suffix in ('docx', 'doc'):
+		from core.knowledge_ingestion import _extract_docx
+
+		return _extract_docx(str(path))
+	if suffix == 'xlsx':
+		return _extract_xlsx(path)
+	if suffix == 'pptx':
+		return _extract_pptx(path)
+	return path.read_text(encoding='utf-8', errors='replace')
+
+
+def _iter_files(root: Path, include: set[str]):
+	for dirpath, dirnames, filenames in os_walk(root):
+		dirnames[:] = [d for d in dirnames if d not in _EXCLUDE_DIRS and not d.startswith('.icloud')]
+		for name in sorted(filenames):
+			suffix = Path(name).suffix.lower().lstrip('.')
+			if suffix in include:
+				yield Path(dirpath) / name
+
+
+def os_walk(root: Path):
+	import os
+
+	yield from os.walk(root)
+
+
+class DirectoryImportCap:
+	def __init__(self, ai_engine=None, search_engine=None):
+		self.ai_engine = ai_engine
+		self.search_engine = search_engine
+
+	def import_directory(self, path: str = '', include: str = '', label: str = 'import',
+						 limit: int = 0, dry_run: str = 'false') -> dict:
+		"""Import a directory tree into the company KB under imports/<label>/.
+
+		include: comma-separated suffixes (default md,txt,docx,pdf,xlsx,pptx).
+		limit: max files to process (0 = all matched). dry_run=true counts only.
+		"""
+		require_text(path=path)
+		root = Path(str(path)).expanduser()
+		if not root.is_dir():
+			return {'status': 'error', 'error': f'directory not found: {root}'}
+		include_set = {s.strip().lower().lstrip('.') for s in str(include or _DEFAULT_INCLUDE).split(',') if s.strip()}
+		label_slug = re.sub(r'[^A-Za-z0-9_-]+', '-', str(label or 'import').lower()).strip('-') or 'import'
+		dry = str(dry_run or 'false').strip().lower() in ('true', '1', 'yes')
+
+		files = list(_iter_files(root, include_set))
+		matched = len(files)
+		cap_n = int(limit or 0)
+		if cap_n > 0:
+			files = files[:cap_n]
+		if dry:
+			words = 0
+			for f in files:
+				try:
+					words += len(extract_file_text(f).split())
+				except Exception:
+					pass
+			return {'status': 'success', 'dry_run': True, 'source': str(root), 'matched': matched,
+					'selected': len(files), 'estimated_words': words,
+					'estimated_chunks': int(words / 850)} if words else {
+						'status': 'success', 'dry_run': True, 'source': str(root), 'matched': matched,
+						'selected': len(files), 'estimated_words': 0, 'estimated_chunks': 0}
+
+		from core.company_profile import get_company_profile
+
+		profile = get_company_profile()
+		started = time.time()
+		imported = 0
+		skipped_existing = 0
+		chunks_added = 0
+		failures: list[dict] = []
+		for f in files:
+			rel = f.relative_to(root)
+			target_rel = f'{label_slug}/{rel.with_suffix(".md")}'
+			target = profile._dir / 'imports' / target_rel
+			if target.exists():
+				skipped_existing += 1
+				continue
+			try:
+				text = extract_file_text(f)
+			except Exception as exc:
+				failures.append({'file': str(rel), 'error': f'{type(exc).__name__}: {str(exc)[:150]}'})
+				continue
+			if not str(text or '').strip():
+				failures.append({'file': str(rel), 'error': 'no text extracted'})
+				continue
+			content = f'# {rel.as_posix()}\n\nSource: {f}\n\n{text}\n'
+			try:
+				res = profile.ingest_document(target_rel, content)
+				chunks_added += int(res.get('chunks_added') or 0)
+				imported += 1
+			except Exception as exc:
+				failures.append({'file': str(rel), 'error': f'ingest failed: {str(exc)[:150]}'})
+		return {'status': 'success', 'source': str(root), 'label': label_slug,
+				'matched': matched, 'selected': len(files), 'imported': imported,
+				'skipped_existing': skipped_existing, 'chunks_added': chunks_added,
+				'failed': len(failures), 'failures_sample': failures[:10],
+				'elapsed_s': round(time.time() - started, 1)}
+
+	def status(self) -> dict:
+		return {'status': 'success', 'configured': True}
