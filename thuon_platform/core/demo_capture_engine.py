@@ -121,6 +121,28 @@ def validate_screenplay(data: Any, probe: dict) -> list[str]:
 		errors.append('edit.cover.at_ms must be an integer (story clock)')
 	elif cover and not (0 <= cover['at_ms'] <= story_total):
 		errors.append('edit.cover.at_ms outside story duration')
+	events = recording.get('events') or []
+	prev_ms = -1
+	for i, ev in enumerate(events):
+		if not isinstance(ev, dict):
+			errors.append(f'recording.events[{i}] must be an object')
+			continue
+		etype = str(ev.get('type') or '')
+		ms = ev.get('source_ms')
+		if etype not in ('move', 'click', 'double_click', 'scroll', 'drag', 'shortcut', 'typing'):
+			errors.append(f'recording.events[{i}] unsupported type {etype!r}')
+		if not _is_int(ms):
+			errors.append(f'recording.events[{i}].source_ms must be an integer')
+			continue
+		if ms < prev_ms:
+			errors.append(f'recording.events[{i}] source_ms out of order')
+		if duration_ms and not (0 <= ms <= duration_ms):
+			errors.append(f'recording.events[{i}] source_ms outside recording duration')
+		prev_ms = max(prev_ms, ms)
+		pos = ev.get('position')
+		if etype in ('move', 'click', 'double_click') and pos is not None:
+			if not isinstance(pos, dict) or not all(isinstance(pos.get(k), (int, float)) for k in ('x', 'y')):
+				errors.append(f'recording.events[{i}].position needs numeric x/y')
 	fmt = str(render.get('format') or 'webm').lower()
 	if fmt not in ('webm', 'mp4', 'gif'):
 		errors.append('render.format must be webm, mp4 or gif')
@@ -186,6 +208,118 @@ def _caption_png(text: str, width: int, out: Path) -> Path:
 	out.parent.mkdir(parents=True, exist_ok=True)
 	img.save(str(out))
 	return out
+
+
+def _source_to_story_ms(clips: list[dict], source_ms: float) -> float | None:
+	cursor = 0.0
+	for clip in clips:
+		if clip['start_ms'] <= source_ms < clip['end_ms']:
+			return cursor + (source_ms - clip['start_ms']) / float(clip.get('speed', 1.0))
+		cursor += (clip['end_ms'] - clip['start_ms']) / float(clip.get('speed', 1.0))
+	return None
+
+
+def _cursor_png(out: Path, scale: float = 1.6) -> Path:
+	from PIL import Image, ImageDraw
+
+	s = max(1.0, scale)
+	pts = [(0, 0), (0, 17), (4.5, 12.5), (7, 19), (9.8, 17.3), (7.2, 11.5), (12, 11.5)]
+	size = int(22 * s) + 4
+	img = Image.new('RGBA', (size, size), (0, 0, 0, 0))
+	draw = ImageDraw.Draw(img)
+	poly = [(x * s + 2, y * s + 2) for x, y in pts]
+	draw.polygon(poly, fill=(255, 255, 255, 255), outline=(10, 10, 10, 255))
+	out.parent.mkdir(parents=True, exist_ok=True)
+	img.save(str(out))
+	return out
+
+
+def _ripple_png(out: Path) -> Path:
+	from PIL import Image, ImageDraw
+
+	img = Image.new('RGBA', (56, 56), (0, 0, 0, 0))
+	draw = ImageDraw.Draw(img)
+	draw.ellipse([6, 6, 50, 50], outline=(255, 176, 60, 255), width=4)
+	draw.ellipse([20, 20, 36, 36], outline=(255, 176, 60, 255), width=3)
+	out.parent.mkdir(parents=True, exist_ok=True)
+	img.save(str(out))
+	return out
+
+
+def _camera_at(cameras: list[dict], story_ms: float) -> dict | None:
+	for cam in cameras:
+		if int(cam.get('start_ms') or 0) <= story_ms < int(cam.get('end_ms') or 0):
+			return cam
+	return None
+
+
+def _cursor_pass(current: Path, screenplay: dict, probe: dict, clips: list[dict],
+                 camera_items: list[dict], out_w: int, work: Path, ffmpeg: str) -> Path:
+	"""Overlay synthetic cursor + click ripples from recording.events (pass 2b)."""
+	events = (screenplay.get('recording') or {}).get('events') or []
+	if not events:
+		return current
+	probe_w = int(probe.get('width') or 0)
+	if not probe_w:
+		return current
+	scale = out_w / probe_w
+	cursor_dir = work / 'cursor'
+	cursor_png = _cursor_png(cursor_dir / 'cursor.png', scale=max(1.2, scale))
+	ripple_png = _ripple_png(cursor_dir / 'ripple.png')
+	# Story-time windows per event.
+	timed: list[tuple[int, dict]] = []
+	for ev in events:
+		story = _source_to_story_ms(clips, float(ev.get('source_ms') or 0))
+		if story is None:
+			continue
+		timed.append((int(story), ev))
+	if not timed:
+		return current
+	input_args: list[str] = []
+	parts: list[str] = ['[0:v]format=yuv420p[v0]']
+	label = 'v0'
+	inputs_used = 0
+	for idx, (story_ms, ev) in enumerate(timed[:60]):
+		pos = ev.get('position') or {}
+		if not isinstance(pos, dict):
+			continue
+		x = float(pos.get('x') or 0)
+		y = float(pos.get('y') or 0)
+		cam = _camera_at(camera_items, float(story_ms))
+		if cam and isinstance(cam.get('rect'), dict):
+			r = cam['rect']
+			cw = max(1, int(r['width']))
+			x = (x - int(r['x'])) * (out_w / cw)
+			y = (y - int(r['y'])) * (out_w / cw)
+		else:
+			x *= scale
+			y *= scale
+		etype = str(ev.get('type') or '')
+		is_click = etype in ('click', 'double_click')
+		if etype not in ('move', 'click', 'double_click'):
+			continue
+		next_ms = timed[idx + 1][0] if idx + 1 < len(timed) else story_ms + 1200
+		end_ms = story_ms + (400 if is_click else min(1500, max(120, next_ms - story_ms)))
+		png = ripple_png if is_click else cursor_png
+		input_args += ['-i', str(png)]
+		inputs_used += 1
+		in_idx = inputs_used
+		out_label = f'cv{inputs_used}'
+		parts.append(
+			f"[{label}][{in_idx}:v]overlay=x={int(x)}:y={int(y)}:"
+			f"enable='between(t,{story_ms / 1000:.3f},{end_ms / 1000:.3f})'[{out_label}]")
+		label = out_label
+	if not inputs_used:
+		return current
+	out_path = work / 'cursor.mp4'
+	filter_complex = ';'.join(parts)
+	cmd = [ffmpeg, '-y', '-v', 'error', '-i', str(current)] + input_args + [
+		'-filter_complex', filter_complex, '-map', f'[{label}]',
+		'-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-an', str(out_path)]
+	proc = _run(cmd, timeout=900)
+	if proc.returncode == 0 and out_path.is_file():
+		return out_path
+	return current
 
 
 def _run(cmd: list[str], timeout: float = 600) -> subprocess.CompletedProcess:
@@ -291,6 +425,12 @@ def render_screenplay(screenplay: dict, work_dir: str | Path) -> dict:
 			# Captions failed (e.g. font/filter issue): keep the clean video
 			# rather than losing the whole render; report it.
 			pass
+
+	# Pass 2b: synthetic cursor + click ripples from the input journal.
+	try:
+		current = _cursor_pass(current, screenplay, probe, clips, cameras, out_w, work, ffmpeg)
+	except Exception:
+		pass  # cursor is an enhancement; never lose the render over it
 
 	cover = edit.get('cover') or {}
 	final = work / ('demo.gif' if fmt == 'gif' else 'demo.mp4' if fmt == 'mp4' else 'demo.webm')

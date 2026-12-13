@@ -107,3 +107,68 @@ class TestCaptionRendering:
 
         w, h = Image.open(out).size
         assert w <= 1280 and h <= 120  # one or two lines, not one word per line
+
+
+class TestCursorJournal:
+    def test_run_actions_records_events_with_positions(self):
+        from capabilities.demo_capture import _run_actions
+
+        class FakeBox:
+            def bounding_box(self, timeout=None):
+                return {'x': 100, 'y': 50, 'width': 80, 'height': 30}
+
+        class FakeLocator:
+            first = FakeBox()
+
+            def bounding_box(self, timeout=None):
+                return {'x': 100, 'y': 50, 'width': 80, 'height': 30}
+
+        class FakePage:
+            def __init__(self):
+                self.clicked = []
+
+            def locator(self, sel):
+                return FakeLocator()
+
+            def click(self, sel, timeout=None):
+                self.clicked.append(sel)
+
+            def wait_for_timeout(self, ms):
+                pass
+
+        page = FakePage()
+        notes = _run_actions(page, [{'type': 'click', 'selector': '#go'}])
+        assert notes == []
+        assert page.clicked == ['#go']
+        events = _run_actions.last_events
+        moves = [e for e in events if e['type'] == 'move']
+        clicks = [e for e in events if e['type'] == 'click']
+        assert moves and moves[-1]['position'] == {'x': 140.0, 'y': 65.0}
+        assert clicks and clicks[0]['position'] == {'x': 140.0, 'y': 65.0}
+
+    def test_engine_renders_cursor_events(self, tmp_path):
+        import shutil
+        import subprocess
+
+        if not shutil.which('ffmpeg'):
+            pytest.skip('ffmpeg not available')
+        from core.demo_capture_engine import render_screenplay
+
+        src = tmp_path / 'src.webm'
+        subprocess.run(['ffmpeg', '-y', '-v', 'error', '-f', 'lavfi', '-i',
+                        'testsrc=duration=2:size=640x360:rate=30', '-c:v', 'libvpx-vp9', str(src)],
+                       check=True, timeout=120)
+        sp = {
+            'version': 1,
+            'recording': {'path': str(src), 'events': [
+                {'type': 'move', 'source_ms': 400, 'position': {'x': 200, 'y': 150}},
+                {'type': 'click', 'source_ms': 900, 'position': {'x': 200, 'y': 150}},
+            ]},
+            'edit': {'clips': [{'start_ms': 0, 'end_ms': 2000, 'speed': 1.0}],
+                     'cover': {'at_ms': 0},
+                     'captions': [{'start_ms': 100, 'end_ms': 1500, 'text': 'cursor test'}]},
+            'render': {'width': 640, 'fps': 30, 'format': 'webm'},
+        }
+        out = render_screenplay(sp, tmp_path / 'out')
+        assert out['backend'] == 'native'
+        assert os.path.getsize(out['file']) > 1000

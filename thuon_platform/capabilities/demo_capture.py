@@ -66,31 +66,78 @@ def _parse_actions(actions: str = '') -> list[dict]:
 def _run_actions(page, actions: list[dict], t0: float | None = None) -> list[str]:
 	"""Execute a validated action script; failures are recorded, never fatal.
 
-	Stashes per-action start offsets (ms since t0) on the function for
-	caption timing: _run_actions.last_times = [{index, type, selector, at_ms}].
+	Stashes two journals on the function for caption/cursor timing:
+	- last_times: [{index, type, selector, at_ms}] per action
+	- last_events: Screenplay recording.events — move (approach path),
+	  click, fill (typing), press (shortcut), scroll — in source pixels
+	  relative to the video clock starting at t0.
 	"""
 	notes: list[str] = []
 	times: list[dict] = []
+	events: list[dict] = []
 	_t0 = t0 if t0 is not None else time.time()
+	prev_pos: tuple[float, float] | None = None
+
+	def _now_ms() -> int:
+		return int((time.time() - _t0) * 1000)
+
+	def _center(selector: str) -> tuple[float, float] | None:
+		try:
+			box = page.locator(selector).first.bounding_box(timeout=3000)
+		except Exception:
+			return None
+		if not box:
+			return None
+		return (float(box['x']) + float(box['width']) / 2.0,
+		        float(box['y']) + float(box['height']) / 2.0)
+
+	def _approach(target: tuple[float, float]) -> None:
+		nonlocal prev_pos
+		if prev_pos is None:
+			events.append({'type': 'move', 'source_ms': _now_ms(),
+			               'position': {'x': target[0], 'y': target[1]}})
+		else:
+			for step in (0.35, 0.7, 1.0):
+				x = prev_pos[0] + (target[0] - prev_pos[0]) * step
+				y = prev_pos[1] + (target[1] - prev_pos[1]) * step
+				events.append({'type': 'move', 'source_ms': _now_ms(),
+				               'position': {'x': x, 'y': y}})
+				time.sleep(0.05)
+		prev_pos = target
+
 	for i, act in enumerate(actions):
 		atype = act['type']
 		times.append({'index': i, 'type': atype, 'selector': str(act.get('selector') or ''),
-		              'at_ms': int((time.time() - _t0) * 1000)})
+		              'at_ms': _now_ms()})
 		try:
+			if atype in ('click', 'fill'):
+				center = _center(str(act['selector']))
+				if center is not None:
+					_approach(center)
 			if atype == 'click':
+				click_ev: dict = {'type': 'click', 'source_ms': _now_ms()}
+				if prev_pos is not None:
+					click_ev['position'] = {'x': prev_pos[0], 'y': prev_pos[1]}
+				events.append(click_ev)
 				page.click(act['selector'], timeout=8000)
 			elif atype == 'fill':
+				events.append({'type': 'typing', 'source_ms': _now_ms(),
+				               'text': str(act.get('text') or '')})
 				page.fill(act['selector'], str(act.get('text') or ''), timeout=8000)
 			elif atype == 'press':
+				events.append({'type': 'shortcut', 'source_ms': _now_ms(), 'key': str(act['key'])})
 				page.keyboard.press(str(act['key']))
 			elif atype == 'scroll':
-				page.mouse.wheel(0, int(act.get('ms') or 600))
+				dy = int(act.get('ms') or 600)
+				events.append({'type': 'scroll', 'source_ms': _now_ms(), 'dy': dy})
+				page.mouse.wheel(0, dy)
 			else:  # wait
 				page.wait_for_timeout(int(act.get('ms') or 500))
 			page.wait_for_timeout(250)
 		except Exception as exc:
 			notes.append(f'action {i} ({atype}) failed: {exc}')
 	_run_actions.last_times = times  # type: ignore[attr-defined]
+	_run_actions.last_events = events  # type: ignore[attr-defined]
 	return notes
 
 
@@ -439,7 +486,10 @@ class DemoCapture:
 			times = list(getattr(_run_actions, 'last_times', []) or [])
 			caps: list[dict] = []
 			if _dur > 0:
-				caps.append({'start_ms': 0, 'end_ms': max(300, min(_dur, 2000)), 'text': goal})
+				_goal_end = max(300, min(_dur, 2000))
+				if times:
+					_goal_end = max(300, min(_goal_end, int(times[0]['at_ms'])))
+				caps.append({'start_ms': 0, 'end_ms': _goal_end, 'text': goal})
 				for j, tm in enumerate(times):
 					if tm.get('type') == 'wait':
 						continue  # goal caption already covers the opening hold
@@ -448,9 +498,10 @@ class DemoCapture:
 					caps.append({'start_ms': int(tm['at_ms']),
 					             'end_ms': int(max(tm['at_ms'] + 300, min(end_ms, _dur))),
 					             'text': f"{tm.get('type', 'step')}: {label}"})
+				_events = list(getattr(_run_actions, 'last_events', []) or [])
 				screenplay_json = json.dumps({
 					'version': 1,
-					'recording': {'path': raw_file},
+					'recording': {'path': raw_file, 'events': _events},
 					'edit': {'clips': [{'start_ms': 0, 'end_ms': _dur, 'speed': 1.0}],
 					         'cover': {'at_ms': 0}, 'captions': caps},
 					'render': {'width': 1280, 'fps': 30, 'format': 'webm'},

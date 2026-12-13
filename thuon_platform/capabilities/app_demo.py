@@ -135,7 +135,10 @@ def _scene_actions(kind: str) -> list[dict]:
 	        {'type': 'wait', 'ms': 900}, {'type': 'scroll', 'ms': 900},
 	        {'type': 'wait', 'ms': 700}]
 	if kind == 'home':
-		return [{'type': 'wait', 'ms': 800}, {'type': 'scroll', 'ms': 500}] + base
+		return [{'type': 'wait', 'ms': 800},
+		        {'type': 'click', 'selector': 'a[href="/capabilities"]'},
+		        {'type': 'wait', 'ms': 1400},
+		        {'type': 'scroll', 'ms': 500}] + base
 	return base
 
 
