@@ -1320,6 +1320,19 @@ CAPABILITY_REGISTRY = {
 		'module': 'capabilities.flow_control',
 		'class': 'FormTriggerCap',
 	},
+
+	'desktop_automation': {
+		'description': 'Desktop RPA node via cua-driver: optionally launch an app (name or bundle id), then execute raw cua tool calls [{tool,args}] in order (get_window_state/click/type_text/hotkey...).',
+		'method': 'act',
+		'params': [
+			{'name': 'app', 'type': 'str', 'required': False, 'default': '', 'description': 'App name or bundle id to launch first'},
+			{'name': 'actions', 'type': 'str', 'required': False, 'default': '', 'description': 'JSON list of {tool,args} cua-driver calls'},
+			{'name': 'timeout_s', 'type': 'int', 'required': False, 'default': 120, 'description': 'Per-call timeout seconds (5-600)'},
+		],
+		'deps': [],
+		'module': 'capabilities.desktop_automation',
+		'class': 'DesktopAutomationCap',
+	},
 	'google_workspace': {
 		'description': 'Two-way Google Workspace connector: Gmail list/get/send/modify/trash and Google Calendar list/create/update/delete via env OAuth (THUON_GOOGLE_CLIENT_ID/SECRET/REFRESH_TOKEN). Quota-aware (429 + Retry-After surfaced).',
 		'method': 'gmail_list',
@@ -1940,6 +1953,7 @@ _CATEGORY_MAP = {
 	'browser_automation': 'dev',
 	'chat_trigger':       'dev',
 	'form_trigger':       'dev',
+	'desktop_automation': 'dev',
 	'singer_tap':         'data',
 	'calculator':         'analytics',
 	'chart_generator':    'analytics',
@@ -4436,7 +4450,7 @@ def create_app() -> Flask:
 	# as selectable node operations (connectors act through methods:
 	# reads feed steps, writes consume them). Params are derived from the
 	# live signatures so the builder form can never drift from the code.
-	_BUILDER_METHOD_CAPS = {'google_workspace', 'microsoft_graph', 'slack_api', 'zoom_meetings', 'singer_tap', 'webhook_trigger', 'http_request', 'code_node', 'loop_items', 'merge_items', 'wait_node', 'human_approval', 'sub_workflow', 'poll_source', 'transform', 'data_table', 'ai_agent', 'browser_automation', 'chat_trigger', 'form_trigger'}
+	_BUILDER_METHOD_CAPS = {'google_workspace', 'microsoft_graph', 'slack_api', 'zoom_meetings', 'singer_tap', 'webhook_trigger', 'http_request', 'code_node', 'loop_items', 'merge_items', 'wait_node', 'human_approval', 'sub_workflow', 'poll_source', 'transform', 'data_table', 'ai_agent', 'browser_automation', 'chat_trigger', 'form_trigger', 'desktop_automation'}
 
 	def _capability_methods(cap: str) -> dict:
 		import importlib as _il
@@ -4765,7 +4779,7 @@ def create_app() -> Flask:
 		for sname, row in (store.get_step_results(run_id) or {}).items():
 			steps.append({'step_name': sname, 'capability': row.get('cap_name'),
 			              'elapsed': row.get('elapsed'), 'completed_at': row.get('completed_at'),
-			              'result': row.get('result')})
+			              'result': row.get('result'), 'params': row.get('params') or {}})
 		steps.sort(key=lambda s: s.get('completed_at') or 0)
 		return {'run_id': run_id, 'pipeline': run.get('pipeline_name'), 'status': run.get('status'),
 		        'current_step': run.get('current_step'), 'error': run.get('error'),

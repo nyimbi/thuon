@@ -47,6 +47,7 @@ CREATE TABLE IF NOT EXISTS step_results (
 	step_name    TEXT NOT NULL,
 	cap_name     TEXT NOT NULL,
 	result       TEXT NOT NULL,           -- JSON
+	params       TEXT,
 	elapsed      REAL NOT NULL,
 	completed_at REAL NOT NULL,
 	UNIQUE(run_id, step_name)
@@ -82,6 +83,12 @@ class PipelineCheckpointStore:
 			cols = {r[1] for r in conn.execute('PRAGMA table_info(runs)').fetchall()}
 			if 'spec' not in cols:
 				conn.execute('ALTER TABLE runs ADD COLUMN spec TEXT')
+		except Exception:
+			pass
+		try:
+			cols = {r[1] for r in conn.execute('PRAGMA table_info(step_results)').fetchall()}
+			if 'params' not in cols:
+				conn.execute('ALTER TABLE step_results ADD COLUMN params TEXT')
 		except Exception:
 			pass
 		conn.commit()
@@ -133,6 +140,7 @@ class PipelineCheckpointStore:
 		cap_name: str,
 		result: dict,
 		elapsed: float,
+		params: dict | None = None,
 	) -> None:
 		"""Persist a completed step result and advance current_step on the run."""
 		step_id = self._new_id()
@@ -140,14 +148,15 @@ class PipelineCheckpointStore:
 		with self._lock:
 			self._db.execute(
 				"""INSERT INTO step_results
-				   (id, run_id, step_name, cap_name, result, elapsed, completed_at)
-				   VALUES (?, ?, ?, ?, ?, ?, ?)
+				   (id, run_id, step_name, cap_name, result, params, elapsed, completed_at)
+				   VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 				   ON CONFLICT(run_id, step_name) DO UPDATE SET
 				     cap_name=excluded.cap_name,
 				     result=excluded.result,
+				     params=excluded.params,
 				     elapsed=excluded.elapsed,
 				     completed_at=excluded.completed_at""",
-				(step_id, run_id, step_name, cap_name, self._dumps(result), elapsed, now),
+				(step_id, run_id, step_name, cap_name, self._dumps(result), self._dumps(params or {}), elapsed, now),
 			)
 			self._db.execute(
 				"UPDATE runs SET current_step=?, updated_at=? WHERE id=?",
@@ -289,6 +298,7 @@ class PipelineCheckpointStore:
 		for row in rows:
 			d = dict(row)
 			d['result'] = self._loads(d.get('result'))
+			d['params'] = self._loads(d.get('params'))
 			out[d['step_name']] = d
 		return out
 

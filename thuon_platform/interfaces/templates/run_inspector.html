@@ -47,6 +47,12 @@
 	  {% if step.elapsed is not none %}<span class="ri-cap">{{ step.elapsed }}s</span>{% endif %}
 	  <button type="button" class="t-btn t-btn-secondary ri-retry" data-step="{{ step.step_name }}" title="Re-run this pipeline from this step, replaying earlier checkpoint results">▷ Retry from here</button>
 	</div>
+	{% if step.params %}
+	<details>
+	  <summary>Params</summary>
+	  <pre>{{ step.params | tojson(indent=2) }}</pre>
+	</details>
+	{% endif %}
 	<details>
 	  <summary>Result</summary>
 	  <pre>{{ step.result | tojson(indent=2) }}</pre>

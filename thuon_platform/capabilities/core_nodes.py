@@ -99,11 +99,56 @@ class CodeNodeCap:
 		self.ai_engine = ai_engine
 		self.search_engine = search_engine
 
+	def _run_javascript(self, code: str, data: dict, timeout_s) -> dict:
+		import shutil as _shutil
+
+		node_bin = _shutil.which('node')
+		if not node_bin:
+			return {'status': 'error', 'error': 'node binary not found (install Node.js for javascript code nodes)'}
+		wrapper = (
+			"const fs = require('fs');\n"
+			"const data = JSON.parse(fs.readFileSync(0, 'utf8') || '{}');\n"
+			"const input = data.input;\n"
+			"let output = null;\n"
+			"const _code = fs.readFileSync(process.argv[2], 'utf8');\n"
+			"const _buf = []; const _orig = console.log;\n"
+			"console.log = (...a) => { _buf.push(a.map(x => typeof x === 'string' ? x : JSON.stringify(x)).join(' ')); };\n"
+			"let _err = null;\n"
+			"try { eval(_code); } catch (e) { _err = String((e && e.stack) || e); } finally { console.log = _orig; }\n"
+			"process.stdout.write(JSON.stringify({output: output, stdout: _buf.join('\\n'), error: _err}) + '\\n');\n"
+		)
+		timeout = float(clamp(timeout_s, 1, 300, default=30))
+		with tempfile.TemporaryDirectory(prefix='thuon-code-node-js-') as td:
+			wpath = Path(td) / 'wrapper.js'
+			cpath = Path(td) / 'code.js'
+			wpath.write_text(wrapper, encoding='utf-8')
+			cpath.write_text(code, encoding='utf-8')
+			try:
+				proc = subprocess.run([node_bin, str(wpath), str(cpath)],
+				                    input=json.dumps({'input': data}),
+				                    capture_output=True, text=True, timeout=timeout)
+			except subprocess.TimeoutExpired:
+				return {'status': 'error', 'error': f'code node timed out after {timeout}s'}
+		if proc.returncode != 0:
+			return {'status': 'error', 'error': f'code node failed: {(proc.stderr or proc.stdout)[:4096]}'}
+		try:
+			out = json.loads((proc.stdout or '{}').strip().splitlines()[-1])
+		except Exception:
+			return {'status': 'error', 'error': f'code node produced no JSON output: {(proc.stdout or "")[:500]}'}
+		if out.get('error'):
+			return {'status': 'error', 'error': f'code node failed: {str(out["error"])[:4096]}', 'stdout': out.get('stdout', '')}
+		return {'status': 'success', 'output': out.get('output'), 'stdout': out.get('stdout', '')}
+
 	def run(self, code: str = '', input: str = '', timeout_s: int = 30,
 			language: str = 'python') -> dict:
 		require_text(code=code)
-		if str(language or 'python').lower() != 'python':
-			return {'status': 'error', 'error': f'unsupported code language {language!r} (python only)'}
+		if str(language or 'python').lower() not in ('python', 'javascript', 'js'):
+			return {'status': 'error', 'error': f'unsupported code language {language!r} (python|javascript)'}
+		if str(language or 'python').lower() in ('javascript', 'js'):
+			_data = _parse_json_obj(input, None)
+			if _data is None:
+				_data = {'value': input} if input not in (None, '') else {}
+			return self._run_javascript(str(code), _data, timeout_s)
 		data = _parse_json_obj(input, None)
 		if data is None:
 			data = {'value': input} if input not in (None, '') else {}

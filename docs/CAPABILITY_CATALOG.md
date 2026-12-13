@@ -1,8 +1,8 @@
 # Thuon Platform — Capability Catalog
 
-133 capabilities across 9 business categories (plus the skills meta-tools). This
+134 capabilities across 9 business categories (plus the skills meta-tools). This
 catalog gives every capability a full entry: the 36 core business capabilities
-are documented inline by category, and the remaining 97 appear under
+are documented inline by category, and the remaining 98 appear under
 [Additional capabilities](#additional-capabilities) at the end.
 `CAPABILITY_REGISTRY` in `thuon_platform/interfaces/web_app.py` is the source of
 truth for both the web UI and the pipeline runner.
@@ -2062,6 +2062,22 @@ curl -X POST http://localhost:5000/api/deployment_runner \
 
 
 ---
+
+### `desktop_automation`
+
+Desktop RPA node via cua-driver: optionally launch an app (name or bundle id), then execute raw cua tool calls [{tool,args}] in order (get_window_state/click/type_text/hotkey...).
+
+**Dependencies:** none
+
+**Parameters (act):**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `app` | str | no | `` | App name or bundle id to launch first |
+| `actions` | str | no | `` | JSON list of {tool,args} cua-driver calls |
+| `timeout_s` | int | no | `120` | Per-call timeout seconds (5-600) |
+
+**Output schema:** structured dict result (see capability method); connector caps expose further methods in the Workflow Builder method picker.
 
 ### `document_generator`
 

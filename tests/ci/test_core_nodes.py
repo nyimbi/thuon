@@ -78,7 +78,7 @@ class TestCodeNode:
 
 		out = CodeNodeCap().run(code='output = 1 / 0')
 		assert out['status'] == 'error' and 'ZeroDivisionError' in out['error']
-		out = CodeNodeCap().run(code='output = 1', language='javascript')
+		out = CodeNodeCap().run(code='output = 1', language='ruby')
 		assert out['status'] == 'error' and 'unsupported code language' in out['error']
 
 
@@ -438,3 +438,83 @@ class TestSingleTokenAuth:
 		monkeypatch.delenv('THUON_AUTH_TOKEN', raising=False)
 		client = _create_test_app().test_client()
 		assert client.get('/api/capabilities').status_code == 200
+
+
+class TestCodeNodeJavaScript:
+    def test_javascript_output_and_stdout(self):
+        import shutil
+
+        if shutil.which('node') is None:
+            pytest.skip('node not available')
+        from capabilities.core_nodes import CodeNodeCap
+
+        out = CodeNodeCap().run(
+            code='console.log("hi"); output = input.items.reduce((a, b) => a + b, 0)',
+            input='{"items": [1, 2, 3]}', language='javascript')
+        assert out['status'] == 'success' and out['output'] == 6 and 'hi' in out['stdout']
+
+    def test_javascript_error_is_structured(self):
+        import shutil
+
+        if shutil.which('node') is None:
+            pytest.skip('node not available')
+        from capabilities.core_nodes import CodeNodeCap
+
+        out = CodeNodeCap().run(code='throw new Error("boom")', language='javascript')
+        assert out['status'] == 'error' and 'boom' in out['error']
+
+
+class TestDesktopAutomation:
+    def test_act_executes_cua_calls(self, monkeypatch):
+        import subprocess
+
+        calls = []
+
+        class _Done:
+            returncode = 0
+            stdout = '{"apps": [{"name": "Calculator"}]}'
+            stderr = ''
+
+        def fake_run(argv, capture_output=None, text=None, timeout=None):
+            calls.append(argv)
+            return _Done()
+
+        monkeypatch.setattr('capabilities.desktop_automation.subprocess.run', fake_run)
+        from capabilities.desktop_automation import DesktopAutomationCap
+
+        out = DesktopAutomationCap().act(actions='[{"tool": "list_apps", "args": {}}]')
+        assert out['status'] == 'success' and out['executed'] == 1
+        assert calls and calls[0][1] == 'call' and calls[0][2] == 'list_apps'
+
+    def test_missing_binary_is_structured(self, monkeypatch):
+        monkeypatch.setattr('capabilities.desktop_automation.shutil.which', lambda _: None)
+        from capabilities.desktop_automation import DesktopAutomationCap
+
+        out = DesktopAutomationCap().act(actions='[{"tool": "list_apps", "args": {}}]')
+        assert out['status'] == 'error'
+
+
+class TestCheckpointParams:
+    def test_params_roundtrip_and_old_db_migration(self, tmp_path):
+        import sqlite3
+
+        from core.pipeline_checkpoint_store import PipelineCheckpointStore
+
+        db = tmp_path / 'ck.db'
+        store = PipelineCheckpointStore(db)
+        run_id = store.start_run('pipe', {'x': 1}, spec={'name': 'pipe', 'steps': []})
+        store.save_step(run_id, 's1', 'calculator', {'result': 2}, 0.5, params={'expression': '1+1'})
+        rows = PipelineCheckpointStore(db).get_step_results(run_id)
+        assert rows['s1']['params'] == {'expression': '1+1'}
+        assert rows['s1']['result'] == {'result': 2}
+
+        # pre-params schema (no params column) migrates on open
+        old_db = tmp_path / 'old.db'
+        with sqlite3.connect(str(old_db)) as conn:
+            conn.executescript(
+                'CREATE TABLE runs (id TEXT PRIMARY KEY, pipeline_name TEXT, inputs TEXT, status TEXT, current_step TEXT, started_at REAL, updated_at REAL, error TEXT);'
+                'CREATE TABLE step_results (id TEXT PRIMARY KEY, run_id TEXT, step_name TEXT, cap_name TEXT, result TEXT, elapsed REAL, completed_at REAL, UNIQUE(run_id, step_name));'
+            )
+        migrated = PipelineCheckpointStore(old_db)
+        cols = {r[1] for r in migrated._db.execute('PRAGMA table_info(step_results)')}
+        assert 'params' in cols

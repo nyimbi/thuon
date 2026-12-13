@@ -412,7 +412,7 @@ class PipelineRunner:
 					step_results[step_name] = _skipped
 					last_result = _skipped
 					if cs and run_id:
-						cs.save_step(run_id, step_name, cap_name, _skipped, 0.0)
+						cs.save_step(run_id, step_name, cap_name, _skipped, 0.0, params=params)
 					if _hooks_active:
 						hooks.fire_after(StepEvent(
 							pipeline_name=pipeline_name, step_name=step_name, cap_name=cap_name,
@@ -545,7 +545,7 @@ class PipelineRunner:
 				last_result = result
 
 				if cs and run_id:
-					cs.save_step(run_id, step_name, cap_name, step_dict, elapsed)
+					cs.save_step(run_id, step_name, cap_name, step_dict, elapsed, params=params)
 
 				if _hooks_active:
 					hooks.fire_after(StepEvent(
@@ -601,6 +601,15 @@ class PipelineRunner:
 
 					_r = _requests.post(str(_dest['url']), json=payload, timeout=10)
 					logger.info('Pipeline %s destination webhook -> %s', pipeline_name, _r.status_code)
+				elif _dest.get('type') == 's3' and _dest.get('bucket'):
+					import boto3 as _boto3
+					import json as _json_s3
+
+					_s3 = _boto3.client('s3', endpoint_url=_dest.get('endpoint') or None)
+					_key = str(_dest.get('key') or f'thuon-runs/{pipeline_name}/{run_id or "run"}.json')
+					_s3.put_object(Bucket=str(_dest['bucket']), Key=_key,
+					               Body=_json_s3.dumps(payload, default=str).encode('utf-8'))
+					logger.info('Pipeline %s destination s3 -> s3://%s/%s', pipeline_name, _dest['bucket'], _key)
 				elif _dest.get('type') == 'file' and _dest.get('path'):
 					import json as _json
 					from pathlib import Path as _Path

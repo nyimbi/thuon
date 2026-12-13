@@ -447,3 +447,25 @@ def test_pipeline_planner_registered_in_facade():
 	assert meta['class'] == 'PipelinePlanner'
 	assert meta['method'] == 'plan'
 	assert meta['deps'] == ['ai_engine']
+
+
+def test_s3_destination_puts_payload(monkeypatch, tmp_path):
+	import sys
+	import types as _types
+
+	put_calls = []
+
+	class _FakeS3:
+		def put_object(self, Bucket, Key, Body):
+			put_calls.append({'bucket': Bucket, 'key': Key, 'body': Body})
+
+	fake_boto3 = _types.ModuleType('boto3')
+	fake_boto3.client = lambda *a, **kw: _FakeS3()
+	monkeypatch.setitem(sys.modules, 'boto3', fake_boto3)
+
+	platform = _CondPlatform()
+	spec = {'name': 'destpipe', 'destinations': [{'type': 's3', 'bucket': 'my-bucket', 'key': 'runs/x.json'}],
+	        'steps': [{'name': 'check', 'capability': 'check', 'params': {}}]}
+	result = _cond_runner(platform).run(spec, {})
+	assert result['steps']['check']['count'] == 3
+	assert put_calls and put_calls[0]['bucket'] == 'my-bucket' and put_calls[0]['key'] == 'runs/x.json'
