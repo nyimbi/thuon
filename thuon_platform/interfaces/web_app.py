@@ -2023,21 +2023,13 @@ def create_app() -> Flask:
 		or settings.get_setting('flask.auth_token', '')
 		or ''
 	)
-	# Optional multi-token roles: THUON_API_TOKENS_JSON='{"tok-admin":"admin","tok-view":"viewer"}'
-	# (or flask.api_tokens setting). 'viewer' is read-only (GET/HEAD);
-	# any other role, the legacy single token, and passkey sessions are admin.
-	_tokens_map: dict = {}
-	try:
-		_raw_tokens = os.environ.get('THUON_API_TOKENS_JSON') or settings.get_setting('flask.api_tokens', '')
-		_parsed_tokens = json.loads(_raw_tokens) if isinstance(_raw_tokens, str) and _raw_tokens.strip() else _raw_tokens
-		if isinstance(_parsed_tokens, dict):
-			_tokens_map = {str(k): str(v) for k, v in _parsed_tokens.items() if str(k)}
-	except Exception:
-		_tokens_map = {}
+	# Thuon is personal/single-user: one shared token (or passkey/SSO
+	# session, which stores that same token) is the whole auth model.
+	# There is intentionally no multi-user RBAC.
 
 	@app.before_request
 	def _require_token():
-		if not _auth_token and not _tokens_map:
+		if not _auth_token:
 			return None
 		if (request.path in ('/login', '/health') or request.path.startswith('/static')
 				or request.path.startswith('/api/auth/passkey/login')
@@ -2051,14 +2043,7 @@ def create_app() -> Flask:
 			or (auth_header[7:] if auth_header.startswith('Bearer ') else '')
 			or str(session.get('thuon_token') or '')
 		)
-		role = _tokens_map.get(supplied) if supplied else None
-		if role is None and supplied and _auth_token and hmac.compare_digest(supplied, _auth_token):
-			role = 'admin'
-		if role is None and (session.get('thuon_passkey_user') or session.get('thuon_sso_user')):
-			role = 'admin'
-		if role:
-			if role == 'viewer' and request.method not in ('GET', 'HEAD', 'OPTIONS'):
-				return jsonify({'error': 'viewer role is read-only'}), 403
+		if supplied and hmac.compare_digest(supplied, _auth_token):
 			return None
 		if request.method == 'GET' and request.accept_mimetypes.accept_html and not request.path.startswith('/api/'):
 			_kwargs = {'next': request.path}

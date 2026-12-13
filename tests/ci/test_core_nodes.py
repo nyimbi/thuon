@@ -418,17 +418,23 @@ class TestChatAndFormTriggers:
 			path.unlink(missing_ok=True)
 
 
-class TestRbacLite:
-	def test_viewer_token_is_read_only(self, tmp_path, monkeypatch):
+class TestSingleTokenAuth:
+	"""Personal single-user auth: one shared token (or none on loopback).
+	There is intentionally no multi-user RBAC in Thuon."""
+
+	def test_token_required_when_configured(self, tmp_path, monkeypatch):
 		monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
-		monkeypatch.setenv('THUON_API_TOKENS_JSON', '{"admintok": "admin", "viewtok": "viewer"}')
+		monkeypatch.setenv('THUON_AUTH_TOKEN', 'personal-token')
+		client = _create_test_app().test_client()
+		assert client.get('/api/capabilities').status_code == 401
+		assert client.get('/api/capabilities', headers={'X-API-Token': 'wrong'}).status_code == 401
+		assert client.get('/api/capabilities', headers={'X-API-Token': 'personal-token'}).status_code == 200
+		resp = client.post('/api/workflow/run', json={'name': 'x', 'dry_run': True, 'steps': [], 'edges': []},
+		                   headers={'X-API-Token': 'personal-token'})
+		assert resp.status_code != 401
+
+	def test_open_when_no_token_configured(self, tmp_path, monkeypatch):
+		monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
 		monkeypatch.delenv('THUON_AUTH_TOKEN', raising=False)
 		client = _create_test_app().test_client()
-		assert client.get('/api/capabilities', headers={'X-API-Token': 'viewtok'}).status_code == 200
-		denied = client.post('/api/workflow/run', json={'name': 'x', 'dry_run': True, 'steps': [], 'edges': []},
-							 headers={'X-API-Token': 'viewtok'})
-		assert denied.status_code == 403
-		allowed = client.post('/api/workflow/run', json={'name': 'x', 'dry_run': True, 'steps': [], 'edges': []},
-							  headers={'X-API-Token': 'admintok'})
-		assert allowed.status_code != 403
-		assert client.get('/api/capabilities').status_code == 401
+		assert client.get('/api/capabilities').status_code == 200
