@@ -1,0 +1,12 @@
+name: app_demo
+description: Autonomous full-app demo — explore, identify moat, plan scenes, record with narration, ship captioned MP4 + guide
+
+steps:
+  - name: demo
+    capability: app_demo
+    params:
+      goal: "{input.goal}"
+      base_url: "{input.base_url}"
+      max_scenes: "{input.max_scenes}"
+      tts_engine: "{input.tts_engine}"
+      project_id: "{input.project_id}"

@@ -298,3 +298,35 @@ class TestMicrosoftOAuthFlow:
         r = client.post('/api/connectors/microsoft/disconnect')
         assert r.status_code == 200
         assert not token_file.exists()
+
+
+class TestTtsEngines:
+    def test_available_engines_shape(self):
+        from core.tts import available_engines
+
+        engines = available_engines()
+        assert [e['engine'] for e in engines] == ['edge-tts', 'gtts', 'pyttsx3', 'say', 'espeak-ng', 'espeak']
+        for e in engines:
+            assert isinstance(e['available'], bool)
+            if not e['available']:
+                assert e['install_hint']
+
+    def test_bogus_engine_rejected_cleanly(self):
+        from core.tts import synthesize
+
+        out = synthesize('hello', engine='nope-not-real')
+        assert out['status'] == 'error' and 'unknown TTS engine' in out['error']
+
+    def test_env_override_picks_engine(self, monkeypatch):
+        monkeypatch.setenv('THUON_TTS_ENGINE', 'say')
+        from core.tts import synthesize
+
+        out = synthesize('Engine override check.', engine='')
+        if out.get('engine') == 'say':
+            assert out['status'] == 'success'
+            import os
+
+            os.unlink(out['path'])
+        else:
+            # say unavailable on this platform: honest error, still structured
+            assert out['status'] == 'error'

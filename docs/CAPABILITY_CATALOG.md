@@ -1,8 +1,8 @@
 # Thuon Platform — Capability Catalog
 
-116 capabilities across 9 business categories (plus the skills meta-tools). This
+117 capabilities across 9 business categories (plus the skills meta-tools). This
 catalog gives every capability a full entry: the 36 core business capabilities
-are documented inline by category, and the remaining 80 appear under
+are documented inline by category, and the remaining 81 appear under
 [Additional capabilities](#additional-capabilities) at the end.
 `CAPABILITY_REGISTRY` in `thuon_platform/interfaces/web_app.py` is the source of
 truth for both the web UI and the pipeline runner.
@@ -1331,6 +1331,29 @@ curl -X POST http://localhost:5000/api/code_writer \
 Full entries for every remaining capability, in alphabetical order. Generated from
 `CAPABILITY_REGISTRY` and each capability's implementation; the registry in
 `thuon_platform/interfaces/web_app.py` remains the source of truth.
+
+### `app_demo`
+
+Autonomous full-app demo à la Sidekick: inventories the repo (capabilities,
+skills, pages, connectors, pipelines, research topics), scores moat signals,
+plans scenes (opening → capability highlights → connectors close), records each
+scene driving the real UI with scripted actions, narrates with the best
+available TTS engine (edge-tts/gTTS/pyttsx3/say/espeak, auto-detected or chosen
+via `tts_engine`/`THUON_TTS_ENGINE`), stitches a captioned+narrated MP4, and
+builds a guide artifact.
+
+**Dependencies:** `ai_engine` (optional polish), playwright/chromium, ffmpeg, a TTS engine
+
+**Parameters (execute):**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `goal` | str | no | `''` | What the demo should prove |
+| `base_url` | str | no | `'http://127.0.0.1:5111'` | Running app to record |
+| `max_scenes` | int | no | `5` | 2-10 scenes |
+| `tts_engine` | str | no | `''` | edge-tts\|gtts\|pyttsx3\|say\|espeak-ng\|espeak |
+
+**Output schema:** `{status, file, scenes, narrated_scenes, moat, guide_artifact_id, backends}`; `explore`/`identify_moat`/`plan` available separately for dry runs.
 
 ### `arxiv_searcher`
 

@@ -1105,6 +1105,22 @@ CAPABILITY_REGISTRY = {
 		'module': 'tools.python_executor',
 		'class': 'PythonExecutor',
 	},
+	'app_demo': {
+		'description': 'Autonomous full-app demo à la Sidekick: explore the repo/platform inventory, identify the moat, plan screens, record each scene driving the real UI, narrate with selectable local TTS engines (edge-tts/gTTS/pyttsx3/say/espeak), stitch a captioned+narrated mp4, and build a guide artifact.',
+		'method': 'execute',
+		'params': [
+			{'name': 'goal', 'type': 'str', 'required': False, 'default': '', 'description': 'What the demo should prove, in one sentence'},
+			{'name': 'base_url', 'type': 'str', 'required': False, 'default': 'http://127.0.0.1:5111', 'description': 'Running app base URL to record'},
+			{'name': 'max_scenes', 'type': 'int', 'required': False, 'default': 5, 'description': 'Scene count (2-10)'},
+			{'name': 'tts_engine', 'type': 'str', 'required': False, 'default': '', 'description': 'TTS engine: edge-tts|gtts|pyttsx3|say|espeak-ng|espeak (auto-detects; THUON_TTS_ENGINE env also honored)'},
+			{'name': 'project_id', 'type': 'str', 'required': False, 'default': '', 'description': 'Save the guide artifact into this project'},
+			{'name': 'voice', 'type': 'str', 'required': False, 'default': '', 'description': 'TTS voice name (engine-dependent)'},
+			{'name': 'duration_s', 'type': 'number', 'required': False, 'default': 7, 'description': 'Seconds recorded per scene'},
+		],
+		'deps': ['ai_engine'],
+		'module': 'capabilities.app_demo',
+		'class': 'AppDemo',
+	},
 	'google_workspace': {
 		'description': 'Two-way Google Workspace connector: Gmail list/get/send/modify/trash and Google Calendar list/create/update/delete via env OAuth (THUON_GOOGLE_CLIENT_ID/SECRET/REFRESH_TOKEN). Quota-aware (429 + Retry-After surfaced).',
 		'method': 'gmail_list',
@@ -1701,6 +1717,7 @@ _CATEGORY_MAP = {
 	'file_writer':        'data',
 	'whisper_transcriber': 'data',
 	'python_executor':    'dev',
+	'app_demo':           'dev',
 	'google_workspace':   'data',
 	'microsoft_graph':    'data',
 	'slack_api':          'data',
@@ -5200,6 +5217,12 @@ def create_app() -> Flask:
 			if tmp_path and os.path.exists(tmp_path):
 				os.unlink(tmp_path)
 
+	@app.route('/api/tts/engines')
+	def tts_engines():
+		from core.tts import available_engines
+
+		return jsonify({'engines': available_engines()})
+
 	@app.route('/api/tts', methods=['POST'])
 	def tts():
 		"""
@@ -5212,7 +5235,8 @@ def create_app() -> Flask:
 			return jsonify({'error': 'text is required'}), 400
 
 		from core.tts import synthesize
-		out = synthesize(text, voice=str(body.get('voice') or ''), rate=int(body.get('rate') or 0))
+		out = synthesize(text, voice=str(body.get('voice') or ''), rate=int(body.get('rate') or 0),
+		                 engine=str(body.get('engine') or ''))
 		if out.get('status') != 'success':
 			return jsonify({'error': out.get('error', 'TTS failed')}), 503
 
@@ -5227,7 +5251,10 @@ def create_app() -> Flask:
 				pass
 			return response
 
-		return send_file(path, mimetype='audio/aiff', download_name='speech.aiff')
+		_ext = {'edge-tts': 'mp3', 'gtts': 'mp3', 'pyttsx3': 'wav', 'say': 'aiff',
+		       'espeak-ng': 'wav', 'espeak': 'wav'}.get(out.get('engine') or '', 'aiff')
+		return send_file(path, mimetype='audio/' + ('mpeg' if _ext == 'mp3' else 'x-aiff' if _ext == 'aiff' else 'wav'),
+		                 download_name=f'speech.{_ext}')
 
 	# ── Federated KB contribution ───────────────────────────────────────────────
 

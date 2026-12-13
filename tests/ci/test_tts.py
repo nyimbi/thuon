@@ -22,7 +22,8 @@ def test_missing_engine_returns_error(monkeypatch):
 	monkeypatch.setattr(tts.shutil, 'which', lambda _: None)
 	out = tts.synthesize('hello')
 	assert out['status'] == 'error'
-	assert 'No local TTS engine' in out['error']
+	assert 'No TTS engine available' in out['error']
+	assert 'edge-tts' in out['error']  # names install options per engine
 
 
 @pytest.mark.skipif(not _HAS_SAY, reason='macOS `say` not available')

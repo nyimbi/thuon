@@ -353,6 +353,49 @@ def stitch(before: str | Path, after: str | Path, out: str | Path) -> dict:
 	return {'file': str(o), 'before': str(b), 'after': str(a), 'backend': 'native'}
 
 
+def mux_narration(video: str | Path, audio: str | Path, out: str | Path) -> dict:
+	"""Attach a narration track to a video (padded/trimmed to video length)."""
+	ffmpeg = _tool('ffmpeg')
+	v, a, o = Path(video), Path(audio), Path(out)
+	for p in (v, a):
+		if not p.is_file():
+			raise CaptureError(f'mux input not found: {p}')
+	o.parent.mkdir(parents=True, exist_ok=True)
+	cmd = [ffmpeg, '-y', '-v', 'error', '-i', str(v), '-i', str(a),
+	       '-filter_complex', '[1:a]apad[aout]', '-map', '0:v', '-map', '[aout]',
+	       '-c:v', 'copy', '-c:a', 'aac', '-shortest', str(o)]
+	proc = _run(cmd, timeout=300)
+	if proc.returncode != 0 or not o.is_file():
+		raise CaptureError(f'narration mux failed: {proc.stderr.decode(errors="replace").strip()[:300]}')
+	return {'file': str(o), 'video': str(v), 'audio': str(a), 'backend': 'native'}
+
+
+def concat_videos(files: list[str | Path], out: str | Path) -> dict:
+	"""Concatenate equal-param videos (mp4/webm) into one mp4."""
+	ffmpeg = _tool('ffmpeg')
+	paths = [Path(f) for f in files]
+	if len(paths) < 1:
+		raise CaptureError('concat needs at least one input')
+	for p in paths:
+		if not p.is_file():
+			raise CaptureError(f'concat input not found: {p}')
+	o = Path(out)
+	o.parent.mkdir(parents=True, exist_ok=True)
+	if len(paths) == 1:
+		proc = _run([ffmpeg, '-y', '-v', 'error', '-i', str(paths[0]),
+		             '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', str(o)], timeout=600)
+	else:
+		list_path = o.parent / 'concat_list.txt'
+		list_path.write_text(''.join(f"file '{p.resolve()}'\n" for p in paths), encoding='utf-8')
+		proc = _run([ffmpeg, '-y', '-v', 'error', '-f', 'concat', '-safe', '0', '-i', str(list_path),
+		             '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', str(o)], timeout=900)
+	if proc.returncode != 0 or not o.is_file():
+		raise CaptureError(f'concat failed: {proc.stderr.decode(errors="replace").strip()[:300]}')
+	probe = probe_video(o)
+	return {'file': str(o), 'segments': len(paths), 'duration_ms': probe['duration_ms'],
+	        'width': probe['width'], 'height': probe['height'], 'backend': 'native'}
+
+
 def annotate_png(png: str | Path, annotations: dict, out: str | Path) -> Path:
 	"""Deterministic screenshot annotation: highlights, redactions, caption bar."""
 	from PIL import Image, ImageDraw, ImageFont
