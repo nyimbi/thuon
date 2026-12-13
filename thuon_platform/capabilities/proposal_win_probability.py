@@ -388,7 +388,12 @@ class ProposalWinProbability:
 		# predicted_win_pct: int clamp 0–100
 		raw_pct = parsed.get('predicted_win_pct') or parsed.get('win_probability') or 0
 		try:
-			win_pct = max(0, min(100, int(round(float(raw_pct)))))
+			pct_val = float(raw_pct)
+			# Models sometimes answer with a 0–1 fraction despite the 0–100
+			# instruction; 0.72 must become 72, not round to 1.
+			if isinstance(raw_pct, float) and 0 < pct_val <= 1:
+				pct_val *= 100
+			win_pct = max(0, min(100, int(round(pct_val))))
 		except (TypeError, ValueError):
 			win_pct = 0
 

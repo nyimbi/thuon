@@ -22,15 +22,14 @@ _PAGE_SIZE = 50
 
 
 def extract_json(text: str) -> dict:
-	"""Best-effort extraction of the first JSON object found in *text*."""
-	start = text.find("{")
-	end = text.rfind("}")
-	if start == -1 or end == -1 or end < start:
-		return {}
-	try:
-		return json.loads(text[start : end + 1])
-	except json.JSONDecodeError:
-		return {}
+	"""Best-effort extraction of the first JSON object found in *text*.
+
+	Delegates to the shared balanced, string-aware extractor — a naive
+	first-{ to last-} slice breaks when prose after the JSON has braces.
+	"""
+	from core.llm_utils import extract_json as _shared_extract
+
+	return _shared_extract(text) or {}
 
 
 class BidCalendarBuilder:

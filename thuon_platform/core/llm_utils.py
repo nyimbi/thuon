@@ -11,11 +11,27 @@ import json
 
 
 def _extract_span(text: str, open_ch: str, close_ch: str) -> str | None:
-	"""Return the first balanced span between open_ch and close_ch, or None."""
+	"""Return the first balanced span between open_ch and close_ch, or None.
+
+	String-aware: brackets inside JSON string literals don't affect depth,
+	so '{"a": "}"}' extracts correctly instead of truncating.
+	"""
 	depth = 0
 	start = None
+	in_str = False
+	escaped = False
 	for i, ch in enumerate(text):
-		if ch == open_ch:
+		if in_str:
+			if escaped:
+				escaped = False
+			elif ch == '\\':
+				escaped = True
+			elif ch == '"':
+				in_str = False
+			continue
+		if ch == '"':
+			in_str = True
+		elif ch == open_ch:
 			if start is None:
 				start = i
 			depth += 1
@@ -23,6 +39,9 @@ def _extract_span(text: str, open_ch: str, close_ch: str) -> str | None:
 			depth -= 1
 			if depth == 0 and start is not None:
 				return text[start:i + 1]
+			if depth < 0:
+				depth = 0
+				start = None
 	return None
 
 

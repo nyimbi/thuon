@@ -1143,11 +1143,28 @@ Return a JSON array of risk objects with: risk, probability, impact, mitigation"
 
 	@staticmethod
 	def _extract_json_span(text: str, open_ch: str, close_ch: str) -> str | None:
-		"""Return the first balanced {…} or […] span in text (handles nested braces)."""
+		"""Return the first balanced {…} or […] span in text.
+
+		String-aware: braces/brackets inside JSON string literals (and
+		escaped quotes) do not affect depth — otherwise '{"a": "}"}'
+		truncates at the in-string brace and silently falls back.
+		"""
 		depth = 0
 		start = None
+		in_str = False
+		escaped = False
 		for i, ch in enumerate(text):
-			if ch == open_ch:
+			if in_str:
+				if escaped:
+					escaped = False
+				elif ch == '\\':
+					escaped = True
+				elif ch == '"':
+					in_str = False
+				continue
+			if ch == '"':
+				in_str = True
+			elif ch == open_ch:
 				if start is None:
 					start = i
 				depth += 1
@@ -1155,6 +1172,9 @@ Return a JSON array of risk objects with: risk, probability, impact, mitigation"
 				depth -= 1
 				if depth == 0 and start is not None:
 					return text[start:i + 1]
+				if depth < 0:
+					depth = 0
+					start = None
 		return None
 
 	def _llm_json(self, prompt: str, fallback: dict) -> dict:
@@ -1162,7 +1182,9 @@ Return a JSON array of risk objects with: risk, probability, impact, mitigation"
 			response = self.ai_engine.generate_text(prompt)
 			span = self._extract_json_span(response, '{', '}')
 			if span:
-				return json.loads(span)
+				parsed = json.loads(span)
+				if isinstance(parsed, dict):
+					return parsed
 		except Exception:
 			pass
 		return dict(fallback)
