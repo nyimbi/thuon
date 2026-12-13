@@ -79,4 +79,5 @@ class IMessageCap:
 		return recent(limit)
 
 	def status(self) -> dict:
-		return {'status': 'success', 'supported': _supported(), 'platform': platform.system()}
+		return {'status': 'success', 'supported': _supported(), 'configured': _supported(),
+				'platform': platform.system()}
