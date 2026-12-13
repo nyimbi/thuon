@@ -45,3 +45,11 @@
 | n8nlogic-enterprise | T3 | comparison | 0.25 | https://n8nlogic.com/blog/n8n-enterprise-vs-community-2026 | 2026-12-13 | 81e0ff24c811 | 113120 | n8nlogic-enterprise.md, md/n8nlogic-enterprise.md, raw/n8nlogic-enterprise.html | workflow-platform-parity |
 | devopspack-windmill | T3 | press | 0.6 | https://devopspack.com/windmill-open-source-workflow-engine-scripts-to-apps/ | 2026-12-13 | 394c467e0a45 | 54762 | devopspack-windmill.md, md/devopspack-windmill.md, raw/devopspack-windmill.html | workflow-platform-parity |
 | temporal-workflows | T2 | vendor | 0.6 | https://docs.temporal.io/workflows | 2026-12-13 | 3e113ad4c6a8 | 58915 | temporal-workflows.md, md/temporal-workflows.md, raw/temporal-workflows.html | workflow-platform-parity |
+
+| pricing-n8n | T2 | vendor | 0.6 | https://n8n.io/pricing/ | 2026-12-13 | dc2662d9d576 | 696320 | pricing-n8n.md, md/pricing-n8n.md, raw/pricing-n8n.html | workflow-platform-parity |
+| pricing-windmill | T2 | vendor | 0.6 | https://www.windmill.dev/pricing | 2026-12-13 | 6032a6e6e558 | 355816 | pricing-windmill.md, md/pricing-windmill.md, raw/pricing-windmill.html | workflow-platform-parity |
+| pricing-pipedream | T2 | vendor | 0.6 | https://pipedream.com/pricing | 2026-12-13 | 750aa3896a95 | 73590 | pricing-pipedream.md, md/pricing-pipedream.md, raw/pricing-pipedream.html | workflow-platform-parity |
+| pricing-zapier | T2 | vendor | 0.6 | https://zapier.com/pricing | 2026-12-13 | 5f030568c96d | 1883422 | pricing-zapier.md, md/pricing-zapier.md, raw/pricing-zapier.html | workflow-platform-parity |
+| pricing-powerautomate | T2 | vendor | 0.6 | https://www.microsoft.com/en-us/power-platform/products/power-automate/pricing | 2026-12-13 | 8044e44f1eb6 | 222083 | pricing-powerautomate.md, md/pricing-powerautomate.md, raw/pricing-powerautomate.html | workflow-platform-parity |
+| gh-activepieces-readme | T2 | oss | 0.6 | https://raw.githubusercontent.com/activepieces/activepieces/main/README.md | 2026-12-13 | b159d84d19ea | 92212 | gh-activepieces-readme.md, md/gh-activepieces-readme.md, raw/gh-activepieces-readme.md | workflow-platform-parity |
+| gh-nodered-readme | T2 | oss | 0.6 | https://raw.githubusercontent.com/node-red/node-red/main/README.md | 2026-12-13 | 1cd81f510ce6 | 5289 | gh-nodered-readme.md, md/gh-nodered-readme.md, raw/gh-nodered-readme.md | workflow-platform-parity |

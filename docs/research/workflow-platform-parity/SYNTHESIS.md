@@ -228,3 +228,40 @@ polling at fixed intervals where a webhook exists.
   Zapier/Make/Power Automate before any pricing claim is made.
 - **Thuon execution-inspector prototype** — measure step IO volume per run
   to size retention/pruning before building replay storage.
+
+## Addendum — second wave: pricing archives, Activepieces/Node-RED primaries (2026-12-13)
+
+Closes three gaps named above ("Pricing archive", "Make primary docs +
+Activepieces/Node-RED/Huginn primaries") for the platforms reachable by
+direct fetch. New claims F-PARITY-Q11-01..05 (pricing) and
+F-PARITY-Q7-01..02 (OSS peers); sources archived in the shared archive and
+registered in sources.yaml, gate `research` green.
+
+**Pricing models differ structurally, not just in level:**
+
+- n8n: tiered by executions/storage/retention/active users; environments
+  and version control are Enterprise rows (F-PARITY-Q11-01).
+- Windmill: per-builder-seat ($20/mo/builder quoted) + compute units; the
+  free Community tier still gets unlimited executions (F-PARITY-Q11-02).
+- Pipedream: usage credits ($0.012/credit after 10,000 included on
+  Startup); production use and SSO/SCIM/HIPAA gate upward
+  (F-PARITY-Q11-03).
+- Zapier: per-successful-action tasks; triggers/polling free, higher tiers
+  cut cost-per-task (F-PARITY-Q11-04). This strengthens F-PARITY-Q4-01's
+  catalogue claim only on pricing mechanics — the app-count claim itself
+  remains single-vendor `reported`.
+- Power Automate: per-user Premium $15.00/user/month paid yearly vs
+  per-bot Process $150/$215 — enterprise identity/bot licensing, a
+  different cost shape from usage-priced peers (F-PARITY-Q11-05).
+
+**OSS peer check (Q7) settled:** Activepieces overlaps n8n's piece
+ecosystem (280+ TypeScript pieces, also MCP-exposed, approval/delay
+pieces) without a distinct execution model (F-PARITY-Q7-01); Node-RED is
+the local-first event-wiring tool with a community node/flow library
+(F-PARITY-Q7-02). Neither changes the build order in F-PARITY-Q10-01.
+
+**Still open:** Make's own pricing/docs pages return 403 to direct fetch
+and its help centre is a JS shell with no extractable text — recorded as
+a negative result in the audit trail rather than archived. Make remains
+evidenced only via the Zapier-authored comparison (F-PARITY-Q4-01,
+weakest claim). Huginn was not fetched this wave.

@@ -709,3 +709,123 @@ sources:
   claims:
   - F-PARITY-Q6-03
   used_in: []
+
+- id: pricing-n8n
+  title: n8n pricing
+  publisher: n8n
+  url: https://n8n.io/pricing/
+  fetched: '2026-12-13'
+  tier: T2
+  kind: vendor
+  publisher_sells: true
+  credibility: 0.6
+  archive: docs/research/sources/pricing-n8n.md
+  raw: docs/research/sources/raw/pricing-n8n.html
+  markdown: docs/research/sources/md/pricing-n8n.md
+  sha256: dc2662d9d5766c57e829bad82deecaa6ac6e5ce44413c87b85106154cbe116b5
+  bytes: 696320
+  claims:
+  - F-PARITY-Q11-01
+  used_in: []
+- id: pricing-windmill
+  title: Windmill pricing
+  publisher: Windmill
+  url: https://www.windmill.dev/pricing
+  fetched: '2026-12-13'
+  tier: T2
+  kind: vendor
+  publisher_sells: true
+  credibility: 0.6
+  archive: docs/research/sources/pricing-windmill.md
+  raw: docs/research/sources/raw/pricing-windmill.html
+  markdown: docs/research/sources/md/pricing-windmill.md
+  sha256: 6032a6e6e5588a3d33bd986133bab42c3727b3fd06a0a1ab3320d8965c9dde49
+  bytes: 355816
+  claims:
+  - F-PARITY-Q11-02
+  used_in: []
+- id: pricing-pipedream
+  title: Pipedream pricing
+  publisher: Pipedream
+  url: https://pipedream.com/pricing
+  fetched: '2026-12-13'
+  tier: T2
+  kind: vendor
+  publisher_sells: true
+  credibility: 0.6
+  archive: docs/research/sources/pricing-pipedream.md
+  raw: docs/research/sources/raw/pricing-pipedream.html
+  markdown: docs/research/sources/md/pricing-pipedream.md
+  sha256: 750aa3896a95b46f1df9367dea2388eb0924e6b3d47efe0c5968c5bddccf331e
+  bytes: 73590
+  claims:
+  - F-PARITY-Q11-03
+  used_in: []
+- id: pricing-zapier
+  title: Zapier pricing
+  publisher: Zapier
+  url: https://zapier.com/pricing
+  fetched: '2026-12-13'
+  tier: T2
+  kind: vendor
+  publisher_sells: true
+  credibility: 0.6
+  archive: docs/research/sources/pricing-zapier.md
+  raw: docs/research/sources/raw/pricing-zapier.html
+  markdown: docs/research/sources/md/pricing-zapier.md
+  sha256: 5f030568c96de8d0115a4c71591758819a6e0a566ffef5dfccf9c1f2ddc5f2b1
+  bytes: 1883422
+  claims:
+  - F-PARITY-Q11-04
+  used_in: []
+- id: pricing-powerautomate
+  title: Power Automate pricing
+  publisher: Microsoft
+  url: https://www.microsoft.com/en-us/power-platform/products/power-automate/pricing
+  fetched: '2026-12-13'
+  tier: T2
+  kind: vendor
+  publisher_sells: true
+  credibility: 0.6
+  archive: docs/research/sources/pricing-powerautomate.md
+  raw: docs/research/sources/raw/pricing-powerautomate.html
+  markdown: docs/research/sources/md/pricing-powerautomate.md
+  sha256: 8044e44f1eb62e47a54d26d951304f5091b3ddd7f3d163ea49e1c9925d980a3d
+  bytes: 222083
+  claims:
+  - F-PARITY-Q11-05
+  used_in: []
+- id: gh-activepieces-readme
+  title: Activepieces README
+  publisher: Activepieces
+  url: https://raw.githubusercontent.com/activepieces/activepieces/main/README.md
+  fetched: '2026-12-13'
+  tier: T2
+  kind: oss
+  publisher_sells: false
+  credibility: 0.6
+  archive: docs/research/sources/gh-activepieces-readme.md
+  raw: docs/research/sources/raw/gh-activepieces-readme.md
+  markdown: docs/research/sources/md/gh-activepieces-readme.md
+  sha256: b159d84d19ea2505143a1d369416b8f5ef63540e9530bd2f20f8bd0e3e0c70bf
+  bytes: 92212
+  claims:
+  - F-PARITY-Q7-01
+  used_in: []
+- id: gh-nodered-readme
+  title: Node-RED README
+  publisher: Node-RED
+  url: https://raw.githubusercontent.com/node-red/node-red/main/README.md
+  fetched: '2026-12-13'
+  tier: T2
+  kind: oss
+  publisher_sells: false
+  credibility: 0.6
+  archive: docs/research/sources/gh-nodered-readme.md
+  raw: docs/research/sources/raw/gh-nodered-readme.md
+  markdown: docs/research/sources/md/gh-nodered-readme.md
+  sha256: 1cd81f510ce63f317c2c72b52971b98e4f749a6d11e0ce67453d139e380f32bc
+  bytes: 5289
+  claims:
+  - F-PARITY-Q7-02
+  used_in: []

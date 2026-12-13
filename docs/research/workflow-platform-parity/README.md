@@ -318,3 +318,35 @@ passage sufficiency; Zapier/Make claim capped at `reported`; Thuon-side
 gaps re-measured against the current code instead of copied from the
 legacy topic. Re-review trigger: completion of spec P0-1/P0-2, or any new
 claim that ranks platforms by catalogue size or price.
+
+## Addendum — second wave (2026-12-13)
+
+Additional archived sources (7): `pricing-n8n`, `pricing-windmill`,
+`pricing-pipedream`, `pricing-zapier`, `pricing-powerautomate`,
+`gh-activepieces-readme`, `gh-nodered-readme` — each raw + markdown +
+located extract + registry entry (claims list) + INDEX row, under
+`docs/research/sources/`. New findings: F-PARITY-Q11-01..05 (pricing
+mechanics per platform, all `reported`), F-PARITY-Q7-01 (Activepieces
+overlaps n8n's model), F-PARITY-Q7-02 (Node-RED local event wiring).
+Topic total: 20 -> 27 archived sources. Q7 of the sub-question table is
+now evidenced rather than scoped out; pricing quantities in the depth
+review ("explicitly unknown") are superseded by F-PARITY-Q11-* as dated
+2026-12-13 vendor-page values.
+
+Negative results this wave: `pricing-make` and `make-help-scenarios`
+fetch attempts failed — make.com returns HTTP 403 to direct fetch and
+help.make.com serves a JS application shell (no extractable text).
+Recorded here instead of archived; Make remains covered only by
+`zapier-vs-make` (F-PARITY-Q4-01 stays the weakest claim; re-review
+trigger unchanged). Huginn primary not attempted this wave.
+
+Extract-quality notes: Power Automate's stored markdown is pandoc markup
+around SKU cards; its extract quotes verbatim contiguous SKU spans
+(prices/units) and the gate's verbatim-passage check passes. An earlier
+cleaned paraphrase extract failed that check and was replaced — the
+cleaned figures survive only in the Claim line, bounded by the verbatim
+spans. Activepieces/Node-RED extracts quote README bullets/sections
+directly from the stored markdown.
+
+Gate evidence: `pfct_check.py --root . research` — 1061 passed, 0 failed
+(1 advisory: legacy topics outside research-scope.yaml, pre-existing).

@@ -640,3 +640,45 @@ claims:
   - n8nlogic-enterprise
   strength: inferred
   status: supported
+- id: F-PARITY-Q11-01
+  statement: 'n8n cloud pricing is tiered Starter/Pro/Enterprise by executions (2.5k/25k/50k shown in its executions table), storage, retention (7 days/30 days/unlimited), and active-user limits; environments and version control are Enterprise-only rows.'
+  sources:
+  - pricing-n8n
+  strength: reported
+  status: supported
+- id: F-PARITY-Q11-02
+  statement: 'Windmill pricing charges per builder seat ($20/mo/builder quoted; non-builders half price) plus compute units/workers, with a free Community tier carrying unlimited executions but capped users/workspaces/storage.'
+  sources:
+  - pricing-windmill
+  strength: reported
+  status: supported
+- id: F-PARITY-Q11-03
+  statement: 'Pipedream pricing is credit-based: actions/MCP/proxy usage consume credits (1 per 30s compute; Startup includes 10,000/month then $0.012/credit quoted), with Free/Startup/Business tiers gating production use, SSO/SCIM/HIPAA to Business.'
+  sources:
+  - pricing-pipedream
+  strength: reported
+  status: supported
+- id: F-PARITY-Q11-04
+  statement: 'Zapier pricing is task-based: one task per successful action (triggers and polling checks free), higher tiers lower cost-per-task and annual billing discounts further; MCP tool calls draw from the same task pool.'
+  sources:
+  - pricing-zapier
+  strength: reported
+  status: supported
+- id: F-PARITY-Q11-05
+  statement: 'Microsoft lists Power Automate Premium at $15.00 per user/month paid yearly (cloud flows, attended desktop flows, process mining for individual users), Process at $150.00 per bot/month, and Hosted Process at $215.00 per bot/month for unattended automation.'
+  sources:
+  - pricing-powerautomate
+  strength: reported
+  status: supported
+- id: F-PARITY-Q7-01
+  statement: 'Activepieces (open source) offers 280+ TypeScript pieces also exposed as an MCP toolkit, 60% community-contributed per its README, with human-in-the-loop delay/approval pieces — overlapping n8n''s node ecosystem rather than adding a distinct execution model.'
+  sources:
+  - gh-activepieces-readme
+  strength: reported
+  status: supported
+- id: F-PARITY-Q7-02
+  statement: 'Node-RED is a low-code programming tool for event-driven applications, npm-installed and run locally (localhost:1880 quick start), with a community library of custom nodes, shared flows and collections.'
+  sources:
+  - gh-nodered-readme
+  strength: reported
+  status: supported
