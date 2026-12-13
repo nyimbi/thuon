@@ -252,3 +252,35 @@ class TestParallelExecute:
 		out = AppDemo().execute(scenes_json=_json.dumps(scenes), duration_s=1)
 		assert out['status'] == 'success' and out['partial'] is False
 		assert out['scene_count'] == 3 and out['narrated_scenes'] == 3
+
+
+class TestRenderFailExclusion:
+	def test_render_failed_scene_excluded_from_demo(self, tmp_path, monkeypatch):
+		import json as _json
+
+		from tests.ci.test_app_demo import TestExecuteFleshedOut
+
+		helper = TestExecuteFleshedOut()
+		fake = helper._fakes(monkeypatch, tmp_path)
+		orig_record = fake.record
+
+		def record2(url, duration_s=7, actions=''):
+			out = orig_record(url, duration_s=duration_s, actions=actions)
+			if 'broken' in str(url):
+				out = {**out, 'render': {'ok': False, 'reason': 'http 404'}}
+			return out
+
+		fake.record = record2
+		from capabilities.app_demo import AppDemo
+
+		scenes = [
+			{'url': 'http://x/broken', 'title': 'Broken', 'caption': 'b', 'voiceover': 'voice'},
+			{'url': 'http://x/good', 'title': 'Good', 'caption': 'g', 'voiceover': 'voice'},
+		]
+		out = AppDemo().execute(scenes_json=_json.dumps(scenes), duration_s=2)
+		assert out['status'] == 'success' and out['partial'] is True
+		assert out['failed_scenes'] == ['Broken']
+		bad = [s for s in out['scenes'] if s.get('title') == 'Broken'][0]
+		assert 'render failed: http 404' in bad['record_error']
+		# final concat only received the good scene: narrated list has one entry
+		assert out['narrated_scenes'] == 1

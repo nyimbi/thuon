@@ -424,6 +424,12 @@ class AppDemo:
 			_title = str(_scene.get('title') or _scene.get('url') or f'scene {_i}')
 			if _rec.get('status') != 'success':
 				return (_i, {**_scene, 'record_error': _rec.get('error'), 'notes': _rec.get('notes') or []}, None, _title, '')
+			_render = _rec.get('render')
+			if isinstance(_render, dict) and not _render.get('ok', True):
+				# A successfully-recorded but blank/error page invalidates the
+				# demo's credibility — exclude it like a recording failure.
+				return (_i, {**_scene, 'record_error': f"render failed: {_render.get('reason')}",
+				             'notes': _rec.get('notes') or [], 'render': _render}, None, _title, '')
 			_edited = _cap.edit(_rec['file'], captions=_scene.get('caption') or _scene['title'])
 			_video = _edited.get('file') if _edited.get('status') == 'success' else _rec['file']
 			_tts = _synthesize(str(_scene.get('voiceover') or ''), voice=str(voice or ''), engine=str(tts_engine or ''))

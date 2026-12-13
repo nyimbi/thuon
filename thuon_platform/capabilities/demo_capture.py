@@ -153,11 +153,49 @@ def _goto_lenient(page, url: str) -> None:
 	load event fires late still gets its clicks/fills once the DOM is
 	usable. Non-timeout navigation errors propagate."""
 	try:
-		page.goto(url, wait_until='load', timeout=30000)
+		return page.goto(url, wait_until='load', timeout=30000)
 	except Exception as exc:
 		if type(exc).__name__ == 'TimeoutError' or 'timeout' in str(exc).lower():
-			return
+			return None
 		raise
+
+
+_ERROR_MARKERS = ('this site can’t be reached', "this site can't be reached",
+                  'err_connection', 'err_name_not_resolved', 'aw, snap')
+
+
+def _classify_render(sample: dict, status: int | None) -> dict:
+	"""Decide whether a captured page actually rendered. Conservative by
+	design: only clear failures (HTTP >= 400, browser error pages, blank
+	non-media pages) fail — minimal-but-real pages pass."""
+	text = str((sample or {}).get('text') or '')
+	low = text.lower()
+	title_low = str((sample or {}).get('title') or '').lower()
+	if status is not None and status >= 400:
+		return {'ok': False, 'reason': f'http {status}'}
+	if any(m in low or m in title_low for m in _ERROR_MARKERS):
+		return {'ok': False, 'reason': 'browser error page'}
+	if not text.strip() and not (sample or {}).get('media'):
+		return {'ok': False, 'reason': 'blank page (no text or media rendered)'}
+	return {'ok': True, 'reason': ''}
+
+
+def _render_health(page, status: int | None = None) -> dict:
+	try:
+		sample = page.evaluate("""() => ({
+			title: document.title || '',
+			text: (document.body ? (document.body.innerText || '') : '').slice(0, 4000),
+			media: document.querySelectorAll('img,canvas,svg,video').length,
+			readyState: document.readyState})""")
+	except Exception as exc:
+		return {'ok': False, 'reason': f'render probe failed: {exc}', 'status': status}
+	if not isinstance(sample, dict):
+		sample = {}
+	health = _classify_render(sample, status)
+	health['status'] = status
+	health['title'] = sample.get('title', '')
+	health['ready_state'] = sample.get('readyState', '')
+	return health
 
 
 def _validate_url(url: str) -> str:
@@ -258,9 +296,11 @@ class DemoCapture:
 			video = self._playwright_video(url, out_dir, duration_s, actions=parsed_actions)
 			if video is None:
 				return {'status': 'error', 'error': 'Playwright recording failed (is chromium installed?)'}
-			manifest = {'target': url, 'backend': 'playwright', 'files': [video.name]}
+			manifest = {'target': url, 'backend': 'playwright', 'files': [video.name],
+			            'render': getattr(self, '_last_render', None)}
 			(out_dir / 'manifest.json').write_text(json.dumps(manifest, indent=2), encoding='utf-8')
-			return {'status': 'success', 'dir': str(out_dir), 'file': str(video), 'manifest': manifest}
+			return {'status': 'success', 'dir': str(out_dir), 'file': str(video), 'manifest': manifest,
+			        'render': manifest['render']}
 		# Native desktop/window recording via ffmpeg avfoundation (macOS).
 		return self._record_desktop(str(target), out_dir, duration_s, output_name)
 
@@ -616,8 +656,11 @@ class DemoCapture:
 			try:
 				page = browser.new_page(viewport={'width': width, 'height': height})
 				for label, url in shots:
-					_goto_lenient(page, url)
+					_resp = _goto_lenient(page, url)
 					page.wait_for_timeout(400)
+					_health = _render_health(page, _resp.status if _resp is not None else None)
+					if not _health.get('ok'):
+						raise RuntimeError(f'render failed for {url}: {_health.get("reason")}')
 					if actions:
 						_run_actions(page, actions)
 					if masks:
@@ -652,7 +695,7 @@ class DemoCapture:
 					ctx = browser.new_context(record_video_dir=str(out_dir), record_video_size={'width': 1280, 'height': 800})
 					page = ctx.new_page()
 					_vid_t0 = time.time()
-					_goto_lenient(page, url)
+					_resp = _goto_lenient(page, url)
 					page.wait_for_timeout(400)
 					started = time.time()
 					if actions:
@@ -660,6 +703,7 @@ class DemoCapture:
 					remaining_ms = int(max(0, (max(1, min(float(duration_s), 30)) - (time.time() - started))) * 1000)
 					if remaining_ms > 100:
 						page.wait_for_timeout(remaining_ms)
+					self._last_render = _render_health(page, _resp.status if _resp is not None else None)
 					ctx.close()
 				finally:
 					browser.close()

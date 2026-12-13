@@ -74,101 +74,124 @@ class TestConnectorsCatalog:
 
 
 class TestActionsAndFlow:
-    def test_parse_actions_validates(self):
-        from capabilities.demo_capture import _parse_actions
+	def test_parse_actions_validates(self):
+		from capabilities.demo_capture import _parse_actions
 
-        assert _parse_actions('[{"type":"click","selector":"#a"}]')[0]['selector'] == '#a'
-        with pytest.raises(ValueError):
-            _parse_actions('[{"type":"explode"}]')
-        with pytest.raises(ValueError):
-            _parse_actions('not json')
-        with pytest.raises(ValueError):
-            _parse_actions('[{"type":"click"}]')  # missing selector
+		assert _parse_actions('[{"type":"click","selector":"#a"}]')[0]['selector'] == '#a'
+		with pytest.raises(ValueError):
+			_parse_actions('[{"type":"explode"}]')
+		with pytest.raises(ValueError):
+			_parse_actions('not json')
+		with pytest.raises(ValueError):
+			_parse_actions('[{"type":"click"}]')  # missing selector
 
-    def test_flow_bad_start_command_errors_and_cleans_up(self, monkeypatch):
-        out = DemoCapture().flow(
-            goal='demo', url='http://127.0.0.1:8799/',
-            start_command='python3 -c "import sys; sys.exit(3)"',
-            ready_timeout_s=5)
-        assert out['status'] == 'error'
-        assert 'exited early' in out['error']
+	def test_flow_bad_start_command_errors_and_cleans_up(self, monkeypatch):
+		out = DemoCapture().flow(
+			goal='demo', url='http://127.0.0.1:8799/',
+			start_command='python3 -c "import sys; sys.exit(3)"',
+			ready_timeout_s=5)
+		assert out['status'] == 'error'
+		assert 'exited early' in out['error']
 
-    def test_flow_invalid_actions_rejected_before_start(self):
-        with pytest.raises(ValueError):
-            DemoCapture().flow(goal='demo', url='http://127.0.0.1:8799/', actions='[{"type":"nope"}]')
+	def test_flow_invalid_actions_rejected_before_start(self):
+		with pytest.raises(ValueError):
+			DemoCapture().flow(goal='demo', url='http://127.0.0.1:8799/', actions='[{"type":"nope"}]')
 
 
 class TestCaptionRendering:
-    def test_caption_png_wraps_and_fits(self, tmp_path):
-        from core.demo_capture_engine import _caption_png
+	def test_caption_png_wraps_and_fits(self, tmp_path):
+		from core.demo_capture_engine import _caption_png
 
-        out = _caption_png('One chat surface over every capability', 1280, tmp_path / 'c.png')
-        from PIL import Image
+		out = _caption_png('One chat surface over every capability', 1280, tmp_path / 'c.png')
+		from PIL import Image
 
-        w, h = Image.open(out).size
-        assert w <= 1280 and h <= 120  # one or two lines, not one word per line
+		w, h = Image.open(out).size
+		assert w <= 1280 and h <= 120  # one or two lines, not one word per line
 
 
 class TestCursorJournal:
-    def test_run_actions_records_events_with_positions(self):
-        from capabilities.demo_capture import _run_actions
+	def test_run_actions_records_events_with_positions(self):
+		from capabilities.demo_capture import _run_actions
 
-        class FakeBox:
-            def bounding_box(self, timeout=None):
-                return {'x': 100, 'y': 50, 'width': 80, 'height': 30}
+		class FakeBox:
+			def bounding_box(self, timeout=None):
+				return {'x': 100, 'y': 50, 'width': 80, 'height': 30}
 
-        class FakeLocator:
-            first = FakeBox()
+		class FakeLocator:
+			first = FakeBox()
 
-            def bounding_box(self, timeout=None):
-                return {'x': 100, 'y': 50, 'width': 80, 'height': 30}
+			def bounding_box(self, timeout=None):
+				return {'x': 100, 'y': 50, 'width': 80, 'height': 30}
 
-        class FakePage:
-            def __init__(self):
-                self.clicked = []
+		class FakePage:
+			def __init__(self):
+				self.clicked = []
 
-            def locator(self, sel):
-                return FakeLocator()
+			def locator(self, sel):
+				return FakeLocator()
 
-            def click(self, sel, timeout=None):
-                self.clicked.append(sel)
+			def click(self, sel, timeout=None):
+				self.clicked.append(sel)
 
-            def wait_for_timeout(self, ms):
-                pass
+			def wait_for_timeout(self, ms):
+				pass
 
-        page = FakePage()
-        notes = _run_actions(page, [{'type': 'click', 'selector': '#go'}])
-        assert notes == []
-        assert page.clicked == ['#go']
-        events = _run_actions.last_events
-        moves = [e for e in events if e['type'] == 'move']
-        clicks = [e for e in events if e['type'] == 'click']
-        assert moves and moves[-1]['position'] == {'x': 140.0, 'y': 65.0}
-        assert clicks and clicks[0]['position'] == {'x': 140.0, 'y': 65.0}
+		page = FakePage()
+		notes = _run_actions(page, [{'type': 'click', 'selector': '#go'}])
+		assert notes == []
+		assert page.clicked == ['#go']
+		events = _run_actions.last_events
+		moves = [e for e in events if e['type'] == 'move']
+		clicks = [e for e in events if e['type'] == 'click']
+		assert moves and moves[-1]['position'] == {'x': 140.0, 'y': 65.0}
+		assert clicks and clicks[0]['position'] == {'x': 140.0, 'y': 65.0}
 
-    def test_engine_renders_cursor_events(self, tmp_path):
-        import shutil
-        import subprocess
+	def test_engine_renders_cursor_events(self, tmp_path):
+		import shutil
+		import subprocess
 
-        if not shutil.which('ffmpeg'):
-            pytest.skip('ffmpeg not available')
-        from core.demo_capture_engine import render_screenplay
+		if not shutil.which('ffmpeg'):
+			pytest.skip('ffmpeg not available')
+		from core.demo_capture_engine import render_screenplay
 
-        src = tmp_path / 'src.webm'
-        subprocess.run(['ffmpeg', '-y', '-v', 'error', '-f', 'lavfi', '-i',
-                        'testsrc=duration=2:size=640x360:rate=30', '-c:v', 'libvpx-vp9', str(src)],
-                       check=True, timeout=120)
-        sp = {
-            'version': 1,
-            'recording': {'path': str(src), 'events': [
-                {'type': 'move', 'source_ms': 400, 'position': {'x': 200, 'y': 150}},
-                {'type': 'click', 'source_ms': 900, 'position': {'x': 200, 'y': 150}},
-            ]},
-            'edit': {'clips': [{'start_ms': 0, 'end_ms': 2000, 'speed': 1.0}],
-                     'cover': {'at_ms': 0},
-                     'captions': [{'start_ms': 100, 'end_ms': 1500, 'text': 'cursor test'}]},
-            'render': {'width': 640, 'fps': 30, 'format': 'webm'},
-        }
-        out = render_screenplay(sp, tmp_path / 'out')
-        assert out['backend'] == 'native'
-        assert os.path.getsize(out['file']) > 1000
+		src = tmp_path / 'src.webm'
+		subprocess.run(['ffmpeg', '-y', '-v', 'error', '-f', 'lavfi', '-i',
+						'testsrc=duration=2:size=640x360:rate=30', '-c:v', 'libvpx-vp9', str(src)],
+					   check=True, timeout=120)
+		sp = {
+			'version': 1,
+			'recording': {'path': str(src), 'events': [
+				{'type': 'move', 'source_ms': 400, 'position': {'x': 200, 'y': 150}},
+				{'type': 'click', 'source_ms': 900, 'position': {'x': 200, 'y': 150}},
+			]},
+			'edit': {'clips': [{'start_ms': 0, 'end_ms': 2000, 'speed': 1.0}],
+					 'cover': {'at_ms': 0},
+					 'captions': [{'start_ms': 100, 'end_ms': 1500, 'text': 'cursor test'}]},
+			'render': {'width': 640, 'fps': 30, 'format': 'webm'},
+		}
+		out = render_screenplay(sp, tmp_path / 'out')
+		assert out['backend'] == 'native'
+		assert os.path.getsize(out['file']) > 1000
+
+
+class TestRenderHealth:
+	def test_classify_http_error_blank_and_ok(self):
+		from capabilities.demo_capture import _classify_render
+
+		assert _classify_render({'text': 'missing', 'title': '404', 'media': 0}, 404)['ok'] is False
+		assert _classify_render({'text': 'missing', 'title': '404', 'media': 0}, 404)['reason'] == 'http 404'
+		assert _classify_render({'text': '', 'title': '', 'media': 0}, 200)['ok'] is False
+		assert _classify_render({'text': '', 'title': 'x', 'media': 3}, 200)['ok'] is True
+		assert _classify_render({'text': 'This site can’t be reached', 'title': '', 'media': 0}, None)['ok'] is False
+		assert _classify_render({'text': 'Hello dashboard', 'title': 'Home', 'media': 0}, 200)['ok'] is True
+		assert _classify_render({'text': 'Redirected', 'title': 'x', 'media': 0}, 301)['ok'] is True
+
+	def test_render_health_probe(self):
+		from capabilities.demo_capture import _render_health
+
+		class _Page:
+			def evaluate(self, _js):
+				return {'title': 'T', 'text': 'body text', 'media': 1, 'readyState': 'complete'}
+
+		health = _render_health(_Page(), 200)
+		assert health['ok'] is True and health['title'] == 'T' and health['status'] == 200
