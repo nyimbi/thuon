@@ -1,8 +1,8 @@
 # Thuon Platform — Capability Catalog
 
-152 capabilities across 9 business categories (plus the skills meta-tools). This
+153 capabilities across 9 business categories (plus the skills meta-tools). This
 catalog gives every capability a full entry: the 36 core business capabilities
-are documented inline by category, and the remaining 116 appear under
+are documented inline by category, and the remaining 117 appear under
 [Additional capabilities](#additional-capabilities) at the end.
 `CAPABILITY_REGISTRY` in `thuon_platform/interfaces/web_app.py` is the source of
 truth for both the web UI and the pipeline runner.
@@ -2276,6 +2276,24 @@ curl -X POST http://localhost:5000/api/excel_reader \
 
 
 ---
+
+### `extract_to_table`
+
+General text -> structured rows -> spreadsheet extraction: M-Pesa SMS parser, key/value and CSV/TSV parsers, LLM extraction when an engine is available; writes CSV/XLSX under data/exports/. Compose after imessage.query or clip/import ingestion.
+
+**Dependencies:** none
+
+**Parameters (extract):**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `text` | str | yes | `` | Free text, M-Pesa messages (one per line), key/value blocks, or CSV/TSV |
+| `kind` | str | no | `generic` | generic / mpesa / receipt |
+| `schema` | str | no | `` | Optional comma-separated output columns for LLM extraction |
+| `output` | str | no | `xlsx` | xlsx / csv / both / none (rows only) |
+| `filename` | str | no | `extract` | Spreadsheet basename (timestamp appended) |
+
+**Output schema:** structured dict result (see capability method); connector caps expose further methods in the Workflow Builder method picker.
 
 ### `file_writer`
 

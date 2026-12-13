@@ -1541,6 +1541,21 @@ CAPABILITY_REGISTRY: dict[str, dict[str, Any]] = {
 		'module': 'capabilities.finance_intelligence',
 		'class': 'FinanceIntelligenceCap',
 	},
+
+	'extract_to_table': {
+		'description': 'General text -> structured rows -> spreadsheet extraction: M-Pesa SMS parser, key/value and CSV/TSV parsers, LLM extraction when an engine is available; writes CSV/XLSX under data/exports/. Compose after imessage.query or clip/import ingestion.',
+		'method': 'extract',
+		'params': [
+			{'name': 'text', 'type': 'str', 'required': True, 'default': '', 'description': 'Free text, M-Pesa messages (one per line), key/value blocks, or CSV/TSV'},
+			{'name': 'kind', 'type': 'str', 'required': False, 'default': 'generic', 'description': 'generic | mpesa | receipt'},
+			{'name': 'schema', 'type': 'str', 'required': False, 'default': '', 'description': 'Optional comma-separated output columns for LLM extraction'},
+			{'name': 'output', 'type': 'str', 'required': False, 'default': 'xlsx', 'description': 'xlsx | csv | both | none (rows only)'},
+			{'name': 'filename', 'type': 'str', 'required': False, 'default': 'extract', 'description': 'Spreadsheet basename (timestamp appended)'},
+		],
+		'deps': [],
+		'module': 'capabilities.extract_to_table',
+		'class': 'ExtractToTableCap',
+	},
 	'google_workspace': {
 		'description': 'Two-way Google Workspace connector: Gmail list/get/send/modify/trash and Google Calendar list/create/update/delete via env OAuth (THUON_GOOGLE_CLIENT_ID/SECRET/REFRESH_TOKEN). Quota-aware (429 + Retry-After surfaced).',
 		'method': 'gmail_list',
@@ -2173,6 +2188,7 @@ _CATEGORY_MAP = {
 	'voice':               'data',
 	'system_optimize':     'data',
 	'wearable_events':     'data',
+	'extract_to_table':   'analytics',
 	'finance_intelligence': 'analytics',
 	'whatsapp':            'data',
 	'google_chat':         'data',
@@ -2303,7 +2319,7 @@ def create_app() -> Flask:
 		)
 		if supplied and hmac.compare_digest(supplied, _auth_token):
 			return None
-		if _clip_token and request.path == '/api/clip' and supplied and hmac.compare_digest(supplied, _clip_token):
+		if _clip_token and request.path in ('/api/clip', '/api/import') and supplied and hmac.compare_digest(supplied, _clip_token):
 			return None
 		if _wearable_token and request.method == 'POST' and request.path == '/api/wearables/events' and supplied and hmac.compare_digest(supplied, _wearable_token):
 			return None
@@ -4736,7 +4752,7 @@ def create_app() -> Flask:
 	# as selectable node operations (connectors act through methods:
 	# reads feed steps, writes consume them). Params are derived from the
 	# live signatures so the builder form can never drift from the code.
-	_BUILDER_METHOD_CAPS = {'google_workspace', 'microsoft_graph', 'slack_api', 'zoom_meetings', 'singer_tap', 'webhook_trigger', 'http_request', 'code_node', 'loop_items', 'merge_items', 'wait_node', 'human_approval', 'sub_workflow', 'poll_source', 'transform', 'data_table', 'ai_agent', 'browser_automation', 'chat_trigger', 'form_trigger', 'desktop_automation', 'situation_picture', 'action_extract', 'decision_log', 'news_radar', 'subscription_radar', 'vault_export', 'usage_stats', 'hybrid_search', 'agent_terminal', 'telegram_notify', 'travel_brief', 'whatsapp', 'google_chat', 'imessage', 'discord_bot', 'voice', 'system_optimize', 'wearable_events', 'finance_intelligence'}
+	_BUILDER_METHOD_CAPS = {'google_workspace', 'microsoft_graph', 'slack_api', 'zoom_meetings', 'singer_tap', 'webhook_trigger', 'http_request', 'code_node', 'loop_items', 'merge_items', 'wait_node', 'human_approval', 'sub_workflow', 'poll_source', 'transform', 'data_table', 'ai_agent', 'browser_automation', 'chat_trigger', 'form_trigger', 'desktop_automation', 'situation_picture', 'action_extract', 'decision_log', 'news_radar', 'subscription_radar', 'vault_export', 'usage_stats', 'hybrid_search', 'agent_terminal', 'telegram_notify', 'travel_brief', 'whatsapp', 'google_chat', 'imessage', 'discord_bot', 'voice', 'system_optimize', 'wearable_events', 'finance_intelligence', 'extract_to_table'}
 
 	def _capability_methods(cap: str) -> dict:
 		import importlib as _il
@@ -5342,6 +5358,72 @@ def create_app() -> Flask:
 
 		return jsonify(_im_convs(limit=int(request.args.get('limit') or 20),
 			offset=int(request.args.get('offset') or 0)))
+
+	@app.route('/api/import', methods=['POST'])
+	def document_import():
+		"""General document import into the local store + KB. JSON forms:
+		{title, url, text} (same as /api/clip) or {filename, content_base64}
+		for a file (txt/csv/md/pdf/docx; <=10MB decoded). The file is kept
+		under data/imports/, its extracted text ingested via CompanyProfile
+		(searchable via hybrid_search / company context afterwards).
+		Accepts the scoped clip token or the full API token."""
+		import base64 as _b64
+
+		body = request.get_json(force=True, silent=True)
+		if not isinstance(body, dict):
+			return jsonify({'error': 'JSON object body required'}), 400
+		for field in ('text', 'url', 'title', 'filename', 'content_base64'):
+			if field in body and body[field] is not None and not isinstance(body[field], str):
+				return jsonify({'error': f'{field} must be a string'}), 400
+		from core.bundle import writable_data_dir as _wdd
+		from core.company_profile import get_company_profile
+
+		imports_dir = _wdd() / 'imports'
+		imports_dir.mkdir(parents=True, exist_ok=True)
+		stamp = time.strftime('%Y%m%d-%H%M%S')
+		filename = str(body.get('filename') or '').strip()
+		if body.get('content_base64'):
+			try:
+				raw = _b64.b64decode(str(body['content_base64']), validate=True)
+			except Exception:
+				return jsonify({'error': 'content_base64 is not valid base64'}), 400
+			if len(raw) > 10_000_000:
+				return jsonify({'error': 'file too large (max 10MB)'}), 413
+			import re as _re_imp
+
+			safe_name = _re_imp.sub(r'[^A-Za-z0-9_.-]+', '-', filename).strip('-') or 'import.bin'
+			stored = imports_dir / f'{stamp}-{safe_name}'
+			stored.write_bytes(raw)
+			suffix = stored.suffix.lower()
+			try:
+				if suffix == '.pdf':
+					from core.knowledge_ingestion import _extract_pdf
+
+					text = _extract_pdf(str(stored))
+				elif suffix in ('.docx', '.doc'):
+					from core.knowledge_ingestion import _extract_docx
+
+					text = _extract_docx(str(stored))
+				else:
+					text = raw.decode('utf-8', errors='replace')
+			except Exception as exc:
+				return jsonify({'error': f'could not extract text from file: {exc}'}), 422
+			title = str(body.get('title') or stored.name).strip()[:200]
+		else:
+			text = str(body.get('text') or '').strip()
+			if not text:
+				return jsonify({'error': 'text or content_base64 is required'}), 400
+			url = str(body.get('url') or '').strip()
+			if url and not url.startswith(('http://', 'https://')):
+				return jsonify({'error': 'url must be http(s)'}), 400
+			title = str(body.get('title') or 'Import').strip()[:200] or 'Import'
+			stored = imports_dir / f"{stamp}-{(title[:40] or 'import')}.md"
+			stored.write_text(text[:200000], encoding='utf-8')
+		truncated = len(text) > 200_000
+		result = get_company_profile().ingest_clip(title, str(body.get('url') or ''), text[:200000])
+		return jsonify({'status': 'success', 'import_file': stored.name,
+			'clip_file': result.get('clip_file'), 'chunks_added': result.get('chunks_added', 0),
+			'chars': len(text), 'truncated': truncated})
 
 	@app.route('/approvals')
 	def approvals_page():

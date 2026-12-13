@@ -52,4 +52,31 @@ document.getElementById('clipBtn').addEventListener('click', async () => {
   }
 });
 
+document.getElementById('fileInput').addEventListener('change', async (event) => {
+  const file = event.target.files && event.target.files[0];
+  if (!file) return;
+  const baseUrl = (baseUrlEl.value || 'http://127.0.0.1:5111').replace(/\/+$/, '');
+  const token = tokenEl.value || '';
+  setStatus('Importing ' + file.name + '…');
+  try {
+    const buf = new Uint8Array(await file.arrayBuffer());
+    let binary = '';
+    for (let i = 0; i < buf.length; i += 0x8000) {
+      binary += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+    }
+    const headers = { 'Content-Type': 'application/json' };
+    if (token) headers['X-API-Token'] = token;
+    const resp = await fetch(baseUrl + '/api/import', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ filename: file.name, content_base64: btoa(binary) }),
+    });
+    const body = await resp.json().catch(() => ({}));
+    if (!resp.ok) throw new Error(body.error || ('HTTP ' + resp.status));
+    setStatus('Imported ✓ chunks added: ' + (body.chunks_added ?? '?'));
+  } catch (e) {
+    setStatus('Import failed: ' + e.message);
+  }
+});
+
 loadSettings();

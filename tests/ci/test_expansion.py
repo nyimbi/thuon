@@ -343,6 +343,79 @@ class TestIMessageQuery:
 		assert resp.get_json()['conversations'][0]['handle'] == '+254700000001'
 
 
+class TestExtractToTable:
+	MPESA_MSGS = [
+		{'text': 'QK12ABC34D Confirmed. You have received KSh1,500.00 from JOHN DOE 254712345678. New M-PESA balance is KSh23,400.00.', 'date': '2026-12-01T10:00:00+00:00', 'handle': 'MPESA'},
+		{'text': 'QK34XYZ56E Confirmed. KSh2,000.00 sent to JANE DOE 254798765432 on 12/12/26 at 3:45 PM. New M-PESA balance is KSh21,400.00.', 'date': '2026-12-12T15:45:00+00:00', 'handle': 'MPESA'},
+		{'text': 'You have withdrawn KSh3,000.00 from Safaricom Shop Nairobi. Agent code 123456.', 'date': '2026-12-05T09:00:00+00:00', 'handle': 'MPESA'},
+		{'text': 'Good morning, your appointment is confirmed', 'date': '2026-12-02T09:00:00+00:00', 'handle': 'Clinic'},
+	]
+
+	def test_mpesa_parse_and_spreadsheet(self, tmp_path, monkeypatch):
+		monkeypatch.setenv('THUON_DATA_DIR', str(tmp_path))
+		from capabilities.extract_to_table import ExtractToTableCap
+
+		out = ExtractToTableCap().from_messages(messages=json.dumps({'messages': self.MPESA_MSGS}),
+											   kind='mpesa', output='both', filename='mpesa_test')
+		assert out['status'] == 'success' and out['row_count'] == 3 and out['skipped'] == 1
+		by_type = {r['type']: r for r in out['rows']}
+		assert by_type['received']['amount'] == 1500.0 and by_type['received']['code'] == 'QK12ABC34D'
+		assert by_type['received']['balance'] == 23400.0 and by_type['received']['phone'] == '254712345678'
+		assert by_type['sent']['counterparty'].startswith('JANE DOE')
+		assert by_type['withdrawal']['amount'] == 3000.0
+
+		from openpyxl import load_workbook
+
+		ws = load_workbook(out['xlsx_path']).active
+		header = [c.value for c in ws[1]]
+		assert 'amount' in header and 'counterparty' in header
+		assert ws.max_row == 4  # header + 3 rows
+
+	def test_generic_kv_and_csv(self, tmp_path, monkeypatch):
+		monkeypatch.setenv('THUON_DATA_DIR', str(tmp_path))
+		from capabilities.extract_to_table import ExtractToTableCap
+
+		kv = 'vendor: Acme Ltd\ntotal: 4500\ncurrency: KES\n\nvendor: Beta Co\ntotal: 1200\ncurrency: KES'
+		out = ExtractToTableCap().extract(text=kv, kind='receipt', output='csv', filename='kv_test')
+		assert out['row_count'] == 2 and out['rows'][0]['vendor'] == 'Acme Ltd'
+
+		csv_text = 'date,amount,note\n2026-12-01,100,first\n2026-12-02,200,second'
+		out = ExtractToTableCap().extract(text=csv_text, kind='generic', output='none')
+		assert out['row_count'] == 2 and out['rows'][1]['amount'] == '200'
+
+	def test_from_file(self, tmp_path, monkeypatch):
+		monkeypatch.setenv('THUON_DATA_DIR', str(tmp_path))
+		src = tmp_path / 'msgs.txt'
+		src.write_text(self.MPESA_MSGS[0]['text'] + '\n' + self.MPESA_MSGS[1]['text'], encoding='utf-8')
+		from capabilities.extract_to_table import ExtractToTableCap
+
+		out = ExtractToTableCap().from_file(file_path=str(src), kind='mpesa', output='none')
+		assert out['status'] == 'success' and out['row_count'] == 2
+
+	def test_import_endpoint_text_and_file(self, tmp_path, monkeypatch):
+		import base64 as _b64
+
+		monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
+		monkeypatch.setenv('THUON_DATA_DIR', str(tmp_path))
+		from core.company_profile import reset_company_profile
+
+		reset_company_profile()
+		from tests.ci.test_core_nodes import _create_test_app
+
+		client = _create_test_app().test_client()
+		resp = client.post('/api/import', json={'title': 'Statement', 'text': f'imported statement body {time.time_ns()}'})
+		assert resp.status_code == 200, resp.get_data(as_text=True)
+		assert resp.get_json()['chunks_added'] >= 1
+		assert (tmp_path / 'imports').exists()
+
+		raw = f'file import body {time.time_ns()}'.encode()
+		resp = client.post('/api/import', json={'filename': 'notes.txt',
+												'content_base64': _b64.b64encode(raw).decode()})
+		assert resp.status_code == 200, resp.get_data(as_text=True)
+		assert client.post('/api/import', json={'filename': 'x.txt', 'content_base64': '!!!'}).status_code == 400
+		reset_company_profile()
+
+
 class TestTrayCompanion:
 	def _load(self, name, path):
 		spec = importlib.util.spec_from_file_location(name, path)

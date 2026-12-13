@@ -1,0 +1,22 @@
+name: mpesa_to_spreadsheet
+description: Search iMessages for M-Pesa/Safaricom texts, extract structured transactions, write an XLSX spreadsheet under data/exports/ (requires macOS)
+
+steps:
+  - name: messages
+    capability: imessage
+    method: query
+    params:
+      query: "M-PESA"
+      order: "date_asc"
+      limit: 500
+
+  - name: extract
+    capability: extract_to_table
+    method: from_messages
+    when: "{steps.messages.total} > 0"
+    on_false: stop
+    params:
+      messages: "{steps.messages}"
+      kind: "mpesa"
+      output: "both"
+      filename: "mpesa"
