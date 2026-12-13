@@ -650,6 +650,81 @@ class TestDirectoryImport:
 		reset_company_profile()
 
 
+class TestImageIndex:
+	def _png(self, tmp_path, name='diagram.png', text='HELLO'):
+		from PIL import Image, ImageDraw
+
+		img = Image.new('RGB', (320, 120), color=(255, 255, 255))
+		draw = ImageDraw.Draw(img)
+		draw.text((10, 10), text, fill=(0, 0, 0))
+		draw.ellipse((180, 20, 300, 100), outline=(255, 0, 0), width=3)
+		path = tmp_path / name
+		img.save(str(path))
+		return path
+
+	def _fake_clip(self, monkeypatch):
+		import core.image_index as ii
+
+		def fake_image_vec(path):
+			return [1.0] + [0.0] * 511
+
+		def fake_text_vec(text):
+			return [1.0] + [0.0] * 511
+
+		monkeypatch.setattr(ii, 'embed_image_file', fake_image_vec)
+		monkeypatch.setattr(ii, 'embed_text_clip', fake_text_vec)
+		# deterministic OCR stand-in (real tesseract exercised live, not in CI)
+		monkeypatch.setattr(ii, 'ocr_image', lambda path: 'HELLO OCR WORLD diagram')
+		return ii
+
+	def test_index_image_and_search(self, tmp_path, monkeypatch):
+		monkeypatch.setenv('THUON_DATA_DIR', str(tmp_path))
+		monkeypatch.setenv('THUON_VECTOR_DB', str(tmp_path / 'vectors.sqlite3'))
+		ii = self._fake_clip(monkeypatch)
+		from core.company_profile import reset_company_profile
+
+		reset_company_profile()
+		path = self._png(tmp_path)
+		from capabilities.image_index import ImageIndexCap
+
+		cap = ImageIndexCap()
+		out = cap.index_image(file_path=str(path), label='testimg')
+		assert out['status'] == 'success' and out['clip_indexed'] is True
+		assert out['width'] == 320 and out['ocr_chars'] > 0
+		assert out['chunks_added'] >= 1
+		assert ii.count() == 1
+
+		hits = cap.search_images(query='a diagram with hello text', top_k=3)
+		assert hits['status'] == 'success' and hits['count'] >= 1
+		assert hits['results'][0]['path'] == str(path)
+		# sidecar text landed in the KB (BM25 search itself degenerates to
+		# zero scores on a single-chunk corpus, so assert chunk presence)
+		from core.company_profile import get_company_profile
+
+		profile = get_company_profile()
+		assert profile.chunk_count >= 1
+		sidecar = next((profile._dir / 'imports' / 'testimg' / 'images').glob('*.md'))
+		assert 'HELLO OCR WORLD' in sidecar.read_text(encoding='utf-8')
+		reset_company_profile()
+
+	def test_directory_import_routes_images(self, tmp_path, monkeypatch):
+		monkeypatch.setenv('THUON_DATA_DIR', str(tmp_path))
+		monkeypatch.setenv('THUON_VECTOR_DB', str(tmp_path / 'vectors.sqlite3'))
+		self._fake_clip(monkeypatch)
+		from core.company_profile import reset_company_profile
+
+		reset_company_profile()
+		root = tmp_path / 'pics'
+		root.mkdir()
+		self._png(root, 'sketch.png')
+		from capabilities.directory_import import DirectoryImportCap
+
+		out = DirectoryImportCap().import_directory(path=str(root), label='pics-test')
+		assert out['status'] == 'success' and out['imported'] == 1
+		assert (tmp_path / 'company' / 'imports' / 'pics-test' / 'images').exists()
+		reset_company_profile()
+
+
 class TestTrayCompanion:
 	def _load(self, name, path):
 		spec = importlib.util.spec_from_file_location(name, path)

@@ -1,0 +1,213 @@
+# core/image_index.py
+"""Image indexing: OCR text + metadata sidecars (BM25/text-vector searchable)
+plus CLIP image embeddings in a vec0 table (visual similarity search).
+
+Storage stays in the same single SQLite file as text vectors
+(vectors.sqlite3): table vectors_img(sha, source, path, embedding FLOAT[512])
+alongside vectors_vec (384-dim text). Embedder: OpenAI CLIP ViT-B/32 via
+transformers (one-time ~600MB download, then fully local). OCR via the
+tesseract binary when present (best-effort, never fatal).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import re
+import shutil
+import sqlite3
+import subprocess
+import threading
+from pathlib import Path
+
+IMAGE_DIM = 512
+CLIP_MODEL_ID = 'openai/clip-vit-base-patch32'
+RASTER_SUFFIXES = {'.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp', '.tif', '.tiff'}
+
+_LOCK = threading.Lock()
+_clip = None
+_clip_lock = threading.Lock()
+
+
+def _load_clip():
+	global _clip
+	if _clip is None:
+		with _clip_lock:
+			if _clip is None:
+				import torch
+				from transformers import CLIPModel, CLIPProcessor
+
+				model = CLIPModel.from_pretrained(CLIP_MODEL_ID)
+				model.eval()
+				processor = CLIPProcessor.from_pretrained(CLIP_MODEL_ID)
+				_clip = (model, processor, torch)
+	return _clip
+
+
+def clip_loaded() -> bool:
+	return _clip is not None
+
+
+def _normalize(vec: list[float]) -> list[float]:
+	import numpy as np
+
+	arr = np.array(vec, dtype=np.float32)
+	norm = float(np.linalg.norm(arr)) or 1.0
+	return (arr / norm).tolist()
+
+
+def embed_image_file(path: str | Path) -> list[float]:
+	import torch
+	from PIL import Image
+
+	model, processor, _torch = _load_clip()
+	with Image.open(str(path)) as img:
+		rgb = img.convert('RGB')
+		inputs = processor(images=rgb, return_tensors='pt')  # pyrefly: ignore[unexpected-keyword]
+	with torch.no_grad():
+		# Manual projection path: forward() validates both modalities and
+		# get_image_features() return type varies across transformers
+		# versions; vision_model + visual_projection is stable.
+		pooled = model.vision_model(pixel_values=inputs['pixel_values']).pooler_output
+		embeds = model.visual_projection(pooled)
+	return _normalize(embeds[0].tolist())
+
+
+def embed_text_clip(text: str) -> list[float]:
+	import torch
+
+	model, processor, _torch = _load_clip()
+	inputs = processor(text=[str(text)[:1000]], return_tensors='pt', padding=True)  # pyrefly: ignore[unexpected-keyword]
+	with torch.no_grad():
+		pooled = model.text_model(input_ids=inputs['input_ids'],
+								  attention_mask=inputs.get('attention_mask')).pooler_output
+		embeds = model.text_projection(pooled)
+	return _normalize(embeds[0].tolist())
+
+
+def ocr_image(path: str | Path) -> str:
+	if shutil.which('tesseract') is None:
+		return ''
+	try:
+		proc = subprocess.run(['tesseract', str(path), 'stdout'], capture_output=True, text=True, timeout=60)
+		return (proc.stdout or '').strip()
+	except Exception:
+		return ''
+
+
+def image_meta(path: str | Path) -> dict:
+	meta: dict = {}
+	try:
+		from PIL import Image
+
+		with Image.open(str(path)) as img:
+			meta = {'width': img.width, 'height': img.height, 'format': img.format or ''}
+	except Exception:
+		pass
+	return meta
+
+
+def _connect_img() -> sqlite3.Connection:
+	import sqlite_vec
+
+	from core.vector_store import db_path
+
+	path = db_path()
+	path.parent.mkdir(parents=True, exist_ok=True)
+	conn = sqlite3.connect(str(path), check_same_thread=False)
+	conn.enable_load_extension(True)
+	sqlite_vec.load(conn)
+	conn.enable_load_extension(False)
+	conn.execute(
+		f'CREATE VIRTUAL TABLE IF NOT EXISTS vectors_img USING vec0('
+		f'sha TEXT PRIMARY KEY, source TEXT, path TEXT, embedding FLOAT[{IMAGE_DIM}])'
+	)
+	return conn
+
+
+def _file_sha(path: Path) -> str:
+	return hashlib.sha1(path.read_bytes()).hexdigest()
+
+
+def _vec_literal(vec: list[float]) -> str:
+	return '[' + ','.join(repr(float(v)) for v in vec) + ']'
+
+
+def add_image_vector(path: str | Path, source: str = '') -> bool:
+	"""Embed + insert one image (sha-deduped). Returns True if newly added."""
+	p = Path(path)
+	sha = _file_sha(p)
+	with _LOCK, _connect_img() as conn:
+		exists = conn.execute('SELECT 1 FROM vectors_img WHERE sha = ?', (sha,)).fetchone()
+		if exists:
+			return False
+		vec = embed_image_file(p)
+		if len(vec) != IMAGE_DIM:
+			raise ValueError(f'CLIP embedding dim {len(vec)} != store dim {IMAGE_DIM}')
+		conn.execute('INSERT INTO vectors_img (sha, source, path, embedding) VALUES (?, ?, ?, ?)',
+					 (sha, str(source or p.name), str(p), _vec_literal(vec)))
+	return True
+
+
+def _search_vec(vec: list[float], top_k: int) -> list[dict]:
+	k = max(1, int(top_k or 10))
+	with _connect_img() as conn:
+		rows = conn.execute(
+			'SELECT sha, source, path, distance FROM vectors_img '
+			'WHERE embedding MATCH ? AND k = ? ORDER BY distance',
+			(_vec_literal(_normalize(vec)), k)).fetchall()
+	return [{'path': path, 'source': source, 'score': max(-1.0, min(1.0, 1.0 - float(d or 0.0) ** 2 / 2.0)),
+			 'sha': sha} for sha, source, path, d in rows]
+
+
+def search_by_text(query: str, top_k: int = 10) -> list[dict]:
+	return _search_vec(embed_text_clip(str(query)), top_k)
+
+
+def search_by_image(path: str | Path, top_k: int = 10) -> list[dict]:
+	return _search_vec(embed_image_file(path), top_k)
+
+
+def count() -> int:
+	with _connect_img() as conn:
+		return int(conn.execute('SELECT COUNT(*) FROM vectors_img').fetchone()[0])
+
+
+def slug_for(path: Path) -> str:
+	stem = re.sub(r'[^A-Za-z0-9_-]+', '-', path.stem.lower()).strip('-')[:48] or 'image'
+	return f"{stem}-{_file_sha(path)[:8]}"
+
+
+def process_image(path: str | Path, profile, rel_target: str) -> dict:
+	"""Full per-image pipeline: OCR + metadata sidecar into the KB
+	(BM25 + text vectors), plus CLIP vector. Never raises for OCR/CLIP
+	failures — they are recorded in the result."""
+	p = Path(path)
+	result: dict = {'status': 'success', 'path': str(p), 'clip_indexed': False}
+	meta = image_meta(p)
+	result.update({k: meta[k] for k in ('width', 'height', 'format') if k in meta})
+	ocr = ''
+	if p.suffix.lower() == '.svg':
+		try:
+			xml = p.read_text(encoding='utf-8', errors='replace')
+			parts = re.findall(r'<text[^>]*>([^<]+)</text>', xml) + re.findall(r'<title>([^<]+)</title>', xml)
+			ocr = ' '.join(t.strip() for t in parts if t.strip())
+		except Exception as exc:
+			result['ocr_error'] = str(exc)[:200]
+	else:
+		try:
+			ocr = ocr_image(p)
+		except Exception as exc:
+			result['ocr_error'] = str(exc)[:200]
+	result['ocr_chars'] = len(ocr)
+	tokens = ' '.join(re.findall(r'[A-Za-z0-9]+', p.stem))
+	content = (f'# {p.name}\n\nSource: {p}\nType: image '
+			   f"{meta.get('width', '?')}x{meta.get('height', '?')} {meta.get('format', '')}\n\n"
+			   f'## OCR text\n{ocr or "(no text detected)"}\n\n## Filename\n{tokens}\n')
+	ingested = profile.ingest_document(rel_target, content)
+	result['chunks_added'] = ingested.get('chunks_added', 0)
+	result['sidecar'] = ingested.get('clip_file')
+	try:
+		result['clip_indexed'] = add_image_vector(p, source=f'body:{rel_target}')
+	except Exception as exc:
+		result['clip_error'] = f'{type(exc).__name__}: {str(exc)[:200]}'
+	return result

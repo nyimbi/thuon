@@ -1,8 +1,8 @@
 # Thuon Platform — Capability Catalog
 
-155 capabilities across 9 business categories (plus the skills meta-tools). This
+156 capabilities across 9 business categories (plus the skills meta-tools). This
 catalog gives every capability a full entry: the 36 core business capabilities
-are documented inline by category, and the remaining 119 appear under
+are documented inline by category, and the remaining 120 appear under
 [Additional capabilities](#additional-capabilities) at the end.
 `CAPABILITY_REGISTRY` in `thuon_platform/interfaces/web_app.py` is the source of
 truth for both the web UI and the pipeline runner.
@@ -2592,6 +2592,21 @@ Hybrid KB search: fuses the BM25 knowledge index with vector search via reciproc
 | `query` | str | yes | `` | Search query |
 | `top_k` | int | no | `10` | Results (1-50) |
 | `collection` | str | no | `default` | Vector collection name |
+
+**Output schema:** structured dict result (see capability method); connector caps expose further methods in the Workflow Builder method picker.
+
+### `image_index`
+
+Index images/drawings: OCR + metadata sidecars into the KB (text-searchable) and CLIP visual embeddings for semantic image search (text->image and image->image).
+
+**Dependencies:** none
+
+**Parameters (index_image):**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `file_path` | str | yes | `` | Image file to index (png/jpg/gif/webp/bmp/tif/svg) |
+| `label` | str | no | `images` | Import label under company/imports/<label>/images/ |
 
 **Output schema:** structured dict result (see capability method); connector caps expose further methods in the Workflow Builder method picker.
 

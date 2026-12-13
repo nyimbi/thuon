@@ -19,7 +19,9 @@ from pathlib import Path
 from core.capability_support import require_text
 
 _EXCLUDE_DIRS = {'.git', '.obsidian', '.lake', 'node_modules', '__pycache__', '.venv', '.trash'}
-_DEFAULT_INCLUDE = 'md,txt,docx,pdf,xlsx,pptx'
+from core.image_index import RASTER_SUFFIXES
+
+_DEFAULT_INCLUDE = 'md,txt,docx,pdf,xlsx,pptx,png,jpg,jpeg,gif,webp,bmp,tif,tiff,svg'
 
 
 def _extract_xlsx(path: Path) -> str:
@@ -132,6 +134,18 @@ class DirectoryImportCap:
 			target = profile._dir / 'imports' / target_rel
 			if target.exists():
 				skipped_existing += 1
+				continue
+			if f.suffix.lower() in RASTER_SUFFIXES or f.suffix.lower() == '.svg':
+				# Images/drawings: OCR + metadata sidecar into the KB and a
+				# CLIP vector (visual search), instead of text extraction.
+				try:
+					from core.image_index import process_image, slug_for
+
+					res = process_image(f, profile, f'{label_slug}/images/{slug_for(f)}.md')
+					chunks_added += int(res.get('chunks_added') or 0)
+					imported += 1
+				except Exception as exc:
+					failures.append({'file': str(rel), 'error': f'image ingest failed: {str(exc)[:150]}'})
 				continue
 			try:
 				text = extract_file_text(f)

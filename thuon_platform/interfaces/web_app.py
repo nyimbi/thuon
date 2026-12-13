@@ -1587,6 +1587,18 @@ CAPABILITY_REGISTRY: dict[str, dict[str, Any]] = {
 		'module': 'capabilities.directory_import',
 		'class': 'DirectoryImportCap',
 	},
+
+	'image_index': {
+		'description': 'Index images/drawings: OCR + metadata sidecars into the KB (text-searchable) and CLIP visual embeddings for semantic image search (text->image and image->image).',
+		'method': 'index_image',
+		'params': [
+			{'name': 'file_path', 'type': 'str', 'required': True, 'default': '', 'description': 'Image file to index (png/jpg/gif/webp/bmp/tif/svg)'},
+			{'name': 'label', 'type': 'str', 'required': False, 'default': 'images', 'description': 'Import label under company/imports/<label>/images/'},
+		],
+		'deps': [],
+		'module': 'capabilities.image_index',
+		'class': 'ImageIndexCap',
+	},
 	'google_workspace': {
 		'description': 'Two-way Google Workspace connector: Gmail list/get/send/modify/trash and Google Calendar list/create/update/delete via env OAuth (THUON_GOOGLE_CLIENT_ID/SECRET/REFRESH_TOKEN). Quota-aware (429 + Retry-After surfaced).',
 		'method': 'gmail_list',
@@ -2219,6 +2231,7 @@ _CATEGORY_MAP = {
 	'voice':               'data',
 	'system_optimize':     'data',
 	'wearable_events':     'data',
+	'image_index':        'data',
 	'directory_import':   'research',
 	'bookmark_import':    'research',
 	'extract_to_table':   'analytics',
@@ -4785,7 +4798,7 @@ def create_app() -> Flask:
 	# as selectable node operations (connectors act through methods:
 	# reads feed steps, writes consume them). Params are derived from the
 	# live signatures so the builder form can never drift from the code.
-	_BUILDER_METHOD_CAPS = {'google_workspace', 'microsoft_graph', 'slack_api', 'zoom_meetings', 'singer_tap', 'webhook_trigger', 'http_request', 'code_node', 'loop_items', 'merge_items', 'wait_node', 'human_approval', 'sub_workflow', 'poll_source', 'transform', 'data_table', 'ai_agent', 'browser_automation', 'chat_trigger', 'form_trigger', 'desktop_automation', 'situation_picture', 'action_extract', 'decision_log', 'news_radar', 'subscription_radar', 'vault_export', 'usage_stats', 'hybrid_search', 'agent_terminal', 'telegram_notify', 'travel_brief', 'whatsapp', 'google_chat', 'imessage', 'discord_bot', 'voice', 'system_optimize', 'wearable_events', 'finance_intelligence', 'extract_to_table', 'vector_search', 'bookmark_import', 'directory_import'}
+	_BUILDER_METHOD_CAPS = {'google_workspace', 'microsoft_graph', 'slack_api', 'zoom_meetings', 'singer_tap', 'webhook_trigger', 'http_request', 'code_node', 'loop_items', 'merge_items', 'wait_node', 'human_approval', 'sub_workflow', 'poll_source', 'transform', 'data_table', 'ai_agent', 'browser_automation', 'chat_trigger', 'form_trigger', 'desktop_automation', 'situation_picture', 'action_extract', 'decision_log', 'news_radar', 'subscription_radar', 'vault_export', 'usage_stats', 'hybrid_search', 'agent_terminal', 'telegram_notify', 'travel_brief', 'whatsapp', 'google_chat', 'imessage', 'discord_bot', 'voice', 'system_optimize', 'wearable_events', 'finance_intelligence', 'extract_to_table', 'vector_search', 'bookmark_import', 'directory_import', 'image_index'}
 
 	def _capability_methods(cap: str) -> dict:
 		import importlib as _il
