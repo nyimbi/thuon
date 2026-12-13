@@ -151,23 +151,34 @@ def _caption_png(text: str, width: int, out: Path) -> Path:
 		font = ImageFont.truetype('/System/Library/Fonts/Helvetica.ttc', 22)
 	except Exception:
 		font = ImageFont.load_default()
+	max_w = max(120, width - 64)
+
+	def _text_w(s: str) -> int:
+		try:
+			bbox = font.getbbox(s)
+			return int(bbox[2] - bbox[0]) if bbox else len(s) * 8
+		except Exception:
+			return len(s) * 8
+
 	lines: list[str] = []
 	cur = ''
 	for word in str(text).split():
 		trial = f'{cur} {word}'.strip()
-		if font.getbbox(trial)[2] if hasattr(font, 'getbbox') else len(trial) * 8 > width - 40:
-			if cur:
-				lines.append(cur)
+		if cur and _text_w(trial) > max_w:
+			lines.append(cur)
 			cur = word
 		else:
 			cur = trial
 	if cur:
 		lines.append(cur)
+	lines = lines[:3]
 	line_h = 28
 	img_h = len(lines) * line_h + 20
-	img = Image.new('RGBA', (width, img_h), (0, 0, 0, 0))
+	text_w = max((_text_w(l) for l in lines), default=0)
+	img_w = min(width, text_w + 36)
+	img = Image.new('RGBA', (img_w, img_h), (0, 0, 0, 0))
 	draw = ImageDraw.Draw(img)
-	draw.rounded_rectangle([4, 4, width - 4, img_h - 4], radius=10, fill=(17, 19, 24, 200))
+	draw.rounded_rectangle([2, 2, img_w - 2, img_h - 2], radius=10, fill=(17, 19, 24, 200))
 	y = 12
 	for line in lines:
 		draw.text((16, y), line, font=font, fill=(255, 255, 255, 255))
@@ -266,7 +277,7 @@ def render_screenplay(screenplay: dict, work_dir: str | Path) -> dict:
 		for ci, cap in enumerate(captions):
 			out_label = f'v{ci + 1}'
 			ref = f'cap{ci}'
-			filter_parts.append(f'[{current_label}][{ci + 1}:v]overlay=0:H-h-16:enable=\'between(t,{cap["start_ms"] / 1000:.3f},{cap["end_ms"] / 1000:.3f})\'[{out_label}]')
+			filter_parts.append(f'[{current_label}][{ci + 1}:v]overlay=16:H-h-16:enable=\'between(t,{cap["start_ms"] / 1000:.3f},{cap["end_ms"] / 1000:.3f})\'[{out_label}]')
 			current_label = out_label
 		filter_complex = ';'.join(filter_parts)
 		capped = work / 'captioned.mp4'

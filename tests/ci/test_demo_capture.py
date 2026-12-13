@@ -96,3 +96,14 @@ class TestActionsAndFlow:
     def test_flow_invalid_actions_rejected_before_start(self):
         with pytest.raises(ValueError):
             DemoCapture().flow(goal='demo', url='http://127.0.0.1:8799/', actions='[{"type":"nope"}]')
+
+
+class TestCaptionRendering:
+    def test_caption_png_wraps_and_fits(self, tmp_path):
+        from core.demo_capture_engine import _caption_png
+
+        out = _caption_png('One chat surface over every capability', 1280, tmp_path / 'c.png')
+        from PIL import Image
+
+        w, h = Image.open(out).size
+        assert w <= 1280 and h <= 120  # one or two lines, not one word per line
