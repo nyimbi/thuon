@@ -11,6 +11,8 @@ import shutil
 import subprocess
 import tempfile
 
+from core.capability_support import require_text
+
 
 _DIRECTIVES = {
 	'flowchart':  'flowchart TD',
@@ -41,7 +43,8 @@ class DiagramGenerator:
 		Returns mermaid_code always; also renders to PNG if mmdc CLI is available
 		and output_path is given.
 		"""
-		directive = _DIRECTIVES.get(diagram_type.lower(), 'flowchart TD')
+		require_text(description=description)
+		directive = _DIRECTIVES.get(str(diagram_type or 'flowchart').lower(), 'flowchart TD')
 		prompt = (
 			f'Generate a valid Mermaid {diagram_type} diagram for: {description}\n\n'
 			f'Rules:\n'
@@ -95,10 +98,11 @@ class DiagramGenerator:
 	def _render_png(self, code: str, output_path: str) -> str | None:
 		if not shutil.which('mmdc'):
 			return None
-		with tempfile.NamedTemporaryFile(suffix='.mmd', mode='w', delete=False) as f:
-			f.write(code)
-			tmp = f.name
+		tmp = None
 		try:
+			with tempfile.NamedTemporaryFile(suffix='.mmd', mode='w', delete=False) as f:
+				f.write(code)
+				tmp = f.name
 			os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
 			r = subprocess.run(
 				['mmdc', '-i', tmp, '-o', output_path, '-b', 'white'],
@@ -108,4 +112,8 @@ class DiagramGenerator:
 		except Exception:
 			return None
 		finally:
-			os.unlink(tmp)
+			if tmp:
+				try:
+					os.unlink(tmp)
+				except OSError:
+					pass

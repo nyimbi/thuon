@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import json
 import logging
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import httpx
@@ -59,7 +59,7 @@ class BidCalendarBuilder:
 		keywords = string_list(keywords)
 		months_ahead = int(clamp(months_ahead, 1, 60, default=12))
 		warnings: list[str] = []
-		today = datetime.utcnow().date()
+		today = datetime.now(timezone.utc).date()
 		cutoff = today + timedelta(days=months_ahead * 30)
 
 		raw_results = self._fetch_awards(codes, keywords, warnings)
@@ -110,7 +110,7 @@ class BidCalendarBuilder:
 		Filter an existing calendar dict for opportunities within the next *days* days,
 		sorted ascending by estimated_recompete_date.
 		"""
-		today = datetime.utcnow().date()
+		today = datetime.now(timezone.utc).date()
 		cutoff = today + timedelta(days=days)
 		results = []
 		for opp in calendar.get("opportunities", []):
@@ -233,7 +233,7 @@ class BidCalendarBuilder:
 		note: str = "Sample data",
 	) -> dict:
 		"""Return a structurally identical calendar dict with placeholder sample data."""
-		today = datetime.utcnow().date()
+		today = datetime.now(timezone.utc).date()
 		sample_date = (today + timedelta(days=45)).isoformat()
 		sample_opp = {
 			"award_id": "SAMPLE-0001",

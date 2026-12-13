@@ -7,7 +7,7 @@ Uses OllamaVisionModel to parse receipt images and return transaction-ready data
 from __future__ import annotations
 import json
 import re
-from datetime import datetime
+from datetime import datetime, timezone
 
 
 _DATE_FORMATS = (
@@ -61,7 +61,7 @@ class ReceiptAnalyzer:
 				data['tax'] = 0.0
 
 		data['image_path']   = image_path
-		data['analyzed_at']  = datetime.utcnow().isoformat()
+		data['analyzed_at']  = datetime.now(timezone.utc).isoformat()
 		data['status']       = 'ok'
 		return data
 

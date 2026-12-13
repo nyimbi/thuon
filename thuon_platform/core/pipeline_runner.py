@@ -255,10 +255,20 @@ class PipelineRunner:
 			))
 
 		from core.result import ThuonResult
-		return ThuonResult(
-			{'pipeline': pipeline_name, 'steps': step_results, 'run_id': run_id},
-			capability_name=f'pipeline:{pipeline_name}',
-		) if last_result is None else last_result
+
+		payload: dict[str, Any] = {'pipeline': pipeline_name, 'steps': step_results, 'run_id': run_id}
+		if last_result is not None:
+			# Single-shape contract with backward-compatible keys: the last
+			# step's fields are merged at top level (result['summary'] keeps
+			# working) without overwriting pipeline/steps/run_id, and the
+			# raw result also rides under 'result'.
+			raw = last_result.to_dict() if hasattr(last_result, 'to_dict') else (
+				last_result if isinstance(last_result, dict) else {'result': last_result})
+			payload['result'] = raw
+			if isinstance(raw, dict):
+				for k, v in raw.items():
+					payload.setdefault(k, v)
+		return ThuonResult(payload, capability_name=f'pipeline:{pipeline_name}')
 
 	def run_dynamic(
 		self,

@@ -244,9 +244,16 @@ class ChatStore:
 		return d
 
 	def append_message(self, conversation_id: str, role: str, content: str, tool_calls: list | None = None) -> dict | None:
-		conv = self.get_conversation(conversation_id)
-		if conv is None:
-			return None
+		# Read-modify-write under ONE lock acquisition: the previous shape
+		# (get outside, UPDATE inside) lost concurrent appends.
+		with _LOCK:
+			conv = self.get_conversation(conversation_id)
+			if conv is None:
+				return None
+			return self._append_message_locked(conv, role, content, tool_calls)
+
+	def _append_message_locked(self, conv: dict, role: str, content: str, tool_calls: list | None = None) -> dict | None:
+		conversation_id = conv['id']
 		messages = conv['messages']
 		entry: dict = {'role': role, 'content': content, 'ts': time.time()}
 		if tool_calls:
@@ -262,7 +269,7 @@ class ChatStore:
 		title = conv.get('title') or ''
 		if not title and role == 'user' and content.strip():
 			title = re.sub(r'\s+', ' ', content.strip())[:80]
-		with _LOCK, self._connect() as conn:
+		with self._connect() as conn:
 			conn.execute(
 				'UPDATE conversations SET messages = ?, title = ?, updated_at = ? WHERE id = ?',
 				(json.dumps(messages, default=str), title, time.time(), conversation_id),

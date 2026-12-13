@@ -7,7 +7,7 @@ Uses DuckDuckGo with portal-aware query planning and result deduplication.
 from __future__ import annotations
 import hashlib
 import re
-from datetime import datetime
+from datetime import datetime, timezone
 
 
 _PORTALS: dict[str, list[str]] = {
@@ -86,7 +86,7 @@ class TenderScout:
 			'results':             results_out,
 			'portal_matches':      sum(1 for r in results_out if r.get('is_portal_match')),
 			'status':              'ok',
-			'searched_at':         datetime.utcnow().isoformat(),
+			'searched_at':         datetime.now(timezone.utc).isoformat(),
 		}
 
 	def _build_queries(

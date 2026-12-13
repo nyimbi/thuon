@@ -9,6 +9,8 @@ from __future__ import annotations
 import json
 import re
 
+from core.capability_support import require_text
+
 
 _CATEGORY_DISCOUNT = {
 	'saas':        0.25,
@@ -52,6 +54,7 @@ class ContractRenegotiator:
 		sla_commitments, negotiation_leverage, recommended_tactics, risk_of_staying,
 		estimated_savings_percent, estimated_discount_ceiling.
 		"""
+		require_text(contract_text=contract_text)
 		market_ctx = self._market_context(vendor, category) if self.search_engine else ''
 		discount = _CATEGORY_DISCOUNT.get(category.lower(), 0.10)
 
