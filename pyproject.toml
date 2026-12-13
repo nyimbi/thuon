@@ -48,6 +48,7 @@ dependencies = [
     "transformers>=5.27.1",
     "webauthn>=3.0.1",
     "edge-tts>=7.4.2",
+    "sqlite-vec>=0.1.9",
 ]
 
 [tool.pyright]

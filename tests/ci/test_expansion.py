@@ -460,7 +460,7 @@ class TestVectorStore:
 				out.append([low.count('car'), low.count('insurance'), low.count('recipe'), len(low) % 7])
 			return out
 
-		return VectorStore(tmp_path / 'vectors.sqlite3', embedder=fake_embed)
+		return VectorStore(tmp_path / 'vectors.sqlite3', embedder=fake_embed, dim=4)
 
 	def test_add_search_dedupe_delete(self, tmp_path):
 		store = self._store(tmp_path)
@@ -481,6 +481,30 @@ class TestVectorStore:
 		keep.discard(hits[0]['id'])
 		removed = store.delete_missing(keep)
 		assert removed == 1 and store.count() == 2
+
+	def test_migrates_legacy_blob_schema(self, tmp_path):
+		import sqlite3 as _sq
+
+		import numpy as _np
+
+		from core.vector_store import VectorStore
+
+		path = tmp_path / 'vectors.sqlite3'
+		conn = _sq.connect(str(path))
+		conn.execute('CREATE TABLE vectors (sha TEXT PRIMARY KEY, collection TEXT, source TEXT, '
+					 'text TEXT, dim INTEGER, embedding BLOB, created_at REAL)')
+		blob = _np.array([1.0, 0.0, 0.0, 0.0], dtype=_np.float32).tobytes()
+		conn.execute("INSERT INTO vectors VALUES ('legacy1', 'default', 'old.md', 'legacy car doc', 4, ?, 0)", (blob,))
+		conn.commit()
+		conn.close()
+
+		def fake_embed(texts):
+			return [[1.0, 0.0, 0.0, 0.0] for _ in texts]
+
+		store = VectorStore(path, embedder=fake_embed, dim=4)
+		assert store.count() == 1
+		hits = store.search('car', top_k=1)
+		assert hits and hits[0]['id'] == 'legacy1' and hits[0]['text'] == 'legacy car doc'
 
 
 class TestTrayCompanion:

@@ -1,22 +1,21 @@
 # core/vector_store.py
-"""Local vector store: SQLite + numpy brute-force cosine search.
+"""Local vector store: SQLite + sqlite-vec (vec0) over ONNX MiniLM embeddings.
 
-Why not Chroma PersistentClient: single-process segment locks,
-compaction corruption risk, storage-format churn across versions, and
-stop-the-world backups — poor fits for a personal local-first app whose
-other stores (approvals, wearables, chat) are single SQLite files.
-Here durability = one transactions-safe file you can copy; indexing is
-sha-addressed and incremental (re-indexing never re-embeds unchanged
-chunks); deletion syncs against the source set on full passes.
+Storage: one SQLite file (vectors.sqlite3 in the data dir) with a vec0
+virtual table — same single-file durability/backup story as Thuon's
+other stores, proper transactional writes, SQL-side KNN + metadata
+filtering, and no Python-side scan. (The previous numpy-blob schema is
+migrated in place on open, reusing stored embeddings without re-embedding.)
 
-Scale honesty: search streams embeddings in batches (bounded RAM) and
-scores with a matvec — fine to a few hundred thousand chunks (~0.2s at
-200k on SSD). Beyond ~1M vectors, swap this module's internals for
-sqlite-vec/LanceDB behind the same VectorSearchTool interface.
+Why not Chroma: see git history — single-process segment locks,
+compaction corruption risk, format churn.
 
-Embeddings: Chroma's bundled ONNX MiniLM (384-dim, cached under
-~/.cache/chroma after first download) — reused as an embedder only,
-not as a store. Injectable for tests.
+Scale honesty: vec0 KNN is an exact scan implemented in C — faster
+constant factor than streaming numpy batches, same asymptotics.
+Comfortable to a few hundred thousand chunks; beyond ~1M, an ANN index
+(sqlite-vec roadmap / LanceDB / Qdrant) replaces internals behind the
+VectorSearchTool interface. Embeddings are L2-normalized, so vec0's
+default L2 distance maps to cosine as score = 1 - d^2/2.
 """
 
 from __future__ import annotations
@@ -31,6 +30,8 @@ from pathlib import Path
 _LOCK = threading.Lock()
 _embedder = None
 _embedder_lock = threading.Lock()
+
+DEFAULT_DIM = 384  # all-MiniLM-L6-v2 via Chroma's DefaultEmbeddingFunction
 
 
 def db_path() -> Path:
@@ -59,32 +60,75 @@ def embed(texts: list[str]) -> list[list[float]]:
 	return [[float(v) for v in row] for row in out]
 
 
+def _normalize(vec: list[float]) -> list[float]:
+	import numpy as np
+
+	arr = np.array(vec, dtype=np.float32)
+	norm = float(np.linalg.norm(arr)) or 1.0
+	return (arr / norm).tolist()
+
+
 def _sha(text: str, metadata: dict) -> str:
 	payload = json.dumps({'text': text, 'metadata': metadata}, sort_keys=True, default=str)
 	return hashlib.sha1(payload.encode()).hexdigest()
 
 
-class VectorStore:
-	"""One SQLite file; tables keyed by content sha."""
+def _vec_literal(vec: list[float]) -> str:
+	return '[' + ','.join(repr(float(v)) for v in vec) + ']'
 
-	def __init__(self, path: Path | None = None, embedder=None):
+
+class VectorStore:
+	"""vec0-backed store keyed by content sha."""
+
+	def __init__(self, path: Path | None = None, embedder=None, dim: int = DEFAULT_DIM):
 		self.path = Path(path) if path else db_path()
 		self.path.parent.mkdir(parents=True, exist_ok=True)
 		self._embedder = embedder  # callable(texts)->vectors, for tests
-		self._connect().executescript(
-			"""
-			CREATE TABLE IF NOT EXISTS vectors (
-				sha TEXT PRIMARY KEY, collection TEXT NOT NULL DEFAULT 'default',
-				source TEXT NOT NULL DEFAULT '', text TEXT NOT NULL,
-				dim INTEGER NOT NULL, embedding BLOB NOT NULL,
-				created_at REAL NOT NULL DEFAULT 0
-			);
-			CREATE INDEX IF NOT EXISTS idx_vectors_collection ON vectors(collection);
-			"""
-		)
+		self.dim = int(dim)
+		self._ensure_schema()
 
 	def _connect(self) -> sqlite3.Connection:
-		return sqlite3.connect(str(self.path), check_same_thread=False)
+		import sqlite_vec
+
+		conn = sqlite3.connect(str(self.path), check_same_thread=False)
+		conn.enable_load_extension(True)
+		sqlite_vec.load(conn)
+		conn.enable_load_extension(False)
+		return conn
+
+	def _ensure_schema(self) -> None:
+		with self._connect() as conn:
+			# Migrate the pre-vec0 blob schema if present: copy rows into
+			# the vec0 table reusing stored embeddings (no re-embed).
+			legacy = conn.execute(
+				"SELECT name FROM sqlite_master WHERE type='table' AND name='vectors'"
+			).fetchone()
+			if legacy:
+				conn.execute('ALTER TABLE vectors RENAME TO vectors_legacy')
+				self._create_vec_table(conn)
+				rows = conn.execute(
+					'SELECT sha, collection, source, text, dim, embedding FROM vectors_legacy'
+				).fetchall()
+				import numpy as np
+
+				migrated = []
+				for sha, collection, source, text, dim, blob in rows:
+					vec = np.frombuffer(blob, dtype=np.float32)[:int(dim or self.dim)].tolist()
+					if len(vec) == self.dim:
+						migrated.append((sha, collection, source, '', text, _vec_literal(_normalize(vec))))
+				conn.executemany(
+					'INSERT OR IGNORE INTO vectors_vec (sha, collection, source, chunk_id, text, embedding) '
+					'VALUES (?, ?, ?, ?, ?, ?)', migrated)
+				conn.execute('DROP TABLE vectors_legacy')
+			else:
+				self._create_vec_table(conn)
+
+	def _create_vec_table(self, conn: sqlite3.Connection) -> None:
+		conn.execute(
+			f'CREATE VIRTUAL TABLE IF NOT EXISTS vectors_vec USING vec0('
+			f'sha TEXT PRIMARY KEY, collection TEXT, source TEXT, chunk_id TEXT, text TEXT, '
+			f'embedding FLOAT[{self.dim}])'
+		)
 
 	def _embed(self, texts: list[str]) -> list[list[float]]:
 		if self._embedder is not None:
@@ -94,8 +138,6 @@ class VectorStore:
 	def add(self, texts: list[str], metadatas: list[dict] | None = None,
 			collection: str = 'default') -> dict:
 		"""Insert only rows whose content sha is new (no re-embedding)."""
-		import time as _time
-
 		metas = metadatas if isinstance(metadatas, list) else []
 		items = []
 		for i, text in enumerate(texts):
@@ -103,90 +145,62 @@ class VectorStore:
 			if not clean.strip():
 				continue
 			meta = metas[i] if i < len(metas) and isinstance(metas[i], dict) else {}
-			items.append((_sha(clean, meta), str(meta.get('source') or ''), clean, meta))
+			items.append((_sha(clean, meta), str(meta.get('source') or ''),
+						  str(meta.get('chunk_id') or ''), clean))
 		if not items:
 			return {'added': 0, 'skipped': 0}
 		with _LOCK, self._connect() as conn:
-			existing = {r[0] for r in conn.execute('SELECT sha FROM vectors WHERE collection = ?', (collection,))}
+			existing = {r[0] for r in conn.execute(
+				'SELECT sha FROM vectors_vec WHERE collection = ?', (collection,))}
 			fresh = [it for it in items if it[0] not in existing]
 			skipped = len(items) - len(fresh)
 			if fresh:
-				vectors = self._embed([it[2] for it in fresh])
-				now = _time.time()
+				vectors = self._embed([it[3] for it in fresh])
+				for vec in vectors:
+					if len(vec) != self.dim:
+						raise ValueError(
+							f'embedding dim {len(vec)} does not match store dim {self.dim} '
+							f'(table was created for a {self.dim}-dim embedder)')
 				conn.executemany(
-					'INSERT OR REPLACE INTO vectors (sha, collection, source, text, dim, embedding, created_at) '
-					'VALUES (?, ?, ?, ?, ?, ?, ?)',
-					[(sha, collection, source, text, len(vec),
-					  _pack(vec), now) for (sha, source, text, _meta), vec in zip(fresh, vectors, strict=False)])
+					'INSERT INTO vectors_vec (sha, collection, source, chunk_id, text, embedding) '
+					'VALUES (?, ?, ?, ?, ?, ?)',
+					[(sha, collection, source, chunk_id, text, _vec_literal(_normalize(vec)))
+					 for (sha, source, chunk_id, text), vec in zip(fresh, vectors, strict=False)])
 		return {'added': len(fresh), 'skipped': skipped}
 
 	def search(self, query_text: str, top_k: int = 10, collection: str = 'default') -> list[dict]:
-		import heapq
-
-		import numpy as np
-
-		q = np.array(self._embed([str(query_text)])[0], dtype=np.float32)
-		q_norm = float(np.linalg.norm(q)) or 1.0
-		top: list[tuple[float, str, str, str]] = []  # (score, sha, source, text)
+		qvec = _normalize(self._embed([str(query_text)])[0])
+		k = max(1, int(top_k or 10))
 		with self._connect() as conn:
-			cursor = conn.execute(
-				'SELECT sha, source, text, dim, embedding FROM vectors WHERE collection = ?', (collection,))
-			batch: list[tuple] = []
-
-			def _score_batch(rows: list[tuple]) -> None:
-				if not rows:
-					return
-				mat = np.vstack([_unpack(r[4], r[3]) for r in rows]).astype(np.float32)
-				norms = np.linalg.norm(mat, axis=1)
-				norms[norms == 0] = 1.0
-				scores = (mat @ q) / (norms * q_norm)
-				for row, score in zip(rows, scores, strict=False):
-					entry = (float(score), row[0], row[1], row[2])
-					if len(top) < top_k:
-						heapq.heappush(top, entry)
-					elif entry > top[0]:
-						heapq.heapreplace(top, entry)
-
-			for row in cursor:
-				batch.append(row)
-				if len(batch) >= 4096:
-					_score_batch(batch)
-					batch = []
-			_score_batch(batch)
-		top.sort(key=lambda e: -e[0])
-		return [{'text': text, 'score': score, 'metadata': {'source': source}, 'id': sha}
-				for score, sha, source, text in top]
+			rows = conn.execute(
+				'SELECT sha, source, text, distance FROM vectors_vec '
+				'WHERE collection = ? AND embedding MATCH ? AND k = ? ORDER BY distance',
+				(collection, _vec_literal(qvec), k)).fetchall()
+		out = []
+		for sha, source, text, distance in rows:
+			score = max(-1.0, min(1.0, 1.0 - float(distance or 0.0) ** 2 / 2.0))
+			out.append({'text': text, 'score': score, 'metadata': {'source': source}, 'id': sha})
+		return out
 
 	def delete_missing(self, keep_shas: set[str], collection: str = 'default') -> int:
 		"""Full-sync reconciliation: drop vectors absent from the source set."""
 		with _LOCK, self._connect() as conn:
 			existing = {r[0] for r in conn.execute(
-				'SELECT sha FROM vectors WHERE collection = ?', (collection,))}
+				'SELECT sha FROM vectors_vec WHERE collection = ?', (collection,))}
 			stale = existing - set(keep_shas)
 			if stale:
-				conn.executemany('DELETE FROM vectors WHERE sha = ? AND collection = ?',
+				conn.executemany('DELETE FROM vectors_vec WHERE sha = ? AND collection = ?',
 								 [(s, collection) for s in stale])
 			return len(stale)
 
 	def shas(self, collection: str = 'default') -> set[str]:
 		with self._connect() as conn:
-			return {r[0] for r in conn.execute('SELECT sha FROM vectors WHERE collection = ?', (collection,))}
+			return {r[0] for r in conn.execute('SELECT sha FROM vectors_vec WHERE collection = ?', (collection,))}
 
 	def count(self, collection: str = 'default') -> int:
 		with self._connect() as conn:
-			return int(conn.execute('SELECT COUNT(*) FROM vectors WHERE collection = ?', (collection,)).fetchone()[0])
-
-
-def _pack(vec: list[float]) -> bytes:
-	import numpy as np
-
-	return np.array(vec, dtype=np.float32).tobytes()
-
-
-def _unpack(blob: bytes, dim: int):
-	import numpy as np
-
-	return np.frombuffer(blob, dtype=np.float32)[:dim]
+			return int(conn.execute(
+				'SELECT COUNT(*) FROM vectors_vec WHERE collection = ?', (collection,)).fetchone()[0])
 
 
 _store: VectorStore | None = None
