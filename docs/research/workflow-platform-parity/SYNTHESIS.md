@@ -265,3 +265,14 @@ and its help centre is a JS shell with no extractable text — recorded as
 a negative result in the audit trail rather than archived. Make remains
 evidenced only via the Zapier-authored comparison (F-PARITY-Q4-01,
 weakest claim). Huginn was not fetched this wave.
+
+## Addendum — third wave: Huginn primary (2026-12-13)
+
+Closes the last unfetched OSS peer named in the gaps list. Huginn is a
+self-hosted agent system: agents create/consume events along a directed
+graph, watching RSS/IMAP/webhooks/MQTT and acting via notifications/APIs
+with custom JavaScript/Liquid/jq logic (F-PARITY-Q7-03). Like
+Activepieces (F-PARITY-Q7-01) it overlaps Thuon's existing
+pipeline/trigger/connector surface; it adds a distinct *agent-event*
+framing but no execution semantics Thuon lacks, so the build order in
+F-PARITY-Q10-01 is unchanged. Topic total: 27 -> 28 archived sources.

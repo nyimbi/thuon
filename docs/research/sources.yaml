@@ -829,3 +829,20 @@ sources:
   claims:
   - F-PARITY-Q7-02
   used_in: []
+- id: gh-huginn-readme
+  title: Huginn README
+  publisher: Huginn
+  url: https://raw.githubusercontent.com/huginn/huginn/master/README.md
+  fetched: '2026-12-13'
+  tier: T2
+  kind: oss
+  publisher_sells: false
+  credibility: 0.6
+  archive: docs/research/sources/gh-huginn-readme.md
+  raw: docs/research/sources/raw/gh-huginn-readme.md
+  markdown: docs/research/sources/md/gh-huginn-readme.md
+  sha256: 2baa8aa679c9e4859b29410603ccf512930772438d9aeda9e491402ce6d73c4b
+  bytes: 11299
+  claims:
+  - F-PARITY-Q7-03
+  used_in: []

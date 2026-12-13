@@ -682,3 +682,9 @@ claims:
   - gh-nodered-readme
   strength: reported
   status: supported
+- id: F-PARITY-Q7-03
+  statement: 'Huginn is a self-hosted agent system (directed event graph of agents watching RSS/IMAP/webhooks/MQTT and acting via notifications/APIs, with custom JavaScript/Liquid/jq logic) — an automation peer Thuon overlaps via its pipeline/connector/trigger surface rather than a distinct execution model.'
+  sources:
+  - gh-huginn-readme
+  strength: reported
+  status: supported

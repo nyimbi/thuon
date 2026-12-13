@@ -350,3 +350,12 @@ directly from the stored markdown.
 
 Gate evidence: `pfct_check.py --root . research` — 1061 passed, 0 failed
 (1 advisory: legacy topics outside research-scope.yaml, pre-existing).
+
+## Addendum — third wave (2026-12-13)
+
+Additional archived source (1): `gh-huginn-readme` (Huginn master
+README) — raw + markdown + located extract + registry entry + INDEX
+row. New finding: F-PARITY-Q7-03. This closes the "Huginn primary not
+attempted this wave" note in the second-wave addendum; Q7 is now
+evidenced for all three named OSS peers (Activepieces, Node-RED,
+Huginn). Topic total: 27 -> 28 archived sources.
