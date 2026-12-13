@@ -92,7 +92,7 @@ def _save_login_attempts(attempts: dict) -> None:
 		pass
 
 
-CAPABILITY_REGISTRY = {
+CAPABILITY_REGISTRY: dict[str, dict[str, Any]] = {
 	'research_assistant': {
 		'description': 'Performs in-depth research using web search and RAG, with summarization and curation.',
 		'method': 'perform_research',
@@ -2166,14 +2166,14 @@ def create_app() -> Flask:
 
 	# Optional token auth. Off by default for loopback-only single-user use;
 	# set flask.auth_token (or THUON_AUTH_TOKEN) before exposing the API.
-	_auth_token = str(
+	_auth_token = (
 		os.environ.get('THUON_AUTH_TOKEN')
 		or settings.get_setting('flask.auth_token', '')
 		or ''
 	)
 	# Scoped token for the clip endpoint only (browser extension / hotkey
 	# capture should hold this, not the full API token).
-	_clip_token = str(os.environ.get('THUON_CLIP_TOKEN') or '').strip()
+	_clip_token = (os.environ.get('THUON_CLIP_TOKEN') or '').strip()
 	# Thuon is personal/single-user: one shared token (or passkey/SSO
 	# session, which stores that same token) is the whole auth model.
 	# There is intentionally no multi-user RBAC.
@@ -2214,7 +2214,7 @@ def create_app() -> Flask:
 			error = ''
 			expired = request.args.get('expired') == '1'
 			attempts = _load_login_attempts()
-			_trust_proxy = bool(settings.get_setting('flask.trust_proxy', False))
+			_trust_proxy = settings.get_setting('flask.trust_proxy', False)
 			ip = (request.headers.get('X-Forwarded-For', '').split(',')[0].strip()
 			      if _trust_proxy else '') or request.remote_addr or 'local'
 			now = _time.time()
@@ -2250,7 +2250,7 @@ def create_app() -> Flask:
 	# ── Passkey (WebAuthn) + OIDC SSO ─────────────────────────────────────
 	def _passkey_enabled() -> bool:
 		return (os.environ.get('THUON_PASSKEY_ENABLED', '').lower() in ('1', 'true', 'yes')
-		        or bool(settings.get_setting('flask.passkey_enabled', False)))
+		        or settings.get_setting('flask.passkey_enabled', False))
 
 	def _sso_config() -> dict:
 		return {
@@ -2631,7 +2631,7 @@ def create_app() -> Flask:
 		# Map dep keys to constructor param names
 		param_rename: dict[str, str] = {'db_handler': 'data_handler'}
 		kwargs: dict[str, Any] = {
-			str(param_rename.get(k, k)): v for k, v in needed.items()
+			param_rename.get(k, k): v for k, v in needed.items()
 		}
 		return cls(**kwargs)
 
@@ -2759,8 +2759,9 @@ def create_app() -> Flask:
 			done = next((e for e in reversed(events) if e.get('type') == 'done'), None)
 			if done is None:
 				raise RuntimeError('chat query produced no result')
-			content = done.get('reply') or ''
-			metadata['calls'] = [c.get('name') for c in done.get('calls') or []]
+			content = str(done.get('reply') or '')
+			_raw_calls = done.get('calls') or []
+			metadata['calls'] = [c.get('name') for c in _raw_calls if isinstance(c, dict)] if isinstance(_raw_calls, list) else []
 			metadata['model'] = done.get('model')
 		else:
 			raise ValueError(f'Unknown job kind {kind!r}')
@@ -2943,9 +2944,9 @@ def create_app() -> Flask:
 			stats['schedules_total'] = 0
 			stats['schedules_enabled'] = 0
 		from core.ollama_usage import is_cloud_model
-		stats['model'] = str(get_settings().get_setting('ollama.model', ''))
+		stats['model'] = get_settings().get_setting('ollama.model', '')
 		stats['model_cloud'] = is_cloud_model(stats['model'],
-		                                       str(get_settings().get_setting('ollama.endpoint', '')))
+		                                       get_settings().get_setting('ollama.endpoint', ''))
 		stats['billing'] = 'Local-first: Thuon does not bill per token. Cloud models are billed by their provider (e.g. your Ollama Cloud subscription); local models cost only electricity.'
 		return jsonify(stats)
 
@@ -2957,8 +2958,8 @@ def create_app() -> Flask:
 	def list_models():
 		import requests as _requests
 		settings = get_settings()
-		endpoint = str(settings.get_setting('ollama.endpoint', 'http://localhost:11434')).rstrip('/')
-		current = str(settings.get_setting('ollama.model', ''))
+		endpoint = settings.get_setting('ollama.endpoint', 'http://localhost:11434').rstrip('/')
+		current = settings.get_setting('ollama.model', '')
 		try:
 			resp = _requests.get(endpoint + '/api/tags', timeout=10)
 			resp.raise_for_status()
@@ -3020,8 +3021,8 @@ def create_app() -> Flask:
 		if not model:
 			return jsonify({'error': 'model is required'}), 400
 		settings = get_settings()
-		previous = str(settings.get_setting('ollama.model', ''))
-		endpoint = str(settings.get_setting('ollama.endpoint', 'http://localhost:11434')).rstrip('/')
+		previous = settings.get_setting('ollama.model', '')
+		endpoint = settings.get_setting('ollama.endpoint', 'http://localhost:11434').rstrip('/')
 		try:
 			resp = _requests.get(endpoint + '/api/tags', timeout=10)
 			resp.raise_for_status()
@@ -3046,7 +3047,7 @@ def create_app() -> Flask:
 		svc = _get_services()
 		settings = get_settings()
 		from core.ollama_usage import is_cloud_model
-		_model_name = str(settings.get_setting('ollama.model', ''))
+		_model_name = settings.get_setting('ollama.model', '')
 		_ollama_ok = False
 		if svc.get('ai_engine'):
 			_cache = app.config.setdefault('ollama_ping_cache', {})
@@ -3055,7 +3056,7 @@ def create_app() -> Flask:
 				try:
 					import requests as _rq
 
-					_ep = str(settings.get_setting('ollama.endpoint', 'http://localhost:11434')).rstrip('/')
+					_ep = settings.get_setting('ollama.endpoint', 'http://localhost:11434').rstrip('/')
 					_ollama_ok = _rq.get(_ep + '/api/tags', timeout=1.5).ok
 				except Exception:
 					_ollama_ok = False
@@ -3063,12 +3064,12 @@ def create_app() -> Flask:
 				_cache['ok'] = _ollama_ok
 			else:
 				_ollama_ok = bool(_cache.get('ok'))
-		status = {
+		status: dict[str, Any] = {
 			'uptime_s': int(time.time() - _APP_STARTED_AT),
 			'status': 'ok',
 			'ollama': 'connected' if _ollama_ok else 'unavailable',
 			'model': _model_name,
-			'model_cloud': is_cloud_model(_model_name, str(settings.get_setting('ollama.endpoint', ''))),
+			'model_cloud': is_cloud_model(_model_name, settings.get_setting('ollama.endpoint', '')),
 			'postgres': 'connected' if svc.get('db_handler') else 'unavailable',
 			'weaviate': 'connected' if svc.get('rag_engine') else 'unavailable',
 			'capabilities_registered': len(CAPABILITY_REGISTRY),
@@ -3198,8 +3199,8 @@ def create_app() -> Flask:
 	def _chat_events(body: dict):
 		from core.chat_tools import stream_chat
 		settings = get_settings()
-		endpoint = str(settings.get_setting('ollama.endpoint', 'http://localhost:11434'))
-		model = str(settings.get_setting('ollama.model', 'deepseek-r1'))
+		endpoint = settings.get_setting('ollama.endpoint', 'http://localhost:11434')
+		model = settings.get_setting('ollama.model', 'deepseek-r1')
 		messages = body.get('messages') or []
 		conversation_id = str(body.get('conversation_id') or '')
 		system_extra = str(body.get('system_extra') or '')
@@ -3258,8 +3259,9 @@ def create_app() -> Flask:
 					)
 					if last_user:
 						store.append_message(conversation_id, 'user', last_user)
-					calls = [c for c in event.get('calls') or [] if not c.get('meta')]
-					store.append_message(conversation_id, 'assistant', event.get('reply') or '', tool_calls=calls)
+					_raw_calls = event.get('calls') or []
+					calls = [c for c in _raw_calls if isinstance(c, dict) and not c.get('meta')] if isinstance(_raw_calls, list) else []
+					store.append_message(conversation_id, 'assistant', str(event.get('reply') or ''), tool_calls=calls)
 					# Substantive tool results become project artifacts (documents).
 					for call in calls:
 						encoded = json.dumps(call.get('result'), default=str)
@@ -3398,6 +3400,8 @@ def create_app() -> Flask:
 			zf.writestr('project.json', _json.dumps(project, indent=2, default=str))
 			for conv in store.list_conversations(project_id):
 				full = store.get_conversation(conv['id'])
+				if full is None:
+					continue
 				lines = ['# ' + (full.get('title') or 'Conversation'), '']
 				for m in full.get('messages') or []:
 					lines.append('## ' + str(m.get('role') or ''))
@@ -3425,7 +3429,7 @@ def create_app() -> Flask:
 		from core.chat_store import get_chat_store
 		store = get_chat_store()
 		if request.method == 'POST':
-			project_id = str(request.form.get('project_id') or '')
+			project_id = (request.form.get('project_id') or '')
 			upload = request.files.get('file')
 			if upload is None or not upload.filename:
 				return jsonify({'error': 'No file provided'}), 400
@@ -3592,7 +3596,7 @@ def create_app() -> Flask:
 			return jsonify({'error': str(exc)}), 400
 		return jsonify({'error': str(exc)}), 502
 
-	def _term_bool(value, default=None):
+	def _term_bool(value: Any, default: bool = False) -> bool:
 		if value is None:
 			return default
 		if isinstance(value, bool):
@@ -3610,7 +3614,7 @@ def create_app() -> Flask:
 	@app.route('/api/fs/list-dir', methods=['GET'])
 	def fs_list_dir():
 		"""List subdirectories of a path (for the anchored folder picker)."""
-		raw = str(request.args.get('path') or '~').strip() or '~'
+		raw = (request.args.get('path') or '~').strip() or '~'
 		target = Path(raw).expanduser()
 		prefix = ''
 		if not target.is_dir():
@@ -3618,7 +3622,7 @@ def create_app() -> Flask:
 			target = target.parent
 		if not target.is_dir():
 			return jsonify({'error': f'not a directory: {target}'}), 400
-		include_files = str(request.args.get('files') or '').lower() in ('1', 'true', 'yes')
+		include_files = (request.args.get('files') or '').lower() in ('1', 'true', 'yes')
 		entries = []
 		try:
 			for child in sorted(target.iterdir(), key=lambda p: (not p.is_dir(), p.name.lower())):
@@ -3681,7 +3685,7 @@ def create_app() -> Flask:
 			if not mgr.available():
 				return jsonify({'error': 'tmux is not available on this machine'}), 503
 			try:
-				common = dict(
+				common: dict[str, Any] = dict(
 					label=str(body.get('label') or ''),
 					command=body.get('command') or None, cwd=str(body.get('cwd') or ''),
 					worktree=_term_bool(body.get('worktree'), False),
@@ -3726,7 +3730,7 @@ def create_app() -> Flask:
 					extra_kind = str(extra_kind).strip()
 					if not extra_kind or extra_kind == kind:
 						continue
-					kw = {**common, 'label': f"{common['label'] or kind} · {extra_kind}"}
+					kw: dict[str, Any] = {**common, 'label': f"{common['label'] or kind} · {extra_kind}"}
 					sessions.append(mgr.create_session(kind=extra_kind, **kw))
 				if len(sessions) > 1:
 					rec = {**rec, 'sessions': sessions}
@@ -3737,8 +3741,8 @@ def create_app() -> Flask:
 			return jsonify(rec), 201
 		sessions = mgr.list_sessions(
 			request.args.get('project_id') or None,
-			q=str(request.args.get('q') or ''), state=str(request.args.get('state') or ''),
-			harness=str(request.args.get('harness') or ''),
+			q=(request.args.get('q') or ''), state=(request.args.get('state') or ''),
+			harness=(request.args.get('harness') or ''),
 			include_archived=_term_bool(request.args.get('include_archived'), False),
 			include_deleted=_term_bool(request.args.get('include_deleted'), False),
 		)
@@ -4312,7 +4316,7 @@ def create_app() -> Flask:
 	@app.route('/api/system-search', methods=['GET'])
 	def system_search_endpoint():
 		from core.rag_index import search_system
-		q = str(request.args.get('q') or '')
+		q = (request.args.get('q') or '')
 		try:
 			top_k = max(1, min(20, int(request.args.get('limit') or 8)))
 		except Exception:
@@ -4813,7 +4817,7 @@ def create_app() -> Flask:
 		"""(spec, slug) for a saved pipeline by name, or (None, slug)."""
 		import yaml as _yaml
 
-		base = str(name or '').replace('\\', '/').split('/')[-1]
+		base = (name or '').replace('\\', '/').split('/')[-1]
 		d = os.path.join(os.path.dirname(__file__), '..', 'data', 'pipelines')
 		for ext in ('.yaml', '.yml'):
 			path = os.path.join(d, base + ext)
@@ -4936,7 +4940,7 @@ def create_app() -> Flask:
 		fields = _form_fields(spec)
 		if request.method == 'GET':
 			return render_template('forms.html', pipeline=slug, fields=fields, result=None)
-		is_json = bool(request.is_json)
+		is_json = request.is_json
 		inputs = (request.get_json(force=True, silent=True) or {}) if is_json else dict(request.form)
 		if not isinstance(inputs, dict):
 			inputs = {'value': inputs}
@@ -4986,7 +4990,7 @@ def create_app() -> Flask:
 		run = store.get_run(run_id)
 		if run is None:
 			return jsonify({'error': f'unknown run {run_id!r}'}), 404
-		step_name = str(step_name or '')
+		step_name = (step_name or '')
 		spec = run.get('spec')
 		if not isinstance(spec, dict) or not spec.get('steps'):
 			return jsonify({'error': 'run has no stored spec to retry from'}), 400
@@ -5057,7 +5061,7 @@ def create_app() -> Flask:
 		def _d(value):
 			return value if isinstance(value, dict) else {}
 
-		secret = str(os.environ.get('THUON_TELEGRAM_WEBHOOK_SECRET') or '').strip()
+		secret = (os.environ.get('THUON_TELEGRAM_WEBHOOK_SECRET') or '').strip()
 		if not secret:
 			return jsonify({'error': 'telegram webhook not configured (set THUON_TELEGRAM_WEBHOOK_SECRET)'}), 503
 		if not _hmac.compare_digest(request.headers.get('X-Telegram-Bot-Api-Secret-Token', ''), secret):
@@ -5133,7 +5137,7 @@ def create_app() -> Flask:
 
 	@app.route('/demo-editor')
 	def demo_editor_page():
-		return render_template('demo_editor.html', initial_dir=str(request.args.get('dir') or ''))
+		return render_template('demo_editor.html', initial_dir=(request.args.get('dir') or ''))
 
 	@app.route('/api/demo-captures', methods=['GET'])
 	def demo_captures_list():
@@ -5157,7 +5161,7 @@ def create_app() -> Flask:
 
 		from core.bundle import writable_data_dir as _wdd
 
-		safe = _P(str(dir_name or '')).name
+		safe = _P(dir_name or '').name
 		path = _wdd() / 'captures' / safe / 'screenplay.json'
 		if not path.is_file():
 			return jsonify({'error': f'no screenplay.json in capture {safe!r}'}), 404
@@ -5198,7 +5202,7 @@ def create_app() -> Flask:
 		from core.bundle import writable_data_dir as _wdd
 
 		root = (_wdd() / 'captures').resolve()
-		target = _P(str(request.args.get('path') or '')).expanduser().resolve()
+		target = _P(request.args.get('path') or '').expanduser().resolve()
 		if root not in target.parents and target != root:
 			return jsonify({'error': 'path outside captures dir'}), 403
 		if not target.is_file():
@@ -5346,7 +5350,7 @@ def create_app() -> Flask:
 
 	@app.route('/api/workflows/<slug>/versions', methods=['GET'])
 	def workflow_versions(slug: str):
-		slug = re.sub(r'[^a-z0-9-]+', '-', str(slug).lower()).strip('-')
+		slug = re.sub(r'[^a-z0-9-]+', '-', slug.lower()).strip('-')
 		d = os.path.join(os.path.dirname(__file__), '..', 'data', 'pipelines', '.versions', slug)
 		versions = []
 		if os.path.isdir(d):
@@ -5361,8 +5365,8 @@ def create_app() -> Flask:
 	def workflow_version_get(slug: str, version: str):
 		import yaml as _yaml
 
-		slug = re.sub(r'[^a-z0-9-]+', '-', str(slug).lower()).strip('-')
-		version = str(version or '')
+		slug = re.sub(r'[^a-z0-9-]+', '-', slug.lower()).strip('-')
+		version = (version or '')
 		if not version.isdigit():
 			return jsonify({'error': 'invalid version'}), 400
 		path = os.path.join(os.path.dirname(__file__), '..', 'data', 'pipelines', '.versions', slug, version + '.yaml')
@@ -5379,8 +5383,8 @@ def create_app() -> Flask:
 	def workflow_rollback(slug: str, version: str):
 		import shutil as _shutil
 
-		slug = re.sub(r'[^a-z0-9-]+', '-', str(slug).lower()).strip('-')
-		version = str(version or '')
+		slug = re.sub(r'[^a-z0-9-]+', '-', slug.lower()).strip('-')
+		version = (version or '')
 		if not version.isdigit():
 			return jsonify({'error': 'invalid version'}), 400
 		base = os.path.join(os.path.dirname(__file__), '..', 'data', 'pipelines')
@@ -6151,7 +6155,7 @@ def create_app() -> Flask:
 	@app.route('/api/events/<event_id>', methods=['DELETE'])
 	def events_delete(event_id: str):
 		from core.calendar_store import get_calendar_store
-		occ = str(request.args.get('occ') or '')
+		occ = (request.args.get('occ') or '')
 		_store = get_calendar_store()
 		ok = _store.delete_occurrence(event_id, occ) if occ else _store.delete(event_id)
 		return jsonify({'ok': ok})
@@ -6359,7 +6363,7 @@ def create_app() -> Flask:
 			return jsonify({'error': "multipart field 'audio' is required"}), 400
 		data = upload.read()
 		suffix = os.path.splitext(upload.filename or '')[1] or '.webm'
-		language = str(request.form.get('language') or 'auto')
+		language = (request.form.get('language') or 'auto')
 		try:
 			result = transcribe_bytes(data, suffix=suffix, language=language)
 		except TranscribeUnavailable as exc:
