@@ -180,6 +180,68 @@ def _eval_condition(expr: Any, inputs: dict, step_results: dict) -> bool:
 	return bool(_ev(tree))
 
 
+def _parse_clock(s: Any) -> int:
+	"""Minutes since midnight for '8', '08:00', '0800' (24:00 allowed as end)."""
+	text = str(s or '').strip()
+	if ':' in text:
+		_h, _m = text.split(':', 1)
+	else:
+		if not text.isdigit() or len(text) not in (1, 2, 3, 4):
+			raise ValueError(f'invalid clock time {s!r} (expected HH:MM)')
+		_h, _m = (text[:-2] or '0', text[-2:]) if len(text) > 2 else (text, '0')
+	try:
+		h, m = int(_h), int(_m)
+	except ValueError:
+		raise ValueError(f'invalid clock time {s!r} (expected HH:MM)') from None
+	if not (0 <= h <= 24 and 0 <= m <= 59 and not (h == 24 and m != 0)):
+		raise ValueError(f'clock time out of range {s!r}')
+	return h * 60 + m
+
+
+def parse_active_window(window: Any) -> tuple[int, int, str | None]:
+	"""Parse an active window into (start_min, end_min, tz_name|None).
+
+	Forms: 'HH:MM-HH:MM', 'HH:MM-HH:MM@Europe/London',
+	{'start': 'HH:MM', 'end': 'HH:MM', 'timezone': 'Europe/London'}.
+	Malformed input raises ValueError — a silently-ignored window would
+	let a flow run at hours the operator explicitly excluded."""
+	if isinstance(window, dict):
+		start_s, end_s = window.get('start'), window.get('end')
+		tz = str(window.get('timezone') or window.get('tz') or '') or None
+	else:
+		text = str(window or '').strip()
+		tz = None
+		if '@' in text:
+			text, tz = text.rsplit('@', 1)
+			tz = tz.strip() or None
+		parts = text.split('-', 1)
+		if len(parts) != 2:
+			raise ValueError(f'invalid active_window {window!r} (expected HH:MM-HH:MM)')
+		start_s, end_s = parts[0].strip(), parts[1].strip()
+	return _parse_clock(start_s), _parse_clock(end_s), tz
+
+
+def in_active_window(window: Any, now: Any = None) -> bool:
+	"""True if `now` (datetime; default: current local time) is inside the
+	window. Start inclusive, end exclusive; start > end wraps midnight."""
+	if not window:
+		return True
+	start_min, end_min, tz_name = parse_active_window(window)
+	from datetime import datetime as _dt
+
+	if now is None:
+		if tz_name:
+			from zoneinfo import ZoneInfo
+
+			now = _dt.now(ZoneInfo(tz_name))
+		else:
+			now = _dt.now()
+	cur = now.hour * 60 + now.minute
+	if start_min <= end_min:
+		return start_min <= cur < end_min
+	return cur >= start_min or cur < end_min
+
+
 class PipelineRunner:
 	def __init__(
 		self,
@@ -275,35 +337,42 @@ class PipelineRunner:
 					last_result = step_results[step_name]
 					continue
 
-				# Conditional execution: `when` gates this step on earlier
-				# outputs/inputs. False -> skip (default), stop (terminate
-				# the flow successfully) or fail (abort with an error).
-				# Complementary `when` expressions on sibling steps are how
-				# a flow chooses between options.
+				# Conditional execution + active-window gating. `when`
+				# gates on earlier outputs/inputs; active_window (step-level,
+				# else flow-level spec.active_window) gates on the clock.
+				# Either failing -> skip (default), stop (terminate the
+				# flow successfully) or fail (abort). Complementary `when`
+				# expressions on sibling steps choose between options.
 				_when = step.get('when')
-				if _when:
-					if not _eval_condition(_when, inputs, step_results):
-						_on_false = str(step.get('on_false') or 'skip').strip().lower()
-						if _on_false not in ('skip', 'stop', 'fail'):
-							raise ValueError(f'step {step_name}: on_false must be skip|stop|fail, got {_on_false!r}')
-						_skipped = {'status': 'stopped' if _on_false == 'stop' else 'skipped',
-						            'skipped': True, 'condition': str(_when)}
-						if _on_false == 'fail':
-							raise RuntimeError(f'condition false at step {step_name}: {_when}')
-						logger.info('Pipeline %s step %s: condition false (%s) -> %s', pipeline_name, step_name, _when, _on_false)
-						step_results[step_name] = _skipped
-						last_result = _skipped
-						if cs and run_id:
-							cs.save_step(run_id, step_name, cap_name, _skipped, 0.0)
-						if _hooks_active:
-							hooks.fire_after(StepEvent(
-								pipeline_name=pipeline_name, step_name=step_name, cap_name=cap_name,
-								params=params, result=_skipped, elapsed=0.0,
-							))
-						if _on_false == 'stop':
-							stopped_at = step_name
-							break
-						continue
+				_gate_reason = None
+				if _when and not _eval_condition(_when, inputs, step_results):
+					_gate_reason = f'condition false ({_when})'
+				if _gate_reason is None:
+					_window = step.get('active_window') or spec.get('active_window')
+					if _window and not in_active_window(_window):
+						_gate_reason = f'outside active window {_window}'
+				if _gate_reason is not None:
+					_on_false = str(step.get('on_false') or 'skip').strip().lower()
+					if _on_false not in ('skip', 'stop', 'fail'):
+						raise ValueError(f'step {step_name}: on_false must be skip|stop|fail, got {_on_false!r}')
+					_skipped = {'status': 'stopped' if _on_false == 'stop' else 'skipped',
+					            'skipped': True, 'condition': str(_when or ''), 'reason': _gate_reason}
+					if _on_false == 'fail':
+						raise RuntimeError(f'{_gate_reason} at step {step_name}')
+					logger.info('Pipeline %s step %s: %s -> %s', pipeline_name, step_name, _gate_reason, _on_false)
+					step_results[step_name] = _skipped
+					last_result = _skipped
+					if cs and run_id:
+						cs.save_step(run_id, step_name, cap_name, _skipped, 0.0)
+					if _hooks_active:
+						hooks.fire_after(StepEvent(
+							pipeline_name=pipeline_name, step_name=step_name, cap_name=cap_name,
+							params=params, result=_skipped, elapsed=0.0,
+						))
+					if _on_false == 'stop':
+						stopped_at = step_name
+						break
+					continue
 
 				# Optional inter-step timing: delay_before_s pauses before
 				# this step runs (Workflow Builder connection delay, or set

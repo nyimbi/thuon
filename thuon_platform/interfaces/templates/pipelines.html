@@ -280,6 +280,55 @@
 {% endif %}
 </div>
 
+<div id="pipeScheduleModal" style="display:none;position:fixed;inset:0;background:rgba(20,16,12,.45);z-index:900;align-items:center;justify-content:center;padding:24px" role="dialog" aria-modal="true" aria-label="Schedule pipeline">
+  <div style="background:var(--bg-surface);border:1px solid var(--border-mid);border-radius:12px;max-width:480px;width:100%;padding:20px 22px">
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px">
+      <strong id="pipeScheduleTitle" style="flex:1;font-size:15px">Schedule pipeline</strong>
+      <button type="button" class="t-btn t-btn-secondary" id="pipeScheduleClose">Close</button>
+    </div>
+    <p style="font-size:12px;color:var(--text-muted);margin:0 0 14px">Runs are executed by Thuon's local scheduler (server must stay up). Pick a pattern — the spec is shown before you save.</p>
+    <label for="schedKind" style="display:block;font-size:12px;font-weight:650;margin-bottom:4px">Schedule</label>
+    <select id="schedKind" class="t-input" style="width:100%">
+      <option value="daily">Every day at a time</option>
+      <option value="weekdays">Weekdays (Mon–Fri) at a time</option>
+      <option value="weekly">Weekly on a day at a time</option>
+      <option value="once">Once at a date &amp; time</option>
+      <option value="every_hours">Every N hours</option>
+      <option value="every_minutes">Every N minutes</option>
+      <option value="custom">Custom spec…</option>
+    </select>
+    <div id="schedTimeWrap" style="margin-top:12px">
+      <label for="schedTime" style="display:block;font-size:12px;font-weight:650;margin-bottom:4px">Time</label>
+      <input type="time" id="schedTime" class="t-input" value="09:00">
+    </div>
+    <div id="schedDayWrap" style="margin-top:12px;display:none">
+      <label for="schedDay" style="display:block;font-size:12px;font-weight:650;margin-bottom:4px">Weekday</label>
+      <select id="schedDay" class="t-input" style="width:100%">
+        <option value="monday">Monday</option><option value="tuesday">Tuesday</option><option value="wednesday">Wednesday</option>
+        <option value="thursday">Thursday</option><option value="friday">Friday</option><option value="saturday">Saturday</option><option value="sunday">Sunday</option>
+      </select>
+    </div>
+    <div id="schedOnceWrap" style="margin-top:12px;display:none">
+      <label for="schedOnce" style="display:block;font-size:12px;font-weight:650;margin-bottom:4px">Run once at</label>
+      <input type="datetime-local" id="schedOnce" class="t-input">
+    </div>
+    <div id="schedAmountWrap" style="margin-top:12px;display:none">
+      <label for="schedAmount" style="display:block;font-size:12px;font-weight:650;margin-bottom:4px">Every</label>
+      <input type="number" id="schedAmount" class="t-input" min="1" value="6" style="width:110px">
+    </div>
+    <div id="schedCustomWrap" style="margin-top:12px;display:none">
+      <label for="schedCustom" style="display:block;font-size:12px;font-weight:650;margin-bottom:4px">Custom spec</label>
+      <input type="text" id="schedCustom" class="t-input mono" placeholder="cron:0 8 * * 1-5 — or daily:08:00 / every:30m">
+      <div style="font-size:11px;color:var(--text-muted);margin-top:4px">Formats: <code>every:30m</code> · <code>every:6h</code> · <code>daily:08:00</code> · <code>weekly:monday:09:00</code> · <code>once:2026-12-25T08:00</code> · <code>cron:&lt;5 fields&gt;</code></div>
+    </div>
+    <div id="schedPreview" class="mono" style="margin-top:16px;font-size:12px;background:var(--bg-elevated);border:1px solid var(--border-mid);border-radius:8px;padding:10px 12px;overflow-x:auto"></div>
+    <div style="margin-top:16px;text-align:right;display:flex;gap:8px;justify-content:flex-end">
+      <button type="button" class="t-btn t-btn-secondary" id="pipeScheduleCancel">Cancel</button>
+      <button type="button" class="pipe-run-btn" id="pipeScheduleSave" style="font-family:inherit;cursor:pointer">Schedule pipeline</button>
+    </div>
+  </div>
+</div>
+
 <div id="pipePreviewModal" style="display:none;position:fixed;inset:0;background:rgba(20,16,12,.45);z-index:900;align-items:center;justify-content:center;padding:24px" role="dialog" aria-modal="true" aria-label="Pipeline preview">
   <div style="background:var(--bg-surface);border:1px solid var(--border-mid);border-radius:12px;max-width:640px;width:100%;max-height:85vh;overflow-y:auto;padding:20px 22px">
     <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
@@ -346,19 +395,59 @@
   input.addEventListener('input', apply);
   input.addEventListener('keydown', e => { if (e.key === 'Escape') { input.value = ''; apply(); } });
   document.getElementById('pipeClear').addEventListener('click', () => { input.value = ''; apply(); input.focus(); });
-  document.querySelectorAll('.pipe-schedule').forEach(b => b.addEventListener('click', async () => {
-    const spec = prompt('Schedule spec (every:30m, every:6h, daily:08:00, weekly:monday:09:00):', 'daily:09:00');
-    if (!spec) return;
+  const _sched = document.getElementById('pipeScheduleModal');
+  let _schedPipe = '';
+  function _buildSchedSpec() {
+    const kind = document.getElementById('schedKind').value;
+    const time = document.getElementById('schedTime').value || '09:00';
+    const [hh, mm] = time.split(':');
+    if (kind === 'daily') return 'daily:' + time;
+    if (kind === 'weekdays') return 'cron:' + (parseInt(mm || '0', 10) || 0) + ' ' + (parseInt(hh || '0', 10) || 0) + ' * * 1-5';
+    if (kind === 'weekly') return 'weekly:' + document.getElementById('schedDay').value + ':' + time;
+    if (kind === 'once') return 'once:' + (document.getElementById('schedOnce').value || '');
+    if (kind === 'every_hours') return 'every:' + (parseInt(document.getElementById('schedAmount').value || '6', 10) || 6) + 'h';
+    if (kind === 'every_minutes') return 'every:' + (parseInt(document.getElementById('schedAmount').value || '30', 10) || 30) + 'm';
+    return document.getElementById('schedCustom').value.trim();
+  }
+  function _syncSched() {
+    const kind = document.getElementById('schedKind').value;
+    document.getElementById('schedTimeWrap').style.display = ['daily', 'weekdays', 'weekly'].includes(kind) ? '' : 'none';
+    document.getElementById('schedDayWrap').style.display = kind === 'weekly' ? '' : 'none';
+    document.getElementById('schedOnceWrap').style.display = kind === 'once' ? '' : 'none';
+    document.getElementById('schedAmountWrap').style.display = ['every_hours', 'every_minutes'].includes(kind) ? '' : 'none';
+    document.getElementById('schedCustomWrap').style.display = kind === 'custom' ? '' : 'none';
+    document.getElementById('schedPreview').textContent = _buildSchedSpec() || '(incomplete)';
+  }
+  ['schedKind', 'schedTime', 'schedDay', 'schedOnce', 'schedAmount', 'schedCustom'].forEach(id => {
+    document.getElementById(id).addEventListener('input', _syncSched);
+    document.getElementById(id).addEventListener('change', _syncSched);
+  });
+  function _openSchedule(name) {
+    _schedPipe = name;
+    document.getElementById('pipeScheduleTitle').textContent = 'Schedule — ' + name.replace(/_/g, ' ');
+    _syncSched();
+    _sched.style.display = 'flex';
+    document.getElementById('pipeScheduleSave').focus();
+  }
+  function _closeSchedule() { _sched.style.display = 'none'; }
+  document.getElementById('pipeScheduleClose').addEventListener('click', _closeSchedule);
+  document.getElementById('pipeScheduleCancel').addEventListener('click', _closeSchedule);
+  _sched.addEventListener('click', e => { if (e.target === _sched) _closeSchedule(); });
+  document.getElementById('pipeScheduleSave').addEventListener('click', async () => {
+    const spec = _buildSchedSpec();
+    if (!spec || spec === 'once:') { showToast('Pick a date & time for the one-time run', '✗'); return; }
     try {
       const r = await fetch('/api/chat/schedules', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ project_id: '', name: b.dataset.pipeSchedule, kind: 'pipeline', target: b.dataset.pipeSchedule, params: {}, schedule: spec.trim(), enabled: true }),
+        body: JSON.stringify({ project_id: '', name: _schedPipe, kind: 'pipeline', target: _schedPipe, params: {}, schedule: spec, enabled: true }),
       });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
-      showToast('Pipeline scheduled: ' + spec.trim(), '✓');
+      showToast('Pipeline scheduled: ' + spec, '✓');
+      _closeSchedule();
     } catch (e) { showToast('Schedule failed: ' + e.message, '✗'); }
-  }));
+  });
+  document.querySelectorAll('.pipe-schedule').forEach(b => b.addEventListener('click', () => _openSchedule(b.dataset.pipeSchedule)));
   /* Category chips derived from name/step keywords */
   const _catRules = [
     ['content', /blog|social|website|content|seo|writer|outliner/],

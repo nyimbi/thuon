@@ -258,6 +258,57 @@ def test_unsafe_condition_syntax_is_rejected():
 		_cond_runner(platform).run(spec, {})
 
 
+def test_in_active_window_boundaries_and_overnight():
+	from datetime import datetime
+
+	from core.pipeline_runner import in_active_window
+
+	at = lambda h, m=0: datetime(2026, 12, 13, h, m)
+	assert in_active_window('08:00-11:00', at(8, 0)) is True   # start inclusive
+	assert in_active_window('08:00-11:00', at(10, 59)) is True
+	assert in_active_window('08:00-11:00', at(11, 0)) is False  # end exclusive
+	assert in_active_window('08:00-11:00', at(7, 59)) is False
+	assert in_active_window('22:00-06:00', at(23, 0)) is True  # overnight wrap
+	assert in_active_window('22:00-06:00', at(5, 0)) is True
+	assert in_active_window('22:00-06:00', at(12, 0)) is False
+	assert in_active_window({'start': '08:00', 'end': '11:00'}, at(9, 0)) is True
+	assert in_active_window('', at(3, 0)) is True  # no window = always in
+	with pytest.raises(ValueError):
+		in_active_window('soon-ish', at(9, 0))
+
+
+def test_step_outside_active_window_is_skipped():
+	from datetime import datetime, timedelta
+
+	now = datetime.now()
+	start = (now - timedelta(hours=3)).strftime('%H:%M')
+	end = (now - timedelta(hours=2)).strftime('%H:%M')
+	platform = _CondPlatform(count=3)
+	spec = {'name': 'windowed', 'steps': [
+		{'name': 'check', 'capability': 'check', 'params': {}},
+		{'name': 'gated', 'capability': 'send', 'active_window': f'{start}-{end}', 'params': {}},
+	]}
+	result = _cond_runner(platform).run(spec, {})
+	assert [c[0] for c in platform.calls] == ['check']
+	assert result['steps']['gated']['skipped'] is True
+	assert 'outside active window' in result['steps']['gated']['reason']
+
+
+def test_flow_level_window_gates_steps():
+	from datetime import datetime, timedelta
+
+	now = datetime.now()
+	start = (now - timedelta(hours=3)).strftime('%H:%M')
+	end = (now - timedelta(hours=2)).strftime('%H:%M')
+	platform = _CondPlatform(count=3)
+	spec = {'name': 'flowwindow', 'active_window': f'{start}-{end}', 'steps': [
+		{'name': 'check', 'capability': 'check', 'params': {}},
+	]}
+	result = _cond_runner(platform).run(spec, {})
+	assert platform.calls == []
+	assert result['steps']['check']['skipped'] is True
+
+
 def test_pipeline_planner_registered_in_facade():
 	from thuon import _REGISTRY
 

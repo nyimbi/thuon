@@ -40,6 +40,24 @@ class TestComputeNextRun:
 		assert compute_next_run('cron:bad', base) is None
 
 
+class TestOnceSpec:
+	def test_once_future_and_past(self):
+		base = 1_700_000_000.0  # 2023-11-14T22:13:20Z-ish (local naive parse)
+		future = compute_next_run('once:2099-01-01T08:00', base)
+		assert future is not None and future > base
+		assert compute_next_run('once:2000-01-01T08:00', base) is None
+		assert compute_next_run('once:not-a-date', base) is None
+
+	def test_once_job_fires_once_then_disables(self, tmp_path, monkeypatch):
+		monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
+		store = JobStore(tmp_path / 'jobs.db')
+		job = store.create('', 'one-shot', 'pipeline', 'demo', {}, 'once:2099-01-01T08:00')
+		assert job['enabled'] is True and job['next_run_at'] is not None
+		after = store.record_run(job['id'], 'success', '', advance=True)
+		assert after['next_run_at'] is None
+		assert after['enabled'] is False
+
+
 class TestJobStore:
 	def test_crud_and_due(self, tmp_path):
 		store = JobStore(tmp_path / 'jobs.db')

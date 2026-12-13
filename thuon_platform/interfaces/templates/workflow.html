@@ -215,6 +215,7 @@ let edges = [];       // {from,to} node ids
 let selectedNode = null;
 let selectedEdge = -1;
 let wfInputs = {};
+let wfActiveWindow = '';
 let nodeSeq = 0;
 const view = { x: 30, y: 20, z: 1 };
 const NODE_W = 248, PORT_Y = 64;
@@ -254,6 +255,7 @@ function addNode(capability, opts) {
     method: opts.method || ((_CAPS[capability] || {}).method || ''),
     when: opts.when || '',
     onFalse: opts.onFalse || 'skip',
+    activeWindow: opts.activeWindow || '',
     delayBeforeS: opts.delayBeforeS || 0,
     x: opts.x != null ? opts.x : 90 + (n % 4) * 60,
     y: opts.y != null ? opts.y : 80 + (n % 6) * 44,
@@ -351,7 +353,7 @@ function _incomingDelay(node) {
 function paramsSummary(node) {
   const keys = Object.keys(node.params || {});
   const _d = _incomingDelay(node);
-  const pre = (node.when ? 'if ' + String(node.when).slice(0, 28) + ' · ' : '') + (_d > 0 ? '⏱' + _d + 's · ' : '') + (node.method && node.method !== ((_CAPS[node.capability] || {}).method) ? node.method + ' · ' : '');
+  const pre = (node.activeWindow ? '🕗' + node.activeWindow + ' · ' : '') + (node.when ? 'if ' + String(node.when).slice(0, 28) + ' · ' : '') + (_d > 0 ? '⏱' + _d + 's · ' : '') + (node.method && node.method !== ((_CAPS[node.capability] || {}).method) ? node.method + ' · ' : '');
   if (!keys.length) return pre + 'no params';
   return pre + keys.length + ' params: ' + keys.slice(0, 3).join(', ');
 }
@@ -399,7 +401,12 @@ function renderInspector() {
       '<label for="wfInputs">Workflow inputs (JSON)</label>' +
       '<textarea id="wfInputs" class="mono" rows="4">' + _esc(JSON.stringify(wfInputs, null, 2)) + '</textarea>' +
       '<div class="insp-err" id="wfInputsErr"></div>' +
+      '<label for="wfActiveWindow">Flow active window (optional)</label>' +
+      '<input type="text" id="wfActiveWindow" class="mono" value="' + _esc(wfActiveWindow || '') + '" placeholder="08:00-11:00">' +
+      '<div class="insp-help">Every step is gated to this window unless the node sets its own. Outside it, steps skip/stop per their on-false setting.</div>' +
       '<div class="insp-help">Reference outputs in a node\'s params with <code>{steps.&lt;label&gt;.&lt;key&gt;}</code> (e.g. <code>{steps.research.summary}</code>) or workflow inputs with <code>{input.&lt;name&gt;}</code>. Execution follows the connections.</div>';
+    const _fw = document.getElementById('wfActiveWindow');
+    if (_fw) _fw.addEventListener('input', () => { wfActiveWindow = _fw.value.trim(); });
     const ta = document.getElementById('wfInputs');
     ta.addEventListener('input', () => {
       try { wfInputs = JSON.parse(ta.value || '{}'); ta.classList.remove('invalid'); document.getElementById('wfInputsErr').style.display = 'none'; }
@@ -457,6 +464,9 @@ function renderInspector() {
     ['skip', 'stop', 'fail'].map(v => '<option value="' + v + '"' + ((node.onFalse || 'skip') === v ? ' selected' : '') + '>' + ({ skip: 'Skip this step', stop: 'Stop the whole flow', fail: 'Fail the run' })[v] + '</option>').join('') +
     '</select>' +
     '<div class="insp-help">Choice between options: give two downstream nodes complementary conditions, e.g. <code>{steps.check.count} &gt; 0</code> and <code>== 0</code>. Terminate a flow: a gate node with <b>Stop the whole flow</b>.</div>' +
+    '<label for="nodeWindow">Active window (HH:MM-HH:MM, optional)</label>' +
+    '<input type="text" id="nodeWindow" class="mono" value="' + _esc(node.activeWindow || '') + '" placeholder="08:00-11:00">' +
+    '<div class="insp-help">Outside this window the step is gated like a false condition (skip/stop/fail above). Overnight windows wrap midnight; append <code>@Europe/London</code> for a timezone.</div>' +
     '<div id="nodeParamsForm">' + (fieldsHtml || '<div class="insp-sub">This capability takes no parameters.</div>') + '</div>' +
     '<div class="insp-err" id="nodeParamsErr"></div>' +
     '<div class="insp-conns">' + (ins.length ? 'Inputs from: ' + _esc(ins.join(', ')) : 'No inputs') + '<br>' +
@@ -475,6 +485,11 @@ function renderInspector() {
     if (body) body.textContent = paramsSummary(node);
   });
   document.getElementById('nodeOnFalse').addEventListener('change', e => { node.onFalse = e.target.value; });
+  document.getElementById('nodeWindow').addEventListener('input', e => {
+    node.activeWindow = e.target.value.trim();
+    const body = nodeLayer.querySelector('[data-id="' + node.id + '"] .wf-node-body span');
+    if (body) body.textContent = paramsSummary(node);
+  });
   const _methodSel = document.getElementById('nodeMethod');
   if (_methodSel) _methodSel.addEventListener('change', () => {
     node.method = _methodSel.value;
@@ -706,7 +721,7 @@ function collect(strict, fromId) {
     if (missingAll.length) throw new Error('Missing required params — ' + missingAll.join('; '));
   }
   const pool = (fromId ? nodes.filter(n => _downstreamIds(fromId).has(n.id)) : nodes).filter(n => n.capability !== '__note__');
-  return pool.map(n => ({ id: n.id, label: n.label, capability: n.capability, ...(n.method && n.method !== ((_CAPS[n.capability] || {}).method) ? { method: n.method } : {}), ...(n.when ? { when: n.when, ...(n.onFalse && n.onFalse !== 'skip' ? { on_false: n.onFalse } : {}) } : {}), ...(_incomingDelay(n) > 0 ? { delay_before_s: _incomingDelay(n) } : {}), params: { ...n.params } }));
+  return pool.map(n => ({ id: n.id, label: n.label, capability: n.capability, ...(n.method && n.method !== ((_CAPS[n.capability] || {}).method) ? { method: n.method } : {}), ...(n.when ? { when: n.when, ...(n.onFalse && n.onFalse !== 'skip' ? { on_false: n.onFalse } : {}) } : {}), ...(n.activeWindow ? { active_window: n.activeWindow } : {}), ...(_incomingDelay(n) > 0 ? { delay_before_s: _incomingDelay(n) } : {}), params: { ...n.params } }));
 }
 function summarize(result) {
   if (!result || typeof result !== 'object') return String(result == null ? 'done' : result).slice(0, 110);
@@ -735,7 +750,7 @@ async function runWorkflow(dry, fromId) {
     try { pid = localStorage.getItem('thuon_project_id'); } catch (_) {}
     const r = await fetch('/api/workflow/run', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: document.getElementById('wfName').value, steps, edges: fromId ? edges.filter(e => steps.some(s => s.id === e.from) && steps.some(s => s.id === e.to)) : edges, inputs: wfInputs, _project_id: pid || '', dry_run: dry }),
+      body: JSON.stringify({ name: document.getElementById('wfName').value, steps, edges: fromId ? edges.filter(e => steps.some(s => s.id === e.from) && steps.some(s => s.id === e.to)) : edges, inputs: wfInputs, active_window: wfActiveWindow || '', _project_id: pid || '', dry_run: dry }),
     });
     const d = await r.json();
     if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
@@ -815,7 +830,7 @@ async function saveWorkflow() {
     const r = await fetch('/api/workflow/save', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        name, steps, edges,
+        name, steps, edges, active_window: wfActiveWindow || '',
         layout: {
           nodes: nodes.map(n => ({ id: n.id, label: n.label, x: n.x, y: n.y })),
           edges: edges.map(e => ({
@@ -828,6 +843,7 @@ async function saveWorkflow() {
     const d = await r.json();
     if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
     document.getElementById('wfName').value = d.name;
+    wfActiveWindow = d.active_window || '';
     showToast('Saved pipeline "' + d.name + '"', '✓');
     await loadWorkflowList();
   } catch (err) { showToast('Save failed: ' + err.message, '✗'); }
@@ -861,6 +877,7 @@ async function loadNamedWorkflow(name) {
         delayBeforeS: s.delay_before_s || 0,
         when: s.when || '',
         onFalse: s.on_false || 'skip',
+        activeWindow: s.active_window || '',
       });
     });
     ((d.layout || {}).edges || []).forEach(ed => {
@@ -877,7 +894,7 @@ async function loadNamedWorkflow(name) {
 document.getElementById('wfLoad').addEventListener('change', e => loadNamedWorkflow(e.target.value));
 
 document.getElementById('wfNew').addEventListener('click', () => {
-  nodes = []; edges = []; selectedNode = null; selectedEdge = -1; wfInputs = {};
+  nodes = []; edges = []; selectedNode = null; selectedEdge = -1; wfInputs = {}; wfActiveWindow = '';
   document.getElementById('wfName').value = 'my_workflow';
   document.getElementById('resultsPanel').style.display = 'none';
   renderNodes(); renderInspector(); fitView();
@@ -887,7 +904,7 @@ document.getElementById('wfRunFrom')?.addEventListener('click', () => { if (sele
 document.getElementById('wfDupNode')?.addEventListener('click', () => {
   const src = nodeById(selectedNode);
   if (!src) return;
-  const copy = addNode(src.capability, { method: src.method || '', when: src.when || '', onFalse: src.onFalse || 'skip', delayBeforeS: src.delayBeforeS || 0, label: src.label + ' copy', x: src.x + 40, y: src.y + 40, params: JSON.parse(JSON.stringify(src.params || {})) });
+  const copy = addNode(src.capability, { method: src.method || '', when: src.when || '', onFalse: src.onFalse || 'skip', activeWindow: src.activeWindow || '', delayBeforeS: src.delayBeforeS || 0, label: src.label + ' copy', x: src.x + 40, y: src.y + 40, params: JSON.parse(JSON.stringify(src.params || {})) });
   selectNode(copy.id);
   showToast('Duplicated: ' + src.label, '⧉');
 });

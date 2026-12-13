@@ -4281,6 +4281,13 @@ def create_app() -> Flask:
 			except (TypeError, ValueError):
 				return 0.0
 
+		flow_window = str(body.get('active_window') or '').strip()
+		if flow_window:
+			try:
+				from core.pipeline_runner import parse_active_window as _pawf
+				_pawf(flow_window)
+			except Exception as exc:
+				return None, f'invalid active_window: {exc}'
 		raw_steps = body.get('steps') or []
 		if not isinstance(raw_steps, list) or not raw_steps:
 			return None, 'steps must be a non-empty list'
@@ -4303,6 +4310,15 @@ def create_app() -> Flask:
 				return None, f'step {i}: on_false must be skip|stop|fail, got {on_false!r}'
 			if len(when) > 500:
 				return None, f'step {i}: when condition too long (max 500 chars)'
+			active_window = str(step.get('active_window') or '').strip()
+			if active_window:
+				if len(active_window) > 64:
+					return None, f'step {i}: active_window too long'
+				try:
+					from core.pipeline_runner import parse_active_window as _paw
+					_paw(active_window)
+				except Exception as exc:
+					return None, f'step {i}: invalid active_window: {exc}'
 			base_label = str(step.get('label') or step.get('name') or cap)
 			slug = re.sub(r'[^a-z0-9]+', '_', base_label.lower()).strip('_') or f'step_{i}'
 			name, suffix = slug, 2
@@ -4312,6 +4328,7 @@ def create_app() -> Flask:
 			used_names.add(name)
 			rec = {'id': str(step.get('id') or name), 'name': name, 'label': base_label,
 			       'capability': cap, 'method': method, 'when': when, 'on_false': on_false,
+			       'active_window': active_window,
 			       'params': params, 'delay_before_s': _delay_of(step.get('delay_before_s'))}
 			steps.append(rec)
 			by_key[rec['id']] = rec
@@ -4353,6 +4370,7 @@ def create_app() -> Flask:
 		project_id = str(body.pop('_project_id', '') or body.pop('project_id', '') or '')
 		dry_run = bool(body.pop('dry_run', False) or body.pop('dry', False))
 		ordered, error = _workflow_ordered_steps(body)
+		flow_window = str(body.get('active_window') or '').strip()
 		if error:
 			return jsonify({'error': error}), 400
 		inputs = body.get('inputs') if isinstance(body.get('inputs'), dict) else {}
@@ -4378,8 +4396,10 @@ def create_app() -> Flask:
 					'params': s['params'], 'missing_required': missing, 'references': refs,
 					'delay_before_s': s.get('delay_before_s', 0),
 					'when': s.get('when', ''), 'on_false': s.get('on_false', 'skip'),
+					'active_window': s.get('active_window', ''),
 				})
 			return jsonify({
+				'active_window': flow_window,
 				'dry_run': True,
 				'workflow': str(body.get('name') or 'visual_workflow'),
 				'valid': not errors,
@@ -4390,7 +4410,8 @@ def create_app() -> Flask:
 		spec = {
 			'name': str(body.get('name') or 'visual_workflow'),
 			'description': 'Built in the Thuon visual workflow IDE',
-			'steps': [{'name': s['name'], 'capability': s['capability'], **({'method': s['method']} if s.get('method') else {}), **({'delay_before_s': s['delay_before_s']} if s.get('delay_before_s') else {}), **({'when': s['when']} if s.get('when') else {}), **({'on_false': s['on_false']} if s.get('when') and s.get('on_false') != 'skip' else {}), 'params': s['params']} for s in ordered],
+			**({'active_window': flow_window} if flow_window else {}),
+			'steps': [{'name': s['name'], 'capability': s['capability'], **({'method': s['method']} if s.get('method') else {}), **({'delay_before_s': s['delay_before_s']} if s.get('delay_before_s') else {}), **({'when': s['when']} if s.get('when') else {}), **({'on_false': s['on_false']} if s.get('when') and s.get('on_false') != 'skip' else {}), **({'active_window': s['active_window']} if s.get('active_window') else {}), 'params': s['params']} for s in ordered],
 		}
 		inputs = body.get('inputs') if isinstance(body.get('inputs'), dict) else {}
 		results: dict[str, object] = {}
@@ -4425,6 +4446,7 @@ def create_app() -> Flask:
 		import yaml as _yaml
 		body = request.get_json(force=True, silent=True) or {}
 		ordered, error = _workflow_ordered_steps(body)
+		flow_window = str(body.get('active_window') or '').strip()
 		if error:
 			return jsonify({'error': error}), 400
 		slug = re.sub(r'[^a-z0-9]+', '-', str(body.get('name') or 'workflow').lower()).strip('-') or 'workflow'
@@ -4433,7 +4455,8 @@ def create_app() -> Flask:
 		spec = {
 			'name': slug,
 			'description': 'Built in the Thuon visual workflow IDE',
-			'steps': [{'name': s['name'], 'capability': s['capability'], **({'method': s['method']} if s.get('method') else {}), **({'delay_before_s': s['delay_before_s']} if s.get('delay_before_s') else {}), **({'when': s['when']} if s.get('when') else {}), **({'on_false': s['on_false']} if s.get('when') and s.get('on_false') != 'skip' else {}), 'params': s['params']} for s in ordered],
+			**({'active_window': flow_window} if flow_window else {}),
+			'steps': [{'name': s['name'], 'capability': s['capability'], **({'method': s['method']} if s.get('method') else {}), **({'delay_before_s': s['delay_before_s']} if s.get('delay_before_s') else {}), **({'when': s['when']} if s.get('when') else {}), **({'on_false': s['on_false']} if s.get('when') and s.get('on_false') != 'skip' else {}), **({'active_window': s['active_window']} if s.get('active_window') else {}), 'params': s['params']} for s in ordered],
 		}
 		path = os.path.join(pipelines_dir, slug + '.yaml')
 		with open(path, 'w') as f:
@@ -4462,7 +4485,8 @@ def create_app() -> Flask:
 					layout = json.load(f)
 			except Exception:
 				layout = None
-		return jsonify({'name': slug, 'steps': spec.get('steps') or [], 'layout': layout})
+		return jsonify({'name': slug, 'steps': spec.get('steps') or [], 'layout': layout,
+		               'active_window': spec.get('active_window') or ''})
 
 	@app.route('/api/workflows', methods=['GET'])
 	def workflows_list():

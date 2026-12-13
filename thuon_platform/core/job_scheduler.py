@@ -78,6 +78,15 @@ def compute_next_run(spec: str, from_epoch: float | None = None) -> float | None
 			return None
 		return (datetime.fromtimestamp(from_epoch) + delta).timestamp()
 
+	if spec.startswith('once:'):
+		raw = spec[len('once:'):].strip()
+		try:
+			candidate = datetime.fromisoformat(raw)
+		except ValueError:
+			return None
+		ts = candidate.timestamp()
+		return ts if ts > from_epoch else None
+
 	if spec.startswith('daily:'):
 		hhmm = spec[len('daily:'):]
 		try:
@@ -246,12 +255,17 @@ class JobStore:
 		if job is None:
 			return None
 		now = time.time()
+		is_once = str(job.get('schedule') or '').startswith('once:')
 		next_run = compute_next_run(job['schedule'], now) if advance else job.get('next_run_at')
+		if is_once and advance:
+			next_run = None  # one-time jobs fire exactly once, then disable
 		with _LOCK, self._connect() as conn:
 			conn.execute(
 				'UPDATE schedules SET last_run_at = ?, last_status = ?, last_error = ?, next_run_at = ? WHERE id = ?',
 				(now, status, (error or '')[:500], next_run, job_id),
 			)
+			if is_once and advance:
+				conn.execute('UPDATE schedules SET enabled = 0 WHERE id = ?', (job_id,))
 		return self.get(job_id)
 
 

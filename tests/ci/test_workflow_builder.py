@@ -218,7 +218,7 @@ class TestWorkflowConnectorMethods:
 		monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
 		client = _create_test_app().test_client()
 		html = client.get('/workflow').get_data(as_text=True)
-		for marker in ('_METHODS', 'nodeMethod', 'calendar_create_meeting', 'gmail_send', 'create_meeting', 'online_meeting_create', 'edgeDelay', 'delay_before_s', '_incomingDelay', 'nodeWhen', 'nodeOnFalse', 'Run only when'):
+		for marker in ('_METHODS', 'nodeMethod', 'calendar_create_meeting', 'gmail_send', 'create_meeting', 'online_meeting_create', 'edgeDelay', 'delay_before_s', '_incomingDelay', 'nodeWhen', 'nodeOnFalse', 'Run only when', 'nodeWindow', 'wfActiveWindow', 'active_window'):
 			assert marker in html, marker
 
 
@@ -318,6 +318,51 @@ class TestWorkflowConditions:
 			loaded = client.get('/api/workflow/visual-gated-wf').get_json()
 			assert loaded['steps'][0]['when'] == '{input.go} == true'
 			assert loaded['steps'][0]['on_false'] == 'stop'
+		finally:
+			yaml_path.unlink(missing_ok=True)
+			layout_path.unlink(missing_ok=True)
+
+
+class TestWorkflowActiveWindows:
+	def _client(self, tmp_path, monkeypatch):
+		monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
+		return _create_test_app().test_client()
+
+	def test_invalid_windows_rejected(self, tmp_path, monkeypatch):
+		client = self._client(tmp_path, monkeypatch)
+		base = {'name': 'bad', 'dry_run': True, 'steps': [
+			{'id': 'a', 'label': 'X', 'capability': 'calculator', 'params': {'expression': '1'}},
+		], 'edges': []}
+		assert client.post('/api/workflow/run', json={**base, 'active_window': 'soon'}).status_code == 400
+		bad_step = {'name': 'bad', 'dry_run': True, 'steps': [
+			{'id': 'a', 'label': 'X', 'capability': 'calculator', 'active_window': '25:00-26:00', 'params': {'expression': '1'}},
+		], 'edges': []}
+		assert client.post('/api/workflow/run', json=bad_step).status_code == 400
+
+	def test_dry_run_and_save_carry_windows(self, tmp_path, monkeypatch):
+		client = self._client(tmp_path, monkeypatch)
+		body = {'name': 'windowed', 'dry_run': True, 'active_window': '08:00-11:00', 'steps': [
+			{'id': 'a', 'label': 'Morning', 'capability': 'calculator', 'active_window': '08:00-11:00', 'params': {'expression': '1'}},
+		], 'edges': []}
+		resp = client.post('/api/workflow/run', json=body)
+		assert resp.status_code == 200, resp.get_data(as_text=True)
+		d = resp.get_json()
+		assert d['active_window'] == '08:00-11:00'
+		assert d['steps'][0]['active_window'] == '08:00-11:00'
+		yaml_path = PIPELINES_DIR / 'visual-window-wf.yaml'
+		layout_path = PIPELINES_DIR / 'visual-window-wf.builder.json'
+		try:
+			resp = client.post('/api/workflow/save', json={
+				'name': 'Visual Window WF', 'active_window': '08:00-11:00',
+				'steps': [{'id': 'n1', 'label': 'Morning', 'capability': 'calculator',
+						   'active_window': '08:00-11:00', 'params': {'expression': '1'}}],
+				'edges': []})
+			assert resp.status_code == 201, resp.get_data(as_text=True)
+			text = yaml_path.read_text()
+			assert text.count('active_window') == 2  # flow-level + step-level
+			loaded = client.get('/api/workflow/visual-window-wf').get_json()
+			assert loaded['active_window'] == '08:00-11:00'
+			assert loaded['steps'][0]['active_window'] == '08:00-11:00'
 		finally:
 			yaml_path.unlink(missing_ok=True)
 			layout_path.unlink(missing_ok=True)

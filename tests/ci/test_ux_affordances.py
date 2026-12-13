@@ -52,6 +52,12 @@ def test_pipelines_search():
     for marker in ('pipeSearch', 'pipeNoMatch', 'pipeClear', 'data-search'):
         assert marker in h, marker
 
+def test_pipelines_schedule_dialog_presets():
+    h = _tpl('pipelines.html')
+    for marker in ('pipeScheduleModal', 'schedKind', 'schedTime', '_buildSchedSpec', 'once:'):
+        assert marker in h, marker
+    assert 'prompt(' not in h.split('pipeScheduleModal')[1].split('pipePreviewModal')[0]
+
 
 
 def test_connectors_cards_match_pipelines_layout():
