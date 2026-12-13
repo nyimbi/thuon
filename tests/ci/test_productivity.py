@@ -383,3 +383,66 @@ class TestTelegramAndClip:
 		assert out['status'] == 'success' and out['days'] == 2
 		assert '## 2026-12-15' in out['markdown'] and 'Flight to Nairobi' in out['markdown']
 		assert 'Bring slides' in out['markdown']
+
+
+class TestTravelBriefGather:
+	def _fake_checked(self, monkeypatch, fail_weather=False):
+		class _Resp:
+			def __init__(self, payload):
+				self._payload = payload
+				self.headers = {}
+
+			def json(self):
+				return self._payload
+
+		def fake(method, url, headers, data, timeout, allow_private=False):
+			if 'geocoding-api' in url:
+				return _Resp({'results': [{'name': 'London', 'latitude': 51.5, 'longitude': -0.12,
+										   'country': 'United Kingdom', 'country_code': 'GB',
+										   'timezone': 'Europe/London'}]}), url
+			if 'api.open-meteo.com' in url:
+				if fail_weather:
+					raise RuntimeError('weather down')
+				return _Resp({'daily': {'time': ['2026-12-20', '2026-12-21'],
+										'temperature_2m_max': [12.0, 9.0],
+										'temperature_2m_min': [5.0, 4.0],
+										'precipitation_probability_max': [40, 70]}}), url
+			if 'countriesnow' in url:
+				if url.endswith('/capital'):
+					return _Resp({'data': [{'name': 'United Kingdom', 'capital': 'London', 'iso2': 'GB', 'iso3': 'GBR'}]}), url
+				if url.endswith('/currency'):
+					return _Resp({'data': [{'name': 'United Kingdom', 'currency': 'GBP', 'iso2': 'GB', 'iso3': 'GBR'}]}), url
+				if url.endswith('/population'):
+					return _Resp({'data': [{'country': 'United Kingdom', 'code': 'GB', 'iso3': 'GBR', 'populationCounts': [{'year': 2024, 'value': 67000000}]}]}), url
+				if url.endswith('/iso'):
+					return _Resp({'data': [{'name': 'Kenya', 'Iso2': 'KE', 'Iso3': 'KEN'}]}), url
+			if 'nominatim' in url:
+				return _Resp([{'display_name': 'Big Ben, London', 'type': 'clock_tower'}]), url
+			if 'en.wikipedia.org/api/rest_v1' in url:
+				return _Resp({'extract': 'London is the capital of England.'}), url
+			if 'en.wikipedia.org/w/api.php' in url:
+				return _Resp({'query': {'search': [{'title': 'Visa requirements for British citizens'}]}}), url
+			raise AssertionError(f'unexpected url {url}')
+
+		monkeypatch.setattr('capabilities.core_nodes._checked_request', fake)
+
+	def test_brief_gathers_weather_currency_sites_visa(self, monkeypatch):
+		self._fake_checked(monkeypatch)
+		from capabilities.productivity import TravelBriefCap
+
+		out = TravelBriefCap().brief(place='London', days=2, passport='GBR')
+		assert out['status'] == 'success'
+		assert out['currency']['code'] == 'GBP'
+		assert out['weather'][0]['max_c'] == 12.0
+		assert out['sites'] and 'Big Ben' in out['sites'][0]['name']
+		assert 'Weather' in out['markdown'] and 'GBP' in out['markdown']
+		assert out['sources_errors'] == []
+
+	def test_brief_degrades_when_weather_source_fails(self, monkeypatch):
+		self._fake_checked(monkeypatch, fail_weather=True)
+		from capabilities.productivity import TravelBriefCap
+
+		out = TravelBriefCap().brief(place='London', days=2)
+		assert out['status'] == 'success'
+		assert any(e['source'] == 'weather' for e in out['sources_errors'])
+		assert 'Weather' not in out['markdown']

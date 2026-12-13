@@ -182,6 +182,19 @@ class HybridSearchCap:
 				'bm25_error': bm25_error or '', 'vector_error': vector_error or ''}
 
 
+_CURRENCY_SYMBOLS = {'USD': '$', 'EUR': '€', 'GBP': '£', 'KES': 'KSh', 'JPY': '¥',
+                   'INR': '₹', 'AED': 'د.إ', 'ZAR': 'R', 'NGN': '₦', 'GHS': '₵',
+                   'TZS': 'TSh', 'UGX': 'USh', 'CHF': 'CHF', 'CAD': '$', 'AUD': '$',
+                   'CNY': '¥', 'KRW': '₩', 'BRL': 'R$', 'MXN': '$', 'TRY': '₺',
+                   'PLN': 'zł', 'SEK': 'kr', 'NOK': 'kr', 'DKK': 'kr', 'NZD': '$',
+                   'SGD': '$', 'HKD': '$'}
+
+
+_PASSPORT_DEMONYMS = {'KEN': 'Kenyan', 'UGA': 'Ugandan', 'TZA': 'Tanzanian', 'GBR': 'British',
+                    'USA': 'American', 'CAN': 'Canadian', 'AUS': 'Australian', 'IND': 'Indian',
+                    'NGA': 'Nigerian', 'ZAF': 'South African', 'ETH': 'Ethiopian', 'GHA': 'Ghanaian'}
+
+
 class TravelBriefCap:
 	"""Compile a business travel brief (markdown) from calendar-ish events."""
 
@@ -214,3 +227,180 @@ class TravelBriefCap:
 		lines += ['## Checklist', '- Passport/documents', '- Chargers & adapters', '- Boarding passes / hotel details', '- Offline copies of addresses']
 		markdown = chr(10).join(lines) + chr(10)
 		return {'status': 'success', 'markdown': markdown, 'days': len(by_day), 'events': len(items)}
+
+	def brief(self, place: str = '', days: int = 3, passport: str = '') -> dict:
+		"""Gather a live travel brief: weather, currency/country facts, sights, visa note."""
+		from capabilities.core_nodes import _checked_request
+		from core.capability_support import require_text
+
+		require_text(place=place)
+		import urllib.parse as _up
+
+		def _get_json(url: str):
+			resp, _final = _checked_request('GET', url, {'User-Agent': 'ThuonTravelBrief/1.0'}, None, 30.0)
+			return resp.json(), list(resp.headers.items()) if hasattr(resp, 'headers') else []
+
+		errors: list[dict] = []
+		place_q = _up.quote(str(place))
+
+		# 1) Geocode (Open-Meteo, no key)
+		geo = None
+		try:
+			data, _h = _get_json(f'https://geocoding-api.open-meteo.com/v1/search?name={place_q}&count=1&language=en&format=json')
+			results = data.get('results') or []
+			geo = results[0] if results else None
+		except Exception as exc:
+			errors.append({'source': 'geocoding', 'error': str(exc)[:200]})
+		if not geo:
+			return {'status': 'error', 'error': f'place not found: {place}', 'sources_errors': errors}
+		lat, lon = geo.get('latitude'), geo.get('longitude')
+		country_name = str(geo.get('country') or place)
+		cca3 = str(geo.get('country_code') or '')
+		tz_name = str(geo.get('timezone') or '')
+
+		# 2) Weather forecast (Open-Meteo)
+		weather: list[dict] = []
+		try:
+			forecast_days = max(1, min(7, int(days or 3)))
+			wdata, _h = _get_json(f'https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&forecast_days={forecast_days}&timezone=auto')
+			daily = wdata.get('daily') or {}
+			for i, day in enumerate(daily.get('time') or []):
+				weather.append({'date': day,
+					'max_c': (daily.get('temperature_2m_max') or [None] * 99)[i] if i < len(daily.get('temperature_2m_max') or []) else None,
+					'min_c': (daily.get('temperature_2m_min') or [None] * 99)[i] if i < len(daily.get('temperature_2m_min') or []) else None,
+					'rain_chance_pct': (daily.get('precipitation_probability_max') or [None] * 99)[i] if i < len(daily.get('precipitation_probability_max') or []) else None})
+		except Exception as exc:
+			errors.append({'source': 'weather', 'error': str(exc)[:200]})
+
+		# 3) Country facts + currency (CountriesNow, no key; REST Countries v3.1 deprecated)
+		country: dict = {}
+		capital = ''
+		currency: dict = {}
+		population = ''
+		try:
+			def _cn_rows(ep):
+				last_err = ''
+				for _attempt in range(2):
+					data, _h = _get_json(f'https://countriesnow.space/api/v0.1/countries/{ep}')
+					if isinstance(data, dict) and data.get('error'):
+						last_err = str(data.get('msg') or data.get('error'))
+						if _attempt == 0:
+							import time as _time
+
+							_time.sleep(1.5)
+							continue
+						break
+					rows = data.get('data') if isinstance(data, dict) else data
+					return rows if isinstance(rows, list) else []
+				raise ValueError(f'countriesNow {ep} failed: {last_err}')
+
+			# Geocoding gives alpha-2 (GB); lists variously key alpha-2/alpha-3/name — accept any.
+			cca3s = {cca3} if cca3 else set()
+
+			def _match(rows, ep):
+				for r in rows:
+					if not isinstance(r, dict):
+						continue
+					codes = {str(r.get(k) or '').upper() for k in ('iso3', 'Iso3', 'iso2', 'Iso2', 'code')}
+					if codes & cca3s or str(r.get('country') or r.get('name') or '').lower() == country_name.lower():
+						return r
+				errors.append({'source': f'country:{ep}', 'error': f'country {cca3} not found in {ep} list'})
+				return {}
+
+			try:
+				cap_row = _match(_cn_rows('capital'), 'capital')
+				capital = str(cap_row.get('capital') or '')
+			except Exception as exc:
+				errors.append({'source': 'country:capital', 'error': str(exc)[:200]})
+			try:
+				cur_row = _match(_cn_rows('currency'), 'currency')
+				code_cur = str(cur_row.get('currency') or '')
+				if code_cur:
+					currency = {'code': code_cur, 'name': '', 'symbol': _CURRENCY_SYMBOLS.get(code_cur, '')}
+			except Exception as exc:
+				errors.append({'source': 'country:currency', 'error': str(exc)[:200]})
+			try:
+				pop_row = _match(_cn_rows('population'), 'population')
+				counts = pop_row.get('populationCounts') or []
+				if counts:
+					latest = max(counts, key=lambda c: int(c.get('year') or 0))
+					population = latest.get('value')
+			except Exception as exc:
+				errors.append({'source': 'country:population', 'error': str(exc)[:200]})
+			country = {'capital': [capital] if capital else [], 'population': population,
+				'currencies': {currency['code']: {'name': '', 'symbol': currency.get('symbol', '')}} if currency.get('code') else {}}
+		except Exception as exc:
+			errors.append({'source': 'country', 'error': str(exc)[:200]})
+
+		# 4) Sights (Nominatim) + place overview (Wikipedia)
+		sites: list[dict] = []
+		try:
+			sdata, _h = _get_json(f'https://nominatim.openstreetmap.org/search?q={_up.quote("attractions in " + str(place))}&format=json&limit=8')
+			for item in (sdata if isinstance(sdata, list) else []):
+				sites.append({'name': item.get('display_name', '').split(',')[0], 'type': item.get('type', ''),
+					'address': item.get('display_name', '')})
+		except Exception as exc:
+			errors.append({'source': 'sites', 'error': str(exc)[:200]})
+		overview = ''
+		try:
+			wdata, _h = _get_json(f'https://en.wikipedia.org/api/rest_v1/page/summary/{_up.quote(str(geo.get("name") or place))}')
+			overview = str(wdata.get('extract') or '')[:900]
+		except Exception as exc:
+			errors.append({'source': 'wikipedia', 'error': str(exc)[:200]})
+
+		# 5) Visa note: search by PASSPORT country demonym/name, not destination
+		visa_note = ''
+		passport_code = str(passport or '').strip().upper()
+		if passport_code:
+			try:
+				pname = passport_code
+				try:
+					iso_data, _h = _get_json('https://countriesnow.space/api/v0.1/countries/iso')
+					for r in (iso_data.get('data') or []):
+						if isinstance(r, dict) and str(r.get('Iso3') or '').upper() == passport_code:
+							pname = str(r.get('name') or passport_code)
+							break
+				except Exception:
+					pass
+				q = _up.quote(f"Visa requirements for {_PASSPORT_DEMONYMS.get(passport_code, pname)} citizens visiting {country_name}")
+				sdata, _h = _get_json(f'https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch={q}&format=json&srlimit=3')
+				hits = (((sdata.get('query') or {}).get('search')) or [])
+				titles = [h.get('title', '') for h in hits if isinstance(h, dict)]
+				_keys = [pname.split(' ')[0].lower(), _PASSPORT_DEMONYMS.get(passport_code, '').lower()]
+				_pref = [x for x in titles if any(k and k in x.lower() for k in _keys)]
+				if _pref:
+					titles = _pref
+				visa_note = ('See: ' + '; '.join(titles) + ' — verify with the embassy/consulate before travel.') if titles else 'No visa summary found — check the destination embassy/consulate directly.'
+			except Exception as exc:
+				errors.append({'source': 'visa', 'error': str(exc)[:200]})
+				visa_note = 'Visa check failed — verify with the embassy/consulate directly.'
+
+		# 6) Markdown brief
+		lines = [f"# Travel brief — {geo.get('name') or place} ({country_name})", '']
+		if overview:
+			lines += [overview, '']
+		capital = (country.get('capital') or [''])[0] if country.get('capital') else ''
+		lines.append(f"- Capital: {capital or '—'} · Currency: {(currency.get('name') or currency.get('code') or '—')} ({currency.get('code', '—')} {currency.get('symbol', '')}) · Population: {country.get('population', '—')}")
+		langs = country.get('languages') or {}
+		if langs: lines.append(f"- Languages: {', '.join(str(v) for v in langs.values())}")
+		idd = (country.get('idd') or {}).get('root', '')
+		if idd: lines.append(f'- Calling code: {idd}')
+		lines.append(f'- Timezone: {tz_name or "—"}')
+		if visa_note: lines.append(f'- Visa ({passport_code}): {visa_note}')
+		lines.append('')
+		if weather:
+			lines.append('## Weather')
+			for w in weather:
+				lines.append(f"- {w['date']}: {w['min_c']}–{w['max_c']}°C, rain chance {w['rain_chance_pct']}%" if w['rain_chance_pct'] is not None else f"- {w['date']}: {w['min_c']}–{w['max_c']}°C")
+			lines.append('')
+		if sites:
+			lines.append('## Places to see')
+			for s in sites:
+				lines.append(f"- {s['name']}")
+			lines.append('')
+		markdown = chr(10).join(lines) + chr(10)
+		return {'status': 'success', 'place': str(place), 'country': country_name, 'cca3': cca3,
+			'weather': weather, 'currency': currency, 'capital': capital, 'sites': sites,
+			'visa_note': visa_note, 'overview': overview, 'markdown': markdown,
+			'sources_errors': errors}
+
