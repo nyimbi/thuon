@@ -240,3 +240,52 @@ class TestWebhookEndpoint:
 		thread.join(timeout=10)
 		assert result['approved'] is True
 		assert client.post('/api/approvals/appr-nope/decision', json={'approve': True}).status_code == 404
+
+
+class TestEnvironmentCredentials:
+    def test_env_isolates_credentials_file(self, monkeypatch):
+        from core.connectors import credentials_path
+
+        monkeypatch.delenv('THUON_CONNECTOR_CREDENTIALS_FILE', raising=False)
+        monkeypatch.delenv('THUON_ENV', raising=False)
+        assert credentials_path().name == 'connector_credentials.json'
+        monkeypatch.setenv('THUON_ENV', 'staging')
+        assert credentials_path().name == 'connector_credentials.staging.json'
+        monkeypatch.setenv('THUON_ENV', 'default')
+        assert credentials_path().name == 'connector_credentials.json'
+        monkeypatch.setenv('THUON_CONNECTOR_CREDENTIALS_FILE', '/tmp/somewhere/creds.json')
+        assert credentials_path().name == 'creds.json'  # explicit override always wins
+
+
+class TestJobWorker:
+    def _load_worker(self):
+        import importlib.util
+
+        spec = importlib.util.spec_from_file_location(
+            'job_worker', os.path.join(os.path.dirname(__file__), '..', '..', 'scripts', 'job_worker.py'))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod
+
+    def test_executor_runs_capability_job(self):
+        worker = self._load_worker()
+        out = worker.execute_job({'kind': 'capability', 'target': 'calculator', 'params': {'expression': '6*7'}})
+        assert out['capability'] == 'calculator' and out['result_status'] == 'success'
+
+    def test_executor_rejects_chat_query(self):
+        worker = self._load_worker()
+        with pytest.raises(ValueError, match='needs the web server'):
+            worker.execute_job({'kind': 'chat_query', 'target': 'hello', 'params': {}})
+
+    def test_once_mode_with_empty_queue(self, tmp_path, monkeypatch):
+        import json as _json
+        import subprocess
+
+        env = {**os.environ, 'THUON_CHAT_DATA_DIR': str(tmp_path)}
+        proc = subprocess.run(
+            [sys.executable, 'scripts/job_worker.py', '--once'],
+            cwd=os.path.join(os.path.dirname(__file__), '..', '..'),
+            capture_output=True, text=True, timeout=120, env=env)
+        assert proc.returncode == 0, proc.stderr[-500:]
+        summary = _json.loads(proc.stdout)
+        assert summary['due'] == 0 and summary['results'] == []

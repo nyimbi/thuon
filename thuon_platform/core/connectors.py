@@ -40,11 +40,18 @@ _stored_cache: dict = {}
 
 def credentials_path():
 	import os as _os
+	import re as _re
 
 	from core.bundle import writable_data_dir
 
 	override = _os.environ.get('THUON_CONNECTOR_CREDENTIALS_FILE', '')
-	return Path(override) if override else writable_data_dir() / 'connector_credentials.json'
+	if override:
+		return Path(override)
+	# Per-environment isolation: THUON_ENV=staging reads/writes
+	# connector_credentials.staging.json instead of the default file.
+	env_name = _re.sub(r'[^A-Za-z0-9_-]', '', str(_os.environ.get('THUON_ENV') or '').strip())
+	fname = f'connector_credentials.{env_name}.json' if env_name and env_name != 'default' else 'connector_credentials.json'
+	return writable_data_dir() / fname
 
 
 def _stored_credentials() -> dict[str, str]:

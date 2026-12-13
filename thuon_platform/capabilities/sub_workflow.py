@@ -43,9 +43,19 @@ class _Proxy:
 
 class _PlatformShim:
 	def __getattr__(self, cap_name):
-		from thuon import _REGISTRY
+		# The thuon facade registry is a subset; fall back to the full
+		# web registry so every registered capability resolves here too.
+		cfg = None
+		try:
+			from thuon import _REGISTRY
 
-		cfg = _REGISTRY.get(cap_name)
+			cfg = _REGISTRY.get(cap_name)
+		except Exception:
+			cfg = None
+		if cfg is None:
+			from interfaces.web_app import CAPABILITY_REGISTRY
+
+			cfg = CAPABILITY_REGISTRY.get(cap_name)
 		if cfg is None:
 			raise AttributeError(cap_name)
 		return _Proxy(cap_name, cfg)
