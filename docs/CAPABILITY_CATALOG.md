@@ -1,8 +1,8 @@
 # Thuon Platform — Capability Catalog
 
-153 capabilities across 9 business categories (plus the skills meta-tools). This
+154 capabilities across 9 business categories (plus the skills meta-tools). This
 catalog gives every capability a full entry: the 36 core business capabilities
-are documented inline by category, and the remaining 117 appear under
+are documented inline by category, and the remaining 118 appear under
 [Additional capabilities](#additional-capabilities) at the end.
 `CAPABILITY_REGISTRY` in `thuon_platform/interfaces/web_app.py` is the source of
 truth for both the web UI and the pipeline runner.
@@ -1644,6 +1644,25 @@ curl -X POST http://localhost:5000/api/blog_topic_researcher \
 
 
 ---
+
+### `bookmark_import`
+
+Import Chrome bookmarks and fetch the pages they point to into the KB (BM25 + vectors): resumable bulk import with folder filters, dead-link failures recorded, dry-run available.
+
+**Dependencies:** none
+
+**Parameters (import_bookmarks):**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `file_path` | str | no | `` | Chrome Bookmarks JSON path (defaults to the Default profile) |
+| `limit` | int | no | `0` | Max bookmarks to process (0 = all matched) |
+| `folder` | str | no | `` | Only bookmarks whose folder path contains this substring |
+| `fetch_content` | str | no | `true` | true = fetch page text; false = metadata only |
+| `concurrency` | int | no | `4` | Parallel fetches (1-8) |
+| `dry_run` | str | no | `false` | true = list matches without fetching or writing |
+
+**Output schema:** structured dict result (see capability method); connector caps expose further methods in the Workflow Builder method picker.
 
 ### `browser_agent`
 

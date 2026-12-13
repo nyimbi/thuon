@@ -190,10 +190,24 @@ class CompanyProfile:
 
 	# ── Internal ─────────────────────────────────────────────────────────────
 
+	def ingest_page(self, filename: str, content: str) -> dict:
+		"""Ingest a fetched page (bookmark import): persist under
+		bookmarks/ so hourly reloads re-ingest it, index new chunks."""
+		with self._lock:
+			sub = self._dir / 'bookmarks'
+			sub.mkdir(parents=True, exist_ok=True)
+			(sub / filename).write_text(content, encoding='utf-8')
+			before = {c.get('sha256') for c in self._kb.all_chunks()}
+			result = self._kb.ingest_text(content, source=f'bookmarks/{filename}')
+			new_chunks = [c for c in self._kb.all_chunks() if c.get('sha256') not in before]
+		self._index_vectors(new_chunks)
+		return {'status': 'success', 'clip_file': f'bookmarks/{filename}',
+				'chunks_added': result.get('chunks_added', 0), 'ingested': result.get('status')}
+
 	def _load_all(self) -> None:
 		if not self._dir.exists():
 			return
-		for md_file in sorted(self._dir.glob('*.md')):
+		for md_file in sorted(self._dir.glob('*.md')) + sorted((self._dir / 'bookmarks').glob('*.md')):
 			try:
 				self._kb.ingest_file(str(md_file))
 			except Exception as exc:

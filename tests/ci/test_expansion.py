@@ -507,6 +507,85 @@ class TestVectorStore:
 		assert hits and hits[0]['id'] == 'legacy1' and hits[0]['text'] == 'legacy car doc'
 
 
+class TestBookmarkImport:
+	def _fixture(self, tmp_path):
+		EPOCH = 13350000000000000  # chrome date_added (microseconds since 1601)
+		data = {'roots': {'bookmark_bar': {'type': 'folder', 'name': 'bar', 'children': [
+			{'type': 'folder', 'name': 'Dev', 'children': [
+				{'type': 'url', 'name': 'Alpha Docs', 'url': 'https://alpha.example/docs', 'date_added': str(EPOCH)},
+				{'type': 'url', 'name': 'Beta Guide', 'url': 'https://beta.example/guide', 'date_added': str(EPOCH)},
+			]},
+			{'type': 'url', 'name': 'Dup', 'url': 'https://alpha.example/docs', 'date_added': str(EPOCH)},
+		]}, 'other': {'type': 'folder', 'name': 'other', 'children': [
+			{'type': 'url', 'name': 'Dead Link', 'url': 'https://dead.example/gone', 'date_added': str(EPOCH)},
+		]}}}
+		path = tmp_path / 'Bookmarks'
+		path.write_text(json.dumps(data), encoding='utf-8')
+		return path
+
+	def _setup(self, tmp_path, monkeypatch):
+		monkeypatch.setenv('THUON_DATA_DIR', str(tmp_path))
+		from core.company_profile import reset_company_profile
+
+		reset_company_profile()
+		pages = {
+			'https://alpha.example/docs': 'Alpha documentation body with setup instructions and examples galore here.',
+			'https://beta.example/guide': 'Beta guide body explaining installation steps in clear detail for users.',
+		}
+
+		def fake_fetch(url):
+			if url in pages:
+				return pages[url]
+			raise RuntimeError('404 dead page')
+
+		monkeypatch.setattr('capabilities.bookmark_import._extract_page', fake_fetch)
+		from capabilities.bookmark_import import BookmarkImportCap
+
+		return BookmarkImportCap()
+
+	def test_import_files_pages_and_records_failures(self, tmp_path, monkeypatch):
+		path = self._fixture(tmp_path)
+		cap = self._setup(tmp_path, monkeypatch)
+		out = cap.import_bookmarks(file_path=str(path))
+		assert out['status'] == 'success'
+		assert out['matched'] == 3 and out['fetched_ok'] == 2 and out['failed'] == 1
+		assert out['chunks_added'] >= 2
+		files = list((tmp_path / 'company' / 'bookmarks').glob('*.md'))
+		assert len(files) == 2
+		body = files[0].read_text(encoding='utf-8')
+		assert 'Source: https://' in body and 'Folder:' in body
+
+		# resumable: second run skips existing files, retries only the dead one
+		out2 = cap.import_bookmarks(file_path=str(path))
+		assert out2['skipped_existing'] == 2 and out2['fetched_ok'] == 0
+
+		from core.company_profile import reset_company_profile
+
+		reset_company_profile()
+
+	def test_folder_filter_and_dry_run(self, tmp_path, monkeypatch):
+		path = self._fixture(tmp_path)
+		cap = self._setup(tmp_path, monkeypatch)
+		dry = cap.import_bookmarks(file_path=str(path), folder='Dev', dry_run='true')
+		assert dry['dry_run'] is True and dry['selected'] == 2
+		out = cap.import_bookmarks(file_path=str(path), folder='Dev', limit=1)
+		assert out['selected'] == 1 and out['fetched_ok'] == 1
+		from core.company_profile import reset_company_profile
+
+		reset_company_profile()
+
+	def test_metadata_only_no_fetch(self, tmp_path, monkeypatch):
+		path = self._fixture(tmp_path)
+		cap = self._setup(tmp_path, monkeypatch)
+		out = cap.import_bookmarks(file_path=str(path), fetch_content='false', limit=1)
+		assert out['fetched_ok'] == 1
+		files = list((tmp_path / 'company' / 'bookmarks').glob('*.md'))
+		assert 'Bookmark:' in files[0].read_text(encoding='utf-8')
+		from core.company_profile import reset_company_profile
+
+		reset_company_profile()
+
+
 class TestTrayCompanion:
 	def _load(self, name, path):
 		spec = importlib.util.spec_from_file_location(name, path)
