@@ -78,6 +78,22 @@ def explore(root: str = '') -> dict:
 	res_dir = base / 'docs' / 'research'
 	if res_dir.is_dir():
 		research_topics = len([p for p in res_dir.iterdir() if p.is_dir() and (p / 'README.md').is_file()])
+	# Generic fallback for non-Thuon repos: top-level inventory + README title.
+	generic_files: list[str] = []
+	readme_title = ''
+	if not caps and not templates:
+		try:
+			generic_files = sorted(x.name for x in base.iterdir())[:60]
+		except OSError:
+			generic_files = []
+		for cand in ('README.md', 'readme.md', 'README.rst'):
+			readme = base / cand
+			if readme.is_file():
+				for line in readme.read_text(encoding='utf-8', errors='replace').splitlines():
+					if line.strip():
+						readme_title = line.strip().lstrip('#').strip()[:120]
+						break
+				break
 	return {
 		'status': 'success', 'root': str(base),
 		'capabilities': caps, 'capability_count': len(caps),
@@ -88,6 +104,8 @@ def explore(root: str = '') -> dict:
 		'connector_count': len(connectors),
 		'pipelines': pipelines,
 		'research_topics': research_topics,
+		'generic_files': generic_files,
+		'readme_title': readme_title,
 	}
 
 
@@ -108,6 +126,19 @@ _MOAT_SIGNALS = [
 
 
 def identify_moat(inventory: dict) -> dict:
+	if not inventory.get('capabilities'):
+		title = inventory.get('readme_title') or 'this app'
+		files = ' '.join(inventory.get('generic_files') or []).lower()
+		stack = ('web app' if any(k in files for k in ('package.json', 'index.html', 'app.py', 'main.py'))
+		         else 'software project')
+		return {
+			'status': 'success',
+			'moat': [{'moat': f'{title}: a working {stack} demoed end-to-end from its own codebase',
+			          'signal_hits': 0, 'score': 0}],
+			'headline': f'{title} — a working {stack}, shown end to end.',
+			'capability_count': 0,
+			'research_topics': inventory.get('research_topics', 0),
+		}
 	names = ' '.join(c.get('module', '') + ' ' + c.get('summary', '')
 	                 for c in inventory.get('capabilities') or []).lower()
 	scored = []
@@ -139,6 +170,10 @@ def _scene_actions(kind: str) -> list[dict]:
 		        {'type': 'click', 'selector': 'a[href="/capabilities"]'},
 		        {'type': 'wait', 'ms': 1400},
 		        {'type': 'scroll', 'ms': 500}] + base
+	if kind == 'capability':
+		return [{'type': 'wait', 'ms': 800}, {'type': 'scroll', 'ms': 900},
+		        {'type': 'wait', 'ms': 900}, {'type': 'scroll', 'ms': -900},
+		        {'type': 'wait', 'ms': 600}]
 	return base
 
 
@@ -150,10 +185,25 @@ def plan_demo(inventory: dict, moat: dict, goal: str = '', base_url: str = 'http
 	max_scenes = max(2, min(int(max_scenes or 6), 10))
 	headline = moat.get('headline') or 'A local-first platform that turns chat into finished work.'
 	caps = {c['module']: c for c in inventory.get('capabilities') or []}
-	picks: list[tuple[str, str, str]] = []  # (capability module, route, pitch noun)
-	for cand in ('agent_terminal', 'deep_researcher', 'demo_capture', 'google_workspace', 'lead_discovery'):
-		if cand in caps:
-			picks.append((cand, f'/capability/{cand}', cand.replace('_', ' ')))
+	# Goal-aware ranking: keyword-tuned candidates first, then the fixed
+	# showcase list, then any remaining capabilities by summary relevance.
+	_goal_low = goal.lower()
+	_goal_boost = {
+		'agent_terminal': ('agent', 'terminal', 'code', 'supervis', 'autopilot'),
+		'deep_researcher': ('research', 'market', 'intel', 'evidence'),
+		'demo_capture': ('demo', 'video', 'record', 'capture'),
+		'google_workspace': ('mail', 'gmail', 'calendar', 'meet', 'google'),
+		'lead_discovery': ('lead', 'sales', 'prospect', 'outreach'),
+	}
+	def _rank(mod: str) -> int:
+		boost = sum(1 for k in _goal_boost.get(mod, ()) if k in _goal_low)
+		summary = (caps.get(mod, {}).get('summary') or '').lower()
+		boost += sum(1 for w in _goal_low.split() if len(w) > 3 and w in summary)
+		return -boost
+
+	_candidates = [c for c in ('agent_terminal', 'deep_researcher', 'demo_capture', 'google_workspace', 'lead_discovery') if c in caps]
+	_candidates.sort(key=_rank)
+	picks: list[tuple[str, str, str]] = [(cand, f'/capability/{cand}', cand.replace('_', ' ')) for cand in _candidates]
 	scenes: list[dict] = [{
 		'title': 'Opening: the workspace',
 		'url': f'{base_url}/',
@@ -212,7 +262,7 @@ class AppDemo:
 
 	def execute(self, goal: str = '', base_url: str = 'http://127.0.0.1:5111',
 	            max_scenes: int = 5, project_id: str = '', voice: str = '',
-	            duration_s: float = 7, tts_engine: str = '') -> dict:
+	            duration_s: float = 7, tts_engine: str = '', scenes_json: str = '') -> dict:
 		"""Full autonomous run: explore -> moat -> plan -> record scenes ->
 		narrate each -> stitch with audio -> guide artifact. Returns the
 		final captioned+narrated mp4 path and per-scene evidence."""
@@ -222,6 +272,15 @@ class AppDemo:
 		inv = explore()
 		moat = identify_moat(inv)
 		planned = plan_demo(inv, moat, goal=goal, base_url=base_url, max_scenes=max_scenes)
+		if str(scenes_json or '').strip():
+			# Round-trip an edited dry-run plan: [{url, actions, caption, voiceover, title?}]
+			try:
+				_custom = json.loads(scenes_json)
+			except Exception as exc:
+				return {'status': 'error', 'error': f'scenes_json is not valid JSON: {exc}'}
+			if not isinstance(_custom, list) or not _custom:
+				return {'status': 'error', 'error': 'scenes_json must be a non-empty list of scene objects'}
+			planned = {**planned, 'scenes': _custom[:10], 'scene_count': min(len(_custom), 10)}
 		capture = DemoCapture(self.ai_engine, self.search_engine)
 		from core.bundle import writable_data_dir
 
@@ -230,11 +289,16 @@ class AppDemo:
 		scene_results: list[dict] = []
 		narrated: list[str] = []
 		_tts_engine_used = ''
+		_failed: list[str] = []
 		for i, scene in enumerate(planned['scenes']):
-			rec = capture.record(scene['url'], duration_s=duration_s,
+			_vo = str(scene.get('voiceover') or '')
+			_est = int(len(_vo.split()) / 2.5) + 1 if _vo else 0
+			_scene_duration = max(float(duration_s or 7), min(_est, 30)) if _vo else float(duration_s or 7)
+			rec = capture.record(scene['url'], duration_s=_scene_duration,
 			                     actions=json.dumps(scene.get('actions') or []))
 			if rec.get('status') != 'success':
-				scene_results.append({**scene, 'record_error': rec.get('error')})
+				_failed.append(str(scene.get('title') or scene.get('url') or f'scene {i}'))
+				scene_results.append({**scene, 'record_error': rec.get('error'), 'notes': rec.get('notes') or []})
 				continue
 			edited = capture.edit(rec['file'], captions=scene.get('caption') or scene['title'])
 			video = edited.get('file') if edited.get('status') == 'success' else rec['file']
@@ -258,13 +322,29 @@ class AppDemo:
 			scene_results.append({**scene, 'file': final_scene,
 			                      'voiceover_ok': tts.get('status') == 'success'})
 		if not narrated:
-			return {'status': 'error', 'error': 'no scenes recorded successfully', 'scenes': scene_results}
+			return {'status': 'error', 'error': 'no scenes recorded successfully', 'scenes': scene_results,
+			        'failed_scenes': _failed}
 		final_path = run_dir / 'app-demo.mp4'
 		try:
 			joined = concat_videos(narrated, final_path)
 		except CaptureError as exc:
 			return {'status': 'error', 'error': str(exc), 'scenes': scene_results}
-		# Guide artifact from the shot list.
+		# Guide file always written next to the video; project artifact optional.
+		guide_path = run_dir / 'guide.md'
+		_guide_lines = [f'# {(goal or "Platform demo")}', '',
+		                f'- Video: `{final_path.name}`',
+		                f'- Scenes recorded: {len(narrated)} of {len(planned["scenes"])} planned',
+		                f'- Moat headline: {moat.get("headline", "")}', '']
+		if _failed:
+			_guide_lines += ['## Failed scenes', ''] + [f'- {x}' for x in _failed] + ['']
+		_guide_lines += ['## Shot list', '']
+		for _s in scene_results:
+			_guide_lines.append(f"### {_s.get('title') or _s.get('url')}")
+			_guide_lines.append(f"- Caption: {_s.get('caption') or ''}")
+			_guide_lines.append(f"- Voiceover: {_s.get('voiceover') or ''}")
+			_guide_lines.append(f"- File: {_s.get('file') or _s.get('record_error') or ''}")
+			_guide_lines.append('')
+		guide_path.write_text('\n'.join(_guide_lines), encoding='utf-8')
 		guide = {}
 		if project_id:
 			guide = capture.build_guide(
@@ -275,7 +355,9 @@ class AppDemo:
 				project_id=project_id)
 		return {'status': 'success', 'file': str(final_path), 'dir': str(run_dir),
 		        'scenes': scene_results, 'scene_count': len(scene_results),
-		        'narrated_scenes': len(narrated), 'joined': joined,
+		        'planned_scenes': len(planned['scenes']), 'failed_scenes': _failed,
+		        'partial': bool(_failed), 'guide_file': str(guide_path),
+		        'narrated_scenes': sum(1 for s in scene_results if s.get('voiceover_ok')), 'joined': joined,
 		        'moat': moat, 'guide_artifact_id': guide.get('artifact_id', ''),
 		        'backends': {'recorder': 'playwright/ffmpeg',
 		                     'tts': _tts_engine_used or 'unavailable',

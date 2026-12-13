@@ -2,6 +2,7 @@
 import json
 import os
 import subprocess
+from pathlib import Path
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..', 'thuon_platform'))
@@ -10,76 +11,162 @@ ROOT = os.path.join(os.path.dirname(__file__), '..', '..')
 
 
 def _fixture_repo(tmp_path):
-    (tmp_path / 'thuon_platform' / 'capabilities').mkdir(parents=True)
-    (tmp_path / 'thuon_platform' / 'capabilities' / 'agent_terminal.py').write_text(
-        '"""Manage coding-agent terminal sessions with supervisor autopilot."""\nclass X: pass\n')
-    (tmp_path / 'thuon_platform' / 'capabilities' / 'deep_researcher.py').write_text(
-        '"""Multi-level deep research engine with PFCT provenance."""\nclass Y: pass\n')
-    skill = tmp_path / 'thuon_platform' / 'skills' / 'demo'
-    skill.mkdir(parents=True)
-    (skill / 'SKILL.md').write_text(
-        '---\nname: demo\ndescription: |\n  Record demos.\nthuon:\n  model_tier: fast\n---\n')
-    (tmp_path / 'thuon_platform' / 'interfaces' / 'templates').mkdir(parents=True)
-    (tmp_path / 'thuon_platform' / 'interfaces' / 'templates' / 'index.html').write_text('<html></html>')
-    (tmp_path / 'thuon_platform' / 'data' / 'pipelines').mkdir(parents=True)
-    (tmp_path / 'thuon_platform' / 'data' / 'pipelines' / 'blog.yaml').write_text('name: blog\n')
-    (tmp_path / 'thuon_platform' / 'data' / 'connectors.json').write_text(
-        json.dumps([{'id': 'gmail', 'name': 'Gmail', 'thuon_status': 'available'}]))
-    (tmp_path / 'docs' / 'research' / 'topic1').mkdir(parents=True)
-    (tmp_path / 'docs' / 'research' / 'topic1' / 'README.md').write_text('# t')
-    return tmp_path
+	(tmp_path / 'thuon_platform' / 'capabilities').mkdir(parents=True)
+	(tmp_path / 'thuon_platform' / 'capabilities' / 'agent_terminal.py').write_text(
+		'"""Manage coding-agent terminal sessions with supervisor autopilot."""\nclass X: pass\n')
+	(tmp_path / 'thuon_platform' / 'capabilities' / 'deep_researcher.py').write_text(
+		'"""Multi-level deep research engine with PFCT provenance."""\nclass Y: pass\n')
+	skill = tmp_path / 'thuon_platform' / 'skills' / 'demo'
+	skill.mkdir(parents=True)
+	(skill / 'SKILL.md').write_text(
+		'---\nname: demo\ndescription: |\n  Record demos.\nthuon:\n  model_tier: fast\n---\n')
+	(tmp_path / 'thuon_platform' / 'interfaces' / 'templates').mkdir(parents=True)
+	(tmp_path / 'thuon_platform' / 'interfaces' / 'templates' / 'index.html').write_text('<html></html>')
+	(tmp_path / 'thuon_platform' / 'data' / 'pipelines').mkdir(parents=True)
+	(tmp_path / 'thuon_platform' / 'data' / 'pipelines' / 'blog.yaml').write_text('name: blog\n')
+	(tmp_path / 'thuon_platform' / 'data' / 'connectors.json').write_text(
+		json.dumps([{'id': 'gmail', 'name': 'Gmail', 'thuon_status': 'available'}]))
+	(tmp_path / 'docs' / 'research' / 'topic1').mkdir(parents=True)
+	(tmp_path / 'docs' / 'research' / 'topic1' / 'README.md').write_text('# t')
+	return tmp_path
 
 
 class TestExploreAndMoat:
-    def test_explore_fixture_repo(self, tmp_path):
-        from capabilities.app_demo import explore
+	def test_explore_fixture_repo(self, tmp_path):
+		from capabilities.app_demo import explore
 
-        inv = explore(str(_fixture_repo(tmp_path)))
-        assert inv['capability_count'] == 2
-        assert inv['skill_count'] == 1
-        assert inv['connector_count'] == 1
-        assert inv['research_topics'] == 1
-        assert 'index' in inv['pages']
+		inv = explore(str(_fixture_repo(tmp_path)))
+		assert inv['capability_count'] == 2
+		assert inv['skill_count'] == 1
+		assert inv['connector_count'] == 1
+		assert inv['research_topics'] == 1
+		assert 'index' in inv['pages']
 
-    def test_moat_ranking_prefers_supervisor_embedding(self, tmp_path):
-        from capabilities.app_demo import explore, identify_moat
+	def test_moat_ranking_prefers_supervisor_embedding(self, tmp_path):
+		from capabilities.app_demo import explore, identify_moat
 
-        moat = identify_moat(explore(str(_fixture_repo(tmp_path))))
-        labels = [m['moat'] for m in moat['moat']]
-        assert any('supervisor' in x.lower() or 'supervision' in x.lower() for x in labels)
-        assert moat['headline']
+		moat = identify_moat(explore(str(_fixture_repo(tmp_path))))
+		labels = [m['moat'] for m in moat['moat']]
+		assert any('supervisor' in x.lower() or 'supervision' in x.lower() for x in labels)
+		assert moat['headline']
 
 
 class TestPlan:
-    def test_plan_scenes_shape(self, tmp_path):
-        from capabilities.app_demo import explore, identify_moat, plan_demo
+	def test_plan_scenes_shape(self, tmp_path):
+		from capabilities.app_demo import explore, identify_moat, plan_demo
 
-        inv = explore(str(_fixture_repo(tmp_path)))
-        plan = plan_demo(inv, identify_moat(inv), base_url='http://127.0.0.1:9999', max_scenes=4)
-        assert plan['status'] == 'success'
-        assert plan['scene_count'] == 4
-        assert plan['scenes'][0]['url'] == 'http://127.0.0.1:9999/'
-        assert plan['scenes'][-1]['url'].endswith('/connectors')
-        for s in plan['scenes']:
-            assert s['voiceover'] and s['caption'] and s['actions']
+		inv = explore(str(_fixture_repo(tmp_path)))
+		plan = plan_demo(inv, identify_moat(inv), base_url='http://127.0.0.1:9999', max_scenes=4)
+		assert plan['status'] == 'success'
+		assert plan['scene_count'] == 4
+		assert plan['scenes'][0]['url'] == 'http://127.0.0.1:9999/'
+		assert plan['scenes'][-1]['url'].endswith('/connectors')
+		for s in plan['scenes']:
+			assert s['voiceover'] and s['caption'] and s['actions']
 
 
 class TestScriptableSurfaces:
-    def test_pipeline_yaml_parses_and_references_capability(self):
-        import yaml
+	def test_pipeline_yaml_parses_and_references_capability(self):
+		import yaml
 
-        spec = yaml.safe_load(open(os.path.join(ROOT, 'thuon_platform', 'data', 'pipelines', 'app_demo.yaml')))
-        assert spec['name'] == 'app_demo'
-        assert spec['steps'][0]['capability'] == 'app_demo'
-        assert '{input.goal}' in spec['steps'][0]['params']['goal']
+		spec = yaml.safe_load(open(os.path.join(ROOT, 'thuon_platform', 'data', 'pipelines', 'app_demo.yaml')))
+		assert spec['name'] == 'app_demo'
+		assert spec['steps'][0]['capability'] == 'app_demo'
+		assert '{input.goal}' in spec['steps'][0]['params']['goal']
 
-    def test_cli_plan_only(self):
-        proc = subprocess.run(
-            ['uv', 'run', 'python', 'scripts/app_demo.py', '--plan-only', '--max-scenes', '2',
-             '--base-url', 'http://127.0.0.1:5111'],
-            cwd=ROOT, capture_output=True, text=True, timeout=240)
-        assert proc.returncode == 0, proc.stderr[-500:]
-        out = json.loads(proc.stdout)
-        assert out['status'] == 'success'
-        assert out['scene_count'] == 2
-        assert out['moat']['moat']
+	def test_cli_plan_only(self):
+		proc = subprocess.run(
+			['uv', 'run', 'python', 'scripts/app_demo.py', '--plan-only', '--max-scenes', '2',
+			 '--base-url', 'http://127.0.0.1:5111'],
+			cwd=ROOT, capture_output=True, text=True, timeout=240)
+		assert proc.returncode == 0, proc.stderr[-500:]
+		out = json.loads(proc.stdout)
+		assert out['status'] == 'success'
+		assert out['scene_count'] == 2
+		assert out['moat']['moat']
+
+
+class TestExecuteFleshedOut:
+	def _fakes(self, monkeypatch, tmp_path):
+		from pathlib import Path as _P
+
+		class _FakeCapture:
+			def __init__(self, *a, **kw):
+				self.recorded = []
+
+			def record(self, url, duration_s=7, actions=''):
+				self.recorded.append((url, duration_s))
+				if 'bad' in str(url):
+					return {'status': 'error', 'error': 'boom', 'notes': ['nav timeout']}
+				return {'status': 'success', 'file': f'{url}.webm'}
+
+			def edit(self, file, captions=''):
+				return {'status': 'success', 'file': str(file) + '.edited'}
+
+			def build_guide(self, goal, scenes_json, project_id=''):
+				return {'artifact_id': 'art-1'}
+
+		fake = _FakeCapture()
+		monkeypatch.setattr('capabilities.demo_capture.DemoCapture', lambda *a, **kw: fake)
+
+		def _tts(text, voice='', engine=''):
+			return {'status': 'success', 'path': str(tmp_path / 'vo.mp3'), 'engine': 'say'} if text else {'status': 'error'}
+
+		monkeypatch.setattr('capabilities.app_demo._synthesize', _tts)
+		monkeypatch.setattr('core.demo_capture_engine.mux_narration',
+							lambda src, audio, dest: _P(dest).write_bytes(b'x') or str(dest))
+		monkeypatch.setattr('core.demo_capture_engine.concat_videos',
+							lambda files, dest: _P(dest).write_bytes(b'y') or {'backend': 'native', 'file': str(dest)})
+		return fake
+
+	def test_execute_custom_scenes_partial_and_guide(self, tmp_path, monkeypatch):
+		import json as _json
+
+		fake = self._fakes(monkeypatch, tmp_path)
+		from capabilities.app_demo import AppDemo
+
+		scenes = [
+			{'url': 'http://x/bad', 'title': 'Bad', 'caption': 'bad cap',
+			 'voiceover': 'one two three four five six seven eight nine ten eleven twelve thirteen'},
+			{'url': 'http://x/good', 'title': 'Good', 'caption': 'good cap', 'voiceover': 'short'},
+		]
+		out = AppDemo().execute(scenes_json=_json.dumps(scenes), duration_s=2)
+		assert out['status'] == 'success'
+		assert out['partial'] is True and out['failed_scenes'] == ['Bad']
+		assert out['narrated_scenes'] == 1
+		# narration-aware duration: 13 words -> int(13/2.5)+1 = 6s for the bad scene
+		assert fake.recorded[0][1] >= 6
+		guide = Path(out['guide_file'])
+		assert guide.is_file() and 'Bad' in guide.read_text()
+
+	def test_execute_invalid_scenes_json(self, tmp_path, monkeypatch):
+		self._fakes(monkeypatch, tmp_path)
+		from capabilities.app_demo import AppDemo
+
+		out = AppDemo().execute(scenes_json='{oops')
+		assert out['status'] == 'error' and 'scenes_json' in out['error']
+
+
+class TestGenericRepoAndGoalPicks:
+	def test_explore_generic_repo(self, tmp_path):
+		(tmp_path / 'README.md').write_text('# My Tool\n\nDoes things.\n')
+		(tmp_path / 'package.json').write_text('{}')
+		from capabilities.app_demo import explore, identify_moat
+
+		inv = explore(str(tmp_path))
+		assert inv['capability_count'] == 0
+		assert inv['readme_title'] == 'My Tool'
+		moat = identify_moat(inv)
+		assert 'My Tool' in moat['headline']
+
+	def test_goal_ranks_demo_capture_first(self):
+		from capabilities.app_demo import identify_moat, plan_demo
+
+		inv = {'capabilities': [
+			{'module': 'lead_discovery', 'summary': 'Find leads and prospects'},
+			{'module': 'demo_capture', 'summary': 'Record product demos'},
+			{'module': 'deep_researcher', 'summary': 'Deep research reports'},
+		], 'capability_count': 3, 'research_topics': 0}
+		plan = plan_demo(inv, identify_moat(inv), goal='record a video demo for leads', max_scenes=4)
+		highlights = [s['capability'] for s in plan['scenes'][1:-1]]
+		assert highlights[0] == 'demo_capture'
