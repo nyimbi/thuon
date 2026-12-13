@@ -17,6 +17,8 @@ import json
 import os
 import subprocess
 import sys
+import threading
+import urllib.error
 import urllib.request
 
 
@@ -34,14 +36,22 @@ def post_clip(text: str, title: str = 'Quick capture', url: str = '') -> dict:
         return json.loads(resp.read().decode('utf-8', 'replace') or '{}')
 
 
+def parse_dialog_output(out: str) -> str:
+    """osascript prints 'text returned:<text>' and may append further
+    AppleScript result lines; keep every following line (multiline text)
+    instead of truncating at the first newline."""
+    lines = (out or '').splitlines()
+    for idx, line in enumerate(lines):
+        if line.startswith('text returned:'):
+            parts = [line.split(':', 1)[1].strip()] + lines[idx + 1:]
+            return '\n'.join(parts).strip()
+    return ''
+
+
 def _prompt_macos() -> str:
     script = 'display dialog "Quick capture:" default answer ""'
     proc = subprocess.run(['osascript', '-e', script], capture_output=True, text=True, timeout=300)
-    out = proc.stdout or ''
-    for line in out.splitlines():
-        if line.startswith('text returned:'):
-            return line.split(':', 1)[1].strip()
-    return ''
+    return parse_dialog_output(proc.stdout or '')
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -59,6 +69,10 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         try:
             result = post_clip(text)
+        except urllib.error.HTTPError as exc:
+            body = exc.read().decode('utf-8', 'replace') if hasattr(exc, 'read') else ''
+            print(json.dumps({'status': 'error', 'error': f'clip POST failed ({exc.code}): {body[:300]}'}))
+            return 1
         except Exception as exc:
             print(json.dumps({'status': 'error', 'error': f'clip POST failed: {exc}'}))
             return 1
@@ -67,14 +81,14 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.listen:
         try:
-            from pynput import keyboard
+            from pynput import keyboard  # pyrefly: ignore[missing-source-for-stubs]
         except ImportError:
             print('pynput not installed — run: uv add pynput', file=sys.stderr)
             return 1
         combo = str(os.environ.get('THUON_HOTKEY') or '<cmd>+<shift>+k')
         print(f'listening for {combo} — Ctrl-C to stop', flush=True)
 
-        def _on_activate():
+        def _capture_worker():
             try:
                 text = _prompt_macos()
                 if text:
@@ -82,10 +96,16 @@ def main(argv: list[str] | None = None) -> int:
             except Exception as exc:  # keep the listener alive on capture errors
                 print(f'capture failed: {exc}', flush=True)
 
-        hotkey = keyboard.HotKey.from_string(combo, _on_activate)
-        with keyboard.Listener(on_press=lambda k: hotkey.press(keyboard.KeyCode.from_char(k.char) if hasattr(k, 'char') and k.char else k),
-                               on_release=lambda k: hotkey.release(keyboard.KeyCode.from_char(k.char) if hasattr(k, 'char') and k.char else k)) as listener:
-            listener.join()
+        def _on_activate():
+            # Runs on the pynput listener thread: the dialog can take
+            # minutes, so capture on a worker thread or key events stall
+            # and repeat presses queue behind it.
+            threading.Thread(target=_capture_worker, daemon=True).start()
+
+        # pynput's documented hotkey API is GlobalHotKeys with a combo
+        # string (HotKey.from_string does not exist).
+        with keyboard.GlobalHotKeys({combo: _on_activate}) as hotkeys:
+            hotkeys.join()
         return 0
 
     parser.print_help()

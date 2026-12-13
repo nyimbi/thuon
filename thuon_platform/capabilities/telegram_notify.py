@@ -1,7 +1,7 @@
 # capabilities/telegram_notify.py
 """Telegram notification capability (approval buttons + plain notify)."""
 
-from core.capability_support import clamp, require_text
+from core.capability_support import require_text
 from core.telegram import approval_keyboard, send_message
 
 
@@ -16,9 +16,25 @@ class TelegramNotifyCap:
 
 	def approval(self, approval_id: str = '', message: str = '', chat_id: str = '') -> dict:
 		require_text(approval_id=approval_id)
+		# Separation of duties: only render buttons for a real, still-
+		# pending approval, and only to the configured chat (a caller-
+		# chosen chat_id outside the allow-list is refused).
+		from core.approvals import get_approval_store
+		from core.telegram import default_chat_id
+
+		row = get_approval_store().get(str(approval_id))
+		if not row or row.get('status') != 'pending':
+			return {'status': 'error', 'error': f'approval not pending: {approval_id}'}
+		allowed = default_chat_id()
+		target = str(chat_id or allowed or '')
+		if allowed and target != allowed:
+			return {'status': 'error', 'error': 'chat_id is not the configured Telegram chat'}
+		try:
+			keyboard = approval_keyboard(str(approval_id))
+		except ValueError as exc:
+			return {'status': 'error', 'error': str(exc)}
 		text = str(message or f'Approval needed\n{approval_id}')
-		return send_message(text, chat_id=str(chat_id or ''),
-							reply_markup=approval_keyboard(str(approval_id)))
+		return send_message(text, chat_id=target, reply_markup=keyboard)
 
 	def status(self) -> dict:
 		from core.telegram import bot_token, configured, default_chat_id

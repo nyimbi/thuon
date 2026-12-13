@@ -4,6 +4,7 @@
   "version": "1.0.0",
   "description": "Clip the current page (or text selection) into Thuon's knowledge base.",
   "permissions": ["activeTab", "scripting", "storage"],
+  "host_permissions": ["http://127.0.0.1/*", "http://localhost/*"],
   "action": {
     "default_popup": "popup.html",
     "default_title": "Clip to Thuon KB"

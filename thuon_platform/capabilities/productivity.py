@@ -166,13 +166,16 @@ class HybridSearchCap:
 			meta = hit.get('metadata') if isinstance(hit.get('metadata'), dict) else {}
 			source = str(meta.get('source') or hit.get('id') or 'vector')
 			key = _key(text, source)
-			entry = fused.get(key)
-			if entry is None:
-				entry = fused[key] = {'text': text, 'source': source, 'score': 0.0, 'sources': []}
-			entry['score'] += 1.0 / (60 + rank + 1)
+			prev = fused.get(key)
+			prev_score = float(prev.get('score') or 0.0) if prev else 0.0
+			prev_sources = [str(s) for s in (prev.get('sources') or [])] if prev else []
+			if 'vector' not in prev_sources:
+				prev_sources.append('vector')
+			entry = dict(prev) if prev else {'text': text, 'source': source}
+			entry['score'] = prev_score + 1.0 / (60 + rank + 1)
 			entry['vector_score'] = hit.get('score')
-			if 'vector' not in entry['sources']:
-				entry['sources'].append('vector')
+			entry['sources'] = prev_sources
+			fused[key] = entry
 
 		results = sorted(fused.values(), key=lambda e: -e['score'])[:limit]
 		if not results and bm25_error and vector_error:
@@ -234,14 +237,45 @@ class TravelBriefCap:
 		from core.capability_support import require_text
 
 		require_text(place=place)
+		try:
+			int(days or 3)
+		except (TypeError, ValueError):
+			return {'status': 'error', 'error': f'days must be an integer: {days!r}', 'sources_errors': []}
 		import urllib.parse as _up
 
 		def _get_json(url: str):
-			resp, _final = _checked_request('GET', url, {'User-Agent': 'ThuonTravelBrief/1.0'}, None, 30.0)
-			return resp.json(), list(resp.headers.items()) if hasattr(resp, 'headers') else []
+			# Disk cache keyed by URL: CountriesNow lists are country-sized, the
+			# weather forecast moves hourly, Nominatim expects rate discipline —
+			# identical briefs must not re-download the world. Error payloads
+			# are never cached.
+			import hashlib as _hl
+			import json as _json
+			import time as _time
+
+			from core.bundle import writable_data_dir as _wdd
+
+			_hosts_ttl = (('api.open-meteo.com', 3600), ('countriesnow', 86400),
+						 ('nominatim', 86400), ('geocoding-api', 86400), ('wikipedia', 604800))
+			ttl = next((v for k, v in _hosts_ttl if k in url), 3600)
+			cache_file = _wdd() / 'cache' / 'travel' / f"{_hl.sha256(url.encode()).hexdigest()[:20]}.json"
+			try:
+				if cache_file.exists() and _time.time() - cache_file.stat().st_mtime < ttl:
+					cached = _json.loads(cache_file.read_text(encoding='utf-8'))
+					return cached.get('payload'), []
+			except Exception:
+				pass
+			resp, _final = _checked_request('GET', url, {'User-Agent': 'ThuonTravelBrief/1.0'}, None, 15.0)
+			payload = resp.json()
+			try:
+				if not (isinstance(payload, dict) and payload.get('error')):
+					cache_file.parent.mkdir(parents=True, exist_ok=True)
+					cache_file.write_text(_json.dumps({'url': url, 'payload': payload}), encoding='utf-8')
+			except Exception:
+				pass
+			return payload, list(resp.headers.items()) if hasattr(resp, 'headers') else []
 
 		errors: list[dict] = []
-		place_q = _up.quote(str(place))
+		place_q = _up.quote(str(place), safe='')
 
 		# 1) Geocode (Open-Meteo, no key)
 		geo = None
@@ -255,14 +289,16 @@ class TravelBriefCap:
 			return {'status': 'error', 'error': f'place not found: {place}', 'sources_errors': errors}
 		lat, lon = geo.get('latitude'), geo.get('longitude')
 		country_name = str(geo.get('country') or place)
-		cca3 = str(geo.get('country_code') or '')
+		country_code = str(geo.get('country_code') or '').upper()  # alpha-2 from Open-Meteo
 		tz_name = str(geo.get('timezone') or '')
 
 		# 2) Weather forecast (Open-Meteo)
 		weather: list[dict] = []
 		try:
 			forecast_days = max(1, min(7, int(days or 3)))
-			wdata, _h = _get_json(f'https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&forecast_days={forecast_days}&timezone=auto')
+			lat_q = _up.quote(str(float(lat)))
+			lon_q = _up.quote(str(float(lon)))
+			wdata, _h = _get_json(f'https://api.open-meteo.com/v1/forecast?latitude={lat_q}&longitude={lon_q}&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&forecast_days={forecast_days}&timezone=auto')
 			daily = wdata.get('daily') or {}
 			for i, day in enumerate(daily.get('time') or []):
 				weather.append({'date': day,
@@ -274,6 +310,7 @@ class TravelBriefCap:
 
 		# 3) Country facts + currency (CountriesNow, no key; REST Countries v3.1 deprecated)
 		country: dict = {}
+		cca3_alpha3 = ''
 		capital = ''
 		currency: dict = {}
 		population = ''
@@ -294,8 +331,19 @@ class TravelBriefCap:
 					return rows if isinstance(rows, list) else []
 				raise ValueError(f'countriesNow {ep} failed: {last_err}')
 
-			# Geocoding gives alpha-2 (GB); lists variously key alpha-2/alpha-3/name — accept any.
-			cca3s = {cca3} if cca3 else set()
+			# Geocoding gives alpha-2 (GB); lists variously key alpha-2/alpha-3/name — accept any,
+			# and resolve the true alpha-3 for the return contract.
+			cca3s = {country_code} if country_code else set()
+			cca3_alpha3 = ''
+			try:
+				for _r in _cn_rows('iso'):
+					if isinstance(_r, dict) and str(_r.get('Iso2') or '').upper() == country_code:
+						cca3_alpha3 = str(_r.get('Iso3') or '').upper()
+						if cca3_alpha3:
+							cca3s.add(cca3_alpha3)
+						break
+			except Exception:
+				pass
 
 			def _match(rows, ep):
 				for r in rows:
@@ -304,7 +352,7 @@ class TravelBriefCap:
 					codes = {str(r.get(k) or '').upper() for k in ('iso3', 'Iso3', 'iso2', 'Iso2', 'code')}
 					if codes & cca3s or str(r.get('country') or r.get('name') or '').lower() == country_name.lower():
 						return r
-				errors.append({'source': f'country:{ep}', 'error': f'country {cca3} not found in {ep} list'})
+				errors.append({'source': f'country:{ep}', 'error': f'country {country_code} not found in {ep} list'})
 				return {}
 
 			try:
@@ -335,7 +383,7 @@ class TravelBriefCap:
 		# 4) Sights (Nominatim) + place overview (Wikipedia)
 		sites: list[dict] = []
 		try:
-			sdata, _h = _get_json(f'https://nominatim.openstreetmap.org/search?q={_up.quote("attractions in " + str(place))}&format=json&limit=8')
+			sdata, _h = _get_json(f"https://nominatim.openstreetmap.org/search?q={_up.quote('attractions in ' + str(place), safe='')}&format=json&limit=8")
 			for item in (sdata if isinstance(sdata, list) else []):
 				sites.append({'name': item.get('display_name', '').split(',')[0], 'type': item.get('type', ''),
 					'address': item.get('display_name', '')})
@@ -354,19 +402,25 @@ class TravelBriefCap:
 		if passport_code:
 			try:
 				pname = passport_code
+				passport_alpha3 = passport_code
 				try:
 					iso_data, _h = _get_json('https://countriesnow.space/api/v0.1/countries/iso')
 					for r in (iso_data.get('data') or []):
-						if isinstance(r, dict) and str(r.get('Iso3') or '').upper() == passport_code:
+						if not isinstance(r, dict):
+							continue
+						codes = {str(r.get('Iso3') or '').upper(): str(r.get('Iso3') or '').upper(), str(r.get('Iso2') or '').upper(): str(r.get('Iso3') or '').upper()}
+						if passport_code in codes or str(r.get('name') or '').upper() == passport_code:
 							pname = str(r.get('name') or passport_code)
+							passport_alpha3 = codes.get(passport_code) or str(r.get('Iso3') or passport_code).upper()
 							break
 				except Exception:
 					pass
-				q = _up.quote(f"Visa requirements for {_PASSPORT_DEMONYMS.get(passport_code, pname)} citizens visiting {country_name}")
+				demonym = _PASSPORT_DEMONYMS.get(passport_alpha3, pname)
+				q = _up.quote(f'Visa requirements for {demonym} citizens visiting {country_name}', safe='')
 				sdata, _h = _get_json(f'https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch={q}&format=json&srlimit=3')
 				hits = (((sdata.get('query') or {}).get('search')) or [])
 				titles = [h.get('title', '') for h in hits if isinstance(h, dict)]
-				_keys = [pname.split(' ')[0].lower(), _PASSPORT_DEMONYMS.get(passport_code, '').lower()]
+				_keys = [k.lower() for k in (demonym, pname.split(' ')[0]) if k]
 				_pref = [x for x in titles if any(k and k in x.lower() for k in _keys)]
 				if _pref:
 					titles = _pref
@@ -381,10 +435,6 @@ class TravelBriefCap:
 			lines += [overview, '']
 		capital = (country.get('capital') or [''])[0] if country.get('capital') else ''
 		lines.append(f"- Capital: {capital or '—'} · Currency: {(currency.get('name') or currency.get('code') or '—')} ({currency.get('code', '—')} {currency.get('symbol', '')}) · Population: {country.get('population', '—')}")
-		langs = country.get('languages') or {}
-		if langs: lines.append(f"- Languages: {', '.join(str(v) for v in langs.values())}")
-		idd = (country.get('idd') or {}).get('root', '')
-		if idd: lines.append(f'- Calling code: {idd}')
 		lines.append(f'- Timezone: {tz_name or "—"}')
 		if visa_note: lines.append(f'- Visa ({passport_code}): {visa_note}')
 		lines.append('')
@@ -399,7 +449,7 @@ class TravelBriefCap:
 				lines.append(f"- {s['name']}")
 			lines.append('')
 		markdown = chr(10).join(lines) + chr(10)
-		return {'status': 'success', 'place': str(place), 'country': country_name, 'cca3': cca3,
+		return {'status': 'success', 'place': str(place), 'country': country_name, 'cca3': cca3_alpha3 or country_code, 'country_code': country_code,
 			'weather': weather, 'currency': currency, 'capital': capital, 'sites': sites,
 			'visa_note': visa_note, 'overview': overview, 'markdown': markdown,
 			'sources_errors': errors}

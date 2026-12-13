@@ -88,8 +88,23 @@ class ApprovalStore:
 			from core.telegram import approval_keyboard, configured as _tg_configured, default_chat_id, send_message
 
 			if _tg_configured() and default_chat_id():
-				send_message(f'Approval needed: {approval.message}\n{approval.id}',
-				             reply_markup=approval_keyboard(approval.id))
+				# Async: a slow Telegram API (30s timeout) must not stall
+				# create() or the pipeline thread waiting on this approval.
+				def _send() -> None:
+					try:
+						result = send_message(f'Approval needed: {approval.message}\n{approval.id}',
+						                      reply_markup=approval_keyboard(approval.id))
+						if result.get('status') != 'success':
+							import logging
+
+							logging.getLogger('thuon.approvals').warning(
+								'Telegram approval notify failed for %s: %s', approval.id, result.get('error'))
+					except Exception as exc:
+						import logging
+
+						logging.getLogger('thuon.approvals').warning('Telegram approval notify raised: %s', exc)
+
+				threading.Thread(target=_send, daemon=True, name=f'tg-notify-{approval.id}').start()
 		except Exception:
 			pass
 

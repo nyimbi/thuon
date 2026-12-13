@@ -1,5 +1,9 @@
 // Thuon Clip-to-KB: send the active tab (or its text selection) to
 // POST {baseUrl}/api/clip, which ingests it into the Thuon KB.
+// NOTE: the optional token below is the full Thuon API token, stored in
+// chrome.storage.local (plaintext at rest, standard MV3 tradeoff) and
+// sent to whatever base URL is configured — treat the extension profile
+// as credential-bearing storage. Leave it empty when Thuon auth is off.
 const statusEl = document.getElementById('status');
 const baseUrlEl = document.getElementById('baseUrl');
 const tokenEl = document.getElementById('token');

@@ -9,6 +9,7 @@ import hashlib
 import json
 import logging
 import os
+import threading
 from pathlib import Path
 
 _log_ = logging.getLogger('thuon.knowledge_ingestion')
@@ -73,30 +74,34 @@ class KnowledgeIngestionPipeline:
 		self.store_path = store_path
 		self._chunks: list[dict] = []
 		self._index = None
+		self._lock = threading.RLock()
 		if store_path and os.path.exists(store_path):
 			self._load()
 
 	# ── Ingest ───────────────────────────────────────────────────────────────
 
 	def ingest_text(self, text: str, source: str = 'text') -> dict:
-		sha = hashlib.sha256(text.encode()).hexdigest()
-		if any(c['sha256'] == sha for c in self._chunks):
-			return {'status': 'duplicate', 'source': source, 'sha256': sha}
-		chunks = _chunk_text(text)
-		added = 0
-		for i, chunk in enumerate(chunks):
-			self._chunks.append({
-				'id':     f'{sha[:8]}-{i}',
-				'source': source,
-				'text':   chunk,
-				'sha256': sha,
-			})
-			added += 1
-		if added > 0:
-			self._index = None
-		if self.store_path:
-			self._save()
-		return {'status': 'ok', 'source': source, 'chunks_added': added, 'sha256': sha}
+		# Locked load-modify-save: concurrent ingests on one pipeline
+		# instance cannot lose each other's chunks.
+		with self._lock:
+			sha = hashlib.sha256(text.encode()).hexdigest()
+			if any(c['sha256'] == sha for c in self._chunks):
+				return {'status': 'duplicate', 'source': source, 'sha256': sha}
+			chunks = _chunk_text(text)
+			added = 0
+			for i, chunk in enumerate(chunks):
+				self._chunks.append({
+					'id':     f'{sha[:8]}-{i}',
+					'source': source,
+					'text':   chunk,
+					'sha256': sha,
+				})
+				added += 1
+			if added > 0:
+				self._index = None
+			if self.store_path:
+				self._save()
+			return {'status': 'ok', 'source': source, 'chunks_added': added, 'sha256': sha}
 
 	def ingest_file(self, path: str) -> dict:
 		ext = Path(path).suffix.lower()
@@ -146,10 +151,11 @@ class KnowledgeIngestionPipeline:
 		return len({c['source'] for c in self._chunks})
 
 	def clear(self) -> None:
-		self._chunks = []
-		self._index = None
-		if self.store_path and os.path.exists(self.store_path):
-			os.remove(self.store_path)
+		with self._lock:
+			self._chunks = []
+			self._index = None
+			if self.store_path and os.path.exists(self.store_path):
+				os.remove(self.store_path)
 
 	# ── Internal ─────────────────────────────────────────────────────────────
 
@@ -162,8 +168,12 @@ class KnowledgeIngestionPipeline:
 	def _save(self) -> None:
 		if not self.store_path:
 			return
-		with open(self.store_path, 'w') as f:
+		# Atomic replace: a crash mid-write can never leave a truncated
+		# store that the next load would silently discard as empty.
+		tmp = f'{self.store_path}.tmp{os.getpid()}-{threading.get_ident()}'
+		with open(tmp, 'w') as f:
 			json.dump(self._chunks, f)
+		os.replace(tmp, self.store_path)
 
 	def _load(self) -> None:
 		if not self.store_path:

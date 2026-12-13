@@ -3,8 +3,11 @@
 
 Env: THUON_TELEGRAM_BOT_TOKEN (required), THUON_TELEGRAM_CHAT_ID
 (default destination + callback allow-list), THUON_TELEGRAM_WEBHOOK_SECRET
-(optional shared secret Telegram echoes in X-Telegram-Bot-Api-Secret-Token).
-Unconfigured calls return structured errors, never raise.
+(required for the webhook route: the endpoint fails closed with 503 when
+unset), THUON_TELEGRAM_USER_ID (optional per-user callback allow-list),
+THUON_TELEGRAM_APPROVER (optional expected approver label).
+Unconfigured calls return structured errors, never raise. The bot token
+is redacted from every error string (exceptions embed the request URL).
 """
 
 import os
@@ -31,7 +34,8 @@ def _api(method: str, payload: dict) -> dict:
     try:
         resp = requests.post(f'https://api.telegram.org/bot{token}/{method}', json=payload, timeout=30)
     except Exception as exc:
-        return {'status': 'error', 'error': f'Telegram API call failed: {exc}'}
+        redacted = str(exc).replace(token, '***')
+        return {'status': 'error', 'error': f'Telegram API call failed ({type(exc).__name__}): {redacted[:300]}'}
     try:
         data = resp.json()
     except Exception:
@@ -62,6 +66,12 @@ def edit_message(chat_id: str, message_id, text: str) -> dict:
 
 
 def approval_keyboard(approval_id: str) -> dict:
+    aid = str(approval_id or '')
+    # callback_data is capped at 64 bytes by Telegram and our webhook
+    # parses exactly 'appr:<id>:approve|reject' — fail loudly at send
+    # time instead of producing buttons that silently do nothing.
+    if not aid or ':' in aid or len(f'appr:{aid}:approve'.encode()) > 64:
+        raise ValueError(f'invalid approval_id for Telegram buttons: {aid!r}')
     return {'inline_keyboard': [[
         {'text': '✅ Approve', 'callback_data': f'appr:{approval_id}:approve'},
         {'text': '❌ Reject', 'callback_data': f'appr:{approval_id}:reject'},

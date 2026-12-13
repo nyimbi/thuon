@@ -1438,14 +1438,14 @@ CAPABILITY_REGISTRY = {
 		'class': 'TelegramNotifyCap',
 	},
 	'travel_brief': {
-		'description': 'Compile a business travel brief (markdown itinerary grouped by day + checklist) from calendar-style events JSON.',
-		'method': 'compile',
+		'description': 'Gather a live travel brief for a destination (weather forecast, currency/capital/population, sights, Wikipedia overview, passport visa note) from keyless public APIs; the compile method formats caller-supplied calendar events instead.',
+		'method': 'brief',
 		'params': [
-			{'name': 'title', 'type': 'str', 'required': False, 'default': '', 'description': 'Brief title'},
-			{'name': 'events', 'type': 'str', 'required': False, 'default': '', 'description': 'JSON list of {title,start,end,location}'},
-			{'name': 'notes', 'type': 'str', 'required': False, 'default': '', 'description': 'Free-text notes section'},
+			{'name': 'place', 'type': 'str', 'required': True, 'default': '', 'description': 'Destination place (city/region/country)'},
+			{'name': 'days', 'type': 'int', 'required': False, 'default': 3, 'description': 'Forecast days (1-7)'},
+			{'name': 'passport', 'type': 'str', 'required': False, 'default': '', 'description': 'Passport country alpha-3 (KEN), alpha-2 (KE) or name, for the visa note'},
 		],
-		'deps': [],
+		'deps': ['open-meteo', 'countriesnow', 'nominatim', 'wikipedia'],
 		'module': 'capabilities.productivity',
 		'class': 'TravelBriefCap',
 	},
@@ -2141,6 +2141,11 @@ def create_app() -> Flask:
 
 	@app.before_request
 	def _same_origin_guard():
+		# The Telegram webhook is machine-to-machine (no browser Origin,
+		# public Host via tunnel/proxy) and is authenticated by its
+		# mandatory shared-secret header instead — fail-closed there.
+		if request.path == '/api/telegram/webhook':
+			return None
 		# 1) DNS-rebinding defence: while the server is loopback-bound, only
 		#    loopback Host headers are legitimate. A public bind is an
 		#    explicit opt-in (flask.allow_public_bind), matching run_app().
@@ -2151,10 +2156,13 @@ def create_app() -> Flask:
 		# 2) CSRF defence: a cross-site page can send a "simple" POST
 		#    (text/plain, no preflight) and request.get_json(force=True)
 		#    would still parse it. Reject foreign Origins on state changes.
+		#    Browser extensions post from chrome-extension:// origins;
+		#    /api/clip accepts those (token auth still applies there).
 		if request.method not in ('GET', 'HEAD', 'OPTIONS'):
 			origin = request.headers.get('Origin')
 			if origin and urlparse(origin).netloc != request.host:
-				abort(403)
+				if not (request.path == '/api/clip' and origin.startswith('chrome-extension://')):
+					abort(403)
 
 	# Optional token auth. Off by default for loopback-only single-user use;
 	# set flask.auth_token (or THUON_AUTH_TOKEN) before exposing the API.
@@ -2362,7 +2370,6 @@ def create_app() -> Flask:
 
 	@app.route('/api/auth/passkey/login/verify', methods=['POST'])
 	def passkey_login_verify():
-		from webauthn import base64url_to_bytes as _unb64
 
 		from core import passkey_auth
 
@@ -2638,25 +2645,60 @@ def create_app() -> Flask:
 		result = method(**call_kwargs)
 		return result if isinstance(result, dict) else {'result': result}
 
+	class _CapProxy:
+		"""Callable proxy for one capability instance.
+
+		Calling it runs the registry default method; attribute access
+		delegates to a named method on the instance (signature-filtered),
+		which is what PipelineRunner step ``method:`` dispatch needs.
+		A plain closure has no ``.brief``/``.approval`` attributes, so
+		non-default builder methods previously validated then failed.
+		"""
+		def __init__(self, instance, default_method_name: str):
+			self._instance = instance
+			self._default = default_method_name
+
+		def _filtered(self, method):
+			import inspect
+
+			try:
+				sig = inspect.signature(method)
+				allowed = set(sig.parameters)
+			except (TypeError, ValueError):
+				allowed = None
+
+			def _call(**kwargs):
+				if allowed is None:
+					return method(**kwargs)
+				return method(**{k: v for k, v in kwargs.items() if k in allowed})
+
+			return _call
+
+		def __call__(self, **kwargs):
+			return self._filtered(getattr(self._instance, self._default))(**kwargs)
+
+		def __getattr__(self, name):
+			if name.startswith('_'):
+				raise AttributeError(name)
+			method = getattr(self._instance, name, None)
+			if not callable(method):
+				raise AttributeError(name)
+			return self._filtered(method)
+
 	class _PlatformShim:
 		"""
 		Thin shim so PipelineRunner can call capabilities via _build_instance.
 
 		PipelineRunner is annotated against Thuon; this duck-types the one
-		method it uses (attribute access returning a callable), so the cast
-		at the construction site is deliberate rather than a widening.
+		method it uses (attribute access returning a callable proxy), so
+		the cast at the construction site is deliberate rather than a
+		widening.
 		"""
 		def __getattr__(self, name):
 			if name in CAPABILITY_REGISTRY:
 				cfg = CAPABILITY_REGISTRY[name]
 				instance = _build_instance(name)
-				method   = getattr(instance, cfg['method'])
-				import inspect
-				sig = inspect.signature(method)
-				def _call(**kwargs):
-					call_kwargs = {k: v for k, v in kwargs.items() if k in sig.parameters}
-					return method(**call_kwargs)
-				return _call
+				return _CapProxy(instance, str(cfg['method']))
 			raise AttributeError(name)
 
 	def _make_pipeline_runner():
@@ -4660,9 +4702,6 @@ def create_app() -> Flask:
 
 		flow_window = str(body.get('active_window') or '').strip()
 		environment = re.sub(r'[^A-Za-z0-9_-]', '', str(body.get('environment') or '').strip())
-		triggers = _clean_triggers(body.get('triggers'))
-		destinations = _clean_destinations(body.get('destinations'))
-		on_error_pipeline = re.sub(r'[^A-Za-z0-9_.-]', '', str(body.get('on_error_pipeline') or '')).strip()
 		if flow_window:
 			try:
 				from core.pipeline_runner import parse_active_window as _pawf
@@ -4999,48 +5038,74 @@ def create_app() -> Flask:
 	@app.route('/api/telegram/webhook', methods=['POST'])
 	def telegram_webhook():
 		"""Telegram callback endpoint: inline Approve/Reject buttons decide
-		pending approvals. Protected by THUON_TELEGRAM_WEBHOOK_SECRET header
-		(when set) and the THUON_TELEGRAM_CHAT_ID allow-list."""
+		pending approvals. FAILS CLOSED: without
+		THUON_TELEGRAM_WEBHOOK_SECRET the route returns 503. The secret is
+		the credential (Telegram echoes it in
+		X-Telegram-Bot-Api-Secret-Token); THUON_TELEGRAM_CHAT_ID and
+		THUON_TELEGRAM_USER_ID are additional allow-lists checked against
+		message.chat.id / from.id (a group chat id admits every member —
+		set THUON_TELEGRAM_USER_ID to pin a single approver)."""
 		import hmac as _hmac
 
 		from core import telegram as _tg
 		from core.approvals import get_approval_store
 
-		secret = str(os.environ.get('THUON_TELEGRAM_WEBHOOK_SECRET') or '')
-		if secret and not _hmac.compare_digest(request.headers.get('X-Telegram-Bot-Api-Secret-Token', ''), secret):
+		def _d(value):
+			return value if isinstance(value, dict) else {}
+
+		secret = str(os.environ.get('THUON_TELEGRAM_WEBHOOK_SECRET') or '').strip()
+		if not secret:
+			return jsonify({'error': 'telegram webhook not configured (set THUON_TELEGRAM_WEBHOOK_SECRET)'}), 503
+		if not _hmac.compare_digest(request.headers.get('X-Telegram-Bot-Api-Secret-Token', ''), secret):
 			return jsonify({'error': 'invalid webhook secret'}), 401
-		update = request.get_json(force=True, silent=True) or {}
-		cq = update.get('callback_query') or {}
-		if not isinstance(cq, dict) or not cq.get('data'):
+		update = _d(request.get_json(force=True, silent=True))
+		cq = _d(update.get('callback_query'))
+		if not cq.get('data'):
 			return jsonify({'ok': True, 'ignored': True})
 		parts = str(cq.get('data') or '').split(':')
 		if len(parts) != 3 or parts[0] != 'appr' or parts[2] not in ('approve', 'reject'):
 			return jsonify({'ok': True, 'ignored': True})
-		message = cq.get('message') or {}
-		chat = message.get('chat') or {}
-		chat_id = str(chat.get('id') or (cq.get('from') or {}).get('id') or '')
-		allowed = str(os.environ.get('THUON_TELEGRAM_CHAT_ID') or '')
-		if allowed and chat_id != allowed:
+		message = _d(cq.get('message'))
+		chat = _d(message.get('chat'))
+		chat_id = str(chat.get('id') or '')
+		user_id = str(_d(cq.get('from')).get('id') or '')
+		allowed_chat = str(os.environ.get('THUON_TELEGRAM_CHAT_ID') or '').strip()
+		if allowed_chat and chat_id != allowed_chat:
 			return jsonify({'ok': False, 'error': 'chat not allow-listed'}), 403
+		allowed_user = str(os.environ.get('THUON_TELEGRAM_USER_ID') or '').strip()
+		if allowed_user and user_id != allowed_user:
+			return jsonify({'ok': False, 'error': 'user not allow-listed'}), 403
+		store = get_approval_store()
+		row = store.get(parts[1])
+		if row is None:
+			return jsonify({'ok': True, 'ignored': True, 'error': 'unknown approval'})
+		expected_approver = str(os.environ.get('THUON_TELEGRAM_APPROVER') or '').strip()
+		if expected_approver and row.get('approver') and str(row.get('approver')) != expected_approver:
+			return jsonify({'ok': False, 'error': 'not the intended approver'}), 403
 		approve = parts[2] == 'approve'
-		decided = get_approval_store().decide(parts[1], approve)
+		decided = store.decide(parts[1], approve)
 		_tg.answer_callback(str(cq.get('id') or ''), 'Approved ✓' if approve else 'Rejected')
 		if decided and message.get('message_id'):
 			orig = str(message.get('text') or '')
-			_tg.edit_message(chat_id, message.get('message_id'),
+			_tg.edit_message(chat_id or allowed_chat, message.get('message_id'),
 			                 orig + ('\n\n✅ Approved' if approve else '\n\n❌ Rejected'))
 		return jsonify({'ok': True, 'decided': decided, 'approval_id': parts[1]})
 
 	@app.route('/api/clip', methods=['POST'])
 	def clip_ingest():
-		"""Clip-to-KB: ingest {url,title,text} into the BM25 company KB and
-		a markdown clip file. Used by the browser extension and hotkey tool."""
-		import re as _re
-
-		from core.bundle import writable_data_dir as _wdd
-		from core.knowledge_ingestion import KnowledgeIngestionPipeline
-
-		body = request.get_json(force=True, silent=True) or {}
+		"""Clip-to-KB: ingest {url,title,text} into the BM25 company KB via
+		CompanyProfile.ingest_clip (persists a clip-*.md in the company dir
+		so the hourly reload keeps it). Used by the browser extension and
+		hotkey tool. Fields must be strings; body capped at ~1.1MB."""
+		content_length = request.content_length or 0
+		if content_length > 1_100_000:
+			return jsonify({'error': 'clip body too large (max ~1.1MB)'}), 413
+		body = request.get_json(force=True, silent=True)
+		if not isinstance(body, dict):
+			return jsonify({'error': 'JSON object body required'}), 400
+		for field in ('text', 'url', 'title'):
+			if field in body and body[field] is not None and not isinstance(body[field], str):
+				return jsonify({'error': f'{field} must be a string'}), 400
 		text = str(body.get('text') or '').strip()
 		if not text:
 			return jsonify({'error': 'text is required'}), 400
@@ -5049,18 +5114,16 @@ def create_app() -> Flask:
 			return jsonify({'error': 'url must be http(s)'}), 400
 		truncated = len(text) > 200_000
 		text = text[:200_000]
-		title = str(body.get('title') or 'Clip').strip()[:200]
-		store_path = str(_wdd() / '_company_kb.json')
-		pipe = KnowledgeIngestionPipeline(store_path=store_path)
-		result = pipe.ingest_text(f'# {title}\n{url}\n\n{text}', source=url or 'clip')
-		clips_dir = _wdd() / 'clips'
-		clips_dir.mkdir(parents=True, exist_ok=True)
-		slug = _re.sub(r'[^A-Za-z0-9_-]+', '-', title.lower()).strip('-')[:48] or 'clip'
-		clip_file = clips_dir / f"{time.strftime('%Y%m%d-%H%M%S')}-{slug}.md"
-		clip_file.write_text(f'# {title}\n\nSource: {url}\n\n{text}\n', encoding='utf-8')
-		return jsonify({'status': 'success', 'ingested': result.get('status'),
+		title = str(body.get('title') or 'Clip').strip()[:200] or 'Clip'
+		from core.company_profile import get_company_profile
+
+		try:
+			result = get_company_profile().ingest_clip(title, url, text)
+		except Exception as exc:
+			return jsonify({'error': f'clip ingest failed: {exc}'}), 500
+		return jsonify({'status': 'success', 'ingested': result.get('ingested'),
 		                'chunks_added': result.get('chunks_added', 0),
-			            'clip_file': str(clip_file), 'truncated': truncated})
+			            'clip_file': result.get('clip_file'), 'truncated': truncated})
 
 	@app.route('/approvals')
 	def approvals_page():
@@ -5111,7 +5174,6 @@ def create_app() -> Flask:
 
 	@app.route('/api/demo-captures/<dir_name>/screenplay', methods=['GET'])
 	def demo_capture_screenplay(dir_name: str):
-		import json as _json
 		from pathlib import Path as _P
 
 		from core.bundle import writable_data_dir as _wdd
@@ -5128,7 +5190,6 @@ def create_app() -> Flask:
 	@app.route('/api/demo-capture/render', methods=['POST'])
 	def demo_capture_render():
 		"""Render an edited screenplay (editor save). Body: {screenplay: {...}}."""
-		import json as _json
 		import urllib.parse as _uparse
 
 		from core.bundle import writable_data_dir as _wdd
@@ -5618,6 +5679,10 @@ def create_app() -> Flask:
 			runner = _make_pipeline_runner()
 			t0 = time.time()
 			step_results = runner.run(spec, body)
+			# runner.run returns a ThuonResult wrapper; unwrap before
+			# jsonify (previously real runs 500'd after succeeding).
+			if hasattr(step_results, 'to_dict'):
+				step_results = step_results.to_dict()
 			elapsed = round(time.time() - t0, 2)
 			out = {'pipeline': pipe_name, 'steps': step_results, 'elapsed': elapsed}
 			_run_id = getattr(runner, 'last_run_id', None)

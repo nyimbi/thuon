@@ -5,6 +5,7 @@ Used by all RFP/content capabilities as company context.
 """
 
 from __future__ import annotations
+import os
 import threading
 from pathlib import Path
 from core.knowledge_ingestion import KnowledgeIngestionPipeline
@@ -16,14 +17,27 @@ def _default_company_dir() -> Path:
 	return writable_data_dir() / 'company'
 
 
+
+def _resolve_company_dir(profile_dir: Path | str | None = None) -> Path:
+	"""Resolve the company dir: explicit arg > data-dir env override >
+	settings company.profile_dir > writable_data_dir()/company.
+
+	An explicit THUON_DATA_DIR / THUON_CHAT_DATA_DIR override relocates
+	ALL writable data (tests, alternate deployments) — it beats the
+	config file's profile_dir, which otherwise pins the KB to the real
+	tree and makes env-isolated tests write into production data.
+	"""
+	settings = get_settings()
+	default = str(_default_company_dir())
+	env_override = os.environ.get('THUON_DATA_DIR') or os.environ.get('THUON_CHAT_DATA_DIR')
+	configured = None if (profile_dir or env_override) else settings.get_setting('company.profile_dir', default)
+	raw = Path(profile_dir or configured or default)
+	return raw if raw.is_absolute() else (app_root().parent / raw)
+
 class CompanyProfile:
 	def __init__(self, profile_dir: Path | str | None = None):
-		settings = get_settings()
-		default = str(_default_company_dir())
-		raw = Path(profile_dir or settings.get_setting('company.profile_dir', default))
-		resolved = raw if raw.is_absolute() else (app_root().parent / raw)
-		self._dir = resolved
-		store_path = str(resolved.parent / '_company_kb.json')
+		self._dir = _resolve_company_dir(profile_dir)
+		store_path = str(self._dir.parent / '_company_kb.json')
 		self._kb = KnowledgeIngestionPipeline(store_path=store_path)
 		self._lock = threading.Lock()
 		self._load_all()
@@ -114,6 +128,26 @@ class CompanyProfile:
 			self._kb.clear()
 			self._load_all()
 
+	def ingest_clip(self, title: str, url: str, text: str) -> dict:
+		"""Clip-to-KB single owner: persist the clip as a company markdown
+		file (so the hourly reload re-ingests it instead of dropping it)
+		and ingest the identical text into the live KB under the profile
+		lock (so the singleton sees it immediately, no stale divergence).
+		"""
+		import re as _re
+		import time as _time
+
+		content = f'# {title}\n\nSource: {url}\n\n{text}\n'
+		slug = _re.sub(r'[^A-Za-z0-9_-]+', '-', str(title or 'clip').lower()).strip('-')[:48] or 'clip'
+		filename = f"clip-{_time.strftime('%Y%m%d-%H%M%S')}-{int(_time.time() * 1000) % 100000:05d}-{slug}.md"
+		with self._lock:
+			self._dir.mkdir(parents=True, exist_ok=True)
+			(self._dir / filename).write_text(content, encoding='utf-8')
+			result = self._kb.ingest_text(content, source=filename)
+		return {'status': 'success', 'clip_file': filename,
+				'chunks_added': result.get('chunks_added', 0),
+				'ingested': result.get('status')}
+
 	@property
 	def chunk_count(self) -> int:
 		return self._kb.chunk_count
@@ -137,9 +171,20 @@ _instance_lock = threading.Lock()
 
 
 def get_company_profile() -> CompanyProfile:
+	# Env-aware singleton: if the resolved company dir changed (tests
+	# re-pointing THUON_DATA_DIR, deployment relocation), rebuild rather
+	# than serving a stale profile bound to a deleted tmp dir.
 	global _instance
-	if _instance is None:
+	desired = _resolve_company_dir()
+	if _instance is None or _instance._dir != desired:
 		with _instance_lock:
-			if _instance is None:
-				_instance = CompanyProfile()
+			if _instance is None or _instance._dir != desired:
+				_instance = CompanyProfile(desired)
 	return _instance
+
+
+def reset_company_profile() -> None:
+	"""Drop the cached singleton (tests re-point THUON_DATA_DIR per case)."""
+	global _instance
+	with _instance_lock:
+		_instance = None

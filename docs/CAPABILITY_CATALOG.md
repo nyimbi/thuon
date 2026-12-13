@@ -4212,19 +4212,19 @@ Utility transforms (Zapier Formatter-style): text ops (trim/upper/lower/split/jo
 
 ### `travel_brief`
 
-Compile a business travel brief (markdown itinerary grouped by day + checklist) from calendar-style events JSON.
+Gather a live travel brief for a destination (weather forecast, currency/capital/population, sights, Wikipedia overview, passport visa note) from keyless public APIs; the compile method formats caller-supplied calendar events instead.
 
-**Dependencies:** none
+**Dependencies:** open-meteo, countriesnow, nominatim, wikipedia
 
-**Parameters (compile):**
+**Parameters (brief):**
 
 | Name | Type | Required | Default | Notes |
 |---|---|---|---|---|
-| `title` | str | no | `` | Brief title |
-| `events` | str | no | `` | JSON list of {title,start,end,location} |
-| `notes` | str | no | `` | Free-text notes section |
+| `place` | str | yes | `` | Destination place (city/region/country) |
+| `days` | int | no | `3` | Forecast days (1-7) |
+| `passport` | str | no | `` | Passport country alpha-3 (KEN), alpha-2 (KE) or name, for the visa note |
 
-**Output schema:** structured dict result (see capability method); connector caps expose further methods in the Workflow Builder method picker.
+**Output schema:** structured dict result (see capability method); connector caps expose further methods in the Workflow Builder method picker. The `compile` method (title/events/notes) formats caller-supplied calendar events into a day-grouped itinerary and is available via the Workflow Builder method picker.
 
 ### `usage_stats`
 

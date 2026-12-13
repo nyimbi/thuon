@@ -293,7 +293,7 @@ class TestTelegramAndClip:
 	def test_telegram_webhook_decides_approval(self, tmp_path, monkeypatch):
 		monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
 		monkeypatch.setenv('THUON_TELEGRAM_CHAT_ID', '123')
-		monkeypatch.delenv('THUON_TELEGRAM_WEBHOOK_SECRET', raising=False)
+		monkeypatch.setenv('THUON_TELEGRAM_WEBHOOK_SECRET', 's3cr3t')
 		monkeypatch.setattr('core.telegram.requests.post',
 							lambda *a, **kw: type('R', (), {'status_code': 200, 'json': lambda self: {'ok': True}})())
 		from tests.ci.test_core_nodes import _create_test_app
@@ -306,7 +306,7 @@ class TestTelegramAndClip:
 			'id': 'cb1', 'data': f'appr:{approval.id}:approve',
 			'from': {'id': 123},
 			'message': {'message_id': 9, 'chat': {'id': 123}, 'text': 'Approval needed: Ship it?'}}}
-		resp = client.post('/api/telegram/webhook', json=update)
+		resp = client.post('/api/telegram/webhook', json=update, headers={'X-Telegram-Bot-Api-Secret-Token': 's3cr3t'})
 		assert resp.status_code == 200, resp.get_data(as_text=True)
 		assert resp.get_json()['decided'] is True
 		assert get_approval_store().get(approval.id)['status'] == 'approved'
@@ -315,12 +315,16 @@ class TestTelegramAndClip:
 		update['callback_query']['data'] = f'appr:{approval2.id}:approve'
 		update['callback_query']['from'] = {'id': 999}
 		update['callback_query']['message']['chat'] = {'id': 999}
-		denied = client.post('/api/telegram/webhook', json=update)
+		denied = client.post('/api/telegram/webhook', json=update, headers={'X-Telegram-Bot-Api-Secret-Token': 's3cr3t'})
 		assert denied.status_code == 403
 		assert get_approval_store().get(approval2.id)['status'] == 'pending'
 
 	def test_clip_endpoint_ingests(self, tmp_path, monkeypatch):
 		monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
+		monkeypatch.setenv('THUON_DATA_DIR', str(tmp_path))
+		from core.company_profile import reset_company_profile
+
+		reset_company_profile()
 		from tests.ci.test_core_nodes import _create_test_app
 
 		client = _create_test_app().test_client()
@@ -331,6 +335,7 @@ class TestTelegramAndClip:
 		assert body['chunks_added'] >= 1 and body['clip_file'].endswith('.md')
 		assert client.post('/api/clip', json={'text': ''}).status_code == 400
 		assert client.post('/api/clip', json={'url': 'ftp://x', 'text': 'hello'}).status_code == 400
+		reset_company_profile()  # teardown: singleton must not leak tmp-bound profile
 
 	def test_hotkey_once_posts_capture(self, tmp_path):
 		import subprocess
@@ -426,7 +431,8 @@ class TestTravelBriefGather:
 
 		monkeypatch.setattr('capabilities.core_nodes._checked_request', fake)
 
-	def test_brief_gathers_weather_currency_sites_visa(self, monkeypatch):
+	def test_brief_gathers_weather_currency_sites_visa(self, monkeypatch, tmp_path):
+		monkeypatch.setenv('THUON_DATA_DIR', str(tmp_path))
 		self._fake_checked(monkeypatch)
 		from capabilities.productivity import TravelBriefCap
 
@@ -438,7 +444,8 @@ class TestTravelBriefGather:
 		assert 'Weather' in out['markdown'] and 'GBP' in out['markdown']
 		assert out['sources_errors'] == []
 
-	def test_brief_degrades_when_weather_source_fails(self, monkeypatch):
+	def test_brief_degrades_when_weather_source_fails(self, monkeypatch, tmp_path):
+		monkeypatch.setenv('THUON_DATA_DIR', str(tmp_path))
 		self._fake_checked(monkeypatch, fail_weather=True)
 		from capabilities.productivity import TravelBriefCap
 
@@ -446,3 +453,212 @@ class TestTravelBriefGather:
 		assert out['status'] == 'success'
 		assert any(e['source'] == 'weather' for e in out['sources_errors'])
 		assert 'Weather' not in out['markdown']
+
+
+class TestP2RegressionFixes:
+	def _tg_client(self, tmp_path, monkeypatch, secret='s3cr3t'):
+		monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
+		monkeypatch.setenv('THUON_TELEGRAM_CHAT_ID', '123')
+		if secret is None:
+			monkeypatch.delenv('THUON_TELEGRAM_WEBHOOK_SECRET', raising=False)
+		else:
+			monkeypatch.setenv('THUON_TELEGRAM_WEBHOOK_SECRET', secret)
+		monkeypatch.setattr('core.telegram.requests.post',
+							lambda *a, **kw: type('R', (), {'status_code': 200, 'json': lambda self: {'ok': True}})())
+		from tests.ci.test_core_nodes import _create_test_app
+
+		return _create_test_app().test_client()
+
+	def _hdr(self, secret='s3cr3t'):
+		return {'X-Telegram-Bot-Api-Secret-Token': secret} if secret else {}
+
+	def test_webhook_fails_closed_without_secret(self, tmp_path, monkeypatch):
+		client = self._tg_client(tmp_path, monkeypatch, secret=None)
+		from core.approvals import get_approval_store
+
+		approval = get_approval_store().create('No secret?', timeout_s=600)
+		update = {'callback_query': {'id': 'c1', 'data': f'appr:{approval.id}:approve',
+									   'from': {'id': 123}, 'message': {'message_id': 1, 'chat': {'id': 123}}}}
+		resp = client.post('/api/telegram/webhook', json=update)
+		assert resp.status_code == 503
+		assert get_approval_store().get(approval.id)['status'] == 'pending'
+
+	def test_webhook_rejects_wrong_secret(self, tmp_path, monkeypatch):
+		client = self._tg_client(tmp_path, monkeypatch)
+		from core.approvals import get_approval_store
+
+		approval = get_approval_store().create('Wrong secret?', timeout_s=600)
+		update = {'callback_query': {'id': 'c1', 'data': f'appr:{approval.id}:approve',
+									   'from': {'id': 123}, 'message': {'message_id': 1, 'chat': {'id': 123}}}}
+		resp = client.post('/api/telegram/webhook', json=update, headers=self._hdr('nope'))
+		assert resp.status_code == 401
+		assert get_approval_store().get(approval.id)['status'] == 'pending'
+
+	def test_webhook_malformed_shapes_do_not_500(self, tmp_path, monkeypatch):
+		client = self._tg_client(tmp_path, monkeypatch)
+		for bad in ({'callback_query': 'nope'}, {'callback_query': {'data': 42, 'message': ['x']}},
+					{'callback_query': {'data': 'appr:x:approve', 'message': 'str', 'from': 'str'}}):
+			resp = client.post('/api/telegram/webhook', json=bad, headers=self._hdr())
+			assert resp.status_code < 500, resp.get_data(as_text=True)
+
+	def test_telegram_token_redacted_from_errors(self, monkeypatch):
+		monkeypatch.setenv('THUON_TELEGRAM_BOT_TOKEN', 'SECRETTOKEN123')
+
+		def boom(*a, **kw):
+			raise RuntimeError('failed https://api.telegram.org/botSECRETTOKEN123/sendMessage')
+
+		monkeypatch.setattr('core.telegram.requests.post', boom)
+		from core.telegram import send_message
+
+		out = send_message('hi', chat_id='1')
+		assert out['status'] == 'error'
+		assert 'SECRETTOKEN123' not in out['error']
+
+	def test_approval_keyboard_rejects_colon_id(self, monkeypatch):
+		monkeypatch.setenv('THUON_TELEGRAM_BOT_TOKEN', 'T')
+		from capabilities.telegram_notify import TelegramNotifyCap
+
+		out = TelegramNotifyCap().approval(approval_id='bad:id', message='x', chat_id='1')
+		assert out['status'] == 'error'
+
+	def test_approval_method_validates_pending(self, tmp_path, monkeypatch):
+		monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
+		monkeypatch.setenv('THUON_TELEGRAM_BOT_TOKEN', 'T')
+		monkeypatch.setenv('THUON_TELEGRAM_CHAT_ID', '123')
+		monkeypatch.setattr('core.telegram.requests.post',
+							lambda *a, **kw: type('R', (), {'status_code': 200, 'json': lambda self: {'ok': True}})())
+		from capabilities.telegram_notify import TelegramNotifyCap
+
+		out = TelegramNotifyCap().approval(approval_id='appr-doesnotexist', message='x')
+		assert out['status'] == 'error'
+
+	def test_approval_create_notify_is_async(self, tmp_path, monkeypatch):
+		import time as _time
+
+		monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
+		monkeypatch.setenv('THUON_TELEGRAM_BOT_TOKEN', 'T')
+		monkeypatch.setenv('THUON_TELEGRAM_CHAT_ID', '123')
+		called = []
+
+		def slow_post(url, json=None, timeout=None):
+			_time.sleep(1.0)
+			called.append(url)
+			return type('R', (), {'status_code': 200, 'json': lambda self: {'ok': True}})()
+
+		monkeypatch.setattr('core.telegram.requests.post', slow_post)
+		from core.approvals import get_approval_store
+
+		start = _time.time()
+		get_approval_store().create('async notify?', timeout_s=600)
+		assert _time.time() - start < 0.5
+		for _ in range(40):
+			if called:
+				break
+			_time.sleep(0.1)
+		assert called
+
+	def test_clip_rejects_non_string_text_and_extension_origin_ok(self, tmp_path, monkeypatch):
+		monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
+		monkeypatch.setenv('THUON_DATA_DIR', str(tmp_path))
+		from core.company_profile import reset_company_profile
+
+		reset_company_profile()
+		from tests.ci.test_core_nodes import _create_test_app
+
+		client = _create_test_app().test_client()
+		assert client.post('/api/clip', json={'text': {'a': 1}}).status_code == 400
+		assert client.post('/api/clip', json={'text': 'x' * 20, 'title': 5}).status_code == 400
+		resp = client.post('/api/clip', json={'url': 'https://e.com', 'title': 'Ext',
+											  'text': f'extension origin body {time.time_ns()}'},
+					    headers={'Origin': 'chrome-extension://abcdef'})
+		assert resp.status_code == 200, resp.get_data(as_text=True)
+		assert '/' not in resp.get_json()['clip_file']
+		reset_company_profile()
+
+	def test_clip_survives_kb_reload(self, tmp_path, monkeypatch):
+		monkeypatch.setenv('THUON_DATA_DIR', str(tmp_path))
+		from core.company_profile import CompanyProfile
+
+		profile = CompanyProfile(profile_dir=tmp_path / 'company')
+		res = profile.ingest_clip('Survivor', 'https://e.com/s', f'unique clip body {time.time_ns()} zeta')
+		assert res['chunks_added'] >= 1
+		profile.reload()
+		# Survival = the reload (which wipes the JSON store and re-ingests
+		# company/*.md) still sees the chunk, because ingest_clip wrote it
+		# as a company markdown file. (Single-doc BM25 scores degenerate
+		# to 0, so assert counts/files rather than search hits.)
+		assert profile.chunk_count >= 1
+		assert list((tmp_path / 'company').glob('clip-*.md'))
+
+	def test_travel_brief_codes_and_passport_alpha2(self, monkeypatch, tmp_path):
+		monkeypatch.setenv('THUON_DATA_DIR', str(tmp_path))
+		seen = {}
+
+		class _Resp:
+			def __init__(self, payload):
+				self._payload = payload
+				self.headers = {}
+
+			def json(self):
+				return self._payload
+
+		def fake(method, url, headers, data, timeout, allow_private=False):
+			seen.setdefault('urls', []).append(url)
+			if 'geocoding-api' in url:
+				return _Resp({'results': [{'name': 'London', 'latitude': 51.5, 'longitude': -0.12,
+										   'country': 'United Kingdom', 'country_code': 'GB',
+										   'timezone': 'Europe/London'}]}), url
+			if 'api.open-meteo' in url:
+				return _Resp({'daily': {'time': ['2026-12-20'], 'temperature_2m_max': [1.0],
+										'temperature_2m_min': [0.0], 'precipitation_probability_max': [1]}}), url
+			if 'countriesnow' in url:
+				if url.endswith('/capital'):
+					return _Resp({'data': [{'name': 'United Kingdom', 'capital': 'London', 'iso2': 'GB', 'iso3': 'GBR'}]}), url
+				if url.endswith('/currency'):
+					return _Resp({'data': [{'name': 'United Kingdom', 'currency': 'GBP', 'iso2': 'GB', 'iso3': 'GBR'}]}), url
+				if url.endswith('/population'):
+					return _Resp({'data': [{'country': 'United Kingdom', 'code': 'GBR', 'iso3': 'GBR',
+											'populationCounts': [{'year': 2024, 'value': 1}]}]}), url
+				if url.endswith('/iso'):
+					return _Resp({'data': [{'name': 'United Kingdom', 'Iso2': 'GB', 'Iso3': 'GBR'},
+										 {'name': 'Kenya', 'Iso2': 'KE', 'Iso3': 'KEN'}]}), url
+			if 'nominatim' in url:
+				return _Resp([{'display_name': 'Big Ben, London', 'type': 'tower'}]), url
+			if 'en.wikipedia.org/api/rest_v1' in url:
+				return _Resp({'extract': 'London.'}), url
+			if 'en.wikipedia.org/w/api.php' in url:
+				return _Resp({'query': {'search': [{'title': 'Visa requirements for Kenyan citizens'}]}}), url
+			raise AssertionError(url)
+
+		monkeypatch.setattr('capabilities.core_nodes._checked_request', fake)
+		from capabilities.productivity import TravelBriefCap
+
+		out = TravelBriefCap().brief(place='London', days=1, passport='KE')
+		assert out['status'] == 'success'
+		assert out['cca3'] == 'GBR'
+		assert out['country_code'] == 'GB'
+		assert 'Kenyan' in out['visa_note']
+		assert any('Kenyan' in u for u in seen['urls'])
+
+	def test_builder_dispatches_nondefault_method(self, monkeypatch, tmp_path):
+		monkeypatch.setenv('THUON_DATA_DIR', str(tmp_path))
+		monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
+		from tests.ci.test_productivity import TestTravelBriefGather
+
+		TestTravelBriefGather()._fake_checked(monkeypatch)
+		from core.bundle import app_root
+
+		pipe_file = app_root() / 'data' / 'pipelines' / '_test_brief_dispatch.yaml'
+		pipe_file.write_text(
+			"name: _test_brief_dispatch\nsteps:\n  - capability: travel_brief\n    method: brief\n    params:\n      place: London\n      days: 2\n", encoding='utf-8')
+		try:
+			from tests.ci.test_core_nodes import _create_test_app
+
+			client = _create_test_app().test_client()
+			resp = client.post('/api/pipeline/_test_brief_dispatch', json={})
+			assert resp.status_code == 200, resp.get_data(as_text=True)
+			body = resp.get_json()
+			text = str(body)
+			assert 'GBP' in text or 'success' in text.lower()
+		finally:
+			pipe_file.unlink(missing_ok=True)

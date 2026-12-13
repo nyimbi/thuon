@@ -47,7 +47,10 @@ def user_data_dir() -> Path:
 	macOS bundle: ~/Library/Application Support/Thuon/
 	Development / other: ~/.thuon/
 	"""
-	if override := os.environ.get(_ENV_OVERRIDE):
+	# THUON_CHAT_DATA_DIR is accepted as a legacy alias: tests and the
+	# chat store historically used it while bundle paths used
+	# THUON_DATA_DIR, which let "isolated" tests write into the real tree.
+	if override := (os.environ.get(_ENV_OVERRIDE) or os.environ.get('THUON_CHAT_DATA_DIR')):
 		d = Path(override)
 	elif getattr(sys, 'frozen', False) and sys.platform == 'darwin':
 		d = Path.home() / 'Library' / 'Application Support' / 'Thuon'
@@ -101,8 +104,19 @@ def config_dir() -> Path:
 
 
 def writable_data_dir() -> Path:
-	"""data/  — writable runtime directory (DBs, generated files, user content)."""
-	d = (user_data_dir() / 'data') if _frozen() else (app_root() / 'data')
+	"""data/  — writable runtime directory (DBs, generated files, user content).
+
+	An explicit THUON_DATA_DIR / THUON_CHAT_DATA_DIR override is the data
+	dir itself (matching chat_store.data_dir()) and wins in dev too —
+	previously dev ignored it entirely, so "isolated" tests wrote into
+	the real tree.
+	"""
+	if override := (os.environ.get(_ENV_OVERRIDE) or os.environ.get('THUON_CHAT_DATA_DIR')):
+		d = Path(override)
+	elif _frozen():
+		d = user_data_dir() / 'data'
+	else:
+		d = app_root() / 'data'
 	d.mkdir(parents=True, exist_ok=True)
 	return d
 
