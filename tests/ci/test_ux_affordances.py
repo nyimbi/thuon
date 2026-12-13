@@ -53,6 +53,17 @@ def test_pipelines_search():
         assert marker in h, marker
 
 
+
+def test_connectors_cards_match_pipelines_layout():
+    # Same treatment as /pipelines: content-sized cards (no stretched
+    # rows), pinned footer actions, clamped notes/env, Grid/List toggle.
+    h = _tpl('connectors.html')
+    for marker in ('align-items: start', 'conn-grid-list', 'connViewGrid',
+                   'connViewList', 'thuon_connectors_view', 'conn-notes',
+                   'connSort', 'margin-top: auto'):
+        assert marker in h, marker
+
+
 def test_pipelines_cards_do_not_stretch_and_offer_list_view():
     # Regression: grid rows stretched every card to the tallest (12-step
     # rfp_response), leaving large empty areas in short cards.

@@ -9,16 +9,26 @@
 .conn-tools { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
 .conn-cat { font-size: 11px; font-weight: 650; padding: 4px 11px; border-radius: 14px; border: 1px solid var(--border-mid); background: var(--bg-surface); color: var(--text-secondary); cursor: pointer; font-family: inherit; }
 .conn-cat.on { border-color: var(--accent); color: var(--accent); }
-.conn-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
-.conn-card { border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-surface); padding: 14px 16px; }
+.conn-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; align-items: start; align-content: start; }
+.conn-grid.conn-grid-list { grid-template-columns: 1fr; }
+.conn-grid.conn-grid-list .conn-card { flex-direction: row; align-items: center; gap: 14px; }
+.conn-grid.conn-grid-list .conn-main { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 14px; }
+.conn-grid.conn-grid-list .conn-card h3 { flex: 0 0 190px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 0; }
+.conn-grid.conn-grid-list .conn-meta { flex-shrink: 0; margin: 0; }
+.conn-grid.conn-grid-list .conn-notes { flex: 1 1 auto; min-width: 0; margin: 0; -webkit-line-clamp: 1; }
+.conn-grid.conn-grid-list .conn-tap, .conn-grid.conn-grid-list .conn-streams, .conn-grid.conn-grid-list .conn-env, .conn-grid.conn-grid-list .conn-quota { display: none; }
+.conn-grid.conn-grid-list .conn-foot { margin-top: 0; padding-top: 0; flex-shrink: 0; }
+@media (max-width: 900px) { .conn-grid.conn-grid-list .conn-card { flex-wrap: wrap; } }
+.conn-card { border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-surface); padding: 14px 16px; display: flex; flex-direction: column; }
 .conn-card h3 { font-size: 14px; font-weight: 650; margin: 0 0 4px; }
 .conn-meta { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0; }
 .conn-pill { font-size: 10.5px; font-weight: 650; border: 1px solid var(--border-mid); border-radius: 10px; padding: 1px 8px; color: var(--text-muted); }
 .conn-pill.ok { color: var(--green); border-color: var(--green); }
 .conn-card p { font-size: 12px; color: var(--text-secondary); line-height: 1.55; margin: 6px 0 0; }
-.conn-env { font-family: 'JetBrains Mono', monospace; font-size: 10.5px; color: var(--text-muted); margin-top: 8px; word-break: break-all; }
+.conn-env { font-family: 'JetBrains Mono', monospace; font-size: 10.5px; color: var(--text-muted); margin-top: 8px; word-break: break-all; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.conn-notes { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .conn-count { font-size: 12px; color: var(--text-muted); margin-bottom: 10px; }
-.conn-foot { margin-top: 10px; display: flex; gap: 8px; }
+.conn-foot { margin-top: auto; padding-top: 10px; display: flex; gap: 8px; flex-wrap: wrap; }
 .conn-configure { font-size: 12px; font-weight: 600; padding: 6px 14px; border-radius: 10px; border: 1px solid var(--accent); background: transparent; color: var(--accent); cursor: pointer; font-family: inherit; }
 .conn-configure:hover, .conn-configure:focus-visible { background: var(--accent); color: #fff; }
 dialog.conn-dialog { border: 1px solid var(--border-bright); border-radius: var(--r-lg); background: var(--bg-surface); color: var(--text-primary); padding: 0; width: min(520px, calc(100vw - 32px)); }
@@ -69,6 +79,15 @@ dialog.conn-dialog::backdrop { background: rgba(0,0,0,.55); }
     <span style="font-size:12px;color:var(--text-muted)">Microsoft OAuth client not configured — set <code>THUON_MS_CLIENT_ID/SECRET</code> (Azure app registration) to enable one-click Connect.</span> <button type="button" class="t-btn t-btn-secondary" id="microsoftConfigureBtn">Configure Microsoft…</button>
     {% endif %}
     <input class="t-input" id="connSearch" type="search" placeholder="Search connectors…  ( / )" aria-label="Search connectors" style="max-width:300px">
+    <span style="display:flex;gap:2px" role="group" aria-label="View layout">
+      <button type="button" class="t-btn t-btn-secondary" id="connViewGrid" aria-pressed="true" title="Grid view">▦ Grid</button>
+      <button type="button" class="t-btn t-btn-secondary" id="connViewList" aria-pressed="false" title="Compact list view">☰ List</button>
+    </span>
+    <select class="t-input" id="connSort" aria-label="Sort connectors" style="width:auto;padding:5px 8px;font-size:12px">
+      <option value="default">Sort: default</option>
+      <option value="name">Name A–Z</option>
+      <option value="configured">Configured first</option>
+    </select>
     <span id="connCats" style="display:flex;gap:6px;flex-wrap:wrap" role="group" aria-label="Filter by category"></span>
     <span class="conn-count" id="connCount" aria-live="polite"></span>
   </div>
@@ -120,12 +139,19 @@ function _renderCats() {
     wrap.appendChild(b);
   });
 }
+function _sortedConns() {
+  const mode = (document.getElementById('connSort') || {}).value || 'default';
+  const arr = [..._CONN];
+  if (mode === 'name') arr.sort((a, b) => a.name.localeCompare(b.name));
+  else if (mode === 'configured') arr.sort((a, b) => ((b.configured ? 1 : 0) - (a.configured ? 1 : 0)) || a.name.localeCompare(b.name));
+  return arr;
+}
 function _renderConn() {
   const q = (document.getElementById('connSearch').value || '').trim().toLowerCase();
   const grid = document.getElementById('connGrid');
   let shown = 0;
   grid.innerHTML = '';
-  _CONN.forEach(c => {
+  _sortedConns().forEach(c => {
     const hay = (c.name + ' ' + c.category + ' ' + (c.tap || '') + ' ' + (c.notes || '')).toLowerCase();
     if (_cat !== 'all' && c.category !== _cat) return;
     if (q && !hay.includes(q)) return;
@@ -138,15 +164,18 @@ function _renderConn() {
         ? '<span class="conn-pill ok">available — sign in</span>'
         : '<span class="conn-pill">catalogued</span>';
     const subLabel = { 'builtin': 'built-in', 'singer-tap': 'Singer tap', 'vendor-api': 'vendor API' }[c.substrate] || c.substrate;
-    card.innerHTML = '<h3></h3><div class="conn-meta">' + statusPill +
+    const main = document.createElement('div');
+    main.className = 'conn-main';
+    main.innerHTML = '<h3></h3><div class="conn-meta">' + statusPill +
       '<span class="conn-pill">' + subLabel + '</span>' +
       '<span class="conn-pill">' + _esc(c.category) + '</span>' +
       '<span class="conn-pill">' + _esc(c.maturity) + '</span></div>' +
-      (c.tap ? '<div style="font-size:11.5px;color:var(--text-muted)"></div>' : '') +
-      '<p></p>' +
-      ((c.streams && c.streams.length) ? '<p style="margin-top:4px"><strong>Streams:</strong> ' + _esc(c.streams.join(', ')) + '</p>' : '') +
-      ((c.auth_env && c.auth_env.length) ? '<div class="conn-env">' + _esc(c.auth_env.join(' · ')) + '</div>' : '') +
-      ((c.quota) ? '<p style="margin-top:4px"><strong>Quota:</strong> ' + _esc(c.quota) + '</p>' : '');
+      (c.tap ? '<div class="conn-tap" style="font-size:11.5px;color:var(--text-muted)"></div>' : '') +
+      '<p class="conn-notes"></p>' +
+      ((c.streams && c.streams.length) ? '<p class="conn-streams" style="margin-top:4px"><strong>Streams:</strong> ' + _esc(c.streams.join(', ')) + '</p>' : '') +
+      ((c.auth_env && c.auth_env.length) ? '<div class="conn-env" title="' + _esc(c.auth_env.join(' · ')) + '">' + _esc(c.auth_env.join(' · ')) + '</div>' : '') +
+      ((c.quota) ? '<p class="conn-quota" style="margin-top:4px"><strong>Quota:</strong> ' + _esc(c.quota) + '</p>' : '');
+    card.appendChild(main);
     if (c.config_fields && c.config_fields.length) {
       const foot = document.createElement('div');
       foot.className = 'conn-foot';
@@ -172,10 +201,10 @@ function _renderConn() {
       foot.appendChild(cfgBtn);
       card.appendChild(foot);
     }
-    card.querySelector('h3').textContent = c.name;
-    const notesP = card.querySelector('p');
-    if (notesP) notesP.textContent = c.notes || '';
-    if (c.tap) card.querySelector('div div').textContent = c.tap;
+    main.querySelector('h3').textContent = c.name;
+    const notesP = main.querySelector('.conn-notes');
+    if (notesP) { notesP.textContent = c.notes || ''; notesP.title = c.notes || ''; }
+    if (c.tap) main.querySelector('.conn-tap').textContent = c.tap;
     grid.appendChild(card);
   });
   document.getElementById('connCount').textContent = _CONN.length ? (shown + ' of ' + _CONN.length + ' connectors') : '';
@@ -186,6 +215,17 @@ document.getElementById('connSearch').addEventListener('keydown', e => { if (e.k
 document.getElementById('connClear').addEventListener('click', () => {
   document.getElementById('connSearch').value = ''; _cat = 'all'; _renderCats(); _renderConn();
 });
+document.getElementById('connSort').addEventListener('change', _renderConn);
+function _setConnView(v) {
+  const list = v === 'list';
+  document.getElementById('connGrid').classList.toggle('conn-grid-list', list);
+  document.getElementById('connViewGrid').setAttribute('aria-pressed', String(!list));
+  document.getElementById('connViewList').setAttribute('aria-pressed', String(list));
+  try { localStorage.setItem('thuon_connectors_view', v); } catch (e) {}
+}
+document.getElementById('connViewGrid').addEventListener('click', () => _setConnView('grid'));
+document.getElementById('connViewList').addEventListener('click', () => _setConnView('list'));
+try { _setConnView(localStorage.getItem('thuon_connectors_view') || 'grid'); } catch (e) { _setConnView('grid'); }
 document.getElementById('microsoftDisconnectBtn')?.addEventListener('click', async () => {
   if (!confirm('Disconnect Microsoft? The stored refresh token on this server will be deleted.')) return;
   await fetch('/api/connectors/microsoft/disconnect', { method: 'POST' });
