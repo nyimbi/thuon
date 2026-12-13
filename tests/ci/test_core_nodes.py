@@ -36,7 +36,7 @@ class TestHttpNode:
 	def test_request_parses_json(self, monkeypatch):
 		seen = {}
 
-		def fake_request(method, url, headers=None, data=None, timeout=None):
+		def fake_request(method, url, headers=None, data=None, timeout=None, **kw):
 			seen.update(method=method, url=url, headers=headers, data=data)
 			return _Resp(201, '{"id": 7}')
 
@@ -441,80 +441,141 @@ class TestSingleTokenAuth:
 
 
 class TestCodeNodeJavaScript:
-    def test_javascript_output_and_stdout(self):
-        import shutil
+	def test_javascript_output_and_stdout(self):
+		import shutil
 
-        if shutil.which('node') is None:
-            pytest.skip('node not available')
-        from capabilities.core_nodes import CodeNodeCap
+		if shutil.which('node') is None:
+			pytest.skip('node not available')
+		from capabilities.core_nodes import CodeNodeCap
 
-        out = CodeNodeCap().run(
-            code='console.log("hi"); output = input.items.reduce((a, b) => a + b, 0)',
-            input='{"items": [1, 2, 3]}', language='javascript')
-        assert out['status'] == 'success' and out['output'] == 6 and 'hi' in out['stdout']
+		out = CodeNodeCap().run(
+			code='console.log("hi"); output = input.items.reduce((a, b) => a + b, 0)',
+			input='{"items": [1, 2, 3]}', language='javascript')
+		assert out['status'] == 'success' and out['output'] == 6 and 'hi' in out['stdout']
 
-    def test_javascript_error_is_structured(self):
-        import shutil
+	def test_javascript_error_is_structured(self):
+		import shutil
 
-        if shutil.which('node') is None:
-            pytest.skip('node not available')
-        from capabilities.core_nodes import CodeNodeCap
+		if shutil.which('node') is None:
+			pytest.skip('node not available')
+		from capabilities.core_nodes import CodeNodeCap
 
-        out = CodeNodeCap().run(code='throw new Error("boom")', language='javascript')
-        assert out['status'] == 'error' and 'boom' in out['error']
+		out = CodeNodeCap().run(code='throw new Error("boom")', language='javascript')
+		assert out['status'] == 'error' and 'boom' in out['error']
 
 
 class TestDesktopAutomation:
-    def test_act_executes_cua_calls(self, monkeypatch):
-        import subprocess
+	def test_act_executes_cua_calls(self, monkeypatch):
+		import subprocess
 
-        calls = []
+		calls = []
 
-        class _Done:
-            returncode = 0
-            stdout = '{"apps": [{"name": "Calculator"}]}'
-            stderr = ''
+		class _Done:
+			returncode = 0
+			stdout = '{"apps": [{"name": "Calculator"}]}'
+			stderr = ''
 
-        def fake_run(argv, capture_output=None, text=None, timeout=None):
-            calls.append(argv)
-            return _Done()
+		def fake_run(argv, capture_output=None, text=None, timeout=None):
+			calls.append(argv)
+			return _Done()
 
-        monkeypatch.setattr('capabilities.desktop_automation.subprocess.run', fake_run)
-        from capabilities.desktop_automation import DesktopAutomationCap
+		monkeypatch.setattr('capabilities.desktop_automation.subprocess.run', fake_run)
+		from capabilities.desktop_automation import DesktopAutomationCap
 
-        out = DesktopAutomationCap().act(actions='[{"tool": "list_apps", "args": {}}]')
-        assert out['status'] == 'success' and out['executed'] == 1
-        assert calls and calls[0][1] == 'call' and calls[0][2] == 'list_apps'
+		out = DesktopAutomationCap().act(actions='[{"tool": "list_apps", "args": {}}]')
+		assert out['status'] == 'success' and out['executed'] == 1
+		assert calls and calls[0][1] == 'call' and calls[0][2] == 'list_apps'
 
-    def test_missing_binary_is_structured(self, monkeypatch):
-        monkeypatch.setattr('capabilities.desktop_automation.shutil.which', lambda _: None)
-        from capabilities.desktop_automation import DesktopAutomationCap
+	def test_missing_binary_is_structured(self, monkeypatch):
+		monkeypatch.setattr('capabilities.desktop_automation.shutil.which', lambda _: None)
+		from capabilities.desktop_automation import DesktopAutomationCap
 
-        out = DesktopAutomationCap().act(actions='[{"tool": "list_apps", "args": {}}]')
-        assert out['status'] == 'error'
+		out = DesktopAutomationCap().act(actions='[{"tool": "list_apps", "args": {}}]')
+		assert out['status'] == 'error'
 
 
 class TestCheckpointParams:
-    def test_params_roundtrip_and_old_db_migration(self, tmp_path):
-        import sqlite3
+	def test_params_roundtrip_and_old_db_migration(self, tmp_path):
+		import sqlite3
 
-        from core.pipeline_checkpoint_store import PipelineCheckpointStore
+		from core.pipeline_checkpoint_store import PipelineCheckpointStore
 
-        db = tmp_path / 'ck.db'
-        store = PipelineCheckpointStore(db)
-        run_id = store.start_run('pipe', {'x': 1}, spec={'name': 'pipe', 'steps': []})
-        store.save_step(run_id, 's1', 'calculator', {'result': 2}, 0.5, params={'expression': '1+1'})
-        rows = PipelineCheckpointStore(db).get_step_results(run_id)
-        assert rows['s1']['params'] == {'expression': '1+1'}
-        assert rows['s1']['result'] == {'result': 2}
+		db = tmp_path / 'ck.db'
+		store = PipelineCheckpointStore(db)
+		run_id = store.start_run('pipe', {'x': 1}, spec={'name': 'pipe', 'steps': []})
+		store.save_step(run_id, 's1', 'calculator', {'result': 2}, 0.5, params={'expression': '1+1'})
+		rows = PipelineCheckpointStore(db).get_step_results(run_id)
+		assert rows['s1']['params'] == {'expression': '1+1'}
+		assert rows['s1']['result'] == {'result': 2}
 
-        # pre-params schema (no params column) migrates on open
-        old_db = tmp_path / 'old.db'
-        with sqlite3.connect(str(old_db)) as conn:
-            conn.executescript(
-                'CREATE TABLE runs (id TEXT PRIMARY KEY, pipeline_name TEXT, inputs TEXT, status TEXT, current_step TEXT, started_at REAL, updated_at REAL, error TEXT);'
-                'CREATE TABLE step_results (id TEXT PRIMARY KEY, run_id TEXT, step_name TEXT, cap_name TEXT, result TEXT, elapsed REAL, completed_at REAL, UNIQUE(run_id, step_name));'
-            )
-        migrated = PipelineCheckpointStore(old_db)
-        cols = {r[1] for r in migrated._db.execute('PRAGMA table_info(step_results)')}
-        assert 'params' in cols
+		# pre-params schema (no params column) migrates on open
+		old_db = tmp_path / 'old.db'
+		with sqlite3.connect(str(old_db)) as conn:
+			conn.executescript(
+				'CREATE TABLE runs (id TEXT PRIMARY KEY, pipeline_name TEXT, inputs TEXT, status TEXT, current_step TEXT, started_at REAL, updated_at REAL, error TEXT);'
+				'CREATE TABLE step_results (id TEXT PRIMARY KEY, run_id TEXT, step_name TEXT, cap_name TEXT, result TEXT, elapsed REAL, completed_at REAL, UNIQUE(run_id, step_name));'
+			)
+		migrated = PipelineCheckpointStore(old_db)
+		cols = {r[1] for r in migrated._db.execute('PRAGMA table_info(step_results)')}
+		assert 'params' in cols
+
+
+class TestHardening:
+	def test_python_dunder_traversal_rejected(self):
+		from capabilities.core_nodes import CodeNodeCap
+
+		out = CodeNodeCap().run(code="output = ''.__class__.__mro__[1].__subclasses__()")
+		assert out['status'] == 'error' and 'rejected' in out['error']
+
+	def test_python_import_rejected(self):
+		from capabilities.core_nodes import CodeNodeCap
+
+		out = CodeNodeCap().run(code='import os\noutput = os.getcwd()')
+		assert out['status'] == 'error' and 'imports are not allowed' in out['error']
+
+	def test_javascript_require_rejected(self):
+		import shutil
+
+		if shutil.which('node') is None:
+			pytest.skip('node not available')
+		from capabilities.core_nodes import CodeNodeCap
+
+		out = CodeNodeCap().run(code="output = require('fs').readFileSync('/etc/hosts', 'utf8')", language='javascript')
+		assert out['status'] == 'error' and 'forbid require' in out['error']
+
+	def test_metadata_host_blocked_without_network(self, monkeypatch):
+		def boom(*a, **kw):
+			raise AssertionError('network must not be called for blocked hosts')
+
+		monkeypatch.setattr('capabilities.core_nodes.requests.request', boom)
+		from capabilities.core_nodes import HttpRequestCap, PollSourceCap
+
+		out = HttpRequestCap().request('GET', 'http://169.254.169.254/latest/meta-data/')
+		assert out['status'] == 'error' and 'blocked host' in out['error']
+		out = PollSourceCap().poll(url='http://metadata.google.internal/')
+		assert out['status'] == 'error' and 'blocked host' in out['error']
+
+	def test_redirect_to_blocked_host_stopped(self, monkeypatch):
+		calls = []
+
+		class _R:
+			status_code = 302
+			headers = {'Location': 'http://169.254.169.254/latest/'}
+			text = ''
+
+		def fake(method, url, **kw):
+			calls.append(url)
+			return _R()
+
+		monkeypatch.setattr('capabilities.core_nodes.requests.request', fake)
+		from capabilities.core_nodes import HttpRequestCap
+
+		out = HttpRequestCap().request('GET', 'http://example.com/start')
+		assert out['status'] == 'error' and 'blocked host' in out['error']
+		assert len(calls) == 1  # never followed the redirect
+
+	def test_desktop_malformed_action_is_error(self):
+		from capabilities.desktop_automation import DesktopAutomationCap
+
+		out = DesktopAutomationCap().act(actions='[{"nope": 1}]')
+		assert out['status'] == 'error' and 'invalid action' in out['error']

@@ -469,3 +469,15 @@ def test_s3_destination_puts_payload(monkeypatch, tmp_path):
 	result = _cond_runner(platform).run(spec, {})
 	assert result['steps']['check']['count'] == 3
 	assert put_calls and put_calls[0]['bucket'] == 'my-bucket' and put_calls[0]['key'] == 'runs/x.json'
+
+
+def test_sub_workflow_depth_guard(tmp_path, monkeypatch):
+	monkeypatch.setattr('core.pipeline_runner._PIPELINES_DIR', str(tmp_path))
+	(tmp_path / 'selfish.yaml').write_text(
+		'name: selfish\nsteps:\n  - name: again\n    capability: sub_workflow\n    params: {pipeline: selfish}\n',
+		encoding='utf-8')
+	platform = _CondPlatform()
+	with pytest.raises(ValueError, match='nesting deeper'):
+		_cond_runner(platform).run({'name': 'outer', 'steps': [
+			{'name': 'sub', 'capability': 'sub_workflow', 'params': {'pipeline': 'selfish'}},
+		]}, {})

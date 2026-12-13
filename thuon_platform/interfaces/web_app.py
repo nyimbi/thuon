@@ -4695,7 +4695,15 @@ def create_app() -> Flask:
 		event_id = get_webhook_event_store().record(slug, inputs, bool(secret))
 		runner = _make_pipeline_runner()
 		if str(tparams.get('respond') or 'result') == 'immediate':
-			_threading.Thread(target=lambda: runner.run(spec, inputs), daemon=True).start()
+			def _bg_run():
+				try:
+					runner.run(spec, inputs)
+				except Exception:
+					import logging as _logging
+
+					_logging.getLogger('thuon.webhooks').exception('background webhook run failed for %s', slug)
+
+			_threading.Thread(target=_bg_run, daemon=True).start()
 			return jsonify({'received': True, 'pipeline': slug, 'event_id': event_id}), 202
 		result = runner.run(spec, inputs)
 		data = result.to_dict() if hasattr(result, 'to_dict') else result

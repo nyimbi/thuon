@@ -12,6 +12,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+from typing import Any
 
 import requests
 
@@ -54,25 +55,99 @@ def _parse_json_obj(value, default=None):
 	return default
 
 
+_BLOCKED_HOSTS = {'metadata.google.internal', 'metadata.google.com'}
+
+
+def _truthy(value) -> bool:
+	if isinstance(value, bool):
+		return value
+	return str(value or '').strip().lower() in ('true', '1', 'yes')
+
+
+def _host_blocked(url: str) -> bool:
+	"""Cloud-metadata / link-local targets are blocked by default (SSRF guard)."""
+	import ipaddress
+	from urllib.parse import urlparse
+
+	host = (urlparse(str(url)).hostname or '').lower()
+	if host in _BLOCKED_HOSTS:
+		return True
+	try:
+		ip = ipaddress.ip_address(host)
+	except ValueError:
+		return False
+	return ip.is_link_local or ip.is_unspecified
+
+
+def _checked_request(method, url, headers, data, timeout, allow_private=False) -> tuple[Any, str]:
+	"""requests with manual redirects; every hop's host is checked."""
+	from urllib.parse import urljoin
+
+	current = str(url)
+	verb = str(method).upper()
+	body = data
+	resp = None
+	for _hop in range(6):
+		if not allow_private and _host_blocked(current):
+			raise ValueError(f'blocked host (cloud metadata/link-local): {current}')
+		resp = requests.request(verb, current, headers=headers, data=body,
+		                        timeout=timeout, allow_redirects=False)
+		if resp.status_code in (301, 302, 303, 307, 308) and resp.headers.get('Location'):
+			current = urljoin(current, resp.headers['Location'])
+			if resp.status_code == 303:
+				verb, body = 'GET', None
+			continue
+		return resp, current
+	return resp, current
+
+
+_BANNED_BUILTIN_NAMES = {'eval', 'exec', 'compile', 'open', '__import__', 'globals',
+                         'locals', 'vars', 'getattr', 'setattr', 'delattr', 'breakpoint'}
+
+
+def _validate_python_code(code: str) -> str | None:
+	"""Reject imports, private/dunder attribute access and dangerous
+	builtins before subprocess execution. Defence-in-depth for
+	operator-authored code, not a security boundary (the operator who
+	can write a code node can already run shell commands locally)."""
+	try:
+		tree = ast.parse(str(code))
+	except SyntaxError as exc:
+		return f'code node syntax error: {exc}'
+	for node in ast.walk(tree):
+		if isinstance(node, (ast.Import, ast.ImportFrom)):
+			return 'code node rejected: imports are not allowed in code nodes'
+		if isinstance(node, ast.Attribute) and node.attr.startswith('_'):
+			return f'code node rejected: private/dunder attribute access ({node.attr}) is not allowed'
+		if isinstance(node, ast.Name) and node.id in _BANNED_BUILTIN_NAMES:
+			return f'code node rejected: builtin {node.id!r} is not available in code nodes'
+	return None
+
+
 class HttpRequestCap:
-	"""Generic HTTP node: any method against any URL, structured result."""
+	"""Generic HTTP node: any method against any URL, structured result.
+
+	SSRF guard: cloud-metadata/link-local hosts are blocked unless
+	allow_private=True (the operator explicitly targets them).
+	"""
 
 	def __init__(self, ai_engine=None, search_engine=None):
 		self.ai_engine = ai_engine
 		self.search_engine = search_engine
 
 	def request(self, method: str = 'GET', url: str = '', headers: str = '{}',
-				body: str = '', timeout_s: int = 30) -> dict:
+	            body: str = '', timeout_s: int = 30, allow_private: bool = False) -> dict:
 		require_text(url=url)
 		verb = str(method or 'GET').upper()
 		if verb not in ('GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD'):
 			return {'status': 'error', 'error': f'unsupported HTTP method {verb!r}'}
 		hdrs = _parse_json_obj(headers, {}) or {}
 		try:
-			resp = requests.request(
-				verb, str(url), headers=hdrs,
-				data=(str(body) if body not in (None, '') else None),
-				timeout=float(clamp(timeout_s, 1, 300, default=30)),
+			resp, _final_url = _checked_request(
+				verb, str(url), hdrs,
+				(str(body) if body not in (None, '') else None),
+				float(clamp(timeout_s, 1, 300, default=30)),
+				allow_private=_truthy(allow_private),
 			)
 		except Exception as exc:
 			return {'status': 'error', 'error': f'request failed: {exc}'}
@@ -84,7 +159,7 @@ class HttpRequestCap:
 			except Exception:
 				parsed = None
 		return {
-			'status': 'success', 'method': verb, 'url': str(url),
+			'status': 'success', 'method': verb, 'url': str(url), 'final_url': _final_url,
 			'status_code': resp.status_code, 'ok': 200 <= resp.status_code < 300,
 			'headers': dict(resp.headers),
 			'body': text[:65536], 'body_truncated': len(text) > 65536,
@@ -142,6 +217,15 @@ class CodeNodeCap:
 	def run(self, code: str = '', input: str = '', timeout_s: int = 30,
 			language: str = 'python') -> dict:
 		require_text(code=code)
+		_lang = str(language or 'python').lower()
+		if _lang == 'python':
+			_rejected = _validate_python_code(str(code))
+			if _rejected:
+				return {'status': 'error', 'error': _rejected}
+		elif _lang in ('javascript', 'js'):
+			import re as _re
+			if _re.search(r'\brequire\s*\(|\bprocess\s*\.|\bmodule\s*\.|\bglobal\b|constructor|__proto__|\beval\s*\(|\bFunction\s*\(', str(code)):
+				return {'status': 'error', 'error': 'code node rejected: javascript code nodes forbid require/process/module/global/constructor/eval/Function access'}
 		if str(language or 'python').lower() not in ('python', 'javascript', 'js'):
 			return {'status': 'error', 'error': f'unsupported code language {language!r} (python|javascript)'}
 		if str(language or 'python').lower() in ('javascript', 'js'):
@@ -274,14 +358,17 @@ class PollSourceCap:
 		self.ai_engine = ai_engine
 		self.search_engine = search_engine
 
-	def poll(self, url: str = '', headers: str = '{}', last_hash: str = '', timeout_s: int = 30) -> dict:
+	def poll(self, url: str = '', headers: str = '{}', last_hash: str = '', timeout_s: int = 30, allow_private: bool = False) -> dict:
 		require_text(url=url)
 		import hashlib as _hashlib
 
 		hdrs = _parse_json_obj(headers, {}) or {}
 		try:
-			resp = requests.get(str(url), headers=hdrs,
-			                    timeout=float(clamp(timeout_s, 1, 300, default=30)))
+			resp, _final_url = _checked_request(
+				'GET', str(url), hdrs, None,
+				float(clamp(timeout_s, 1, 300, default=30)),
+				allow_private=_truthy(allow_private),
+			)
 		except Exception as exc:
 			return {'status': 'error', 'error': f'poll failed: {exc}'}
 		text = resp.text or ''

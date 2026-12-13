@@ -14,7 +14,7 @@ import json
 import shutil
 import subprocess
 
-from core.capability_support import clamp, require_text
+from core.capability_support import clamp
 
 
 def _coerce_list(value) -> list:
@@ -68,8 +68,8 @@ class DesktopAutomationCap:
 			launched = result.get('result')
 		for entry in _coerce_list(actions):
 			if not isinstance(entry, dict) or not entry.get('tool'):
-				steps.append({'tool': None, 'ok': False, 'error': f'invalid action {entry!r} (expected {"tool":..., "args":{...}})'})
-				continue
+				steps.append({'tool': None, 'ok': False, 'error': f'invalid action {entry!r} (expected tool/args keys)'})
+				return {'status': 'error', 'error': f'invalid action {entry!r} (expected tool/args keys)', 'steps': steps, 'launched': launched}
 			tool = str(entry['tool'])
 			args = entry.get('args') if isinstance(entry.get('args'), dict) else {}
 			result = self._call(tool, args, timeout)

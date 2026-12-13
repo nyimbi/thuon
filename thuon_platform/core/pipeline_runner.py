@@ -139,7 +139,7 @@ def _eval_condition(expr: Any, inputs: dict, step_results: dict) -> bool:
 			return -v if isinstance(node.op, _ast.USub) else +v
 		if isinstance(node, _ast.Compare):
 			left = _ev(node.left)
-			for op, comp in zip(node.ops, node.comparators):
+			for op, comp in zip(node.ops, node.comparators, strict=True):
 				right = _ev(comp)
 				if isinstance(op, _ast.Eq):
 					ok = left == right
@@ -414,6 +414,7 @@ class PipelineRunner:
 					if cs and run_id:
 						cs.save_step(run_id, step_name, cap_name, _skipped, 0.0, params=params)
 					if _hooks_active:
+						assert hooks is not None
 						hooks.fire_after(StepEvent(
 							pipeline_name=pipeline_name, step_name=step_name, cap_name=cap_name,
 							params=params, result=_skipped, elapsed=0.0,
@@ -458,18 +459,18 @@ class PipelineRunner:
 				_backoff = str(_retry.get('backoff') or 'fixed').lower()
 				_continue_on_error = bool(step.get('continue_on_error'))
 
-				def _once(_params):
-					if step.get('pipeline') or cap_name in ('sub_workflow', '__pipeline__'):
-						return self._dispatch_sub(step, _params)
-					_trig = str(step.get('trigger') or '')
-					if _trig in ('webhook', 'chat', 'form') or cap_name in ('webhook_trigger', 'chat_trigger', 'form_trigger'):
-						return {**inputs, 'status': 'success', 'trigger': _trig or cap_name[:-len('_trigger')]}
-					proxy = getattr(self._platform, cap_name)
-					step_method = str(step.get('method') or '').strip()
+				def _once(_params, _cap_name=cap_name, _step=step):
+					if _step.get('pipeline') or _cap_name in ('sub_workflow', '__pipeline__'):
+						return self._dispatch_sub(_step, _params)
+					_trig = str(_step.get('trigger') or '')
+					if _trig in ('webhook', 'chat', 'form') or _cap_name in ('webhook_trigger', 'chat_trigger', 'form_trigger'):
+						return {**inputs, 'status': 'success', 'trigger': _trig or _cap_name[:-len('_trigger')]}
+					proxy = getattr(self._platform, _cap_name)
+					step_method = str(_step.get('method') or '').strip()
 					if step_method:
 						fn = getattr(proxy, step_method, None)
 						if not callable(fn):
-							raise ValueError(f'capability {cap_name!r} has no method {step_method!r}')
+							raise ValueError(f'capability {_cap_name!r} has no method {step_method!r}')
 						return fn(**_params)
 					return proxy(**_params)
 
@@ -602,7 +603,7 @@ class PipelineRunner:
 					_r = _requests.post(str(_dest['url']), json=payload, timeout=10)
 					logger.info('Pipeline %s destination webhook -> %s', pipeline_name, _r.status_code)
 				elif _dest.get('type') == 's3' and _dest.get('bucket'):
-					import boto3 as _boto3
+					import boto3 as _boto3  # pyrefly: ignore[missing-source-for-stubs]
 					import json as _json_s3
 
 					_s3 = _boto3.client('s3', endpoint_url=_dest.get('endpoint') or None)
