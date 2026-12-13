@@ -1105,6 +1105,64 @@ CAPABILITY_REGISTRY = {
 		'module': 'tools.python_executor',
 		'class': 'PythonExecutor',
 	},
+	'google_workspace': {
+		'description': 'Two-way Google Workspace connector: Gmail list/get/send/modify/trash and Google Calendar list/create/update/delete via env OAuth (THUON_GOOGLE_CLIENT_ID/SECRET/REFRESH_TOKEN). Quota-aware (429 + Retry-After surfaced).',
+		'method': 'gmail_list',
+		'params': [
+			{'name': 'query', 'type': 'str', 'required': False, 'default': '', 'description': 'Gmail search query, e.g. "invoices after:2026/12/01"'},
+			{'name': 'max_results', 'type': 'int', 'required': False, 'default': 20, 'description': 'Max messages (1-100)'},
+		],
+		'deps': [],
+		'module': 'capabilities.connectors',
+		'class': 'GoogleWorkspaceCap',
+	},
+	'microsoft_graph': {
+		'description': 'Two-way Microsoft Graph connector: Outlook mail list/get/send/mark-read, calendar list/create/delete, Teams list. App-only (client credentials) or preset user token via THUON_MS_* env; 429 throttling surfaced with Retry-After.',
+		'method': 'mail_list',
+		'params': [
+			{'name': 'folder', 'type': 'str', 'required': False, 'default': 'inbox', 'description': 'Mail folder (inbox, sentitems, drafts...)'},
+			{'name': 'top', 'type': 'int', 'required': False, 'default': 20, 'description': 'Max messages (1-100)'},
+			{'name': 'query', 'type': 'str', 'required': False, 'default': '', 'description': 'KQL search text'},
+		],
+		'deps': [],
+		'module': 'capabilities.connectors',
+		'class': 'MicrosoftGraphCap',
+	},
+	'slack_api': {
+		'description': 'Slack API read connector (bot token THUON_SLACK_BOT_TOKEN): list channels and read channel history. Sending remains the builtin webhook tool.',
+		'method': 'channels_list',
+		'params': [
+			{'name': 'types', 'type': 'str', 'required': False, 'default': 'public_channel,private_channel', 'description': 'Conversation types to list'},
+			{'name': 'limit', 'type': 'int', 'required': False, 'default': 100, 'description': 'Max channels (1-1000)'},
+		],
+		'deps': [],
+		'module': 'capabilities.connectors',
+		'class': 'SlackApiCap',
+	},
+	'demo_capture': {
+		'description': 'Record/edit/share demo captures of a running web app or window: shot-list plan, Playwright screenshots (incl. before/after pairs), Cirro/Playwright video recording, screenplay edit (validate/render/frame), and share-to-project/PR text. Codex-Capture-class workflow without the proprietary binary.',
+		'method': 'record',
+		'params': [
+			{'name': 'target', 'type': 'str', 'required': True, 'description': 'http(s) URL to capture, or native window/app when Cirro is installed'},
+			{'name': 'duration_s', 'type': 'number', 'required': False, 'default': 8, 'description': 'Recording length in seconds (web fallback)'},
+		],
+		'deps': ['ai_engine'],
+		'module': 'capabilities.demo_capture',
+		'class': 'DemoCapture',
+	},
+	'singer_tap': {
+		'description': 'Run a Singer tap (Meltano SDK ecosystem) as a subprocess: --discover emits the stream catalog; a sync run parses SCHEMA/RECORD/STATE messages, persists records as JSONL + new state under connector_syncs/, and optionally saves an artifact. Credentials come from env-assembled config files; never logged.',
+		'method': 'sync',
+		'params': [
+			{'name': 'tap_command', 'type': 'str', 'required': True, 'description': 'Tap executable + args, e.g. tap-ms-graph or /path/to/venv/bin/tap-gmail'},
+			{'name': 'config_path', 'type': 'str', 'required': False, 'default': '', 'description': 'Tap config JSON path (credentials assembled from env by the caller)'},
+			{'name': 'catalog_path', 'type': 'str', 'required': False, 'default': '', 'description': 'Catalog JSON path (from discover)'},
+			{'name': 'state_path', 'type': 'str', 'required': False, 'default': '', 'description': 'Previous state JSON path for incremental resume'},
+		],
+		'deps': [],
+		'module': 'capabilities.singer_tap',
+		'class': 'SingerTap',
+	},
 	'calculator': {
 		'description': 'Safe AST-based expression evaluator with math builtins and financial helpers (npv, irr, compound interest, loan payment). Accepts optional variable substitution. Rejects all unsafe AST nodes, attribute access, comprehensions, and unknown names.',
 		'method': 'calculate',
@@ -1642,6 +1700,11 @@ _CATEGORY_MAP = {
 	'file_writer':        'data',
 	'whisper_transcriber': 'data',
 	'python_executor':    'dev',
+	'google_workspace':   'data',
+	'microsoft_graph':    'data',
+	'slack_api':          'data',
+	'demo_capture':       'dev',
+	'singer_tap':         'data',
 	'calculator':         'analytics',
 	'chart_generator':    'analytics',
 	'email_reader':       'data',
@@ -1731,7 +1794,9 @@ def create_app() -> Flask:
 			return None
 		if (request.path in ('/login', '/health') or request.path.startswith('/static')
 				or request.path.startswith('/api/auth/passkey/login')
-				or request.path == '/login/sso' or request.path.startswith('/login/sso/')):
+				or request.path == '/login/sso' or request.path.startswith('/login/sso/')
+				or request.path.startswith('/api/connectors/google/')
+				or request.path.startswith('/api/connectors/microsoft/')):
 			return None
 		auth_header = request.headers.get('Authorization', '')
 		supplied = (
@@ -3834,6 +3899,117 @@ def create_app() -> Flask:
 	@app.route('/projects')
 	def projects_page():
 		return render_template('projects.html')
+
+	@app.route('/connectors')
+	def connectors_page():
+		import json as _json
+		from pathlib import Path as _P
+
+		catalog_path = _P(__file__).resolve().parent.parent / 'data' / 'connectors.json'
+		try:
+			connectors = _json.loads(catalog_path.read_text(encoding='utf-8'))
+		except Exception:
+			connectors = []
+		from core.connectors import google_client_configured, google_refresh_token
+		from core.connectors import microsoft_client_configured, microsoft_refresh_token
+
+		return render_template('connectors.html', connectors=connectors,
+		                       google_oauth_ready=google_client_configured(),
+		                       google_connected=bool(google_refresh_token()),
+		                       microsoft_oauth_ready=microsoft_client_configured(),
+		                       microsoft_connected=bool(microsoft_refresh_token()))
+
+	@app.route('/api/connectors/google/login')
+	def google_oauth_login():
+		import secrets as _secrets
+		import urllib.parse as _up
+
+		from core.connectors import google_authorization_url, google_client_configured
+
+		if not google_client_configured():
+			return jsonify({'error': 'Google OAuth client not configured. Set THUON_GOOGLE_CLIENT_ID and THUON_GOOGLE_CLIENT_SECRET (Google Cloud Console -> OAuth 2.0 client), then try Connect Google again.'}), 503
+		state = _secrets.token_urlsafe(24)
+		session['google_oauth_state'] = state
+		next_url = request.args.get('next') or '/connectors'
+		session['google_oauth_next'] = next_url if next_url.startswith('/') and not next_url.startswith('//') else '/connectors'
+		redirect_uri = _up.urljoin(request.url_root, 'api/connectors/google/callback')
+		return redirect(google_authorization_url(redirect_uri, state))
+
+	@app.route('/api/connectors/google/callback')
+	def google_oauth_callback():
+		import urllib.parse as _up
+
+		from core.connectors import ConnectorError, google_exchange_code
+
+		code = request.args.get('code') or ''
+		if not code or request.args.get('state') != session.get('google_oauth_state'):
+			return jsonify({'error': 'invalid Google OAuth callback (state mismatch or missing code)'}), 400
+		session.pop('google_oauth_state', None)
+		redirect_uri = _up.urljoin(request.url_root, 'api/connectors/google/callback')
+		try:
+			google_exchange_code(code, redirect_uri)
+		except ConnectorError as exc:
+			return jsonify({'error': str(exc)}), 502
+		except Exception as exc:
+			return jsonify({'error': f'Google token exchange failed: {exc}'}), 502
+		nxt = session.pop('google_oauth_next', '/connectors') or '/connectors'
+		return redirect(nxt)
+
+	@app.route('/api/connectors/microsoft/login')
+	def microsoft_oauth_login():
+		import secrets as _secrets
+		import urllib.parse as _up
+
+		from core.connectors import microsoft_authorization_url, microsoft_client_configured
+
+		if not microsoft_client_configured():
+			return jsonify({'error': 'Microsoft OAuth client not configured. Set THUON_MS_CLIENT_ID and THUON_MS_CLIENT_SECRET (Azure portal -> App registration), then try Connect Microsoft again.'}), 503
+		state = _secrets.token_urlsafe(24)
+		session['microsoft_oauth_state'] = state
+		next_url = request.args.get('next') or '/connectors'
+		session['microsoft_oauth_next'] = next_url if next_url.startswith('/') and not next_url.startswith('//') else '/connectors'
+		redirect_uri = _up.urljoin(request.url_root, 'api/connectors/microsoft/callback')
+		return redirect(microsoft_authorization_url(redirect_uri, state))
+
+	@app.route('/api/connectors/microsoft/callback')
+	def microsoft_oauth_callback():
+		import urllib.parse as _up
+
+		from core.connectors import ConnectorError, microsoft_exchange_code
+
+		code = request.args.get('code') or ''
+		if not code or request.args.get('state') != session.get('microsoft_oauth_state'):
+			return jsonify({'error': 'invalid Microsoft OAuth callback (state mismatch or missing code)'}), 400
+		session.pop('microsoft_oauth_state', None)
+		redirect_uri = _up.urljoin(request.url_root, 'api/connectors/microsoft/callback')
+		try:
+			microsoft_exchange_code(code, redirect_uri)
+		except ConnectorError as exc:
+			return jsonify({'error': str(exc)}), 502
+		except Exception as exc:
+			return jsonify({'error': f'Microsoft token exchange failed: {exc}'}), 502
+		nxt = session.pop('microsoft_oauth_next', '/connectors') or '/connectors'
+		return redirect(nxt)
+
+	@app.route('/api/connectors/microsoft/disconnect', methods=['POST'])
+	def microsoft_oauth_disconnect():
+		from core.connectors import microsoft_token_path
+
+		try:
+			microsoft_token_path().unlink(missing_ok=True)
+		except Exception:
+			pass
+		return jsonify({'disconnected': True})
+
+	@app.route('/api/connectors/google/disconnect', methods=['POST'])
+	def google_oauth_disconnect():
+		from core.connectors import google_token_path
+
+		try:
+			google_token_path().unlink(missing_ok=True)
+		except Exception:
+			pass
+		return jsonify({'disconnected': True})
 
 	@app.route('/capabilities')
 	def capabilities_page():

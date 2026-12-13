@@ -65,3 +65,12 @@ ui-*.png
 thuon_platform/data/company/.kb_usage.jsonl
 # runtime login-attempt log
 thuon_platform/data/login_attempts.json
+
+# runtime demo captures
+thuon_platform/data/captures/
+
+# Google OAuth refresh token (written by Connect Google flow)
+thuon_platform/data/google_refresh_token*
+
+# Microsoft OAuth refresh token (Connect Microsoft flow)
+thuon_platform/data/microsoft_refresh_token*

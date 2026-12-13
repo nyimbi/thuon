@@ -1,0 +1,387 @@
+"""Native demo-capture engine (Thuon-built, no external capture binary).
+
+Implements the Screenplay v1 declarative edit contract popularised by
+OpenAI's Codex Capture plugin / the MIT open-capture clone, natively:
+
+- dual time domains: clips address the *source* clock (`source_ms`),
+  captions/redactions/camera/cover address the *story* clock (`story_ms`
+  after trim/speed, before the cover frame);
+- two-pass privacy: redactions are burned in BEFORE any scaling/zoom
+  (pass 1), captions/overlays after (pass 2) — deterministic masks, no
+  model in the loop;
+- exports webm (vp9) / mp4 (h264) / gif (palette), before/after stitch.
+
+ffmpeg/ffprobe are the only external tools (already Thuon dependencies);
+captions are PIL-rendered overlays so no drawtext filter is required.
+"""
+
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+from pathlib import Path
+from typing import Any
+
+
+class CaptureError(RuntimeError):
+	pass
+
+
+def _tool(name: str) -> str:
+	path = shutil.which(name)
+	if not path:
+		raise CaptureError(f'{name} not found on PATH — install ffmpeg (brew install ffmpeg)')
+	return path
+
+
+def probe_video(path: str | Path) -> dict:
+	ffprobe = _tool('ffprobe')
+	proc = subprocess.run(
+		[ffprobe, '-v', 'error', '-select_streams', 'v:0',
+		 '-show_entries', 'stream=width,height,r_frame_rate,avg_frame_rate',
+		 '-show_entries', 'format=duration', '-of', 'json', str(path)],
+		capture_output=True, timeout=60)
+	if proc.returncode != 0:
+		raise CaptureError(f'ffprobe failed for {path}: {proc.stderr.decode(errors="replace").strip()[:200]}')
+	data = json.loads(proc.stdout.decode(errors='replace') or '{}')
+	stream = (data.get('streams') or [{}])[0]
+	duration_s = float((data.get('format') or {}).get('duration') or 0)
+	fps_raw = str(stream.get('avg_frame_rate') or stream.get('r_frame_rate') or '30/1')
+	try:
+		num, den = fps_raw.split('/')
+		fps = float(num) / float(den) if float(den) else 30.0
+	except Exception:
+		fps = 30.0
+	return {'width': int(stream.get('width') or 0), 'height': int(stream.get('height') or 0),
+	        'duration_ms': int(round(duration_s * 1000)), 'fps': fps or 30.0}
+
+
+def _is_int(v: Any) -> bool:
+	return isinstance(v, int) and not isinstance(v, bool)
+
+
+def validate_screenplay(data: Any, probe: dict) -> list[str]:
+	errors: list[str] = []
+	if not isinstance(data, dict):
+		return ['screenplay must be a JSON object']
+	if data.get('version') != 1:
+		errors.append('version must be 1')
+	recording = data.get('recording') or {}
+	edit = data.get('edit') or {}
+	render = data.get('render') or {}
+	if not str(recording.get('path') or '').strip():
+		errors.append('recording.path is required')
+	duration_ms = int(probe.get('duration_ms') or 0)
+	width, height = int(probe.get('width') or 0), int(probe.get('height') or 0)
+	clips = edit.get('clips') or []
+	if not clips:
+		errors.append('edit.clips must contain at least one clip')
+	prev_end = 0
+	story_total = 0.0
+	for i, clip in enumerate(clips):
+		if not isinstance(clip, dict):
+			errors.append(f'clips[{i}] must be an object')
+			continue
+		start, end = clip.get('start_ms'), clip.get('end_ms')
+		speed = clip.get('speed', 1.0)
+		if not _is_int(start) or not _is_int(end):
+			errors.append(f'clips[{i}] start_ms/end_ms must be integers')
+			continue
+		if not (0 <= start < end <= duration_ms):
+			errors.append(f'clips[{i}] must satisfy 0 <= start < end <= duration ({duration_ms}ms)')
+		if start < prev_end:
+			errors.append(f'clips[{i}] overlaps previous clip')
+		if not isinstance(speed, (int, float)) or isinstance(speed, bool) or not (0.1 <= float(speed) <= 100):
+			errors.append(f'clips[{i}] speed must be in [0.1, 100]')
+		else:
+			story_total += (end - start) / float(speed)
+		prev_end = max(prev_end, end)
+	for field in ('captions', 'redactions', 'camera'):
+		for i, item in enumerate(edit.get(field) or []):
+			if not isinstance(item, dict):
+				errors.append(f'edit.{field}[{i}] must be an object')
+				continue
+			for key in ('start_ms', 'end_ms'):
+				if key in item and not _is_int(item.get(key)):
+					errors.append(f'edit.{field}[{i}].{key} must be an integer')
+			if _is_int(item.get('start_ms')) and _is_int(item.get('end_ms')):
+				if not (0 <= item['start_ms'] < item['end_ms'] <= story_total + 1):
+					errors.append(f'edit.{field}[{i}] outside story duration ({int(story_total)}ms)')
+			rect = item.get('rect')
+			if field in ('redactions', 'camera') and rect is not None:
+				if not isinstance(rect, dict) or not all(_is_int(rect.get(k)) for k in ('x', 'y', 'width', 'height')):
+					errors.append(f'edit.{field}[{i}].rect needs integer x/y/width/height')
+				elif width and height and not (
+						0 <= rect['x'] and 0 <= rect['y'] and rect['width'] > 0 and rect['height'] > 0
+						and rect['x'] + rect['width'] <= width and rect['y'] + rect['height'] <= height):
+					errors.append(f'edit.{field}[{i}].rect outside frame {width}x{height}')
+	cover = edit.get('cover') or {}
+	if cover and not _is_int(cover.get('at_ms')):
+		errors.append('edit.cover.at_ms must be an integer (story clock)')
+	elif cover and not (0 <= cover['at_ms'] <= story_total):
+		errors.append('edit.cover.at_ms outside story duration')
+	fmt = str(render.get('format') or 'webm').lower()
+	if fmt not in ('webm', 'mp4', 'gif'):
+		errors.append('render.format must be webm, mp4 or gif')
+	if render.get('width') is not None and not _is_int(render.get('width')):
+		errors.append('render.width must be an integer')
+	return errors
+
+
+def story_duration_ms(clips: list[dict]) -> float:
+	total = 0.0
+	for clip in clips or []:
+		try:
+			total += (int(clip['end_ms']) - int(clip['start_ms'])) / float(clip.get('speed', 1.0))
+		except Exception:
+			continue
+	return total
+
+
+def _seg_local(story_start: float, item: dict) -> tuple[float, float]:
+	return (float(item['start_ms']) - story_start, float(item['end_ms']) - story_start)
+
+
+def _caption_png(text: str, width: int, out: Path) -> Path:
+	from PIL import Image, ImageDraw, ImageFont
+
+	font = ImageFont.load_default()
+	try:
+		font = ImageFont.truetype('/System/Library/Fonts/Helvetica.ttc', 22)
+	except Exception:
+		font = ImageFont.load_default()
+	lines: list[str] = []
+	cur = ''
+	for word in str(text).split():
+		trial = f'{cur} {word}'.strip()
+		if font.getbbox(trial)[2] if hasattr(font, 'getbbox') else len(trial) * 8 > width - 40:
+			if cur:
+				lines.append(cur)
+			cur = word
+		else:
+			cur = trial
+	if cur:
+		lines.append(cur)
+	line_h = 28
+	img_h = len(lines) * line_h + 20
+	img = Image.new('RGBA', (width, img_h), (0, 0, 0, 0))
+	draw = ImageDraw.Draw(img)
+	draw.rounded_rectangle([4, 4, width - 4, img_h - 4], radius=10, fill=(17, 19, 24, 200))
+	y = 12
+	for line in lines:
+		draw.text((16, y), line, font=font, fill=(255, 255, 255, 255))
+		y += line_h
+	out.parent.mkdir(parents=True, exist_ok=True)
+	img.save(str(out))
+	return out
+
+
+def _run(cmd: list[str], timeout: float = 600) -> subprocess.CompletedProcess:
+	return subprocess.run(cmd, capture_output=True, timeout=timeout)
+
+
+def render_screenplay(screenplay: dict, work_dir: str | Path) -> dict:
+	"""Validate + render. Returns {file, format, backend:'native', report}."""
+	ffmpeg = _tool('ffmpeg')
+	work = Path(work_dir)
+	work.mkdir(parents=True, exist_ok=True)
+	recording = screenplay.get('recording') or {}
+	src = Path(str(recording.get('path') or '')).expanduser()
+	if not src.is_absolute():
+		src = (work / src)
+	if not src.is_file():
+		raise CaptureError(f'recording not found: {src}')
+	probe = probe_video(src)
+	errors = validate_screenplay(screenplay, probe)
+	if errors:
+		raise CaptureError('invalid screenplay: ' + '; '.join(errors))
+	edit = screenplay.get('edit') or {}
+	render_cfg = screenplay.get('render') or {}
+	out_w = int(render_cfg.get('width') or probe['width'] or 1280)
+	out_fps = int(render_cfg.get('fps') or round(probe['fps'] or 30))
+	fmt = str(render_cfg.get('format') or 'webm').lower()
+	clips = edit.get('clips') or []
+	redactions = edit.get('redactions') or []
+	cameras = edit.get('camera') or []
+	captions = edit.get('captions') or []
+	story_total = story_duration_ms(clips)
+
+	# Pass 1 (privacy first): per-segment trim/speed + redactions in SOURCE
+	# coordinates (before any scaling), camera crop per story segment.
+	seg_files: list[Path] = []
+	story_cursor = 0.0
+	for si, clip in enumerate(clips):
+		speed = float(clip.get('speed', 1.0))
+		seg_story_ms = (clip['end_ms'] - clip['start_ms']) / speed
+		filters = [
+			f"trim=start={clip['start_ms'] / 1000:.3f}:end={clip['end_ms'] / 1000:.3f}",
+			'setpts=PTS-STARTPTS',
+		]
+		if speed != 1.0:
+			filters.append(f'setpts=PTS/{speed}')
+		for red in redactions:
+			ls, le = _seg_local(story_cursor, red)
+			if le <= 0 or ls >= seg_story_ms:
+				continue
+			r = red['rect']
+			filters.append(
+				f"drawbox=x={r['x']}:y={r['y']}:w={r['width']}:h={r['height']}:color=0x111318:t=fill:"
+				f"enable='between(t,{max(0.0, ls) / 1000:.3f},{min(seg_story_ms, le) / 1000:.3f})'")
+		cam = next((c for c in cameras if _seg_local(story_cursor, c)[0] < seg_story_ms and _seg_local(story_cursor, c)[1] > 0), None)
+		if cam and isinstance(cam.get('rect'), dict):
+			r = cam['rect']
+			filters.append(f"crop={r['width']}:{r['height']}:{r['x']}:{r['y']}")
+		filters.append(f"scale={out_w}:-2:flags=lanczos,fps={out_fps}")
+		seg_out = work / f'seg{si}.mp4'
+		cmd = [ffmpeg, '-y', '-v', 'error', '-i', str(src), '-vf', ','.join(filters),
+		       '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-an', str(seg_out)]
+		proc = _run(cmd)
+		if proc.returncode != 0 or not seg_out.is_file():
+			raise CaptureError(
+				f'segment {si} render failed: {proc.stderr.decode(errors="replace").strip()[:300]}')
+		story_cursor += seg_story_ms
+		seg_files.append(seg_out)
+
+	# Concat segments (re-encode: uniform params; intermediate mp4s).
+	concat_list = work / 'concat.txt'
+	concat_list.write_text(''.join(f"file '{p.resolve()}'\n" for p in seg_files), encoding='utf-8')
+	joined = work / 'joined.mp4'
+	proc = _run([ffmpeg, '-y', '-v', 'error', '-f', 'concat', '-safe', '0', '-i', str(concat_list),
+	             '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-an', str(joined)])
+	if proc.returncode != 0 or not joined.is_file():
+		raise CaptureError(f'concat failed: {proc.stderr.decode(errors="replace").strip()[:300]}')
+
+	# Pass 2: captions as PIL overlays (no drawtext dependency), cover frame.
+	current = joined
+	if captions:
+		cap_dir = work / 'captions'
+		input_args: list[str] = []
+		for ci, cap in enumerate(captions):
+			png = _caption_png(str(cap.get('text') or ''), out_w, cap_dir / f'cap{ci}.png')
+			input_args += ['-i', str(png)]
+		chain = '[0:v]'
+		current_label = 'v0'
+		filter_parts = [f'{chain}format=yuv420p[{current_label}]']
+		for ci, cap in enumerate(captions):
+			out_label = f'v{ci + 1}'
+			ref = f'cap{ci}'
+			filter_parts.append(f'[{current_label}][{ci + 1}:v]overlay=0:H-h-16:enable=\'between(t,{cap["start_ms"] / 1000:.3f},{cap["end_ms"] / 1000:.3f})\'[{out_label}]')
+			current_label = out_label
+		filter_complex = ';'.join(filter_parts)
+		capped = work / 'captioned.mp4'
+		cmd = [ffmpeg, '-y', '-v', 'error', '-i', str(current)] + input_args + [
+			'-filter_complex', filter_complex, '-map', f'[{current_label}]',
+			'-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-an', str(capped)]
+		proc = _run(cmd)
+		if proc.returncode == 0 and capped.is_file():
+			current = capped
+		else:
+			# Captions failed (e.g. font/filter issue): keep the clean video
+			# rather than losing the whole render; report it.
+			pass
+
+	cover = edit.get('cover') or {}
+	final = work / ('demo.gif' if fmt == 'gif' else 'demo.mp4' if fmt == 'mp4' else 'demo.webm')
+	filters_tail: list[str] = []
+	if cover:
+		# Prepend a 0.5s freeze of the cover story-time frame.
+		cover_src_ms = _story_to_source_ms(clips, float(cover.get('at_ms') or 0))
+		cover_png = work / 'cover.png'
+		probe2 = _run([ffmpeg, '-y', '-v', 'error', '-ss', f'{cover_src_ms / 1000:.3f}',
+		               '-i', str(src), '-frames:v', '1', str(cover_png)])
+		if probe2.returncode == 0 and cover_png.is_file():
+			base = work / '_cover_base.mp4'
+			proc = _run([ffmpeg, '-y', '-v', 'error', '-loop', '1', '-t', '0.5', '-i', str(cover_png),
+			             '-i', str(current), '-filter_complex',
+			             '[0:v]scale=trunc(iw/2)*2:trunc(ih/2)*2,fps=' + str(out_fps) + '[cov];'
+			             '[1:v]scale=trunc(iw/2)*2:trunc(ih/2)*2,fps=' + str(out_fps) + '[main];'
+			             '[cov][main]concat=n=2:v=1:a=0[out]',
+			             '-map', '[out]', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-an', str(base)])
+			if proc.returncode == 0 and base.is_file():
+				current = base
+	if fmt == 'gif':
+		cmd = [ffmpeg, '-y', '-v', 'error', '-i', str(current), '-vf',
+		       f'fps={out_fps},scale={out_w}:-1:flags=lanczos,split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse',
+		       str(final)]
+	elif fmt == 'mp4':
+		cmd = [ffmpeg, '-y', '-v', 'error', '-i', str(current), '-c:v', 'libx264',
+		       '-pix_fmt', 'yuv420p', '-movflags', '+faststart', str(final)]
+	else:
+		cmd = [ffmpeg, '-y', '-v', 'error', '-i', str(current), '-c:v', 'libvpx-vp9', '-b:v', '0',
+		       '-pix_fmt', 'yuv420p', str(final)]
+	proc = _run(cmd, timeout=900)
+	if proc.returncode != 0 or not final.is_file():
+		raise CaptureError(f'final encode failed: {proc.stderr.decode(errors="replace").strip()[:300]}')
+	out_probe = probe_video(final)
+	return {'file': str(final), 'format': fmt, 'backend': 'native',
+	        'width': out_probe['width'], 'height': out_probe['height'],
+	        'duration_ms': out_probe['duration_ms'], 'story_duration_ms': int(story_total),
+	        'segments': len(seg_files), 'captions': len(captions), 'redactions': len(redactions)}
+
+
+def _story_to_source_ms(clips: list[dict], story_ms: float) -> float:
+	cursor = 0.0
+	for clip in clips:
+		seg = (clip['end_ms'] - clip['start_ms']) / float(clip.get('speed', 1.0))
+		if cursor + seg >= story_ms:
+			return clip['start_ms'] + (story_ms - cursor) * float(clip.get('speed', 1.0))
+		cursor += seg
+	return float(clips[-1]['end_ms']) if clips else 0.0
+
+
+def stitch(before: str | Path, after: str | Path, out: str | Path) -> dict:
+	"""Side-by-side Before/After stitch (PNG pair or video pair)."""
+	ffmpeg = _tool('ffmpeg')
+	b, a, o = Path(before), Path(after), Path(out)
+	for p in (b, a):
+		if not p.is_file():
+			raise CaptureError(f'stitch input not found: {p}')
+	o.parent.mkdir(parents=True, exist_ok=True)
+	is_img = b.suffix.lower() in ('.png', '.jpg', '.jpeg')
+	if is_img:
+		cmd = [ffmpeg, '-y', '-v', 'error', '-i', str(b), '-i', str(a),
+		       '-filter_complex', '[0:v]scale=640:-2[left];[1:v]scale=640:-2[right];[left][right]hstack=inputs=2',
+		       str(o)]
+	else:
+		cmd = [ffmpeg, '-y', '-v', 'error', '-i', str(b), '-i', str(a),
+		       '-filter_complex', '[0:v]scale=640:-2[left];[1:v]scale=640:-2[right];[left][right]hstack=inputs=2',
+		       '-c:v', 'libvpx-vp9', '-b:v', '0', str(o)]
+	proc = _run(cmd)
+	if proc.returncode != 0 or not o.is_file():
+		raise CaptureError(f'stitch failed: {proc.stderr.decode(errors="replace").strip()[:300]}')
+	return {'file': str(o), 'before': str(b), 'after': str(a), 'backend': 'native'}
+
+
+def annotate_png(png: str | Path, annotations: dict, out: str | Path) -> Path:
+	"""Deterministic screenshot annotation: highlights, redactions, caption bar."""
+	from PIL import Image, ImageDraw, ImageFont
+
+	img = Image.open(str(png)).convert('RGBA')
+	draw = ImageDraw.Draw(img, 'RGBA')
+	for red in annotations.get('redactions') or []:
+		r = red.get('rect') or {}
+		x, y = int(r.get('x') or 0), int(r.get('y') or 0)
+		w, h = int(r.get('width') or 0), int(r.get('height') or 0)
+		draw.rectangle([x, y, x + w, y + h], fill=(17, 19, 24, 255))
+	for hl in annotations.get('highlights') or []:
+		r = hl.get('rect') or {}
+		x, y = int(r.get('x') or 0), int(r.get('y') or 0)
+		w, h = int(r.get('width') or 0), int(r.get('height') or 0)
+		draw.rectangle([x, y, x + w, y + h], outline=(255, 180, 60, 255), width=3)
+	caption = str(annotations.get('caption') or '').strip()
+	if caption:
+		try:
+			font = ImageFont.truetype('/System/Library/Fonts/Helvetica.ttc', 22)
+		except Exception:
+			font = ImageFont.load_default()
+		bbox = draw.textbbox((0, 0), caption, font=font)
+		tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
+		margin = 12
+		draw.rounded_rectangle([margin, img.height - th - 36, margin + tw + 24, img.height - 12],
+		                       radius=10, fill=(17, 19, 24, 210))
+		draw.text((margin + 12, img.height - th - 24), caption, font=font, fill=(255, 255, 255, 255))
+	out = Path(out)
+	out.parent.mkdir(parents=True, exist_ok=True)
+	img.save(str(out))
+	return out

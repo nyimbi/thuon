@@ -1,0 +1,300 @@
+"""Two-way connectors: Google Workspace, Microsoft Graph, Slack (faked transports)."""
+import os
+import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..', 'thuon_platform'))
+
+
+class FakeResp:
+    def __init__(self, status_code=200, payload=None, headers=None):
+        self.status_code = status_code
+        self._payload = payload or {}
+        self.headers = headers or {}
+
+    def json(self):
+        return self._payload
+
+    @property
+    def text(self):
+        return str(self._payload)
+
+
+class FakeSession:
+    def __init__(self, handler):
+        self.handler = handler
+        self.calls = []
+        self.headers = {}
+
+    def post(self, url, **kw):
+        self.calls.append(('POST', url, kw))
+        return self.handler('POST', url, kw)
+
+    def get(self, url, **kw):
+        self.calls.append(('GET', url, kw))
+        return self.handler('GET', url, kw)
+
+    def request(self, method, url, **kw):
+        self.calls.append((method, url, kw))
+        return self.handler(method, url, kw)
+
+
+def _google_env(monkeypatch):
+    monkeypatch.setenv('THUON_GOOGLE_CLIENT_ID', 'cid')
+    monkeypatch.setenv('THUON_GOOGLE_CLIENT_SECRET', 'csecret')
+    monkeypatch.setenv('THUON_GOOGLE_REFRESH_TOKEN', 'rtok')
+
+
+class TestGoogleWorkspace:
+    def test_unconfigured_errors_cleanly(self, monkeypatch):
+        for var in ('THUON_GOOGLE_CLIENT_ID', 'THUON_GOOGLE_CLIENT_SECRET', 'THUON_GOOGLE_REFRESH_TOKEN'):
+            monkeypatch.delenv(var, raising=False)
+        from core.connectors import GoogleWorkspace
+
+        out = GoogleWorkspace(session=FakeSession(lambda *a: FakeResp())).gmail_list()
+        assert out['status'] == 'error' and 'not configured' in out['error']
+
+    def test_gmail_list_and_send_roundtrip(self, monkeypatch):
+        _google_env(monkeypatch)
+        from core.connectors import GoogleWorkspace
+
+        def handler(method, url, kw):
+            if 'oauth2.googleapis.com/token' in url:
+                return FakeResp(200, {'access_token': 'tok-1', 'expires_in': 3600})
+            if method == 'GET' and url.endswith('/messages'):
+                return FakeResp(200, {'messages': [{'id': 'm1'}], 'resultSizeEstimate': 1})
+            if method == 'POST' and url.endswith('/messages/send'):
+                assert kw['json']['raw']
+                return FakeResp(200, {'id': 'sent-1', 'labelIds': ['SENT']})
+            raise AssertionError(f'unexpected {method} {url}')
+
+        client = GoogleWorkspace(session=FakeSession(handler))
+        listed = client.gmail_list(query='invoices')
+        assert listed['status'] == 'success' and listed['message_ids'] == ['m1']
+        sent = client.gmail_send('a@example.com', 'Hello', 'Body text')
+        assert sent['status'] == 'success' and sent['id'] == 'sent-1'
+
+    def test_calendar_create_and_delete(self, monkeypatch):
+        _google_env(monkeypatch)
+        from core.connectors import GoogleWorkspace
+
+        seen = []
+
+        def handler(method, url, kw):
+            if 'oauth2.googleapis.com/token' in url:
+                return FakeResp(200, {'access_token': 'tok-1', 'expires_in': 3600})
+            seen.append((method, url))
+            if method == 'POST':
+                return FakeResp(200, {'id': 'ev-9', 'summary': kw['json']['summary']})
+            return FakeResp(204, {})
+
+        client = GoogleWorkspace(session=FakeSession(handler))
+        created = client.calendar_create_event('Standup', '2026-12-14T09:00:00Z', '2026-12-14T09:30:00Z')
+        assert created['status'] == 'success' and created['id'] == 'ev-9'
+        deleted = client.calendar_delete_event('ev-9')
+        assert deleted == {'status': 'success', 'deleted': 'ev-9'}
+        assert [m for m, _ in seen] == ['POST', 'DELETE']
+
+    def test_quota_429_surfaces_retry_after(self, monkeypatch):
+        _google_env(monkeypatch)
+        from core.connectors import GoogleWorkspace
+
+        def handler(method, url, kw):
+            if 'oauth2' in url:
+                return FakeResp(200, {'access_token': 't', 'expires_in': 3600})
+            return FakeResp(429, {}, headers={'Retry-After': '30'})
+
+        out = GoogleWorkspace(session=FakeSession(handler)).gmail_list()
+        assert out['status'] == 'error' and out['retry_after'] == '30'
+
+
+class TestMicrosoftGraph:
+    def test_mail_list_and_send_with_preset_token(self, monkeypatch):
+        monkeypatch.setenv('THUON_MS_ACCESS_TOKEN', 'ms-tok')
+
+        def handler(method, url, kw):
+            if method == 'GET' and '/mailFolders/inbox/messages' in url:
+                return FakeResp(200, {'value': [{'id': 'x1', 'subject': 'Hi'}]})
+            if method == 'POST' and url.endswith('/me/sendMail'):
+                assert kw['json']['message']['toRecipients'][0]['emailAddress']['address'] == 'b@example.com'
+                return FakeResp(202, {})
+            raise AssertionError(f'unexpected {method} {url}')
+
+        from core.connectors import MicrosoftGraph
+
+        client = MicrosoftGraph(session=FakeSession(handler))
+        listed = client.mail_list(top=5)
+        assert listed['status'] == 'success' and listed['value'][0]['subject'] == 'Hi'
+        sent = client.mail_send('b@example.com', 'Yo', 'body')
+        assert sent['status'] == 'success'
+
+    def test_unconfigured_errors_cleanly(self, monkeypatch):
+        for var in ('THUON_MS_CLIENT_ID', 'THUON_MS_CLIENT_SECRET', 'THUON_MS_TENANT_ID', 'THUON_MS_ACCESS_TOKEN'):
+            monkeypatch.delenv(var, raising=False)
+        from core.connectors import MicrosoftGraph
+
+        out = MicrosoftGraph(session=FakeSession(lambda *a: FakeResp())).mail_list()
+        assert out['status'] == 'error' and 'not configured' in out['error']
+
+
+class TestSlackApi:
+    def test_channels_and_history(self, monkeypatch):
+        monkeypatch.setenv('THUON_SLACK_BOT_TOKEN', 'xoxb-test')
+
+        def handler(method, url, kw):
+            if 'conversations.list' in url:
+                return FakeResp(200, {'ok': True, 'channels': [{'id': 'C1', 'name': 'ops', 'is_private': False, 'num_members': 3}]})
+            return FakeResp(200, {'ok': True, 'messages': [{'user': 'U1', 'text': 'hello team', 'ts': '1.2'}]})
+
+        from core.connectors import SlackApi
+
+        client = SlackApi(session=FakeSession(handler))
+        chans = client.channels_list()
+        assert chans['channels'][0]['name'] == 'ops'
+        hist = client.channel_history('C1')
+        assert hist['messages'][0]['text'] == 'hello team'
+
+
+class TestGoogleOAuthFlow:
+    def _client(self, monkeypatch, tmp_path):
+        monkeypatch.setenv('THUON_GOOGLE_CLIENT_ID', 'cid-123')
+        monkeypatch.setenv('THUON_GOOGLE_CLIENT_SECRET', 'csecret')
+        monkeypatch.delenv('THUON_GOOGLE_REFRESH_TOKEN', raising=False)
+        monkeypatch.setenv('THUON_PASSKEY_DB_PATH', str(tmp_path / 'pk.db'))
+        from core import connectors as conn_mod
+
+        token_file = tmp_path / 'google_refresh_token.txt'
+        monkeypatch.setattr(conn_mod, 'google_token_path', lambda: token_file)
+        from unittest.mock import MagicMock, patch
+
+        with patch('interfaces.web_app.OllamaModel', return_value=MagicMock(generate_text=lambda *a, **k: '{}')), \
+             patch('interfaces.web_app.DuckDuckGoSearch', return_value=MagicMock(search=lambda *a, **k: [])), \
+             patch('interfaces.web_app.DatabaseHandler'), \
+             patch('interfaces.web_app.KnowledgeGraphManager'), \
+             patch('interfaces.web_app.RAGEngine'), \
+             patch('interfaces.web_app.TemplateManager'):
+            from interfaces.web_app import create_app
+            app = create_app()
+            app.config['TESTING'] = True
+            return app.test_client(), token_file, conn_mod
+
+    def test_login_redirects_to_google_with_offline_access(self, monkeypatch, tmp_path):
+        client, token_file, _ = self._client(monkeypatch, tmp_path)
+        r = client.get('/api/connectors/google/login?next=/connectors')
+        assert r.status_code == 302
+        loc = r.headers['Location']
+        assert 'accounts.google.com/o/oauth2/v2/auth' in loc
+        assert 'access_type=offline' in loc and 'prompt=consent' in loc
+        assert 'gmail.modify' in loc and 'calendar.events' in loc
+        assert 'state=' in loc
+
+    def test_callback_exchanges_and_persists_token(self, monkeypatch, tmp_path):
+        client, token_file, conn_mod = self._client(monkeypatch, tmp_path)
+
+        class Resp:
+            status_code = 200
+
+            def json(self):
+                return {'access_token': 'at-1', 'refresh_token': 'rt-xyz', 'expires_in': 3600}
+
+            text = '{}'
+
+        monkeypatch.setattr('requests.sessions.Session.post', lambda self, url, **kw: Resp())
+        with client.session_transaction() as s:
+            s['google_oauth_state'] = 'st-1'
+            s['google_oauth_next'] = '/connectors'
+        r = client.get('/api/connectors/google/callback?code=abc&state=st-1')
+        assert r.status_code == 302
+        assert token_file.read_text().strip() == 'rt-xyz'
+        # and the connector now reports configured without env refresh token
+        assert conn_mod.GoogleWorkspace().auth.configured() is True
+
+    def test_callback_state_mismatch_400(self, monkeypatch, tmp_path):
+        client, token_file, _ = self._client(monkeypatch, tmp_path)
+        r = client.get('/api/connectors/google/callback?code=abc&state=wrong')
+        assert r.status_code == 400
+        assert not token_file.exists()
+
+    def test_login_without_client_config_503(self, monkeypatch, tmp_path):
+        monkeypatch.delenv('THUON_GOOGLE_CLIENT_ID', raising=False)
+        monkeypatch.delenv('THUON_GOOGLE_CLIENT_SECRET', raising=False)
+        from unittest.mock import MagicMock, patch
+
+        with patch('interfaces.web_app.OllamaModel', return_value=MagicMock(generate_text=lambda *a, **k: '{}')), \
+             patch('interfaces.web_app.DuckDuckGoSearch', return_value=MagicMock(search=lambda *a, **k: [])), \
+             patch('interfaces.web_app.DatabaseHandler'), \
+             patch('interfaces.web_app.KnowledgeGraphManager'), \
+             patch('interfaces.web_app.RAGEngine'), \
+             patch('interfaces.web_app.TemplateManager'):
+            from interfaces.web_app import create_app
+            app = create_app()
+            app.config['TESTING'] = True
+            r = app.test_client().get('/api/connectors/google/login')
+        assert r.status_code == 503
+        assert 'THUON_GOOGLE_CLIENT_ID' in r.get_json()['error']
+
+
+class TestMicrosoftOAuthFlow:
+    def _client(self, monkeypatch, tmp_path):
+        monkeypatch.setenv('THUON_MS_CLIENT_ID', 'ms-cid')
+        monkeypatch.setenv('THUON_MS_CLIENT_SECRET', 'ms-secret')
+        monkeypatch.setenv('THUON_MS_TENANT_ID', 'contoso-tenant')
+        monkeypatch.delenv('THUON_MS_REFRESH_TOKEN', raising=False)
+        monkeypatch.delenv('THUON_MS_ACCESS_TOKEN', raising=False)
+        from core import connectors as conn_mod
+
+        token_file = tmp_path / 'microsoft_refresh_token.txt'
+        monkeypatch.setattr(conn_mod, 'microsoft_token_path', lambda: token_file)
+        from unittest.mock import MagicMock, patch
+
+        with patch('interfaces.web_app.OllamaModel', return_value=MagicMock(generate_text=lambda *a, **k: '{}')), \
+             patch('interfaces.web_app.DuckDuckGoSearch', return_value=MagicMock(search=lambda *a, **k: [])), \
+             patch('interfaces.web_app.DatabaseHandler'), \
+             patch('interfaces.web_app.KnowledgeGraphManager'), \
+             patch('interfaces.web_app.RAGEngine'), \
+             patch('interfaces.web_app.TemplateManager'):
+            from interfaces.web_app import create_app
+            app = create_app()
+            app.config['TESTING'] = True
+            return app.test_client(), token_file, conn_mod
+
+    def test_login_redirects_to_microsoft_with_offline_scope(self, monkeypatch, tmp_path):
+        client, token_file, _ = self._client(monkeypatch, tmp_path)
+        r = client.get('/api/connectors/microsoft/login?next=/connectors')
+        assert r.status_code == 302
+        loc = r.headers['Location']
+        assert 'login.microsoftonline.com/contoso-tenant/oauth2/v2.0/authorize' in loc
+        assert 'offline_access' in loc and 'Mail.ReadWrite' in loc and 'Calendars.ReadWrite' in loc
+        assert 'state=' in loc
+
+    def test_callback_exchanges_and_persists_token(self, monkeypatch, tmp_path):
+        client, token_file, conn_mod = self._client(monkeypatch, tmp_path)
+
+        class Resp:
+            status_code = 200
+
+            def json(self):
+                return {'access_token': 'at-1', 'refresh_token': 'ms-rt-xyz', 'expires_in': 3600}
+
+            text = '{}'
+
+        monkeypatch.setattr('requests.sessions.Session.post', lambda self, url, **kw: Resp())
+        with client.session_transaction() as s:
+            s['microsoft_oauth_state'] = 'mst-1'
+            s['microsoft_oauth_next'] = '/connectors'
+        r = client.get('/api/connectors/microsoft/callback?code=abc&state=mst-1')
+        assert r.status_code == 302
+        assert token_file.read_text().strip() == 'ms-rt-xyz'
+        assert conn_mod.MicrosoftGraph().configured() is True
+
+    def test_callback_state_mismatch_400(self, monkeypatch, tmp_path):
+        client, token_file, _ = self._client(monkeypatch, tmp_path)
+        r = client.get('/api/connectors/microsoft/callback?code=abc&state=wrong')
+        assert r.status_code == 400
+        assert not token_file.exists()
+
+    def test_disconnect_deletes_token(self, monkeypatch, tmp_path):
+        client, token_file, _ = self._client(monkeypatch, tmp_path)
+        token_file.write_text('ms-rt-xyz')
+        r = client.post('/api/connectors/microsoft/disconnect')
+        assert r.status_code == 200
+        assert not token_file.exists()

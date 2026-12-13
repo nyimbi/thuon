@@ -1,0 +1,542 @@
+"""Two-way connectors: Google Workspace + Microsoft Graph + Slack.
+
+Thin, honest vendor-API clients (requests under the hood, injectable
+session for tests). Credentials come ONLY from the environment:
+  Google:  THUON_GOOGLE_CLIENT_ID/SECRET/REFRESH_TOKEN
+  Microsoft: THUON_MS_CLIENT_ID/SECRET/TENANT_ID (+ optional refresh/access token flow via client credentials for app-only reads)
+  Slack:   THUON_SLACK_BOT_TOKEN
+
+Every method returns {'status': 'success'|'error', ...} and never raises
+for config/quota failures — the capability layer surfaces them verbatim.
+"""
+
+from __future__ import annotations
+
+import base64
+import os
+import time
+from typing import Any
+from urllib.parse import quote
+
+import requests
+
+
+class ConnectorError(RuntimeError):
+	pass
+
+
+def _env(*names: str) -> str:
+	for name in names:
+		value = os.environ.get(name, '')
+		if value:
+			return value
+	return ''
+
+
+def _session() -> requests.Session:
+	sess = requests.Session()
+	sess.headers.update({'Accept': 'application/json'})
+	return sess
+
+
+def google_token_path():
+	from core.bundle import writable_data_dir
+
+	return writable_data_dir() / 'google_refresh_token.txt'
+
+
+def google_refresh_token() -> str:
+	"""Env wins; else the token stored by the OAuth login flow (0600 file)."""
+	env = _env('THUON_GOOGLE_REFRESH_TOKEN')
+	if env:
+		return env
+	try:
+		return google_token_path().read_text(encoding='utf-8').strip()
+	except Exception:
+		return ''
+
+
+def google_client_configured() -> bool:
+	return bool(_env('THUON_GOOGLE_CLIENT_ID') and _env('THUON_GOOGLE_CLIENT_SECRET'))
+
+
+GOOGLE_SCOPES = (
+	'https://www.googleapis.com/auth/gmail.modify '
+	'https://www.googleapis.com/auth/calendar.events'
+)
+
+
+def google_authorization_url(redirect_uri: str, state: str) -> str:
+	from urllib.parse import urlencode
+
+	return 'https://accounts.google.com/o/oauth2/v2/auth?' + urlencode({
+		'client_id': _env('THUON_GOOGLE_CLIENT_ID'),
+		'redirect_uri': redirect_uri,
+		'response_type': 'code',
+		'scope': GOOGLE_SCOPES,
+		'access_type': 'offline',
+		'prompt': 'consent',
+		'state': state,
+	})
+
+
+def google_exchange_code(code: str, redirect_uri: str, session=None) -> dict:
+	"""Exchange an auth code; persist the refresh token (0600). Returns token payload."""
+	sess = session or _session()
+	resp = sess.post('https://oauth2.googleapis.com/token', data={
+		'code': code,
+		'client_id': _env('THUON_GOOGLE_CLIENT_ID'),
+		'client_secret': _env('THUON_GOOGLE_CLIENT_SECRET'),
+		'redirect_uri': redirect_uri,
+		'grant_type': 'authorization_code',
+	}, timeout=20)
+	if resp.status_code != 200:
+		raise ConnectorError(f'Google code exchange failed ({resp.status_code}): {resp.text[:200]}')
+	data = resp.json()
+	refresh = str(data.get('refresh_token') or '')
+	if refresh:
+		path = google_token_path()
+		path.parent.mkdir(parents=True, exist_ok=True)
+		tmp = path.with_suffix('.tmp')
+		tmp.write_text(refresh, encoding='utf-8')
+		tmp.chmod(0o600)
+		tmp.replace(path)
+		path.chmod(0o600)
+	return data
+
+
+class _GoogleAuth:
+	_TOKEN_URL = 'https://oauth2.googleapis.com/token'
+
+	def __init__(self, session: requests.Session | None = None):
+		self.session = session or _session()
+		self._token: str | None = None
+		self._expires_at = 0.0
+
+	def configured(self) -> bool:
+		return bool(_env('THUON_GOOGLE_CLIENT_ID') and _env('THUON_GOOGLE_CLIENT_SECRET')
+		            and google_refresh_token())
+
+	def access_token(self) -> str:
+		if self._token and time.time() < self._expires_at - 60:
+			return self._token
+		resp = self.session.post(self._TOKEN_URL, data={
+			'client_id': _env('THUON_GOOGLE_CLIENT_ID'),
+			'client_secret': _env('THUON_GOOGLE_CLIENT_SECRET'),
+			'refresh_token': google_refresh_token(),
+			'grant_type': 'refresh_token',
+		}, timeout=20)
+		if resp.status_code != 200:
+			raise ConnectorError(f'Google token exchange failed ({resp.status_code}): {resp.text[:200]}')
+		data = resp.json()
+		self._token = str(data.get('access_token') or '')
+		self._expires_at = time.time() + int(data.get('expires_in') or 3600)
+		return self._token
+
+	def headers(self) -> dict[str, str]:
+		return {'Authorization': f'Bearer {self.access_token()}'}
+
+
+class GoogleWorkspace:
+	"""Gmail + Google Calendar two-way connector."""
+
+	GMAIL_BASE = 'https://gmail.googleapis.com/gmail/v1'
+	CAL_BASE = 'https://www.googleapis.com/calendar/v3'
+
+	def __init__(self, session: requests.Session | None = None):
+		self.session = session or _session()
+		self.auth = _GoogleAuth(self.session)
+
+	def status(self) -> dict:
+		return {'configured': self.auth.configured(),
+		        'oauth_connected': bool(google_refresh_token()),
+		        'oauth_setup_ready': google_client_configured(),
+		        'login_path': '/api/connectors/google/login',
+		        'env': ['THUON_GOOGLE_CLIENT_ID', 'THUON_GOOGLE_CLIENT_SECRET', 'THUON_GOOGLE_REFRESH_TOKEN (or use Connect Google)']}
+
+	def _guard(self) -> str | None:
+		if not self.auth.configured():
+			return ('Google not configured. Set THUON_GOOGLE_CLIENT_ID, '
+			        'THUON_GOOGLE_CLIENT_SECRET and THUON_GOOGLE_REFRESH_TOKEN in the server environment.')
+		return None
+
+	def _request(self, method: str, url: str, **kw: Any) -> dict:
+		guard = self._guard()
+		if guard:
+			return {'status': 'error', 'error': guard}
+		try:
+			resp = self.session.request(method, url, headers=self.auth.headers(), timeout=30, **kw)
+		except Exception as exc:  # network/transport
+			return {'status': 'error', 'error': f'request failed: {exc}'}
+		if resp.status_code == 429:
+			return {'status': 'error', 'error': f'quota exceeded (429): {resp.text[:200]}',
+			        'retry_after': resp.headers.get('Retry-After', '')}
+		if resp.status_code >= 400:
+			return {'status': 'error', 'error': f'{method} {url} -> {resp.status_code}: {resp.text[:300]}'}
+		try:
+			body = resp.json()
+		except Exception:
+			body = {}
+		return {'status': 'success', **(body if isinstance(body, dict) else {'result': body})}
+
+	# ── Gmail (read + write) ──
+	def gmail_list(self, query: str = '', max_results: int = 20,
+	               include_spam_trash: bool = False) -> dict:
+		params: dict[str, Any] = {'maxResults': max(1, min(int(max_results or 20), 100))}
+		if query:
+			params['q'] = query
+		if include_spam_trash:
+			params['includeSpamTrash'] = 'true'
+		out = self._request('GET', f'{self.GMAIL_BASE}/users/me/messages', params=params)
+		if out.get('status') != 'success':
+			return out
+		ids = [m.get('id') for m in (out.get('messages') or []) if isinstance(m, dict)]
+		out['message_ids'] = ids
+		out['result_count'] = out.pop('resultSizeEstimate', len(ids))
+		return out
+
+	def gmail_get(self, message_id: str, fmt: str = 'full') -> dict:
+		if not str(message_id or '').strip():
+			return {'status': 'error', 'error': 'message_id is required'}
+		out = self._request('GET', f'{self.GMAIL_BASE}/users/me/messages/{quote(str(message_id), safe="")}',
+		                    params={'format': fmt})
+		if out.get('status') != 'success':
+			return out
+		return {'status': 'success', 'message': out}
+
+	def gmail_send(self, to: str, subject: str, body: str = '', cc: str = '') -> dict:
+		if not str(to or '').strip() or not str(subject or '').strip():
+			return {'status': 'error', 'error': 'to and subject are required'}
+		lines = [f'To: {to}']
+		if cc:
+			lines.append(f'Cc: {cc}')
+		lines += [f'Subject: {subject}', '', body or '']
+		raw = base64.urlsafe_b64encode('\r\n'.join(lines).encode('utf-8')).decode('ascii')
+		return self._request('POST', f'{self.GMAIL_BASE}/users/me/messages/send', json={'raw': raw})
+
+	def gmail_modify(self, message_id: str, add_labels: str = '', remove_labels: str = '') -> dict:
+		if not str(message_id or '').strip():
+			return {'status': 'error', 'error': 'message_id is required'}
+		payload: dict[str, Any] = {}
+		if add_labels:
+			payload['addLabelIds'] = [x.strip() for x in str(add_labels).split(',') if x.strip()]
+		if remove_labels:
+			payload['removeLabelIds'] = [x.strip() for x in str(remove_labels).split(',') if x.strip()]
+		if not payload:
+			return {'status': 'error', 'error': 'add_labels or remove_labels required (comma-separated label ids)'}
+		return self._request('POST', f'{self.GMAIL_BASE}/users/me/messages/{quote(str(message_id), safe="")}/modify',
+		                     json=payload)
+
+	def gmail_trash(self, message_id: str) -> dict:
+		if not str(message_id or '').strip():
+			return {'status': 'error', 'error': 'message_id is required'}
+		return self._request('POST', f'{self.GMAIL_BASE}/users/me/messages/{quote(str(message_id), safe="")}/trash')
+
+	# ── Google Calendar (read + write) ──
+	def calendar_list_calendars(self) -> dict:
+		return self._request('GET', f'{self.CAL_BASE}/users/me/calendarList')
+
+	def calendar_list_events(self, calendar_id: str = 'primary', time_min: str = '',
+	                         time_max: str = '', max_results: int = 50) -> dict:
+		params: dict[str, Any] = {'maxResults': max(1, min(int(max_results or 50), 250)),
+		                          'singleEvents': 'true', 'orderBy': 'startTime'}
+		if time_min:
+			params['timeMin'] = time_min
+		if time_max:
+			params['timeMax'] = time_max
+		return self._request('GET', f'{self.CAL_BASE}/calendars/{quote(calendar_id or "primary", safe="")}/events', params=params)
+
+	def calendar_create_event(self, summary: str, start: str, end: str,
+	                          calendar_id: str = 'primary', description: str = '') -> dict:
+		if not str(summary or '').strip() or not str(start or '').strip() or not str(end or '').strip():
+			return {'status': 'error', 'error': 'summary, start and end (ISO datetimes) are required'}
+		body: dict[str, Any] = {'summary': summary, 'start': {'dateTime': start}, 'end': {'dateTime': end}}
+		if description:
+			body['description'] = description
+		return self._request('POST', f'{self.CAL_BASE}/calendars/{quote(calendar_id or "primary", safe="")}/events', json=body)
+
+	def calendar_update_event(self, event_id: str, calendar_id: str = 'primary',
+	                          summary: str = '', start: str = '', end: str = '', description: str = '') -> dict:
+		if not str(event_id or '').strip():
+			return {'status': 'error', 'error': 'event_id is required'}
+		body: dict[str, Any] = {}
+		if summary: body['summary'] = summary
+		if start: body['start'] = {'dateTime': start}
+		if end: body['end'] = {'dateTime': end}
+		if description: body['description'] = description
+		if not body:
+			return {'status': 'error', 'error': 'nothing to update (summary/start/end/description)'}
+		return self._request('PATCH', f'{self.CAL_BASE}/calendars/{quote(calendar_id or "primary", safe="")}/events/{quote(str(event_id), safe="")}', json=body)
+
+	def calendar_delete_event(self, event_id: str, calendar_id: str = 'primary') -> dict:
+		if not str(event_id or '').strip():
+			return {'status': 'error', 'error': 'event_id is required'}
+		out = self._request('DELETE', f'{self.CAL_BASE}/calendars/{quote(calendar_id or "primary", safe="")}/events/{quote(str(event_id), safe="")}')
+		if out.get('status') == 'success':
+			return {'status': 'success', 'deleted': event_id}
+		return out
+
+
+def microsoft_token_path():
+	from core.bundle import writable_data_dir
+
+	return writable_data_dir() / 'microsoft_refresh_token.txt'
+
+
+def microsoft_refresh_token() -> str:
+	env = _env('THUON_MS_REFRESH_TOKEN')
+	if env:
+		return env
+	try:
+		return microsoft_token_path().read_text(encoding='utf-8').strip()
+	except Exception:
+		return ''
+
+
+def microsoft_tenant() -> str:
+	return _env('THUON_MS_TENANT_ID') or 'common'
+
+
+def microsoft_client_configured() -> bool:
+	return bool(_env('THUON_MS_CLIENT_ID') and _env('THUON_MS_CLIENT_SECRET'))
+
+
+MS_SCOPES = (
+	'offline_access User.Read Mail.ReadWrite Calendars.ReadWrite Team.ReadBasic.All'
+)
+
+
+def microsoft_authorization_url(redirect_uri: str, state: str) -> str:
+	from urllib.parse import urlencode
+
+	tenant = microsoft_tenant()
+	return f'https://login.microsoftonline.com/{tenant}/oauth2/v2.0/authorize?' + urlencode({
+		'client_id': _env('THUON_MS_CLIENT_ID'),
+		'redirect_uri': redirect_uri,
+		'response_type': 'code',
+		'scope': MS_SCOPES,
+		'state': state,
+	})
+
+
+def microsoft_exchange_code(code: str, redirect_uri: str, session=None) -> dict:
+	"""Exchange an auth code; persist the refresh token (0600). Returns token payload."""
+	sess = session or _session()
+	tenant = microsoft_tenant()
+	resp = sess.post(f'https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token', data={
+		'code': code,
+		'client_id': _env('THUON_MS_CLIENT_ID'),
+		'client_secret': _env('THUON_MS_CLIENT_SECRET'),
+		'redirect_uri': redirect_uri,
+		'grant_type': 'authorization_code',
+		'scope': MS_SCOPES,
+	}, timeout=20)
+	if resp.status_code != 200:
+		raise ConnectorError(f'Microsoft code exchange failed ({resp.status_code}): {resp.text[:200]}')
+	data = resp.json()
+	refresh = str(data.get('refresh_token') or '')
+	if refresh:
+		path = microsoft_token_path()
+		path.parent.mkdir(parents=True, exist_ok=True)
+		tmp = path.with_suffix('.tmp')
+		tmp.write_text(refresh, encoding='utf-8')
+		tmp.chmod(0o600)
+		tmp.replace(path)
+		path.chmod(0o600)
+	return data
+
+
+class MicrosoftGraph:
+	"""Outlook mail/calendar + Teams directory via Microsoft Graph (2-way)."""
+
+	BASE = 'https://graph.microsoft.com/v1.0'
+
+	def __init__(self, session: requests.Session | None = None):
+		self.session = session or _session()
+		self._token: str | None = None
+		self._expires_at = 0.0
+
+	def configured(self) -> bool:
+		if _env('THUON_MS_ACCESS_TOKEN'):
+			return True
+		return bool(_env('THUON_MS_CLIENT_ID') and _env('THUON_MS_CLIENT_SECRET')
+		            and (_env('THUON_MS_TENANT_ID') or microsoft_refresh_token()))
+
+	def status(self) -> dict:
+		return {'configured': self.configured(),
+		        'oauth_connected': bool(microsoft_refresh_token()),
+		        'oauth_setup_ready': microsoft_client_configured(),
+		        'login_path': '/api/connectors/microsoft/login',
+		        'env': ['THUON_MS_CLIENT_ID', 'THUON_MS_CLIENT_SECRET', 'THUON_MS_TENANT_ID (or Connect Microsoft)']}
+
+	def access_token(self) -> str:
+		# A pre-minted user access token (THUON_MS_ACCESS_TOKEN) wins when set.
+		preset = _env('THUON_MS_ACCESS_TOKEN')
+		if preset:
+			return preset
+		if self._token and time.time() < self._expires_at - 60:
+			return self._token
+		tenant = microsoft_tenant()
+		refresh = microsoft_refresh_token()
+		if refresh:
+			# Delegated user flow (Connect Microsoft): refresh -> user access token (/me works).
+			resp = self.session.post(
+				f'https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token',
+				data={'client_id': _env('THUON_MS_CLIENT_ID'), 'client_secret': _env('THUON_MS_CLIENT_SECRET'),
+				      'refresh_token': refresh, 'grant_type': 'refresh_token', 'scope': MS_SCOPES},
+				timeout=20)
+		else:
+			# App-only fallback: directory reads work; /me/* will 403 honestly.
+			resp = self.session.post(
+				f'https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token',
+				data={'client_id': _env('THUON_MS_CLIENT_ID'), 'client_secret': _env('THUON_MS_CLIENT_SECRET'),
+				      'grant_type': 'client_credentials', 'scope': 'https://graph.microsoft.com/.default'},
+				timeout=20)
+		if resp.status_code != 200:
+			raise ConnectorError(f'Microsoft token exchange failed ({resp.status_code}): {resp.text[:200]}')
+		data = resp.json()
+		self._token = str(data.get('access_token') or '')
+		self._expires_at = time.time() + int(data.get('expires_in') or 3600)
+		return self._token
+
+	def _guard(self) -> str | None:
+		if self.configured() or _env('THUON_MS_ACCESS_TOKEN'):
+			return None
+		return ('Microsoft Graph not configured. Set THUON_MS_CLIENT_ID, THUON_MS_CLIENT_SECRET '
+		        'and THUON_MS_TENANT_ID (or THUON_MS_ACCESS_TOKEN) in the server environment.')
+
+	def _request(self, method: str, path: str, params: dict | None = None, json_body: Any = None) -> dict:
+		guard = self._guard()
+		if guard:
+			return {'status': 'error', 'error': guard}
+		try:
+			headers = {'Authorization': f'Bearer {self.access_token()}'}
+			resp = self.session.request(method, f'{self.BASE}{path}', params=params, json=json_body,
+			                            headers=headers, timeout=30)
+		except ConnectorError as exc:
+			return {'status': 'error', 'error': str(exc)}
+		except Exception as exc:
+			return {'status': 'error', 'error': f'request failed: {exc}'}
+		if resp.status_code == 429:
+			return {'status': 'error', 'error': f'throttled (429): {resp.text[:200]}',
+			        'retry_after': resp.headers.get('Retry-After', '')}
+		if resp.status_code >= 400:
+			return {'status': 'error', 'error': f'{method} {path} -> {resp.status_code}: {resp.text[:300]}'}
+		try:
+			body = resp.json()
+		except Exception:
+			body = {}
+		return {'status': 'success', **(body if isinstance(body, dict) else {'result': body})}
+
+	# ── Mail (me/* works with user tokens; app-only needs ids — honest errors surface) ──
+	def mail_list(self, folder: str = 'inbox', top: int = 20, query: str = '') -> dict:
+		params: dict[str, Any] = {'$top': max(1, min(int(top or 20), 100)),
+		                          '$select': 'id,subject,from,receivedDateTime,isRead,bodyPreview'}
+		if query:
+			params['$search'] = f'"{query}"'
+		return self._request('GET', f'/me/mailFolders/{quote(folder or "inbox", safe="")}/messages', params=params)
+
+	def mail_get(self, message_id: str) -> dict:
+		if not str(message_id or '').strip():
+			return {'status': 'error', 'error': 'message_id is required'}
+		return self._request('GET', f'/me/messages/{quote(str(message_id), safe="")}',
+		                     params={'$select': 'id,subject,from,toRecipients,body,receivedDateTime'})
+
+	def mail_send(self, to: str, subject: str, body: str = '') -> dict:
+		if not str(to or '').strip() or not str(subject or '').strip():
+			return {'status': 'error', 'error': 'to and subject are required'}
+		payload = {'message': {'subject': subject,
+		                       'body': {'contentType': 'Text', 'content': body or ''},
+		                       'toRecipients': [{'emailAddress': {'address': to}}]},
+		           'saveToSentItems': True}
+		return self._request('POST', '/me/sendMail', json_body=payload)
+
+	def mail_mark_read(self, message_id: str, is_read: bool = True) -> dict:
+		if not str(message_id or '').strip():
+			return {'status': 'error', 'error': 'message_id is required'}
+		return self._request('PATCH', f'/me/messages/{quote(str(message_id), safe="")}',
+		                     json_body={'isRead': bool(is_read)})
+
+	# ── Calendar ──
+	def calendar_list_events(self, top: int = 50, start: str = '', end: str = '') -> dict:
+		params: dict[str, Any] = {'$top': max(1, min(int(top or 50), 250)),
+		                          '$select': 'id,subject,start,end,location,isOnlineMeeting'}
+		if start and end:
+			params['startDateTime'] = start
+			params['endDateTime'] = end
+			return self._request('GET', '/me/calendarview', params=params)
+		return self._request('GET', '/me/events', params=params)
+
+	def calendar_create_event(self, subject: str, start: str, end: str, body: str = '') -> dict:
+		if not str(subject or '').strip() or not str(start or '').strip() or not str(end or '').strip():
+			return {'status': 'error', 'error': 'subject, start and end (ISO datetimes) are required'}
+		payload = {'subject': subject,
+		           'start': {'dateTime': start, 'timeZone': 'UTC'},
+		           'end': {'dateTime': end, 'timeZone': 'UTC'}}
+		if body:
+			payload['body'] = {'contentType': 'Text', 'content': body}
+		return self._request('POST', '/me/events', json_body=payload)
+
+	def calendar_delete_event(self, event_id: str) -> dict:
+		if not str(event_id or '').strip():
+			return {'status': 'error', 'error': 'event_id is required'}
+		out = self._request('DELETE', f'/me/events/{quote(str(event_id), safe="")}')
+		if out.get('status') == 'success':
+			return {'status': 'success', 'deleted': event_id}
+		return out
+
+	# ── Teams directory (read) ──
+	def teams_list(self, top: int = 50) -> dict:
+		return self._request('GET', '/teams', params={'$top': max(1, min(int(top or 50), 250))})
+
+
+class SlackApi:
+	"""Slack read connector (bot token). Outbound remains the webhook tool."""
+
+	BASE = 'https://slack.com/api'
+
+	def __init__(self, session: requests.Session | None = None):
+		self.session = session or _session()
+
+	def configured(self) -> bool:
+		return bool(_env('THUON_SLACK_BOT_TOKEN'))
+
+	def status(self) -> dict:
+		return {'configured': self.configured(), 'env': ['THUON_SLACK_BOT_TOKEN']}
+
+	def _call(self, method_name: str, params: dict | None = None) -> dict:
+		if not self.configured():
+			return {'status': 'error', 'error': 'Slack not configured. Set THUON_SLACK_BOT_TOKEN in the server environment.'}
+		try:
+			resp = self.session.get(f'{self.BASE}/{method_name}', params=params or {},
+			                        headers={'Authorization': f"Bearer {_env('THUON_SLACK_BOT_TOKEN')}"}, timeout=30)
+		except Exception as exc:
+			return {'status': 'error', 'error': f'request failed: {exc}'}
+		if resp.status_code == 429:
+			return {'status': 'error', 'error': f'rate limited (429): {resp.text[:200]}',
+			        'retry_after': resp.headers.get('Retry-After', '')}
+		try:
+			body = resp.json()
+		except Exception:
+			return {'status': 'error', 'error': f'{method_name} -> {resp.status_code}: non-JSON response'}
+		if not body.get('ok'):
+			return {'status': 'error', 'error': f"Slack {method_name}: {body.get('error') or resp.status_code}"}
+		return {'status': 'success', 'result': body}
+
+	def channels_list(self, types: str = 'public_channel,private_channel', limit: int = 100) -> dict:
+		out = self._call('conversations.list', {'types': types, 'limit': max(1, min(int(limit or 100), 1000))})
+		if out['status'] != 'success':
+			return out
+		return {'status': 'success', 'channels': [
+			{'id': c.get('id'), 'name': c.get('name'), 'is_private': c.get('is_private'),
+			 'num_members': c.get('num_members')} for c in (out['result'].get('channels') or [])]}
+
+	def channel_history(self, channel_id: str, limit: int = 20) -> dict:
+		if not str(channel_id or '').strip():
+			return {'status': 'error', 'error': 'channel_id is required'}
+		out = self._call('conversations.history', {'channel': channel_id, 'limit': max(1, min(int(limit or 20), 200))})
+		if out['status'] != 'success':
+			return out
+		return {'status': 'success', 'messages': [
+			{'user': m.get('user'), 'text': (m.get('text') or '')[:500], 'ts': m.get('ts')}
+			for m in (out['result'].get('messages') or [])]}

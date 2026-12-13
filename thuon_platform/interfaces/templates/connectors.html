@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+{% block title %}Connectors — Thuon{% endblock %}
+{% block breadcrumb %}<span class="tb-bc-current">Connectors</span>{% endblock %}
+
+{% block extra_styles %}
+.conn-wrap { max-width: 1080px; margin: 0 auto; padding: 26px 28px 48px; }
+.conn-wrap h1 { font-family: var(--heading-font); font-size: 22px; letter-spacing: -.02em; margin-bottom: 6px; }
+.conn-sub { color: var(--text-secondary); font-size: 13.5px; margin-bottom: 18px; max-width: 720px; }
+.conn-tools { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
+.conn-cat { font-size: 11px; font-weight: 650; padding: 4px 11px; border-radius: 14px; border: 1px solid var(--border-mid); background: var(--bg-surface); color: var(--text-secondary); cursor: pointer; font-family: inherit; }
+.conn-cat.on { border-color: var(--accent); color: var(--accent); }
+.conn-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
+.conn-card { border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-surface); padding: 14px 16px; }
+.conn-card h3 { font-size: 14px; font-weight: 650; margin: 0 0 4px; }
+.conn-meta { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0; }
+.conn-pill { font-size: 10.5px; font-weight: 650; border: 1px solid var(--border-mid); border-radius: 10px; padding: 1px 8px; color: var(--text-muted); }
+.conn-pill.ok { color: var(--green); border-color: var(--green); }
+.conn-card p { font-size: 12px; color: var(--text-secondary); line-height: 1.55; margin: 6px 0 0; }
+.conn-env { font-family: 'JetBrains Mono', monospace; font-size: 10.5px; color: var(--text-muted); margin-top: 8px; word-break: break-all; }
+.conn-count { font-size: 12px; color: var(--text-muted); margin-bottom: 10px; }
+{% endblock %}
+
+{% block content %}
+<div class="conn-wrap">
+  <h1>Connectors</h1>
+  <p class="conn-sub">Every external application Thuon can connect to — built-in (works now), Singer/Meltano taps (adopted substrate), or vendor APIs (thin hand-rolled clients where no tap qualifies). Credentials always come from the environment, never from stored config. Research: <a class="inter-link" style="color:var(--accent);font-weight:600" href="/settings/company">see the connector research synthesis</a> in <code>docs/research/connectors-and-codex-capture/</code>.</p>
+  <div class="conn-tools">
+    {% if google_connected %}
+    <span class="conn-pill ok" style="font-size:12px;padding:4px 12px">✓ Google connected</span>
+    <button type="button" class="t-btn t-btn-secondary" id="googleDisconnectBtn">Disconnect Google</button>
+    {% elif google_oauth_ready %}
+    <a class="t-btn t-btn-primary" href="/api/connectors/google/login" style="text-decoration:none">Connect Google (sign in)</a>
+    {% else %}
+    <span style="font-size:12px;color:var(--text-muted)">Google OAuth client not configured — set <code>THUON_GOOGLE_CLIENT_ID/SECRET</code> to enable one-click Connect.</span>
+    {% endif %}
+    {% if microsoft_connected %}
+    <span class="conn-pill ok" style="font-size:12px;padding:4px 12px">✓ Microsoft connected</span>
+    <button type="button" class="t-btn t-btn-secondary" id="microsoftDisconnectBtn">Disconnect Microsoft</button>
+    {% elif microsoft_oauth_ready %}
+    <a class="t-btn t-btn-primary" href="/api/connectors/microsoft/login" style="text-decoration:none">Connect Microsoft (sign in)</a>
+    {% else %}
+    <span style="font-size:12px;color:var(--text-muted)">Microsoft OAuth client not configured — set <code>THUON_MS_CLIENT_ID/SECRET</code> (Azure app registration) to enable one-click Connect.</span>
+    {% endif %}
+    <input class="t-input" id="connSearch" type="search" placeholder="Search connectors…  ( / )" aria-label="Search connectors" style="max-width:300px">
+    <span id="connCats" style="display:flex;gap:6px;flex-wrap:wrap" role="group" aria-label="Filter by category"></span>
+    <span class="conn-count" id="connCount" aria-live="polite"></span>
+  </div>
+  <div class="conn-grid" id="connGrid"></div>
+  <div id="connEmpty" style="display:none;padding:28px;text-align:center;color:var(--text-muted);border:1px dashed var(--border-bright);border-radius:var(--r-lg)">No connectors match — <button type="button" id="connClear" style="background:none;border:none;cursor:pointer;font:inherit;color:var(--accent);font-weight:600">clear filters</button></div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const _CONN = {{ connectors | tojson }};
+let _cat = 'all';
+function _renderCats() {
+  const wrap = document.getElementById('connCats');
+  const cats = ['all', ...new Set(_CONN.map(c => c.category))];
+  wrap.innerHTML = '';
+  cats.forEach(c => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'conn-cat' + (c === _cat ? ' on' : '');
+    b.textContent = c === 'all' ? 'All' : c;
+    b.addEventListener('click', () => { _cat = c; _renderCats(); _renderConn(); });
+    wrap.appendChild(b);
+  });
+}
+function _renderConn() {
+  const q = (document.getElementById('connSearch').value || '').trim().toLowerCase();
+  const grid = document.getElementById('connGrid');
+  let shown = 0;
+  grid.innerHTML = '';
+  _CONN.forEach(c => {
+    const hay = (c.name + ' ' + c.category + ' ' + (c.tap || '') + ' ' + (c.notes || '')).toLowerCase();
+    if (_cat !== 'all' && c.category !== _cat) return;
+    if (q && !hay.includes(q)) return;
+    shown++;
+    const card = document.createElement('div');
+    card.className = 'conn-card';
+    const statusPill = c.thuon_status === 'available'
+      ? '<span class="conn-pill ok">available now</span>'
+      : '<span class="conn-pill">catalogued</span>';
+    const subLabel = { 'builtin': 'built-in', 'singer-tap': 'Singer tap', 'vendor-api': 'vendor API' }[c.substrate] || c.substrate;
+    card.innerHTML = '<h3></h3><div class="conn-meta">' + statusPill +
+      '<span class="conn-pill">' + subLabel + '</span>' +
+      '<span class="conn-pill">' + _esc(c.category) + '</span>' +
+      '<span class="conn-pill">' + _esc(c.maturity) + '</span></div>' +
+      (c.tap ? '<div style="font-size:11.5px;color:var(--text-muted)"></div>' : '') +
+      '<p></p>' +
+      ((c.streams && c.streams.length) ? '<p style="margin-top:4px"><strong>Streams:</strong> ' + _esc(c.streams.join(', ')) + '</p>' : '') +
+      ((c.auth_env && c.auth_env.length) ? '<div class="conn-env">' + _esc(c.auth_env.join(' · ')) + '</div>' : '') +
+      ((c.quota) ? '<p style="margin-top:4px"><strong>Quota:</strong> ' + _esc(c.quota) + '</p>' : '');
+    card.querySelector('h3').textContent = c.name;
+    const notesP = card.querySelector('p');
+    if (notesP) notesP.textContent = c.notes || '';
+    if (c.tap) card.querySelector('div div').textContent = c.tap;
+    grid.appendChild(card);
+  });
+  document.getElementById('connCount').textContent = _CONN.length ? (shown + ' of ' + _CONN.length + ' connectors') : '';
+  document.getElementById('connEmpty').style.display = shown ? 'none' : '';
+}
+document.getElementById('connSearch').addEventListener('input', _renderConn);
+document.getElementById('connSearch').addEventListener('keydown', e => { if (e.key === 'Escape') { e.target.value = ''; _renderConn(); } });
+document.getElementById('connClear').addEventListener('click', () => {
+  document.getElementById('connSearch').value = ''; _cat = 'all'; _renderCats(); _renderConn();
+});
+document.getElementById('microsoftDisconnectBtn')?.addEventListener('click', async () => {
+  if (!confirm('Disconnect Microsoft? The stored refresh token on this server will be deleted.')) return;
+  await fetch('/api/connectors/microsoft/disconnect', { method: 'POST' });
+  showToast('Microsoft disconnected', '✓');
+  location.reload();
+});
+document.getElementById('googleDisconnectBtn')?.addEventListener('click', async () => {
+  if (!confirm('Disconnect Google? The stored refresh token on this server will be deleted.')) return;
+  await fetch('/api/connectors/google/disconnect', { method: 'POST' });
+  showToast('Google disconnected', '✓');
+  location.reload();
+});
+_renderCats();
+_renderConn();
+</script>
+{% endblock %}

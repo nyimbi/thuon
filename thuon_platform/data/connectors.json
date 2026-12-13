@@ -1,0 +1,366 @@
+[
+  {
+    "id": "imap-email",
+    "name": "Email (IMAP/SMTP)",
+    "category": "mail",
+    "substrate": "builtin",
+    "tap": null,
+    "streams": [
+      "messages"
+    ],
+    "auth_env": [
+      "THUON_IMAP_PASSWORD"
+    ],
+    "quota": "Server-defined; Thuon clamps reads (<=200 messages).",
+    "maturity": "builtin",
+    "thuon_status": "available",
+    "notes": "Existing tools/email_reader.py + email_sender.py. Works with any IMAP host incl. Gmail/Outlook via app passwords; no OAuth app registration needed."
+  },
+  {
+    "id": "local-calendar",
+    "name": "Calendar (local store + ICS)",
+    "category": "calendar",
+    "substrate": "builtin",
+    "tap": null,
+    "streams": [
+      "events"
+    ],
+    "auth_env": [],
+    "quota": "Local SQLite; recurrence expanded in-store.",
+    "maturity": "builtin",
+    "thuon_status": "available",
+    "notes": "Existing core/calendar_store.py incl. occurrence detach and per-occurrence alerts."
+  },
+  {
+    "id": "slack-webhook",
+    "name": "Slack (incoming webhook)",
+    "category": "chat",
+    "substrate": "builtin",
+    "tap": null,
+    "streams": [
+      "messages.outbound"
+    ],
+    "auth_env": [
+      "THUON_SLACK_WEBHOOK_URL"
+    ],
+    "quota": "Slack webhook limits apply.",
+    "maturity": "builtin",
+    "thuon_status": "available",
+    "notes": "Existing tools/slack_tool.py outbound only. Inbound/channel reads need the Slack API tap below."
+  },
+  {
+    "id": "gmail",
+    "name": "Gmail API",
+    "category": "mail",
+    "substrate": "singer-tap",
+    "tap": "tap-gmail (Meltano Hub, singer-io variant)",
+    "streams": [
+      "messages",
+      "threads",
+      "labels"
+    ],
+    "auth_env": [
+      "THUON_GMAIL_CLIENT_ID",
+      "THUON_GMAIL_CLIENT_SECRET",
+      "THUON_GMAIL_REFRESH_TOKEN"
+    ],
+    "quota": "Quota units/min/day per project+user (Google docs). Reads via tap; send/labels need vendor API.",
+    "maturity": "listed",
+    "thuon_status": "available",
+    "notes": "Read path via tap-gmail; write path (send, labels, drafts) hand-rolled vendor API when needed. IMAP remains the zero-OAuth floor."
+  },
+  {
+    "id": "google-calendar",
+    "name": "Google Calendar API",
+    "category": "calendar",
+    "substrate": "vendor-api",
+    "tap": null,
+    "streams": [
+      "calendars",
+      "events"
+    ],
+    "auth_env": [
+      "THUON_GOOGLE_CLIENT_ID",
+      "THUON_GOOGLE_CLIENT_SECRET",
+      "THUON_GOOGLE_REFRESH_TOKEN"
+    ],
+    "quota": "Per-user quotas; sync via events.list with syncToken (delta) preferred over polling.",
+    "maturity": "vendor",
+    "thuon_status": "available",
+    "notes": "No mature Singer tap verified in this research; thin vendor-API connector (read+write) if pursued. Curated Codex plugin exists locally as UX reference only."
+  },
+  {
+    "id": "microsoft-graph-mail",
+    "name": "Outlook Mail (Microsoft Graph)",
+    "category": "mail",
+    "substrate": "singer-tap",
+    "tap": "tap-ms-graph (Slalom, Meltano SDK) / tap-ms-teams (singer-io, read scope differs)",
+    "streams": [
+      "messages",
+      "mailFolders"
+    ],
+    "auth_env": [
+      "THUON_MS_CLIENT_ID",
+      "THUON_MS_CLIENT_SECRET",
+      "THUON_MS_TENANT_ID",
+      "or Connect Microsoft (stores refresh token)"
+    ],
+    "quota": "Per-service/app/tenant/mailbox throttling; 429 + Retry-After; delta queries for incremental sync.",
+    "maturity": "listed",
+    "thuon_status": "available",
+    "notes": "mail.read scope; delta query + change notifications beat polling (cost identity in research synthesis)."
+  },
+  {
+    "id": "microsoft-graph-calendar",
+    "name": "Outlook Calendar (Microsoft Graph)",
+    "category": "calendar",
+    "substrate": "singer-tap",
+    "tap": "tap-ms-graph (Slalom, Meltano SDK)",
+    "streams": [
+      "calendars",
+      "events"
+    ],
+    "auth_env": [
+      "THUON_MS_CLIENT_ID",
+      "THUON_MS_CLIENT_SECRET",
+      "THUON_MS_TENANT_ID",
+      "or Connect Microsoft (stores refresh token)"
+    ],
+    "quota": "CalendarView windows; delta for changes; same throttling model as mail.",
+    "maturity": "listed",
+    "thuon_status": "available",
+    "notes": "Calendars.ReadWrite only when write-back is explicitly wanted; default read-only."
+  },
+  {
+    "id": "microsoft-teams",
+    "name": "Microsoft Teams (Graph)",
+    "category": "chat",
+    "substrate": "singer-tap",
+    "tap": "tap-ms-teams (singer-io)",
+    "streams": [
+      "users",
+      "groups",
+      "teams",
+      "channels",
+      "messages (limited)"
+    ],
+    "auth_env": [
+      "THUON_MS_CLIENT_ID",
+      "THUON_MS_CLIENT_SECRET",
+      "THUON_MS_TENANT_ID",
+      "or Connect Microsoft (stores refresh token)"
+    ],
+    "quota": "Graph throttling; Teams message reads are permission-heavy (ChannelMessage.Read.All per app+tenant consent).",
+    "maturity": "listed",
+    "thuon_status": "available",
+    "notes": "Org directory/teams metadata is the reliable read; chat message bodies need admin consent \u2014 scope honestly in UI."
+  },
+  {
+    "id": "slack-api",
+    "name": "Slack API",
+    "category": "chat",
+    "substrate": "singer-tap",
+    "tap": "tap-slack (Meltano Hub)",
+    "streams": [
+      "channels",
+      "messages",
+      "users"
+    ],
+    "auth_env": [
+      "THUON_SLACK_BOT_TOKEN"
+    ],
+    "quota": "Tiered rate limits per method; conversations.history pagination required.",
+    "maturity": "listed",
+    "thuon_status": "available",
+    "notes": "Bot token (not webhook) for reads. Webhook outbound already builtin."
+  },
+  {
+    "id": "salesforce",
+    "name": "Salesforce",
+    "category": "crm",
+    "substrate": "singer-tap",
+    "tap": "tap-salesforce (singer-io)",
+    "streams": [
+      "accounts",
+      "contacts",
+      "opportunities",
+      "cases"
+    ],
+    "auth_env": [
+      "THUON_SF_CLIENT_ID",
+      "THUON_SF_CLIENT_SECRET",
+      "THUON_SF_REFRESH_TOKEN",
+      "THUON_SF_INSTANCE_URL"
+    ],
+    "quota": "API call allocations per 24h window per org; SOQL governor limits.",
+    "maturity": "listed-stale-warning",
+    "thuon_status": "catalogued",
+    "notes": "Hub warns recorded capabilities may be stale \u2014 audit before relying. Thuon CRM is local-first; Salesforce sync is opt-in mirroring."
+  },
+  {
+    "id": "hubspot",
+    "name": "HubSpot",
+    "category": "crm",
+    "substrate": "singer-tap",
+    "tap": "tap-hubspot (Meltano Hub variants)",
+    "streams": [
+      "contacts",
+      "companies",
+      "deals"
+    ],
+    "auth_env": [
+      "THUON_HUBSPOT_ACCESS_TOKEN"
+    ],
+    "quota": "Burst + daily request caps per app/account.",
+    "maturity": "listed",
+    "thuon_status": "catalogued",
+    "notes": "OAuth or private-app token. Candidate mirror for Thuon CRM contacts when a team already lives in HubSpot."
+  },
+  {
+    "id": "netsuite",
+    "name": "NetSuite (SuiteTalk)",
+    "category": "erp",
+    "substrate": "singer-tap",
+    "tap": "tap-netsuite (Meltano Hub)",
+    "streams": [
+      "accounts",
+      "transactions",
+      "items (per tap catalog)"
+    ],
+    "auth_env": [
+      "THUON_NS_ACCOUNT_ID",
+      "THUON_NS_CONSUMER_KEY",
+      "THUON_NS_CONSUMER_SECRET",
+      "THUON_NS_TOKEN_ID",
+      "THUON_NS_TOKEN_SECRET"
+    ],
+    "quota": "SuiteTalk concurrency units are scarce and tenant-priced; schedule off-peak, paginate hard.",
+    "maturity": "listed",
+    "thuon_status": "catalogued",
+    "notes": "Read-first. Writes via SuiteTalk RESTlet/designated endpoints only \u2014 never generic tap writes."
+  },
+  {
+    "id": "odoo",
+    "name": "Odoo (JSON-RPC/XML-RPC)",
+    "category": "erp",
+    "substrate": "vendor-api",
+    "tap": null,
+    "streams": [
+      "res.partner",
+      "sale.order",
+      "account.move (model-driven)"
+    ],
+    "auth_env": [
+      "THUON_ODOO_URL",
+      "THUON_ODOO_DB",
+      "THUON_ODOO_USERNAME",
+      "THUON_ODOO_API_KEY"
+    ],
+    "quota": "Self-hosted: server capacity is the limit; searches must stay indexed/bounded.",
+    "maturity": "vendor",
+    "thuon_status": "catalogued",
+    "notes": "Attractive for EA/SME deployments (self-hostable). Model-driven read is straightforward; write via create/write with care."
+  },
+  {
+    "id": "sap-odata",
+    "name": "SAP (OData / S/4HANA APIs)",
+    "category": "erp",
+    "substrate": "vendor-api",
+    "tap": null,
+    "streams": [
+      "entity sets per service (A_Payment, SalesOrder, ...)"
+    ],
+    "auth_env": [
+      "THUON_SAP_BASE_URL",
+      "THUON_SAP_CLIENT_ID",
+      "THUON_SAP_CLIENT_SECRET"
+    ],
+    "quota": "Gateway throttling per service; $top/$skiptoken paging mandatory.",
+    "maturity": "vendor",
+    "thuon_status": "catalogued",
+    "notes": "No generic Singer tap fits SAP's service model; per-service OData reads only, customer-by-customer endpoint mapping."
+  },
+  {
+    "id": "dynamics365",
+    "name": "Dynamics 365 (Dataverse)",
+    "category": "erp",
+    "substrate": "vendor-api",
+    "tap": null,
+    "streams": [
+      "accounts",
+      "opportunities",
+      "invoices (Dataverse tables)"
+    ],
+    "auth_env": [
+      "THUON_MS_CLIENT_ID",
+      "THUON_MS_CLIENT_SECRET",
+      "THUON_MS_TENANT_ID"
+    ],
+    "quota": "Dataverse service protection limits (5-min capacity windows); use $select/$filter and change tracking.",
+    "maturity": "vendor",
+    "thuon_status": "catalogued",
+    "notes": "Same Entra app as Graph connectors; Dataverse Web API is the substrate, not a Singer tap."
+  },
+  {
+    "id": "quickbooks",
+    "name": "QuickBooks Online",
+    "category": "erp",
+    "substrate": "singer-tap",
+    "tap": "tap-quickbooks (Meltano Hub)",
+    "streams": [
+      "invoices",
+      "customers",
+      "payments"
+    ],
+    "auth_env": [
+      "THUON_QBO_CLIENT_ID",
+      "THUON_QBO_CLIENT_SECRET",
+      "THUON_QBO_REFRESH_TOKEN",
+      "THUON_QBO_REALM_ID"
+    ],
+    "quota": "Throttled per realm/app; token refresh churn is the operational risk.",
+    "maturity": "listed",
+    "thuon_status": "catalogued",
+    "notes": "Sandbox-first validation; refresh-token rotation must be persisted by the sync job."
+  },
+  {
+    "id": "xero",
+    "name": "Xero",
+    "category": "erp",
+    "substrate": "singer-tap",
+    "tap": "tap-xero (Meltano Hub variants)",
+    "streams": [
+      "invoices",
+      "contacts",
+      "accounts"
+    ],
+    "auth_env": [
+      "THUON_XERO_CLIENT_ID",
+      "THUON_XERO_CLIENT_SECRET",
+      "THUON_XERO_REFRESH_TOKEN"
+    ],
+    "quota": "Per-org rate limits (60/min, daily caps); If-Modified-Since polling supported.",
+    "maturity": "listed",
+    "thuon_status": "catalogued",
+    "notes": "Common for EA accounting practices; read-mostly mirroring fits Thuon's finance capabilities."
+  },
+  {
+    "id": "google-drive",
+    "name": "Google Drive",
+    "category": "files",
+    "substrate": "singer-tap",
+    "tap": "tap-google-drive (Meltano Hub variants)",
+    "streams": [
+      "files"
+    ],
+    "auth_env": [
+      "THUON_GOOGLE_CLIENT_ID",
+      "THUON_GOOGLE_CLIENT_SECRET",
+      "THUON_GOOGLE_REFRESH_TOKEN"
+    ],
+    "quota": "Per-user/per-project query quotas; changes.list delta token is the efficient path.",
+    "maturity": "listed",
+    "thuon_status": "catalogued",
+    "notes": "Metadata-first sync; content download on demand only (bytes are expensive)."
+  }
+]

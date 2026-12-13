@@ -351,3 +351,19 @@ sources:
   bytes: 1283
   claims: ["F-CONNECTOR-gh-openai-plugins-readmeextra"]
   used_in: []
+- id: gh-shubhamsaboo-open-capture
+  title: "open-capture (MIT clean-room Codex Capture implementation)"
+  publisher: "Shubham Saboo"
+  url: "https://github.com/Shubhamsaboo/awesome-llm-apps/tree/main/plugins/open-capture"
+  fetched: "2026-12-13"
+  tier: T3
+  kind: repo
+  publisher_sells: false
+  credibility: 0.3
+  archive: "docs/research/sources/gh-shubhamsaboo-open-capture.md"
+  raw: "docs/research/sources/raw/gh-shubhamsaboo-open-capture.tar.gz"
+  markdown: "docs/research/sources/md/gh-shubhamsaboo-open-capture.md"
+  sha256: "234c3501d1d3a3de4143860a1c1120a8b8726d6630fec4ecee16a145a7a1ab4b"
+  bytes: 111906
+  claims: ["F-CONNECTOR-Q1-05"]
+  used_in: []

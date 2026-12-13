@@ -1,8 +1,8 @@
 # Thuon Platform — Capability Catalog
 
-111 capabilities across 9 business categories (plus the skills meta-tools). This
+116 capabilities across 9 business categories (plus the skills meta-tools). This
 catalog gives every capability a full entry: the 36 core business capabilities
-are documented inline by category, and the remaining 75 appear under
+are documented inline by category, and the remaining 80 appear under
 [Additional capabilities](#additional-capabilities) at the end.
 `CAPABILITY_REGISTRY` in `thuon_platform/interfaces/web_app.py` is the source of
 truth for both the web UI and the pipeline runner.
@@ -47,6 +47,7 @@ All capabilities are accessible via:
 ## Research & Intelligence
 
 ---
+
 
 ### `research_assistant`
 
@@ -571,6 +572,7 @@ Designs a complete course outline with module breakdown, learning activities, an
 | `certification_criteria` | str | |
 
 ---
+
 
 ### `website_creator`
 
@@ -2252,6 +2254,25 @@ curl -X POST http://localhost:5000/api/fx_rates_tool \
 
 ---
 
+### `google_workspace`
+
+Two-way Google Workspace connector (Gmail + Google Calendar) over env OAuth
+(`THUON_GOOGLE_CLIENT_ID/SECRET/REFRESH_TOKEN`). Gmail: list (query, max_results,
+spam/trash flag), get, send, modify labels, trash. Calendar: list calendars/events,
+create/update/delete with ISO datetimes. Quota failures surface as structured
+errors with `Retry-After` instead of raised exceptions.
+
+**Dependencies:** none (requests)
+
+**Parameters (gmail_list):**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `query` | str | no | `''` | Gmail search syntax |
+| `max_results` | int | no | `20` | 1-100, clamped |
+
+**Output schema:** `{status, message_ids, result_count}` for list; message/event payloads pass through on success; `{status: error, error, retry_after?}` on failure.
+
 ### `incident_analyst`
 
 Gathers a broad diagnostic bundle from a host over SSH (load, memory, disk, top CPU/memory processes, failed units, recent journal errors, network summary, dmesg errors, OOM events, disk I/O) plus optional extra journal/log tails, then asks the LLM for a root-cause analysis. The LLM response is validated against required keys; if parsing fails, a conservative fallback marks severity `unknown` and escalates. Uses the frontier model tier.
@@ -2601,6 +2622,26 @@ curl -X POST http://localhost:5000/api/memory_consolidator \
 
 
 ---
+
+### `microsoft_graph`
+
+Two-way Microsoft Graph connector: Outlook mail (list/get/send/mark-read),
+calendar (list/create/delete), Teams directory list. Auth is app-only client
+credentials (`THUON_MS_CLIENT_ID/SECRET/TENANT_ID`) or a preset user token
+(`THUON_MS_ACCESS_TOKEN`); `/me/*` endpoints need a user token, app-only tokens
+work for directory reads. Graph 429 throttling surfaces with `Retry-After`.
+
+**Dependencies:** none (requests)
+
+**Parameters (mail_list):**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `folder` | str | no | `'inbox'` | Mail folder name |
+| `top` | int | no | `20` | 1-100, clamped |
+| `query` | str | no | `''` | KQL search text |
+
+**Output schema:** `{status, value: [...]}` pass-through on success; `{status: error, error, retry_after?}` on failure.
 
 ### `news_searcher`
 
@@ -3039,7 +3080,23 @@ Runs two web searches (incumbent/award context and scope-based contract awards),
 
 | Key | Type | Description |
 |---|---|---|
-| `known_incumbents` | list | Companies holding related contracts |
+| `known_incumbents` | list | Companies holding relate
+### `demo_capture`
+
+Codex-Capture-class demo recording: shot-list plan, Playwright screenshots (incl. matched before/after pairs), video recording via the Cirro CLI when installed (Playwright fallback for web targets), screenplay edit (validate/render via Cirro, ffmpeg re-encode fallback), and share-to-project/PR text. Native-window recording without Cirro reports honestly instead of faking success — Cirro is an optional external binary (presence checked at runtime), never required.
+
+**Dependencies:** `ai_engine` (optional), playwright/chromium for web capture, ffmpeg for fallback edits
+
+**Parameters (record):**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `target` | str | yes | — | http(s) URL, or native window/app when Cirro is installed |
+| `duration_s` | number | no | `8` | Recording length (web fallback), clamped 1–30s playback |
+
+**Output schema:** `plan` → `{status, steps, plan_markdown, cirro}`; `screenshot` → `{status, dir, files, manifest}`; `record` → `{status, dir, file, manifest}`; `edit` → `{status, backend, file}`; `share` → `{status, artifact_id, pr_text, manifest}`.
+
+d contracts |
 | `likely_bidders` | list | Companies likely to bid |
 | `competitor_strengths` | dict | Competitor → list of strengths |
 | `competitor_weaknesses` | dict | Competitor → list of weaknesses |
@@ -3494,6 +3551,24 @@ curl -X POST http://localhost:5000/api/capability_builder \
 
 ---
 
+
+### `singer_tap`
+
+Runs a Singer tap (Meltano SDK ecosystem) as a subprocess: `discover` emits the stream catalog; `sync` parses SCHEMA/RECORD/STATE lines, persists records as per-stream JSONL + new state under `connector_syncs/`, and optionally saves a project artifact. Tap config files are assembled by the caller from environment credentials — contents are never logged or echoed. See the connectors catalog (`/connectors`) and `docs/research/connectors-and-codex-capture/`.
+
+**Dependencies:** none (tap executable resolved from PATH by the caller)
+
+**Parameters (sync):**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `tap_command` | str | yes | — | e.g. `tap-ms-graph` or a venv tap path |
+| `config_path` | str | no | `''` | Tap config JSON (credentials from env) |
+| `catalog_path` | str | no | `''` | Catalog from `discover` |
+| `state_path` | str | no | `''` | Previous state for incremental resume |
+
+**Output schema:** `discover` → `{status, streams, stream_count}`; `sync` → `{status, records, by_stream, schemas, state_path, artifact_id, elapsed_s}`.
+
 ### `skills_list`
 
 Lists the actual SKILL.md corpus (`thuon_platform/skills/*/SKILL.md` and `~/.thuon/skills/`) by parsing the files directly, optionally filtered by category or query. Each entry reports its kind (`python`, `pipeline`, or `prompt`), any capability alias it merges into, model tier, params, and body size.
@@ -3565,6 +3640,23 @@ curl -X POST http://localhost:5000/api/skills_run \
 
 
 ---
+
+### `slack_api`
+
+Slack read connector with a bot token (`THUON_SLACK_BOT_TOKEN`): list
+conversations and read channel history (texts truncated to 500 chars).
+Sending stays with the builtin Slack webhook tool.
+
+**Dependencies:** none (requests)
+
+**Parameters (channels_list):**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `types` | str | no | `'public_channel,private_channel'` | Conversation types |
+| `limit` | int | no | `100` | 1-1000, clamped |
+
+**Output schema:** `{status, channels: [{id, name, is_private, num_members}]}`; history → `{status, messages: [{user, text, ts}]}`.
 
 ### `slack_tool`
 

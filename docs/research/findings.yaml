@@ -506,3 +506,9 @@ claims:
   - gh-fcakyon-capture-plugin
   strength: reported
   status: supported
+- id: F-CONNECTOR-Q1-05
+  statement: "open-capture is a zero-dependency MIT Node implementation of the Capture workflow (CDP/native recording, Screenplay v1 declarative edits, two-pass redaction, webm/mp4/gif export, MCP server); Thuon vendors it under tools/open_capture (MIT) as the preferred demo_capture backend ahead of the proprietary Cirro binary."
+  sources:
+  - gh-shubhamsaboo-open-capture
+  strength: reported
+  status: supported

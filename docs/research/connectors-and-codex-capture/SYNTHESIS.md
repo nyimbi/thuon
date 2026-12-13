@@ -117,7 +117,7 @@ stale ([hub-meltano-tap-salesforce](https://hub.meltano.com/extractors/tap-sales
 
 ## Implications for design
 
-- **Build a Thuon "capture" capability** (F-CONNECTOR-Q2-01, F-CONNECTOR-Q1-04): adopt the Apache-2.0 clone's eight-skill workflow as Thuon skills; backend is pluggable — Cirro CLI when present (pinned download), else Playwright+ffmpeg. Playwright-driven
+- **Build a Thuon "capture" capability** (F-CONNECTOR-Q2-01, F-CONNECTOR-Q1-04): adopt the Apache-2.0 clone's eight-skill workflow as Thuon skills; backend is pluggable — vendored MIT open-capture engine preferred ([gh-shubhamsaboo-open-capture](https://github.com/Shubhamsaboo/awesome-llm-apps/tree/main/plugins/open-capture); doctor/validate/render verified on this machine), Cirro CLI when present, else Playwright+ffmpeg. Playwright-driven
   screenshot + short-video recording of a running local app, before/after pairs
   on the same route/state, privacy masking at capture time (deterministic, like
   Sidekick's, not post-hoc AI), output as artifact attachable to a chat/project
