@@ -18,7 +18,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from core.capability_support import clamp, require_text
+from core.capability_support import clamp
 
 _CHROME_EPOCH = datetime(1601, 1, 1, tzinfo=timezone.utc)
 
