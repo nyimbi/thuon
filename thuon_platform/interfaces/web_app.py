@@ -3935,8 +3935,13 @@ def create_app() -> Flask:
 	def projects_page():
 		return render_template('projects.html')
 
-	@app.route('/connectors')
-	def connectors_page():
+	def _merged_connectors():
+		"""Catalog JSON + live registry status + GUI credential sources.
+
+		The single merge used by both the /connectors page and the
+		per-connector config API, so what the page shows is what the
+		form edits.
+		"""
 		import json as _json
 		from pathlib import Path as _P
 
@@ -3945,8 +3950,6 @@ def create_app() -> Flask:
 			connectors = _json.loads(catalog_path.read_text(encoding='utf-8'))
 		except Exception:
 			connectors = []
-		# Capabilities are the executable truth: merge live configured-status
-		# onto catalog entries (single source of truth = the registry).
 		try:
 			from core.connectors import GoogleWorkspace, MicrosoftGraph, SlackApi, ZoomClient, build_connector_catalog
 
@@ -3963,6 +3966,11 @@ def create_app() -> Flask:
 				 if cap in CAPABILITY_REGISTRY})
 		except Exception:
 			pass
+		return connectors if isinstance(connectors, list) else []
+
+	@app.route('/connectors')
+	def connectors_page():
+		connectors = _merged_connectors()
 		from core.connectors import google_client_configured, google_refresh_token
 		from core.connectors import microsoft_client_configured, microsoft_refresh_token
 
@@ -4063,6 +4071,70 @@ def create_app() -> Flask:
 		except Exception:
 			pass
 		return jsonify({'disconnected': True})
+
+	def _connector_config_entry(connector_id: str):
+		for entry in _merged_connectors():
+			if entry.get('id') == connector_id:
+				return entry
+		return None
+
+	@app.route('/api/connectors/<connector_id>/config', methods=['GET'])
+	def connector_config_get(connector_id: str):
+		# Reports field SOURCES only ('env' | 'stored' | '') — secret
+		# values are never sent back to the browser.
+		entry = _connector_config_entry(connector_id)
+		if entry is None:
+			return jsonify({'error': f'unknown connector {connector_id!r}'}), 404
+		return jsonify({
+			'status': 'success', 'id': connector_id, 'name': entry.get('name', ''),
+			'capability': entry.get('capability', ''),
+			'configured': bool(entry.get('configured')),
+			'fields': entry.get('config_fields') or [],
+		})
+
+	@app.route('/api/connectors/<connector_id>/config', methods=['POST'])
+	def connector_config_post(connector_id: str):
+		from core.connectors import set_stored_credentials
+
+		entry = _connector_config_entry(connector_id)
+		if entry is None:
+			return jsonify({'error': f'unknown connector {connector_id!r}'}), 404
+		body = request.get_json(silent=True) or {}
+		values = body.get('values') if isinstance(body, dict) else None
+		if not isinstance(values, dict):
+			return jsonify({'error': 'expected JSON body {"values": {NAME: value}}'}), 400
+		allowed = {f['name'] for f in (entry.get('config_fields') or [])}
+		unknown = sorted(str(k) for k in values if str(k) not in allowed)
+		if unknown:
+			return jsonify({'error': f'unknown field(s) for {connector_id}: {", ".join(unknown)}'}), 400
+		if any(not isinstance(v, str) for v in values.values()):
+			return jsonify({'error': 'credential values must be strings'}), 400
+		try:
+			saved = set_stored_credentials({str(k): v for k, v in values.items()})
+		except ValueError as exc:
+			return jsonify({'error': str(exc)}), 400
+		fresh = _connector_config_entry(connector_id) or entry
+		return jsonify({
+			'status': 'success', 'id': connector_id, 'saved': saved,
+			'configured': bool(fresh.get('configured')),
+			'fields': fresh.get('config_fields') or [],
+		})
+
+	@app.route('/api/connectors/<connector_id>/config', methods=['DELETE'])
+	def connector_config_delete(connector_id: str):
+		from core.connectors import clear_stored_credentials
+
+		entry = _connector_config_entry(connector_id)
+		if entry is None:
+			return jsonify({'error': f'unknown connector {connector_id!r}'}), 404
+		names = [f['name'] for f in (entry.get('config_fields') or [])]
+		clear_stored_credentials(names)
+		fresh = _connector_config_entry(connector_id) or entry
+		return jsonify({
+			'status': 'success', 'id': connector_id, 'cleared': names,
+			'configured': bool(fresh.get('configured')),
+			'fields': fresh.get('config_fields') or [],
+		})
 
 	@app.route('/capabilities')
 	def capabilities_page():

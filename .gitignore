@@ -74,3 +74,5 @@ thuon_platform/data/google_refresh_token*
 
 # Microsoft OAuth refresh token (Connect Microsoft flow)
 thuon_platform/data/microsoft_refresh_token*
+
+thuon_platform/data/connector_credentials*

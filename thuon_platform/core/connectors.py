@@ -1,7 +1,9 @@
 """Two-way connectors: Google Workspace + Microsoft Graph + Slack.
 
 Thin, honest vendor-API clients (requests under the hood, injectable
-session for tests). Credentials come ONLY from the environment:
+session for tests). Credentials come from the environment first, or
+from the 0600 GUI-entered store under writable_data_dir() (see
+set_stored_credentials; environment always wins):
   Google:  THUON_GOOGLE_CLIENT_ID/SECRET/REFRESH_TOKEN
   Microsoft: THUON_MS_CLIENT_ID/SECRET/TENANT_ID (+ optional refresh/access token flow via client credentials for app-only reads)
   Slack:   THUON_SLACK_BOT_TOKEN
@@ -19,15 +21,109 @@ from typing import Any
 from urllib.parse import quote
 
 import requests
+from pathlib import Path
 
 
 class ConnectorError(RuntimeError):
 	pass
 
 
+# ── Graphical configuration store ────────────────────────────────
+# Credentials entered via the /connectors Configure dialog live in a
+# 0600 JSON file under writable_data_dir() (gitignored), same posture
+# as the OAuth refresh-token files. Environment variables ALWAYS win:
+# a value set in the server environment shadows the stored one, so the
+# UI can never silently override deployment configuration.
+_CRED_NAME_RE = __import__('re').compile(r'^THUON_[A-Z0-9_]+$')
+_stored_cache: dict = {}
+
+
+def credentials_path():
+	import os as _os
+
+	from core.bundle import writable_data_dir
+
+	override = _os.environ.get('THUON_CONNECTOR_CREDENTIALS_FILE', '')
+	return Path(override) if override else writable_data_dir() / 'connector_credentials.json'
+
+
+def _stored_credentials() -> dict[str, str]:
+	path = credentials_path()
+	try:
+		st = path.stat()
+		key = (str(path), st.st_mtime_ns, st.st_size)
+	except Exception:
+		return {}
+	if _stored_cache.get('key') == key:
+		return dict(_stored_cache.get('values') or {})
+	try:
+		import json as _json
+
+		data = _json.loads(path.read_text(encoding='utf-8'))
+		values = {str(k): str(v) for k, v in data.items() if isinstance(v, str) and v} if isinstance(data, dict) else {}
+	except Exception:
+		values = {}
+	_stored_cache['key'] = key
+	_stored_cache['values'] = values
+	return dict(values)
+
+
+def credential_source(name: str) -> str:
+	"""'env' | 'stored' | '' — where an effective credential value comes from."""
+	if os.environ.get(name):
+		return 'env'
+	if _stored_credentials().get(name):
+		return 'stored'
+	return ''
+
+
+def set_stored_credentials(values: dict) -> list[str]:
+	"""Persist GUI-entered credentials (0600). Empty values remove the key."""
+	import json as _json
+
+	path = credentials_path()
+	current = _stored_credentials()
+	saved: list[str] = []
+	for name, value in (values or {}).items():
+		if not _CRED_NAME_RE.match(str(name)):
+			raise ValueError(f'invalid credential name {name!r}')
+		value = str(value or '').strip()
+		if len(value) > 8192:
+			raise ValueError(f'credential {name} is implausibly long')
+		if value:
+			current[str(name)] = value
+			saved.append(str(name))
+		else:
+			current.pop(str(name), None)
+	path.parent.mkdir(parents=True, exist_ok=True)
+	tmp = path.with_suffix('.json.tmp')
+	tmp.write_text(_json.dumps(current, indent=2), encoding='utf-8')
+	try:
+		tmp.chmod(0o600)
+	except Exception:
+		pass
+	tmp.replace(path)
+	try:
+		path.chmod(0o600)
+	except Exception:
+		pass
+	_stored_cache.clear()
+	return saved
+
+
+def clear_stored_credentials(names) -> None:
+	set_stored_credentials({str(n): '' for n in (names or [])})
+
+
 def _env(*names: str) -> str:
+	stored: dict[str, str] | None = None
 	for name in names:
 		value = os.environ.get(name, '')
+		if value:
+			return value
+		if stored is None:
+			stored = _stored_credentials()
+		value = stored.get(name, '')
 		if value:
 			return value
 	return ''
@@ -724,6 +820,55 @@ CAP_TO_CONNECTOR_IDS = {
 }
 
 
+# Credential fields the /connectors Configure dialog edits per capability.
+# (name, required, hint) — values are never sent back to the browser,
+# only their source ('env' | 'stored' | '').
+CAPABILITY_CONFIG_FIELDS: dict[str, list[tuple[str, bool, str]]] = {
+	'google_workspace': [
+		('THUON_GOOGLE_CLIENT_ID', True, 'OAuth client ID — Google Cloud Console → APIs & Services → Credentials (Web application)'),
+		('THUON_GOOGLE_CLIENT_SECRET', True, 'OAuth client secret from the same console entry'),
+		('THUON_GOOGLE_REFRESH_TOKEN', False, 'Optional preset refresh token — normally minted by the one-click Connect Google'),
+	],
+	'microsoft_graph': [
+		('THUON_MS_CLIENT_ID', True, 'Application (client) ID — Azure portal → App registrations'),
+		('THUON_MS_CLIENT_SECRET', True, 'Client secret value from Certificates & secrets'),
+		('THUON_MS_TENANT_ID', False, 'Directory (tenant) ID, or "common" — defaults to common'),
+		('THUON_MS_REFRESH_TOKEN', False, 'Optional preset refresh token — normally minted by Connect Microsoft'),
+		('THUON_MS_ACCESS_TOKEN', False, 'Optional preset access token (wins over the OAuth flow when set)'),
+	],
+	'slack_api': [
+		('THUON_SLACK_BOT_TOKEN', True, 'Bot user OAuth token (xoxb-…) — Slack app → OAuth & Permissions'),
+	],
+	'zoom_meetings': [
+		('THUON_ZOOM_ACCOUNT_ID', False, 'Zoom Marketplace → server-to-server OAuth app → Account ID (needed with client id/secret)'),
+		('THUON_ZOOM_CLIENT_ID', False, 'Client ID of the same app'),
+		('THUON_ZOOM_CLIENT_SECRET', False, 'Client secret of the same app'),
+		('THUON_ZOOM_ACCESS_TOKEN', False, 'Optional preset access token — alternative to the three app credentials'),
+	],
+	'singer_tap': [],
+}
+
+_ENV_TOKEN_RE = __import__('re').compile(r'THUON_[A-Z0-9_]+')
+
+
+def _parsed_env_tokens(entry: dict) -> list[str]:
+	seen: list[str] = []
+	for raw in entry.get('auth_env') or []:
+		for token in _ENV_TOKEN_RE.findall(str(raw)):
+			if token not in seen:
+				seen.append(token)
+	return seen
+
+
+def _config_fields_for(entry: dict, cap: str | None) -> list[dict]:
+	if cap and cap in CAPABILITY_CONFIG_FIELDS:
+		defs = CAPABILITY_CONFIG_FIELDS[cap]
+	else:
+		defs = [(name, True, '') for name in _parsed_env_tokens(entry)]
+	return [{'name': name, 'required': bool(required), 'hint': hint,
+	         'source': credential_source(name)} for name, required, hint in defs]
+
+
 def build_connector_catalog(json_entries: list[dict], cap_statuses: dict[str, dict]) -> list[dict]:
 	"""Merge catalog metadata with live capability status.
 
@@ -742,10 +887,17 @@ def build_connector_catalog(json_entries: list[dict], cap_statuses: dict[str, di
 			continue
 		merged = dict(entry)
 		cap = by_cap.get(str(entry.get('id') or ''))
+		merged['config_fields'] = _config_fields_for(entry, cap)
 		if cap:
 			merged['capability'] = cap
 			merged['thuon_status'] = 'available'
 			merged['configured'] = bool((cap_statuses.get(cap) or {}).get('configured'))
+		else:
+			# Tap-only/catalog entries: configured means its credential
+			# fields are all present (env or GUI-stored). The tap binary
+			# itself must still be installed to run a sync.
+			names = [f['name'] for f in merged['config_fields']]
+			merged['configured'] = bool(names) and all(credential_source(n) for n in names)
 		out.append(merged)
 	if 'singer_tap' in cap_statuses and not any(e.get('id') == 'singer-taps-runner' for e in out):
 		out.append({
@@ -753,7 +905,7 @@ def build_connector_catalog(json_entries: list[dict], cap_statuses: dict[str, di
 			'category': 'integration', 'substrate': 'singer-tap', 'tap': '(any tap-* executable)',
 			'streams': ['per-tap catalog'], 'auth_env': ['per-tap config (env-assembled)'],
 			'quota': 'Per-tap/vendor limits.', 'maturity': 'substrate', 'thuon_status': 'available',
-			'capability': 'singer_tap', 'configured': True,
+			'capability': 'singer_tap', 'configured': True, 'config_fields': [],
 			'notes': 'Runs any installed Singer tap via the singer_tap capability: discover catalogs, sync records+state to JSONL artifacts.',
 		})
 	return out

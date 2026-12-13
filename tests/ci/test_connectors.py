@@ -420,7 +420,7 @@ class TestCatalogMerge:
         assert by_id['gmail']['configured'] is True
         assert by_id['gmail']['capability'] == 'google_workspace'
         assert by_id['netsuite']['thuon_status'] == 'catalogued'
-        assert 'configured' not in by_id['netsuite']
+        assert by_id['netsuite']['configured'] is False  # tap-only: no credentials present
         assert by_id['singer-taps-runner']['capability'] == 'singer_tap'
 
     def test_unconfigured_capability_still_available_unconfigured(self):
@@ -431,3 +431,127 @@ class TestCatalogMerge:
             {'zoom_meetings': {'configured': False}})
         assert merged[0]['thuon_status'] == 'available'
         assert merged[0]['configured'] is False
+
+
+# ── Graphical configuration: GUI-entered credentials (0600 store) ──
+# Every test in this file is isolated from any real saved credentials on
+# the developer machine: the store path is redirected to a per-test tmp
+# file that starts absent.
+import pytest as _pytest
+
+
+@_pytest.fixture(autouse=True)
+def _isolated_credentials_file(tmp_path, monkeypatch):
+    monkeypatch.setenv('THUON_CONNECTOR_CREDENTIALS_FILE', str(tmp_path / 'creds.json'))
+    return tmp_path / 'creds.json'
+
+
+class TestStoredCredentials:
+    def test_roundtrip_and_env_wins(self, monkeypatch):
+        monkeypatch.delenv('THUON_SLACK_BOT_TOKEN', raising=False)
+        from core import connectors as conn
+
+        assert conn.credential_source('THUON_SLACK_BOT_TOKEN') == ''
+        assert conn.set_stored_credentials({'THUON_SLACK_BOT_TOKEN': 'xoxb-gui'}) == ['THUON_SLACK_BOT_TOKEN']
+        assert conn.credential_source('THUON_SLACK_BOT_TOKEN') == 'stored'
+        assert conn._env('THUON_SLACK_BOT_TOKEN') == 'xoxb-gui'
+        assert conn.SlackApi().status()['configured'] is True
+        # Environment always wins over the stored value.
+        monkeypatch.setenv('THUON_SLACK_BOT_TOKEN', 'xoxb-env')
+        assert conn._env('THUON_SLACK_BOT_TOKEN') == 'xoxb-env'
+        assert conn.credential_source('THUON_SLACK_BOT_TOKEN') == 'env'
+
+    def test_file_is_0600_and_clear_removes(self, _isolated_credentials_file, monkeypatch):
+        monkeypatch.delenv('THUON_ZOOM_CLIENT_ID', raising=False)
+        from core import connectors as conn
+
+        conn.set_stored_credentials({'THUON_ZOOM_CLIENT_ID': 'gui-cid'})
+        mode = _isolated_credentials_file.stat().st_mode & 0o777
+        assert mode == 0o600
+        conn.clear_stored_credentials(['THUON_ZOOM_CLIENT_ID'])
+        assert conn.credential_source('THUON_ZOOM_CLIENT_ID') == ''
+
+    def test_invalid_names_rejected(self):
+        from core import connectors as conn
+
+        with _pytest.raises(ValueError):
+            conn.set_stored_credentials({'DROP TABLE': 'x'})
+
+
+class TestConnectorConfigApi:
+    def _client(self, monkeypatch, tmp_path):
+        for var in ('THUON_ZOOM_ACCOUNT_ID', 'THUON_ZOOM_CLIENT_ID', 'THUON_ZOOM_CLIENT_SECRET', 'THUON_ZOOM_ACCESS_TOKEN'):
+            monkeypatch.delenv(var, raising=False)
+        from unittest.mock import MagicMock, patch
+
+        with patch('interfaces.web_app.OllamaModel', return_value=MagicMock(generate_text=lambda *a, **k: '{}')), \
+             patch('interfaces.web_app.DuckDuckGoSearch', return_value=MagicMock(search=lambda *a, **k: [])), \
+             patch('interfaces.web_app.DatabaseHandler'), \
+             patch('interfaces.web_app.KnowledgeGraphManager'), \
+             patch('interfaces.web_app.RAGEngine'), \
+             patch('interfaces.web_app.TemplateManager'):
+            from interfaces.web_app import create_app
+
+            app = create_app()
+            app.config['TESTING'] = True
+            return app.test_client()
+
+    def test_configure_zoom_graphically(self, monkeypatch, tmp_path):
+        client = self._client(monkeypatch, tmp_path)
+        from core.connectors import ZoomClient
+
+        assert ZoomClient().configured() is False
+        r = client.get('/api/connectors/zoom-meetings/config')
+        assert r.status_code == 200
+        body = r.get_json()
+        assert body['configured'] is False
+        assert [f['name'] for f in body['fields']] == [
+            'THUON_ZOOM_ACCOUNT_ID', 'THUON_ZOOM_CLIENT_ID', 'THUON_ZOOM_CLIENT_SECRET', 'THUON_ZOOM_ACCESS_TOKEN']
+        assert all(f['source'] == '' for f in body['fields'])
+
+        r = client.post('/api/connectors/zoom-meetings/config', json={'values': {
+            'THUON_ZOOM_ACCOUNT_ID': 'acc-9', 'THUON_ZOOM_CLIENT_ID': 'cid-9', 'THUON_ZOOM_CLIENT_SECRET': 'shh-secret'}})
+        assert r.status_code == 200, r.get_json()
+        body = r.get_json()
+        assert body['configured'] is True
+        assert 'shh-secret' not in r.get_data(as_text=True)  # values never echoed back
+        assert ZoomClient().configured() is True
+
+        r = client.get('/api/connectors/zoom-meetings/config')
+        fields = {f['name']: f['source'] for f in r.get_json()['fields']}
+        assert fields['THUON_ZOOM_CLIENT_SECRET'] == 'stored'
+        assert fields['THUON_ZOOM_ACCESS_TOKEN'] == ''
+
+        r = client.delete('/api/connectors/zoom-meetings/config')
+        assert r.status_code == 200
+        assert ZoomClient().configured() is False
+
+    def test_unknown_connector_and_field_400(self, monkeypatch, tmp_path):
+        client = self._client(monkeypatch, tmp_path)
+        assert client.get('/api/connectors/nope/config').status_code == 404
+        r = client.post('/api/connectors/zoom-meetings/config', json={'values': {'THUON_SLACK_BOT_TOKEN': 'x'}})
+        assert r.status_code == 400
+
+    def test_google_fields_are_the_oauth_client_fields(self, monkeypatch, tmp_path):
+        client = self._client(monkeypatch, tmp_path)
+        body = client.get('/api/connectors/gmail/config').get_json()
+        assert [f['name'] for f in body['fields']] == [
+            'THUON_GOOGLE_CLIENT_ID', 'THUON_GOOGLE_CLIENT_SECRET', 'THUON_GOOGLE_REFRESH_TOKEN']
+        assert body['capability'] == 'google_workspace'
+
+
+class TestCatalogConfigFields:
+    def test_capability_entries_carry_fields_tap_only_parsed(self):
+        from core.connectors import build_connector_catalog
+
+        merged = build_connector_catalog(
+            [{'id': 'gmail', 'name': 'Gmail', 'thuon_status': 'catalogued', 'auth_env': []},
+             {'id': 'netsuite', 'name': 'NetSuite', 'thuon_status': 'catalogued',
+              'auth_env': ['THUON_NS_ACCOUNT_ID']},
+             {'id': 'singer-taps-runner', 'name': 'x', 'thuon_status': 'catalogued'}],
+            {'google_workspace': {'configured': False}, 'singer_tap': {'configured': True}})
+        by_id = {e['id']: e for e in merged}
+        assert any(f['name'] == 'THUON_GOOGLE_CLIENT_ID' for f in by_id['gmail']['config_fields'])
+        assert by_id['netsuite']['config_fields'][0]['name'] == 'THUON_NS_ACCOUNT_ID'
+        assert by_id['netsuite']['configured'] is False  # credential not present yet
+        assert by_id['singer-taps-runner']['config_fields'] == []

@@ -18,12 +18,30 @@
 .conn-card p { font-size: 12px; color: var(--text-secondary); line-height: 1.55; margin: 6px 0 0; }
 .conn-env { font-family: 'JetBrains Mono', monospace; font-size: 10.5px; color: var(--text-muted); margin-top: 8px; word-break: break-all; }
 .conn-count { font-size: 12px; color: var(--text-muted); margin-bottom: 10px; }
+.conn-foot { margin-top: 10px; display: flex; gap: 8px; }
+.conn-configure { font-size: 12px; font-weight: 600; padding: 6px 14px; border-radius: 10px; border: 1px solid var(--accent); background: transparent; color: var(--accent); cursor: pointer; font-family: inherit; }
+.conn-configure:hover, .conn-configure:focus-visible { background: var(--accent); color: #fff; }
+dialog.conn-dialog { border: 1px solid var(--border-bright); border-radius: var(--r-lg); background: var(--bg-surface); color: var(--text-primary); padding: 0; width: min(520px, calc(100vw - 32px)); }
+dialog.conn-dialog::backdrop { background: rgba(0,0,0,.55); }
+.conn-dlg-body { padding: 22px 24px; }
+.conn-dlg-body h2 { font-family: var(--heading-font); font-size: 17px; margin: 0 0 4px; }
+.conn-dlg-note { font-size: 12px; color: var(--text-secondary); margin: 0 0 14px; line-height: 1.5; }
+.conn-field { margin-bottom: 12px; }
+.conn-field label { display: block; font-size: 12px; font-weight: 650; margin-bottom: 4px; }
+.conn-field .conn-hint { display: block; font-size: 11px; color: var(--text-muted); margin-top: 3px; line-height: 1.45; }
+.conn-field input { width: 100%; box-sizing: border-box; }
+.conn-field input:disabled { opacity: .55; }
+.conn-src { font-size: 10.5px; font-weight: 650; border-radius: 8px; padding: 1px 7px; border: 1px solid var(--border-mid); color: var(--text-muted); margin-left: 6px; }
+.conn-src.on { color: var(--green); border-color: var(--green); }
+.conn-dlg-actions { display: flex; gap: 8px; align-items: center; margin-top: 18px; flex-wrap: wrap; }
+.conn-dlg-actions .spacer { flex: 1; }
+
 {% endblock %}
 
 {% block content %}
 <div class="conn-wrap">
   <h1>Connectors</h1>
-  <p class="conn-sub">Every external application Thuon can connect to — built-in (works now), Singer/Meltano taps (adopted substrate), or vendor APIs (thin hand-rolled clients where no tap qualifies). Connectors are capabilities: this page is a live view over the registry (configured state is checked at request time) plus tap-only catalog entries. Research: <a class="inter-link" style="color:var(--accent);font-weight:600" href="/settings/company">see the connector research synthesis</a> in <code>docs/research/connectors-and-codex-capture/</code>.</p>
+  <p class="conn-sub">Every external application Thuon can connect to — built-in (works now), Singer/Meltano taps (adopted substrate), or vendor APIs (thin hand-rolled clients where no tap qualifies). Connectors are capabilities: this page is a live view over the registry (configured state is checked at request time) plus tap-only catalog entries. Click <strong>Configure</strong> on any card to enter its credentials graphically — they're stored server-side in a private 0600 file, and environment variables always win when set. Research: <a class="inter-link" style="color:var(--accent);font-weight:600" href="/settings/company">see the connector research synthesis</a> in <code>docs/research/connectors-and-codex-capture/</code>.</p>
   <div class="conn-tools">
     {% if google_connected %}
     <span class="conn-pill ok" style="font-size:12px;padding:4px 12px">✓ Google connected</span>
@@ -47,6 +65,21 @@
   </div>
   <div class="conn-grid" id="connGrid"></div>
   <div id="connEmpty" style="display:none;padding:28px;text-align:center;color:var(--text-muted);border:1px dashed var(--border-bright);border-radius:var(--r-lg)">No connectors match — <button type="button" id="connClear" style="background:none;border:none;cursor:pointer;font:inherit;color:var(--accent);font-weight:600">clear filters</button></div>
+
+  <dialog class="conn-dialog" id="connDialog" aria-labelledby="connDialogTitle">
+    <form method="dialog" class="conn-dlg-body" id="connConfigForm">
+      <h2 id="connDialogTitle">Configure connector</h2>
+      <p class="conn-dlg-note">Values are saved on this server only (private 0600 file, never committed). A value already set in the server environment always wins and cannot be edited here. Leave a field blank to keep its saved value.</p>
+      <div id="connFields"></div>
+      <p class="conn-dlg-note" id="connDialogErr" role="alert" style="color:var(--red,#e5484d);display:none"></p>
+      <div class="conn-dlg-actions">
+        <button type="button" class="t-btn t-btn-secondary" id="connClearStored">Clear saved</button>
+        <span class="spacer"></span>
+        <button type="button" class="t-btn t-btn-secondary" id="connDialogCancel">Cancel</button>
+        <button type="submit" class="t-btn t-btn-primary" id="connDialogSave">Save credentials</button>
+      </div>
+    </form>
+  </dialog>
 </div>
 {% endblock %}
 
@@ -93,6 +126,18 @@ function _renderConn() {
       ((c.streams && c.streams.length) ? '<p style="margin-top:4px"><strong>Streams:</strong> ' + _esc(c.streams.join(', ')) + '</p>' : '') +
       ((c.auth_env && c.auth_env.length) ? '<div class="conn-env">' + _esc(c.auth_env.join(' · ')) + '</div>' : '') +
       ((c.quota) ? '<p style="margin-top:4px"><strong>Quota:</strong> ' + _esc(c.quota) + '</p>' : '');
+    if (c.config_fields && c.config_fields.length) {
+      const foot = document.createElement('div');
+      foot.className = 'conn-foot';
+      const cfgBtn = document.createElement('button');
+      cfgBtn.type = 'button';
+      cfgBtn.className = 'conn-configure';
+      cfgBtn.textContent = c.configured ? 'Reconfigure' : 'Configure';
+      cfgBtn.setAttribute('aria-haspopup', 'dialog');
+      cfgBtn.addEventListener('click', () => _openConfig(c));
+      foot.appendChild(cfgBtn);
+      card.appendChild(foot);
+    }
     card.querySelector('h3').textContent = c.name;
     const notesP = card.querySelector('p');
     if (notesP) notesP.textContent = c.notes || '';
@@ -117,6 +162,79 @@ document.getElementById('googleDisconnectBtn')?.addEventListener('click', async 
   if (!confirm('Disconnect Google? The stored refresh token on this server will be deleted.')) return;
   await fetch('/api/connectors/google/disconnect', { method: 'POST' });
   showToast('Google disconnected', '✓');
+  location.reload();
+});
+let _cfgConnector = null;
+function _openConfig(c) {
+  _cfgConnector = c;
+  document.getElementById('connDialogTitle').textContent = 'Configure — ' + c.name;
+  const err = document.getElementById('connDialogErr');
+  err.style.display = 'none'; err.textContent = '';
+  const wrap = document.getElementById('connFields');
+  wrap.textContent = '';
+  (c.config_fields || []).forEach(f => {
+    const div = document.createElement('div');
+    div.className = 'conn-field';
+    const lab = document.createElement('label');
+    lab.htmlFor = 'cfg_' + f.name;
+    lab.textContent = f.name + (f.required ? ' *' : '');
+    const src = document.createElement('span');
+    src.className = 'conn-src' + (f.source ? ' on' : '');
+    src.textContent = f.source === 'env' ? 'set in server environment' : f.source === 'stored' ? 'saved ✓' : 'not set';
+    lab.appendChild(src);
+    const input = document.createElement('input');
+    input.id = 'cfg_' + f.name;
+    input.name = f.name;
+    input.className = 't-input';
+    input.autocomplete = 'off';
+    input.spellcheck = false;
+    input.type = /SECRET|TOKEN|PASSWORD|_KEY/.test(f.name) ? 'password' : 'text';
+    if (f.source === 'env') { input.disabled = true; }
+    else if (f.source === 'stored') { input.placeholder = 'Saved — type to replace, blank keeps it'; }
+    div.appendChild(lab);
+    div.appendChild(input);
+    if (f.hint) {
+      const hint = document.createElement('span');
+      hint.className = 'conn-hint';
+      hint.textContent = f.hint;
+      div.appendChild(hint);
+    }
+    wrap.appendChild(div);
+  });
+  const clearBtn = document.getElementById('connClearStored');
+  clearBtn.style.display = (c.config_fields || []).some(f => f.source === 'stored') ? '' : 'none';
+  const dlg = document.getElementById('connDialog');
+  if (typeof dlg.showModal === 'function') { dlg.showModal(); }
+  const first = wrap.querySelector('input:not([disabled])');
+  if (first) first.focus();
+}
+document.getElementById('connDialogCancel').addEventListener('click', () => document.getElementById('connDialog').close());
+document.getElementById('connDialog').addEventListener('click', e => {
+  const r = e.currentTarget.getBoundingClientRect();
+  if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) e.currentTarget.close();
+});
+document.getElementById('connClearStored').addEventListener('click', async () => {
+  if (!_cfgConnector || !confirm('Remove the saved credentials for ' + _cfgConnector.name + '? Environment values (if any) are unaffected.')) return;
+  const r = await fetch('/api/connectors/' + encodeURIComponent(_cfgConnector.id) + '/config', { method: 'DELETE' });
+  if (!r.ok) { showToast('Could not clear credentials', '⚠'); return; }
+  showToast('Saved credentials cleared', '✓');
+  location.reload();
+});
+document.getElementById('connConfigForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  if (!_cfgConnector) return;
+  const values = {};
+  document.querySelectorAll('#connFields input:not([disabled])').forEach(inp => {
+    const v = inp.value.trim();
+    if (v) values[inp.name] = v;
+  });
+  const err = document.getElementById('connDialogErr');
+  if (!Object.keys(values).length) { err.textContent = 'Type at least one value, or close — blank fields keep their saved value.'; err.style.display = ''; return; }
+  const r = await fetch('/api/connectors/' + encodeURIComponent(_cfgConnector.id) + '/config', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ values }) });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) { err.textContent = data.error || ('Save failed (' + r.status + ')'); err.style.display = ''; return; }
+  showToast(_cfgConnector.name + ' credentials saved', '✓');
   location.reload();
 });
 _renderCats();
