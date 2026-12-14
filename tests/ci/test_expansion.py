@@ -763,6 +763,86 @@ class TestImageIndex:
 		reset_company_profile()
 
 
+class TestNarrationEdit:
+	def test_alignment_last_take_wins(self):
+		from core.narration_edit import align_words, last_take_info
+
+		script = ['the', 'cat', 'sat', 'on', 'the', 'mat']
+		hyp = ['the', 'cat', 'sat', 'the', 'cat', 'sat', 'on', 'the', 'mat']
+		sent_of = [0, 0, 0, 0, 0, 0]
+		events, _cost = align_words(hyp, script)
+		info = last_take_info(events, hyp, sent_of)
+		kept = [i for i, d in enumerate(info) if d.get('kept')]
+		assert kept == [3, 4, 5, 6, 7, 8], kept
+
+	def test_adlib_between_kept_words_survives(self):
+		from core.narration_edit import align_words, last_take_info
+
+		script = ['the', 'cat', 'sat']
+		hyp = ['the', 'really', 'cat', 'sat']
+		events, _cost = align_words(hyp, script)
+		info = last_take_info(events, hyp, [0, 0, 0])
+		assert info[1]['kept'] is True  # single ad-lib runs on from the line
+
+	def test_build_edit_and_master(self, tmp_path):
+		import numpy as np
+
+		from core.narration_edit import build_edit, master_audio, parse_script
+
+		sr = 16000
+		rng = np.random.default_rng(1)
+		x = (rng.standard_normal(sr * 6) * 0.002).astype(np.float32)  # room tone bed
+		words = []
+		t = 0.5
+		for text in ('hello', 'world', 'this', 'is', 'wrong', 'hello', 'world', 'again'):
+			seg = (np.sin(2 * np.pi * 220 * np.arange(int(0.25 * sr)) / sr) * 0.2).astype(np.float32)
+			x[int(t * sr):int(t * sr) + len(seg)] = seg
+			words.append({'text': text, 'start': t, 'end': t + 0.25})
+			t += 0.55
+		script = parse_script('Hello world.\n\nThis is wrong again.')
+		# atlas: script line1 tokens hello world; line2 this is wrong again — read had a restart on line 1 only
+		res = build_edit(x, sr, words, script)
+		out = res['audio']
+		# head (1.5s) + tail (3s) tone legitimately lengthens a 6s clip
+		assert 0 < len(out) < len(x) + 5 * sr
+		assert res['summary']['lines_found'] == 2
+		mastered, metrics = master_audio(out.copy(), sr, log=lambda _m: None)
+		assert metrics['rms_ok'] and metrics['peak_ok']
+
+	def test_cap_clean_end_to_end_fake_asr(self, tmp_path, monkeypatch):
+		from pathlib import Path
+
+		import numpy as np
+		import soundfile as sf
+
+		monkeypatch.setenv('THUON_DATA_DIR', str(tmp_path))
+		sr = 16000
+		rng = np.random.default_rng(2)
+		x = (rng.standard_normal(sr * 6) * 0.002).astype(np.float32)
+		words = []
+		t = 0.5
+		for text in ('hello', 'world', 'hello', 'brave', 'world'):
+			seg = (np.sin(2 * np.pi * 200 * np.arange(int(0.25 * sr)) / sr) * 0.2).astype(np.float32)
+			x[int(t * sr):int(t * sr) + len(seg)] = seg
+			words.append({'text': text, 'start': round(t, 3), 'end': round(t + 0.25, 3)})
+			t += 0.55
+		wav = tmp_path / 'take.wav'
+		sf.write(str(wav), x, sr)
+
+		def fake_transcribe(path, recognizer=None, log=print):
+			return {'file': str(path), 'duration': 6.0, 'words': words}
+
+		monkeypatch.setattr('core.narration_edit.transcribe_file', fake_transcribe)
+		from capabilities.narration_edit import NarrationEditCap
+
+		out = NarrationEditCap().clean(recording_path=str(wav),
+								   script_text='Hello brave world.', name='demo', output='both')
+		assert out['status'] == 'success'
+		assert out['summary']['lines_found'] == 1
+		for key in ('wav', 'mp3', 'report_md'):
+			assert Path(out['files'][key]).is_file(), key
+
+
 class TestTrayCompanion:
 	def _load(self, name, path):
 		spec = importlib.util.spec_from_file_location(name, path)

@@ -1600,6 +1600,22 @@ CAPABILITY_REGISTRY: dict[str, dict[str, Any]] = {
 		'module': 'capabilities.image_index',
 		'class': 'ImageIndexCap',
 	},
+
+	'narration_edit': {
+		'description': 'Automatic punch-and-roll narration editing (offline Parakeet ASR): align the read to your script, keep the last good take of every line, rebuild pauses from room tone, master to ACX (WAV+MP3+reports). Also verify finished audio against script + ACX specs.',
+		'method': 'clean',
+		'params': [
+			{'name': 'recording_path', 'type': 'str', 'required': True, 'default': '', 'description': 'Narration recording (wav/mp3/flac/aiff; retries read straight through)'},
+			{'name': 'script_path', 'type': 'str', 'required': False, 'default': '', 'description': 'Script file (.md/.txt); or pass script_text instead'},
+			{'name': 'script_text', 'type': 'str', 'required': False, 'default': '', 'description': 'Script text inline (alternative to script_path)'},
+			{'name': 'name', 'type': 'str', 'required': False, 'default': '', 'description': 'Output basename (defaults to recording stem)'},
+			{'name': 'pickups_path', 'type': 'str', 'required': False, 'default': '', 'description': 'Optional pickups recording appended after the main take'},
+			{'name': 'output', 'type': 'str', 'required': False, 'default': 'both', 'description': 'wav | both (wav+mp3)'},
+		],
+		'deps': [],
+		'module': 'capabilities.narration_edit',
+		'class': 'NarrationEditCap',
+	},
 	'google_workspace': {
 		'description': 'Two-way Google Workspace connector: Gmail list/get/send/modify/trash and Google Calendar list/create/update/delete via env OAuth (THUON_GOOGLE_CLIENT_ID/SECRET/REFRESH_TOKEN). Quota-aware (429 + Retry-After surfaced).',
 		'method': 'gmail_list',
@@ -2232,6 +2248,7 @@ _CATEGORY_MAP = {
 	'voice':               'data',
 	'system_optimize':     'data',
 	'wearable_events':     'data',
+	'narration_edit':     'content',
 	'image_index':        'data',
 	'directory_import':   'research',
 	'bookmark_import':    'research',
@@ -4799,7 +4816,7 @@ def create_app() -> Flask:
 	# as selectable node operations (connectors act through methods:
 	# reads feed steps, writes consume them). Params are derived from the
 	# live signatures so the builder form can never drift from the code.
-	_BUILDER_METHOD_CAPS = {'google_workspace', 'microsoft_graph', 'slack_api', 'zoom_meetings', 'singer_tap', 'webhook_trigger', 'http_request', 'code_node', 'loop_items', 'merge_items', 'wait_node', 'human_approval', 'sub_workflow', 'poll_source', 'transform', 'data_table', 'ai_agent', 'browser_automation', 'chat_trigger', 'form_trigger', 'desktop_automation', 'situation_picture', 'action_extract', 'decision_log', 'news_radar', 'subscription_radar', 'vault_export', 'usage_stats', 'hybrid_search', 'agent_terminal', 'telegram_notify', 'travel_brief', 'whatsapp', 'google_chat', 'imessage', 'discord_bot', 'voice', 'system_optimize', 'wearable_events', 'finance_intelligence', 'extract_to_table', 'vector_search', 'bookmark_import', 'directory_import', 'image_index'}
+	_BUILDER_METHOD_CAPS = {'google_workspace', 'microsoft_graph', 'slack_api', 'zoom_meetings', 'singer_tap', 'webhook_trigger', 'http_request', 'code_node', 'loop_items', 'merge_items', 'wait_node', 'human_approval', 'sub_workflow', 'poll_source', 'transform', 'data_table', 'ai_agent', 'browser_automation', 'chat_trigger', 'form_trigger', 'desktop_automation', 'situation_picture', 'action_extract', 'decision_log', 'news_radar', 'subscription_radar', 'vault_export', 'usage_stats', 'hybrid_search', 'agent_terminal', 'telegram_notify', 'travel_brief', 'whatsapp', 'google_chat', 'imessage', 'discord_bot', 'voice', 'system_optimize', 'wearable_events', 'finance_intelligence', 'extract_to_table', 'vector_search', 'bookmark_import', 'directory_import', 'image_index', 'narration_edit'}
 
 	def _capability_methods(cap: str) -> dict:
 		import importlib as _il

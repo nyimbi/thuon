@@ -1,8 +1,8 @@
 # Thuon Platform — Capability Catalog
 
-156 capabilities across 9 business categories (plus the skills meta-tools). This
+157 capabilities across 9 business categories (plus the skills meta-tools). This
 catalog gives every capability a full entry: the 36 core business capabilities
-are documented inline by category, and the remaining 120 appear under
+are documented inline by category, and the remaining 121 appear under
 [Additional capabilities](#additional-capabilities) at the end.
 `CAPABILITY_REGISTRY` in `thuon_platform/interfaces/web_app.py` is the source of
 truth for both the web UI and the pipeline runner.
@@ -3370,6 +3370,25 @@ curl -X POST http://localhost:5000/api/proposal_win_probability \
 
 
 ---
+
+### `narration_edit`
+
+Automatic punch-and-roll narration editing (offline Parakeet ASR): align the read to your script, keep the last good take of every line, rebuild pauses from room tone, master to ACX (WAV+MP3+reports). Also verify finished audio against script + ACX specs.
+
+**Dependencies:** none
+
+**Parameters (clean):**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `recording_path` | str | yes | `` | Narration recording (wav/mp3/flac/aiff; retries read straight through) |
+| `script_path` | str | no | `` | Script file (.md/.txt); or pass script_text instead |
+| `script_text` | str | no | `` | Script text inline (alternative to script_path) |
+| `name` | str | no | `` | Output basename (defaults to recording stem) |
+| `pickups_path` | str | no | `` | Optional pickups recording appended after the main take |
+| `output` | str | no | `both` | wav / both (wav+mp3) |
+
+**Output schema:** structured dict result (see capability method); connector caps expose further methods in the Workflow Builder method picker.
 
 ### `python_executor`
 
