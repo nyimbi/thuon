@@ -531,9 +531,7 @@ def last_take_info(events, hyp: list[str], sent_of: list[int]) -> list[dict]:
 			info[e[1]] = {'kind': e[0], 'pos': e[2]}
 		elif e[0] == 'ins':
 			info[e[1]] = {'kind': 'ins', 'pos': e[2]}
-	for idx0, d in enumerate(info):
-		if d is None:
-			info[idx0] = {'kind': 'ins', 'pos': 0}
+	info = [d if d is not None else {'kind': 'ins', 'pos': 0} for d in info]
 	winner: dict[int, int] = {}
 	for idx, d in enumerate(info):
 		if d['kind'] != 'ins':
