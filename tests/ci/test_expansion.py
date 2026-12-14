@@ -949,6 +949,103 @@ class TestKbQuery:
 		reset_company_profile()
 
 
+class TestNotebook:
+	def _cap(self, tmp_path, monkeypatch, llm=None):
+		TestKbQuery()._profile(tmp_path, monkeypatch)
+
+		class _FakeLLM:
+			def generate_text(self, prompt, generation_parameters=None):
+				p = str(prompt)
+				if 'multiple-choice questions' in p:
+					return '[{"question":"What is alpha?","options":["one","two","three","four"],"answer_index":1,"explanation":"Beta."}]'
+				if p.startswith('Build a mind map as ONLY JSON'):
+					return '{"title":"Alpha","children":[{"title":"Handbook","children":[{"title":"Testing"}]}]}'
+				if 'audio overview script' in p:
+					return '[{"speaker":"A","text":"Welcome to the overview."},{"speaker":"B","text":"Alpha is our handbook topic."}]'
+				if 'Summarize this source' in p:
+					return '{"summary":"Testing handbook summary.","key_topics":["testing"],"suggested_questions":["What is alpha?"]}'
+				if 'flashcards' in p[:200].lower():
+					return '[{"front":"What is alpha?","back":"Alpha is the first handbook topic."},{"front":"What is beta?","back":"Beta is the rollout plan."}]'
+				return 'Alpha is covered in the handbook [1].'
+
+		from capabilities.notebook import NotebookCap
+
+		return NotebookCap(ai_engine=llm if llm is not None else _FakeLLM())
+
+	def test_chat_cited_and_save_note(self, tmp_path, monkeypatch):
+		cap = self._cap(tmp_path, monkeypatch)
+		out = cap.chat(question='What is alpha?', save_note='true')
+		assert out['status'] == 'success' and 'handbook' in out['answer']
+		assert out['citations'] and out['saved_note'] is not None
+		from core.company_profile import reset_company_profile
+
+		reset_company_profile()
+
+	def test_flashcards_quiz_mindmap_llm(self, tmp_path, monkeypatch):
+		cap = self._cap(tmp_path, monkeypatch)
+		cards = cap.flashcards(topic='alpha', count=2)
+		assert cards['count'] == 2 and cards['cards'][0]['front'] == 'What is alpha?'
+		quiz = cap.quiz(topic='alpha', count=1)
+		assert quiz['count'] == 1 and quiz['questions'][0]['answer_index'] == 1
+		mm = cap.mindmap(topic='alpha')
+		assert mm['mindmap']['title'] == 'Alpha'
+		guide = cap.source_guide(source='alpha.md')
+		assert guide['summary'] == 'Testing handbook summary.'
+		from core.company_profile import reset_company_profile
+
+		reset_company_profile()
+
+	def test_fallbacks_without_llm(self, tmp_path, monkeypatch):
+		cap = self._cap(tmp_path, monkeypatch, llm=False)
+		cap.ai_engine = None
+		cards = cap.flashcards(topic='alpha', count=3)
+		assert cards['count'] >= 1 and '_____' in cards['cards'][0]['front']
+		mm = cap.mindmap(topic='alpha handbook')
+		assert mm['mindmap']['children']
+		chat = cap.chat(question='alpha beta handbook')
+		assert chat['citations']
+		from core.company_profile import reset_company_profile
+
+		reset_company_profile()
+
+	def test_audio_overview_with_fake_tts(self, tmp_path, monkeypatch):
+		cap = self._cap(tmp_path, monkeypatch)
+
+		def fake_synthesize(text, voice='', rate=0, engine=''):
+			import numpy as _np
+			import soundfile as _sf
+
+			path = str(tmp_path / f'tts-{abs(hash(text)) % 99999}.wav')
+			_sf.write(path, (_np.sin(_np.arange(800) / 10) * 0.1).astype('float32'), 16000)
+			return {'status': 'success', 'path': path, 'engine': 'fake'}
+
+		monkeypatch.setattr('core.tts.synthesize', fake_synthesize)
+		out = cap.audio_overview(topic='alpha handbook', format='deep_dive')
+		assert out['status'] == 'success' and out['lines'] >= 2
+		assert os.path.isfile(out['audio_mp3']) and os.path.isfile(out['audio_wav'])
+		from core.company_profile import reset_company_profile
+
+		reset_company_profile()
+
+	def test_discover_and_import_urls(self, tmp_path, monkeypatch):
+		cap = self._cap(tmp_path, monkeypatch)
+
+		class _FakeSearch:
+			def search(self, query, num_results=5, time_range=None):
+				return [{'title': 'Alpha Docs', 'body': 'alpha handbook online', 'href': 'https://alpha.example/docs'}]
+
+		cap.search_engine = _FakeSearch()
+		found = cap.discover(query='alpha handbook')
+		assert found['count'] == 1 and found['results'][0]['url'].endswith('/docs')
+		monkeypatch.setattr('core.knowledge_ingestion._extract_url',
+							lambda url: 'Imported alpha handbook content with enough words to chunk properly here.')
+		imp = cap.import_urls(urls='https://alpha.example/docs', label='disc-test')
+		assert imp['imported'] == 1 and imp['chunks_added'] >= 1
+		from core.company_profile import reset_company_profile
+
+		reset_company_profile()
+
+
 class TestTrayCompanion:
 	def _load(self, name, path):
 		spec = importlib.util.spec_from_file_location(name, path)

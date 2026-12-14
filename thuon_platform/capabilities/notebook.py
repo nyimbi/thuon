@@ -1,0 +1,459 @@
+# capabilities/notebook.py
+"""NotebookLM-style grounded capabilities over the Thuon KB.
+
+A "notebook" here is a named source collection = a source-path substring
+(imports/<label>/, bookmarks/, icloud-notes, ...). Chat answers are
+grounded in hybrid-retrieved chunks with numbered citations; reports,
+flashcards, quizzes, mind maps and audio overviews are generated from
+the same retrieval and saved back as KB notes (searchable sources).
+LLM generation when an engine is configured, extractive fallbacks
+otherwise. See docs/plans/notebooklm-duplication.md.
+"""
+
+import csv
+import json
+import re
+import time
+from pathlib import Path
+
+import numpy as np
+
+from core.capability_support import clamp, require_text, text_engine
+
+_REPORT_INSTRUCTIONS = {
+	'briefing': 'a briefing document: executive summary, key facts with evidence, open questions',
+	'study_guide': 'a study guide: learning objectives, key concepts explained simply, review questions',
+	'faq': 'a FAQ: likely questions about the material with grounded answers',
+	'timeline': 'a timeline: events and developments in chronological order with dates where given',
+	'toc': 'a table-of-contents style outline: main sections and subsections with one-line descriptions',
+	'custom': 'a structured report following the user instructions',
+}
+_AUDIO_FORMATS = {
+	'deep_dive': 'a lively two-host deep-dive conversation unpacking and connecting the key topics',
+	'brief': 'a concise single-narrator overview of the key takeaways (under two minutes spoken)',
+	'critique': 'a two-host constructive critique: strengths, weaknesses, and evidence for each',
+	'debate': 'a formal back-and-forth debate presenting multiple perspectives fairly',
+}
+_VOICES = {'A': 'en-US-AriaNeural', 'B': 'en-US-GuyNeural'}
+
+
+def _loads_json(text: str):
+	raw = str(text or '').strip()
+	try:
+		return json.loads(raw)
+	except Exception:
+		pass
+	for pattern in (r'\[.*\]', r'\{.*\}'):
+		m = re.search(pattern, raw, re.S)
+		if m:
+			try:
+				return json.loads(m.group(0))
+			except Exception:
+				continue
+	return None
+
+
+class NotebookCap:
+	def __init__(self, ai_engine=None, search_engine=None):
+		self.ai_engine = ai_engine
+		self.search_engine = search_engine
+
+	# -- retrieval helpers -------------------------------------------------
+
+	def _retrieve(self, topic: str, collection: str = '', limit: int = 12) -> list[dict]:
+		from capabilities.kb_query import KbQueryCap
+
+		query = str(topic or '').strip()
+		results: list[dict] = []
+		if query:
+			hits = KbQueryCap().search(query=query, source=str(collection or ''), limit=limit, mode='hybrid')
+			results = hits.get('results') or []
+		if not results:  # fall back to the collection's own chunks (or KB head)
+			from core.company_profile import get_company_profile
+
+			needle = str(collection or '').lower()
+			chunks = get_company_profile()._kb.all_chunks()
+			picked = [c for c in chunks if needle in str(c.get('source') or '').lower()] if needle else chunks
+			results = [{'text': str(c.get('text') or ''), 'source': str(c.get('source') or ''),
+						'score': 0.0, 'sources': ['kb']} for c in picked[:limit]]
+		return results
+
+	def _context(self, results: list[dict], per_chunk: int = 700) -> str:
+		blocks = []
+		for n, r in enumerate(results, 1):
+			blocks.append(f"[{n}] ({r.get('source')})\n{str(r.get('text') or '')[:per_chunk]}")
+		return '\n\n'.join(blocks)
+
+	def _citations(self, results: list[dict]) -> list[dict]:
+		return [{'n': i + 1, 'source': r.get('source'), 'excerpt': str(r.get('text') or '')[:300]}
+				for i, r in enumerate(results)]
+
+	def _llm(self, prompt: str) -> str | None:
+		if self.ai_engine is None:
+			return None
+		try:
+			return str(text_engine(self.ai_engine).generate_text(prompt) or '')
+		except Exception:
+			return None
+
+	def _save_note(self, label: str, title: str, body: str) -> dict:
+		from core.company_profile import get_company_profile
+
+		slug = re.sub(r'[^A-Za-z0-9_-]+', '-', str(title or 'note').lower()).strip('-')[:48] or 'note'
+		rel = f'notes/{time.strftime("%Y%m%d-%H%M%S")}-{slug}.md'
+		return get_company_profile().ingest_document(rel, f'# {title}\n\n{body}\n')
+
+	# -- chat / guides / reports ------------------------------------------
+
+	def chat(self, question: str = '', collection: str = '', style: str = 'default',
+			 save_note: str = 'false') -> dict:
+		require_text(question=question)
+		results = self._retrieve(str(question), str(collection or ''), limit=8)
+		citations = self._citations(results)
+		style_key = str(style or 'default').strip().lower()
+		style_line = ''
+		if style_key == 'learning_guide':
+			style_line = 'Teach step by step like a learning guide: define terms, sequence ideas, end with a check-your-understanding question.'
+		elif style_key not in ('', 'default'):
+			style_line = f'Follow this style: {style}'
+		prompt = (
+			'Answer using ONLY the sources below. Cite supporting claims with bracket numbers like [1]. '
+			'If the sources do not contain the answer, say so plainly.\n'
+			+ (style_line + '\n' if style_line else '')
+			+ f'\nSources:\n{self._context(results)}\n\nQuestion: {question}'
+		)
+		answer = self._llm(prompt)
+		if not answer:
+			excerpts = '\n\n'.join(f"[{i + 1}] {str(r.get('text') or '')[:300]}" for i, r in enumerate(results[:3]))
+			answer = ('No language model is configured, so here are the most relevant source excerpts:\n\n' + excerpts) if excerpts else 'No matching sources were found.'
+		saved = None
+		if str(save_note or 'false').strip().lower() in ('true', '1', 'yes'):
+			body = f'Q: {question}\n\nA: {answer}\n\n## Citations\n' + '\n'.join(
+				f"[{c['n']}] {c['source']}" for c in citations)
+			saved = self._save_note('chat', 'Notebook chat', body)
+		return {'status': 'success', 'answer': answer, 'citations': citations,
+				'sources_used': len(results), 'saved_note': saved}
+
+	def source_guide(self, source: str = '') -> dict:
+		require_text(source=source)
+		from core.company_profile import get_company_profile
+
+		profile = get_company_profile()
+		chunks = [c for c in profile._kb.all_chunks() if str(source) in str(c.get('source') or '')]
+		if not chunks:
+			return {'status': 'error', 'error': f'no KB chunks match source: {source}'}
+		text = '\n\n'.join(str(c.get('text') or '') for c in chunks)[:8000]
+		prompt = ('Summarize this source. Reply ONLY JSON: {"summary":"...","key_topics":["..."],'
+				  '"suggested_questions":["..."]}\n\n' + text)
+		parsed = _loads_json(self._llm(prompt) or '')
+		if isinstance(parsed, dict) and parsed.get('summary'):
+			return {'status': 'success', 'source': str(source), 'chunks': len(chunks),
+					'summary': str(parsed.get('summary'))[:2000],
+					'key_topics': [str(x) for x in (parsed.get('key_topics') or [])][:10],
+					'suggested_questions': [str(x) for x in (parsed.get('suggested_questions') or [])][:5],
+					'grounded': True}
+		words = re.findall(r'[A-Z][a-z]{2,}', text)
+		freq: dict[str, int] = {}
+		for w in words:
+			freq[w] = freq.get(w, 0) + 1
+		topics = [w for w, _ in sorted(freq.items(), key=lambda kv: -kv[1])[:6]]
+		return {'status': 'success', 'source': str(source), 'chunks': len(chunks),
+				'summary': text[:600].replace('\n', ' '), 'key_topics': topics,
+				'suggested_questions': [], 'grounded': False}
+
+	def report(self, kind: str = 'briefing', topic: str = '', collection: str = '',
+			   custom_instructions: str = '') -> dict:
+		kind_key = str(kind or 'briefing').strip().lower().replace(' ', '_')
+		instruction = _REPORT_INSTRUCTIONS.get(kind_key, _REPORT_INSTRUCTIONS['custom'])
+		results = self._retrieve(str(topic or collection or 'overview'), str(collection or ''), limit=12)
+		prompt = (f'Write {instruction}. Use only the sources below and cite claims as [n].\n'
+				  + (f'Additional instructions: {custom_instructions}\n' if custom_instructions else '')
+				  + f'\nSources:\n{self._context(results, per_chunk=600)}')
+		body = self._llm(prompt)
+		grounded = bool(body)
+		if not body:
+			sections = '\n\n'.join(f"## {r.get('source')}\n\n{str(r.get('text') or '')[:600]}" for r in results[:6])
+			body = f'# {kind_key.title()} report\n\n(Extractive fallback — no language model configured.)\n\n{sections}'
+		title = f'{kind_key} report: {topic or collection or "knowledge base"}'
+		saved = self._save_note('report', title, body)
+		from core.bundle import writable_data_dir
+
+		out_dir = writable_data_dir() / 'exports' / 'notebook'
+		out_dir.mkdir(parents=True, exist_ok=True)
+		path = out_dir / f'{kind_key}-{time.strftime("%Y%m%d-%H%M%S")}.md'
+		path.write_text(f'# {title}\n\n{body}\n', encoding='utf-8')
+		return {'status': 'success', 'kind': kind_key, 'grounded': grounded,
+				'report_path': str(path), 'saved_note': saved,
+				'citations': self._citations(results), 'preview': body[:600]}
+
+	# -- study aids --------------------------------------------------------
+
+	def _sentences(self, results: list[dict]) -> list[str]:
+		out: list[str] = []
+		for r in results:
+			for sent in re.split(r'(?<=[.!?])\s+', str(r.get('text') or '')):
+				sent = sent.strip()
+				if len(sent) >= 40:
+					out.append(sent)
+		return out
+
+	def flashcards(self, topic: str = '', count: int = 10, difficulty: str = 'medium',
+				   collection: str = '') -> dict:
+		require_text(topic=topic)
+		results = self._retrieve(str(topic), str(collection or ''), limit=12)
+		prompt = (f'Create {int(clamp(count, 1, 50, default=10))} flashcards ({difficulty}) as ONLY a JSON array '
+				  '[{"front":"...","back":"..."}] from these sources:\n\n' + self._context(results))
+		parsed = _loads_json(self._llm(prompt) or '')
+		cards: list[dict] = []
+		if isinstance(parsed, list):
+			cards = [{'front': str(c.get('front') or ''), 'back': str(c.get('back') or '')}
+					 for c in parsed if isinstance(c, dict) and c.get('front')]
+		if not cards:  # cloze fallback: blank the longest word in each sentence
+			for sent in self._sentences(results):
+				words = re.findall(r"[A-Za-z]{6,}", sent)
+				if not words:
+					continue
+				word = str(max(words, key=len))
+				front = re.sub(re.escape(word), '_____', sent, count=1)
+				cards.append({'front': f'Fill in the blank: {front}', 'back': word})
+				if len(cards) >= int(clamp(count, 1, 50, default=10)):
+					break
+		body = '\n\n'.join(f"## Card {i + 1}\n\n**Front:** {c['front']}\n\n**Back:** {c['back']}"
+							 for i, c in enumerate(cards))
+		saved = self._save_note('flashcards', f'Flashcards: {topic}', body)
+		from core.bundle import writable_data_dir
+
+		out_dir = writable_data_dir() / 'exports' / 'notebook'
+		out_dir.mkdir(parents=True, exist_ok=True)
+		csv_path = out_dir / f'flashcards-{time.strftime("%Y%m%d-%H%M%S")}.csv'
+		with csv_path.open('w', newline='', encoding='utf-8') as fh:
+			writer = csv.writer(fh)
+			writer.writerow(['front', 'back'])
+			for c in cards:
+				writer.writerow([c['front'], c['back']])
+		return {'status': 'success', 'cards': cards, 'count': len(cards),
+				'csv_path': str(csv_path), 'saved_note': saved}
+
+	def quiz(self, topic: str = '', count: int = 5, difficulty: str = 'medium',
+			 collection: str = '') -> dict:
+		require_text(topic=topic)
+		results = self._retrieve(str(topic), str(collection or ''), limit=12)
+		prompt = (f'Create {int(clamp(count, 1, 20, default=5))} multiple-choice questions ({difficulty}) as ONLY a JSON array '
+				  '[{"question":"...","options":["...","...","...","..."],"answer_index":0,"explanation":"..."}] '
+				  'from these sources:\n\n' + self._context(results))
+		parsed = _loads_json(self._llm(prompt) or '')
+		questions: list[dict] = []
+		if isinstance(parsed, list):
+			for q in parsed:
+				if isinstance(q, dict) and q.get('question') and isinstance(q.get('options'), list) and len(q['options']) >= 2:
+					questions.append({'question': str(q['question']),
+									  'options': [str(o) for o in q['options']][:4],
+									  'answer_index': int(q.get('answer_index') or 0),
+									  'explanation': str(q.get('explanation') or '')})
+		if not questions:  # cloze fallback with vocabulary distractors
+			vocab: list[str] = []
+			for sent in self._sentences(results):
+				vocab.extend(re.findall(r'[A-Za-z]{6,}', sent))
+			vocab = sorted(set(vocab))
+			for sent in self._sentences(results):
+				words = re.findall(r'[A-Za-z]{6,}', sent)
+				if not words or len(vocab) < 4:
+					continue
+				word = str(max(words, key=len))
+				distractors = [w for w in vocab if w != word][:3]
+				options = distractors + [word]
+				idx = (hash(sent) % 4)
+				options.insert(idx, options.pop())
+				questions.append({'question': 'Fill in the blank: ' + re.sub(re.escape(word), '_____', sent, count=1),
+								  'options': options, 'answer_index': idx,
+								  'explanation': f'The missing word is "{word}".'})
+				if len(questions) >= int(clamp(count, 1, 20, default=5)):
+					break
+		body = '\n\n'.join(
+			f"## Question {i + 1}\n\n{q['question']}\n" + '\n'.join(
+				f"{chr(65 + j)}. {o}" for j, o in enumerate(q['options']))
+			+ f"\n\n**Answer:** {chr(65 + q['answer_index'])}. {q['explanation']}"
+			for i, q in enumerate(questions))
+		saved = self._save_note('quiz', f'Quiz: {topic}', body)
+		return {'status': 'success', 'questions': questions, 'count': len(questions), 'saved_note': saved}
+
+	def mindmap(self, topic: str = '', collection: str = '') -> dict:
+		require_text(topic=topic)
+		results = self._retrieve(str(topic), str(collection or ''), limit=14)
+		prompt = ('Build a mind map as ONLY JSON: {"title":"...","children":[{"title":"...",'
+				  '"children":[{"title":"..."}]}]} (max depth 3) from these sources:\n\n'
+				  + self._context(results, per_chunk=500))
+		parsed = _loads_json(self._llm(prompt) or '')
+		if isinstance(parsed, dict) and parsed.get('title'):
+			tree = parsed
+		else:  # fallback: topic -> documents -> frequent terms
+			by_source: dict[str, list[str]] = {}
+			for r in results:
+				by_source.setdefault(str(r.get('source') or 'source'), []).append(str(r.get('text') or ''))
+			children = []
+			for src, texts in list(by_source.items())[:8]:
+				words = re.findall(r'[A-Za-z]{5,}', ' '.join(texts).lower())
+				freq: dict[str, int] = {}
+				for w in words:
+					if w not in ('the', 'and', 'this', 'that', 'with', 'from'):
+						freq[w] = freq.get(w, 0) + 1
+				terms = [w for w, _ in sorted(freq.items(), key=lambda kv: -kv[1])[:3]]
+				children.append({'title': src, 'children': [{'title': t} for t in terms]})
+			tree = {'title': str(topic), 'children': children}
+
+		def _outline(node: dict, depth: int = 0) -> list[str]:
+			lines = ['  ' * depth + f"- {node.get('title', '')}"]
+			for child in node.get('children') or []:
+				if isinstance(child, dict):
+					lines.extend(_outline(child, depth + 1))
+			return lines
+
+		body = '\n'.join(_outline(tree))
+		saved = self._save_note('mindmap', f'Mind map: {topic}', body)
+		from core.bundle import writable_data_dir
+
+		out_dir = writable_data_dir() / 'exports' / 'notebook'
+		out_dir.mkdir(parents=True, exist_ok=True)
+		path = out_dir / f'mindmap-{time.strftime("%Y%m%d-%H%M%S")}.json'
+		path.write_text(json.dumps(tree, indent=2), encoding='utf-8')
+		return {'status': 'success', 'mindmap': tree, 'json_path': str(path), 'saved_note': saved}
+
+	# -- audio overview ----------------------------------------------------
+
+	def audio_overview(self, topic: str = '', format: str = 'deep_dive', collection: str = '') -> dict:
+		require_text(topic=topic)
+		fmt = str(format or 'deep_dive').strip().lower().replace(' ', '_').replace('-', '_')
+		if fmt not in _AUDIO_FORMATS:
+			fmt = 'deep_dive'
+		results = self._retrieve(str(topic), str(collection or ''), limit=10)
+		script = self._script(fmt, results, str(topic))
+		if not script:
+			return {'status': 'error', 'error': 'could not build an overview script from the sources'}
+		from core.tts import synthesize
+
+		import soundfile as sf
+
+		segments: list = []
+		sr = None
+		for line in script:
+			voice = '' if fmt == 'brief' else _VOICES.get(line['speaker'], '')
+			out = None
+			for attempt_voice in (voice, ''):
+				out = synthesize(line['text'], voice=attempt_voice)
+				if out.get('status') == 'success':
+					break
+			if not out or out.get('status') != 'success':
+				return {'status': 'error', 'error': f"TTS failed for line: {out.get('error') if out else 'unknown'}"}
+			data, this_sr = sf.read(out['path'], dtype='float32')
+			if data.ndim > 1:
+				data = data[:, 0]
+			if sr is None:
+				sr = int(this_sr)
+			elif int(this_sr) != sr:
+				from core.narration_edit import resample
+
+				data = resample(data.astype('float32'), int(this_sr), sr)
+			segments.append(data.astype('float32'))
+			segments.append(np.zeros(int(0.25 * sr), dtype='float32'))
+			Path(out['path']).unlink(missing_ok=True)
+		audio = np.concatenate(segments) if segments else np.zeros(0, dtype=np.float32)
+		peak = float(np.max(np.abs(audio))) if len(audio) else 0.0
+		if peak > 0:
+			audio = audio * np.float32(10 ** (-3.5 / 20) / peak)
+		from core.bundle import writable_data_dir
+		from core.narration_edit import write_mp3, write_wav
+
+		out_dir = writable_data_dir() / 'exports' / 'notebook'
+		out_dir.mkdir(parents=True, exist_ok=True)
+		stamp = time.strftime('%Y%m%d-%H%M%S')
+		wav_path = out_dir / f'audio-overview-{stamp}.wav'
+		mp3_path = out_dir / f'audio-overview-{stamp}.mp3'
+		write_wav(wav_path, audio, sr)
+		write_mp3(mp3_path, audio, sr)
+		script_md = '\n\n'.join(f"**{l['speaker']}:** {l['text']}" for l in script)
+		saved = self._save_note('audio-overview', f'Audio overview: {topic}', script_md)
+		return {'status': 'success', 'format': fmt, 'audio_mp3': str(mp3_path),
+				'audio_wav': str(wav_path), 'duration_s': round(len(audio) / sr, 1) if sr else 0,
+				'lines': len(script), 'script_preview': [l['text'][:120] for l in script[:4]],
+				'saved_note': saved}
+
+	def _script(self, fmt: str, results: list[dict], topic: str) -> list[dict]:
+		prompt = (
+			f'Write {fmt} audio overview script about "{topic}" from the sources below. '
+			'Reply ONLY a JSON array [{"speaker":"A","text":"..."}]. Two distinct hosts A and B '
+			'(single narrator "A" only for brief format). Conversational, factual, cite nothing.\n\n'
+			+ self._context(results, per_chunk=600))
+		parsed = _loads_json(self._llm(prompt) or '')
+		if isinstance(parsed, list):
+			lines = [{'speaker': str(l.get('speaker') or 'A')[:1], 'text': str(l.get('text') or '')}
+					 for l in parsed if isinstance(l, dict) and str(l.get('text') or '').strip()]
+			if lines:
+				return lines[:24]
+		# extractive fallback: alternate sentences between two voices
+		sents = self._sentences(results)[:12]
+		if fmt == 'brief':
+			return [{'speaker': 'A', 'text': s} for s in sents[:4]]
+		return [{'speaker': 'AB'[i % 2], 'text': s} for i, s in enumerate(sents)]
+
+	# -- discovery ---------------------------------------------------------
+
+	def discover(self, query: str = '', limit: int = 8) -> dict:
+		require_text(query=query)
+		engine = self.search_engine
+		if engine is None:
+			try:
+				from core.search_engine import DuckDuckGoSearch
+
+				engine = DuckDuckGoSearch()
+			except Exception:
+				engine = None
+		if engine is None:
+			return {'status': 'error', 'error': 'no web search engine available'}
+		try:
+			raw = engine.search(str(query), num_results=int(clamp(limit, 1, 20, default=8)))
+		except Exception as exc:
+			return {'status': 'error', 'error': f'web search failed: {str(exc)[:200]}'}
+		results = [{'title': str(r.get('title') or ''), 'url': str(r.get('href') or r.get('url') or ''),
+					'snippet': str(r.get('body') or r.get('snippet') or '')[:300]}
+				   for r in (raw or []) if isinstance(r, dict)]
+		return {'status': 'success', 'query': str(query), 'results': results, 'count': len(results)}
+
+	def import_urls(self, urls: str = '', label: str = 'discovered') -> dict:
+		from capabilities.bookmark_import import bookmark_filename
+		from core.company_profile import get_company_profile
+		from core.knowledge_ingestion import _extract_url
+
+		items = [u.strip() for u in re.split(r'[\s,]+', str(urls or '')) if u.strip().startswith(('http://', 'https://'))]
+		if not items:
+			return {'status': 'error', 'error': 'no http(s) URLs given'}
+		profile = get_company_profile()
+		label_slug = re.sub(r'[^A-Za-z0-9_-]+', '-', str(label or 'discovered').lower()).strip('-') or 'discovered'
+		imported = 0
+		failures: list[dict] = []
+		chunks = 0
+		for url in items:
+			try:
+				text = _extract_url(url)
+			except Exception as exc:
+				failures.append({'url': url, 'error': str(exc)[:150]})
+				continue
+			if not str(text or '').strip():
+				failures.append({'url': url, 'error': 'no text extracted'})
+				continue
+			title = url.rstrip('/').split('/')[-1] or url
+			body = f'# {title}\n\nSource: {url}\n\n{text}\n'
+			res = profile.ingest_document(f'{label_slug}/pages/{bookmark_filename(title, url)}', body)
+			chunks += int(res.get('chunks_added') or 0)
+			imported += 1
+		return {'status': 'success', 'label': label_slug, 'imported': imported,
+				'chunks_added': chunks, 'failed': len(failures), 'failures_sample': failures[:10]}
+
+	def status(self) -> dict:
+		from core.company_profile import get_company_profile
+
+		try:
+			chunks = get_company_profile()._kb.chunk_count
+		except Exception:
+			chunks = None
+		return {'status': 'success', 'configured': True, 'kb_chunks': chunks,
+				'llm_available': self.ai_engine is not None}

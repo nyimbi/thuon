@@ -1,8 +1,8 @@
 # Thuon Platform — Capability Catalog
 
-158 capabilities across 9 business categories (plus the skills meta-tools). This
+159 capabilities across 9 business categories (plus the skills meta-tools). This
 catalog gives every capability a full entry: the 36 core business capabilities
-are documented inline by category, and the remaining 122 appear under
+are documented inline by category, and the remaining 123 appear under
 [Additional capabilities](#additional-capabilities) at the end.
 `CAPABILITY_REGISTRY` in `thuon_platform/interfaces/web_app.py` is the source of
 truth for both the web UI and the pipeline runner.
@@ -3097,6 +3097,23 @@ curl -X POST http://localhost:5000/api/news_searcher \
 
 
 ---
+
+### `notebook`
+
+NotebookLM-style grounded work over the KB: cited chat (hybrid retrieval), per-source guides, briefing/study/FAQ/timeline reports, flashcards, quizzes, mind maps, two-host audio overviews, and web discovery + URL import into labelled collections.
+
+**Dependencies:** ai_engine, search_engine
+
+**Parameters (chat):**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `question` | str | yes | `` | Question to answer from notebook sources |
+| `collection` | str | no | `` | Source collection filter (substring, e.g. imports/icloud-notes/) |
+| `style` | str | no | `default` | default / learning_guide / custom instruction |
+| `save_note` | str | no | `false` | true = save Q&A as a KB note (becomes a source) |
+
+**Output schema:** structured dict result (see capability method); connector caps expose further methods in the Workflow Builder method picker.
 
 ### `openbao_operator`
 

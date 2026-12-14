@@ -1632,6 +1632,20 @@ CAPABILITY_REGISTRY: dict[str, dict[str, Any]] = {
 		'module': 'capabilities.kb_query',
 		'class': 'KbQueryCap',
 	},
+
+	'notebook': {
+		'description': 'NotebookLM-style grounded work over the KB: cited chat (hybrid retrieval), per-source guides, briefing/study/FAQ/timeline reports, flashcards, quizzes, mind maps, two-host audio overviews, and web discovery + URL import into labelled collections.',
+		'method': 'chat',
+		'params': [
+			{'name': 'question', 'type': 'str', 'required': True, 'default': '', 'description': 'Question to answer from notebook sources'},
+			{'name': 'collection', 'type': 'str', 'required': False, 'default': '', 'description': 'Source collection filter (substring, e.g. imports/icloud-notes/)'},
+			{'name': 'style', 'type': 'str', 'required': False, 'default': 'default', 'description': 'default | learning_guide | custom instruction'},
+			{'name': 'save_note', 'type': 'str', 'required': False, 'default': 'false', 'description': 'true = save Q&A as a KB note (becomes a source)'},
+		],
+		'deps': ['ai_engine', 'search_engine'],
+		'module': 'capabilities.notebook',
+		'class': 'NotebookCap',
+	},
 	'google_workspace': {
 		'description': 'Two-way Google Workspace connector: Gmail list/get/send/modify/trash and Google Calendar list/create/update/delete via env OAuth (THUON_GOOGLE_CLIENT_ID/SECRET/REFRESH_TOKEN). Quota-aware (429 + Retry-After surfaced).',
 		'method': 'gmail_list',
@@ -2264,6 +2278,7 @@ _CATEGORY_MAP = {
 	'voice':               'data',
 	'system_optimize':     'data',
 	'wearable_events':     'data',
+	'notebook':           'research',
 	'kb_query':           'research',
 	'narration_edit':     'content',
 	'image_index':        'data',
@@ -4833,7 +4848,7 @@ def create_app() -> Flask:
 	# as selectable node operations (connectors act through methods:
 	# reads feed steps, writes consume them). Params are derived from the
 	# live signatures so the builder form can never drift from the code.
-	_BUILDER_METHOD_CAPS = {'google_workspace', 'microsoft_graph', 'slack_api', 'zoom_meetings', 'singer_tap', 'webhook_trigger', 'http_request', 'code_node', 'loop_items', 'merge_items', 'wait_node', 'human_approval', 'sub_workflow', 'poll_source', 'transform', 'data_table', 'ai_agent', 'browser_automation', 'chat_trigger', 'form_trigger', 'desktop_automation', 'situation_picture', 'action_extract', 'decision_log', 'news_radar', 'subscription_radar', 'vault_export', 'usage_stats', 'hybrid_search', 'agent_terminal', 'telegram_notify', 'travel_brief', 'whatsapp', 'google_chat', 'imessage', 'discord_bot', 'voice', 'system_optimize', 'wearable_events', 'finance_intelligence', 'extract_to_table', 'vector_search', 'bookmark_import', 'directory_import', 'image_index', 'narration_edit', 'kb_query'}
+	_BUILDER_METHOD_CAPS = {'google_workspace', 'microsoft_graph', 'slack_api', 'zoom_meetings', 'singer_tap', 'webhook_trigger', 'http_request', 'code_node', 'loop_items', 'merge_items', 'wait_node', 'human_approval', 'sub_workflow', 'poll_source', 'transform', 'data_table', 'ai_agent', 'browser_automation', 'chat_trigger', 'form_trigger', 'desktop_automation', 'situation_picture', 'action_extract', 'decision_log', 'news_radar', 'subscription_radar', 'vault_export', 'usage_stats', 'hybrid_search', 'agent_terminal', 'telegram_notify', 'travel_brief', 'whatsapp', 'google_chat', 'imessage', 'discord_bot', 'voice', 'system_optimize', 'wearable_events', 'finance_intelligence', 'extract_to_table', 'vector_search', 'bookmark_import', 'directory_import', 'image_index', 'narration_edit', 'kb_query', 'notebook'}
 
 	def _capability_methods(cap: str) -> dict:
 		import importlib as _il
