@@ -356,6 +356,7 @@ class NotebookCap:
 			segments.append(data.astype('float32'))
 			segments.append(np.zeros(int(0.25 * sr), dtype='float32'))
 			Path(out['path']).unlink(missing_ok=True)
+		assert sr is not None  # set from the first synthesized line above
 		audio = np.concatenate(segments) if segments else np.zeros(0, dtype=np.float32)
 		peak = float(np.max(np.abs(audio))) if len(audio) else 0.0
 		if peak > 0:
