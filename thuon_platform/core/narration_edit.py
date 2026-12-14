@@ -24,6 +24,7 @@ import tarfile
 import time
 import urllib.request
 from dataclasses import dataclass, field
+from typing import Any
 from pathlib import Path
 
 import numpy as np
@@ -531,46 +532,46 @@ def last_take_info(events, hyp: list[str], sent_of: list[int]) -> list[dict]:
 			info[e[1]] = {'kind': e[0], 'pos': e[2]}
 		elif e[0] == 'ins':
 			info[e[1]] = {'kind': 'ins', 'pos': e[2]}
-	info = [d if d is not None else {'kind': 'ins', 'pos': 0} for d in info]
+	filled: list[dict] = [d if d is not None else {'kind': 'ins', 'pos': 0} for d in info]
 	winner: dict[int, int] = {}
-	for idx, d in enumerate(info):
+	for idx, d in enumerate(filled):
 		if d['kind'] != 'ins':
 			winner[d['pos']] = idx
-	for idx, d in enumerate(info):
+	for idx, d in enumerate(filled):
 		if d['kind'] != 'ins':
 			d['kept'] = winner[d['pos']] == idx
 			d['why'] = None if d['kept'] else 're-read later'
 	i = 0
 	while i < n:
-		if info[i]['kind'] != 'ins':
+		if filled[i]['kind'] != 'ins':
 			i += 1
 			continue
 		j = i
-		while j < n and info[j]['kind'] == 'ins':
+		while j < n and filled[j]['kind'] == 'ins':
 			j += 1
-		prev = info[i - 1] if i > 0 else None
-		nxt = info[j] if j < n else None
+		prev = filled[i - 1] if i > 0 else None
+		nxt = filled[j] if j < n else None
 		ok = (prev is not None and nxt is not None and prev.get('kept') and nxt.get('kept')
 			  and prev['kind'] != 'ins' and nxt['kind'] != 'ins'
 			  and sent_of[prev['pos']] == sent_of[nxt['pos']]
 			  and nxt['pos'] > prev['pos'] and j - i <= 2)
 		for g in range(i, j):
 			filler = hyp[g] in FILLERS
-			info[g]['kept'] = bool(ok and not filler)
-			if info[g]['kept']:
-				info[g]['why'] = None
+			filled[g]['kept'] = bool(ok and not filler)
+			if filled[g]['kept']:
+				filled[g]['why'] = None
 			elif filler:
-				info[g]['why'] = 'filler'
+				filled[g]['why'] = 'filler'
 			elif prev is None or nxt is None:
-				info[g]['why'] = 'outside the text'
+				filled[g]['why'] = 'outside the text'
 			elif not (prev.get('kept') and nxt.get('kept')):
-				info[g]['why'] = 're-read later'
+				filled[g]['why'] = 're-read later'
 			elif sent_of[prev['pos']] != sent_of[nxt['pos']]:
-				info[g]['why'] = 'between lines'
+				filled[g]['why'] = 'between lines'
 			else:
-				info[g]['why'] = 'aside'
+				filled[g]['why'] = 'aside'
 		i = j
-	return info
+	return filled
 
 
 # ---------------------------------------------------------------- edit + master
@@ -611,10 +612,10 @@ def _loop_tone(bed: np.ndarray, n: int, sr: int) -> np.ndarray:
 	if len(bed) == 0:
 		return np.zeros(n, dtype=np.float32)
 	xf = min(int(0.02 * sr), len(bed) // 2)
-	ramp = (np.sin(np.linspace(0, np.pi / 2, xf)) ** 2).astype(np.float32) if xf else None
 	out = bed.copy()
 	while len(out) < n:
 		if xf:
+			ramp = (np.sin(np.linspace(0, np.pi / 2, xf)) ** 2).astype(np.float32)
 			out = np.concatenate([out[:-xf], out[-xf:] * ramp[::-1] + bed[:xf] * ramp, bed[xf:]])
 		else:
 			out = np.concatenate([out, bed])
@@ -678,7 +679,7 @@ def build_edit(x: np.ndarray, sr: int, words: list[dict], script: Script) -> dic
 
 	xf = int(0.008 * sr)
 	ramp = (np.sin(np.linspace(0, np.pi / 2, xf)) ** 2).astype(np.float32)
-	segments: list[tuple[str, object]] = [('tone', 1.5)]
+	segments: list[tuple[str, Any]] = [('tone', 1.5)]
 	rendered_len = 0.0
 
 	def add_span(a_s: float, b_s: float, note: str) -> None:
@@ -769,7 +770,7 @@ def build_edit(x: np.ndarray, sr: int, words: list[dict], script: Script) -> dic
 			run.append(wi)
 			continue
 		if run:
-			whys = sorted({info[i].get('why') for i in range(len(hyp)) if hyp_w[i] in run and info[i].get('why')})
+			whys = sorted({str(info[i].get('why')) for i in range(len(hyp)) if hyp_w[i] in run and info[i].get('why')})
 			cuts.append({'raw': words[run[0]]['start'], 'words': ' '.join(words[w]['text'] for w in run),
 						 'why': ', '.join(whys) or 'cut'})
 		run = []
@@ -803,7 +804,7 @@ def master_audio(y: np.ndarray, sr: int, log=print) -> tuple[np.ndarray, dict]:
 			log(f'  noise reduction skipped ({exc})')
 
 	# high-pass, blockwise with carried filter state
-	sos = butter(2, 70, btype='highpass', fs=sr, output='sos')
+	sos = np.asarray(butter(2, 70, btype='highpass', fs=sr, output='sos'))
 	zi = np.zeros((sos.shape[0], 2))
 	hp = np.empty_like(y)
 	for a in range(0, len(y), BLOCK):
