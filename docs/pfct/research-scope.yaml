@@ -1,6 +1,7 @@
 topics:
   - connectors-and-codex-capture
   - workflow-platform-parity
+  - notebooklm-alternatives
 legacy:
   - topic: agent-terminal-management
   - topic: anthropic-skills-thuon-integration

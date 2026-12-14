@@ -688,3 +688,213 @@ claims:
   - gh-huginn-readme
   strength: reported
   status: supported
+- id: F-NLMALT-Q1-01
+  statement: 'SurfSense (MODSetter/SurfSense) is an Apache-2.0 project with ~17.5k stars, actively pushed in Dec 2026 — two orders of magnitude larger than the other five candidates combined.'
+  sources:
+  - gh-surfsense-api
+  - gh-surfsense-readme
+  strength: measured
+  status: supported
+- id: F-NLMALT-Q1-02
+  statement: 'Knovum is an MIT-licensed Tauri desktop app (~209 stars, created Sep 2026, actively pushed) positioning as a local-first AI knowledge workspace.'
+  sources:
+  - gh-knovum-api
+  - gh-knovum-readme
+  strength: measured
+  status: supported
+- id: F-NLMALT-Q1-03
+  statement: 'Bowerbird is an MIT-licensed Rust project (~23 stars, created Oct 2026) — a ~6-week-old codebase at fetch time.'
+  sources:
+  - gh-bowerbird-api
+  - gh-bowerbird-readme
+  strength: measured
+  status: supported
+- id: F-NLMALT-Q1-04
+  statement: 'Synapse is an MIT-licensed project (~73 stars, created Feb 2026) self-hosted via Docker with Next.js/FastAPI/SurrealDB.'
+  sources:
+  - gh-synapse-api
+  - gh-synapse-readme
+  strength: measured
+  status: supported
+- id: F-NLMALT-Q1-05
+  statement: 'LibreNote-AI is an MIT-licensed TypeScript project (~21 stars, v0.1.0, created Jul 2026), single-author pace.'
+  sources:
+  - gh-librenote-api
+  - gh-librenote-readme
+  strength: measured
+  status: supported
+- id: F-NLMALT-Q1-06
+  statement: 'Obsidian-Lilbee is an MIT-licensed Obsidian plugin (~13 stars, released frequently — v0.6.107 at fetch) driving a separate lilbee engine.'
+  sources:
+  - gh-lilbee-api
+  - gh-lilbee-readme
+  strength: measured
+  status: supported
+- id: F-NLMALT-Q2-01
+  statement: 'SurfSense search blends BM25 top-20 and sqlite-vec top-20 with semantic weight 0.65 for its bge-small embedder, and explicitly has no reranker.'
+  sources:
+  - gh-surfsense-arch
+  strength: reported
+  status: supported
+- id: F-NLMALT-Q2-02
+  statement: 'SurfSense citations are addressed by chunk id plus start/end lines, with neighbours loaded by position in the citation panel.'
+  sources:
+  - gh-surfsense-arch
+  strength: reported
+  status: supported
+- id: F-NLMALT-Q2-03
+  statement: 'SurfSense offers podcast generation with transcript, voiced locally by default (README create-column claim).'
+  sources:
+  - gh-surfsense-readme
+  strength: reported
+  status: supported
+- id: F-NLMALT-Q3-01
+  statement: 'Knovum models knowledge as six typed objects (Concept/Question/Claim/Evidence/Experiment/Decision) with typed relations and knowledge checks.'
+  sources:
+  - gh-knovum-readme
+  strength: reported
+  status: supported
+- id: F-NLMALT-Q3-02
+  statement: 'Knovum citations are passage-level (PDF page, recording time-range, note heading), tied to source revisions and detached when the source drifts.'
+  sources:
+  - gh-knovum-readme
+  strength: reported
+  status: supported
+- id: F-NLMALT-Q3-03
+  statement: 'Knovum search is hybrid keyword+vector on-device (Qwen3 embeddings + LanceDB) with no reranker named in its primary docs.'
+  sources:
+  - gh-knovum-design
+  - gh-knovum-readme
+  strength: reported
+  status: supported
+- id: F-NLMALT-Q4-01
+  statement: 'Bowerbird verifies every quoted phrase in an answer by looking it up in the cited source (then the same source elsewhere), marking not-found or wrong-source quotes unverified with a found-count footer.'
+  sources:
+  - gh-bowerbird-readme
+  - gh-bowerbird-arch
+  strength: reported
+  status: supported
+- id: F-NLMALT-Q4-02
+  statement: 'Bowerbird ellipsis-shortened quotes count only when each piece is long enough to stand alone and pieces sit close together; verification is presence-only, not interpretation-correctness.'
+  sources:
+  - gh-bowerbird-readme
+  strength: reported
+  status: supported
+- id: F-NLMALT-Q4-03
+  statement: 'Bowerbird notebooks are plain folders on disk (notebook.toml, sources/, notes/) with an FTS5 BM25 + embedding index fused by weighted RRF.'
+  sources:
+  - gh-bowerbird-arch
+  - gh-bowerbird-readme
+  strength: reported
+  status: supported
+- id: F-NLMALT-Q5-01
+  statement: 'Synapse podcast generation is real orchestration code: episode/speaker profiles from SurrealDB, provider-resolved TTS config injected, then delegation to the external podcast-creator package whose synthesis Synapse does not own.'
+  sources:
+  - gh-synapse-podcast
+  - gh-synapse-readme
+  strength: reported
+  status: supported
+- id: F-NLMALT-Q5-02
+  statement: 'Synapse episode generation is profile-driven: outline, transcript and voice models must be configured per episode/speaker profile or generation fails loudly.'
+  sources:
+  - gh-synapse-podcast
+  strength: reported
+  status: supported
+- id: F-NLMALT-Q5-03
+  statement: 'Synapse repository tree contains dedicated podcast router/service and episode/speaker profile modules, corroborating the podcast surface beyond the README claim.'
+  sources:
+  - gh-synapse-tree
+  - gh-synapse-podcast
+  strength: reported
+  status: supported
+- id: F-NLMALT-Q6-01
+  statement: 'LibreNote-AI studio artifacts (flashcards, quizzes, mind maps, diagrams, audio overviews) are implemented components, not stubs — verified in code by the researcher (Q6 note).'
+  sources:
+  - gh-librenote-readme
+  - gh-librenote-studio
+  strength: reported
+  status: supported
+- id: F-NLMALT-Q6-02
+  statement: 'LibreNote-AI repo tree contains dedicated studio component files for audio overview, flashcards and quizzes.'
+  sources:
+  - gh-librenote-tree
+  strength: reported
+  status: supported
+- id: F-NLMALT-Q6-03
+  statement: 'LibreNote-AI artifact registry enumerates slide_deck/video_overview/infographic types that the researcher found unimplemented (DB enum without implementation).'
+  sources:
+  - gh-librenote-studio
+  - gh-librenote-schema
+  strength: reported
+  status: supported
+- id: F-NLMALT-Q7-01
+  statement: 'Lilbee reranking is an optional cross-encoder role placed after keyword+vector RRF (with conditional query expansion) and before generation; "a moment of extra latency" is its only quantified cost, and no specific rerank model is named in the fetched docs.'
+  sources:
+  - gh-lilbee-arch
+  - gh-lilbee-readme
+  strength: reported
+  status: supported
+- id: F-NLMALT-Q7-02
+  statement: 'Lilbee runs chat/embed/vision/rerank as separately placeable model roles across GPUs (gguf-parser sizing, split oversized models, manual pinning), swappable to Ollama/LM Studio/cloud per role.'
+  sources:
+  - gh-lilbee-readme
+  - gh-lilbee-arch
+  strength: reported
+  status: supported
+- id: F-NLMALT-Q7-03
+  statement: 'Lilbee wiki pages are concept/entity pages (not per-document), citation-verified before publish with a low-confidence draft queue, written back as vault notes.'
+  sources:
+  - gh-lilbee-readme
+  strength: reported
+  status: supported
+- id: F-NLMALT-Q8-01
+  statement: 'No verified project (or Gemini Notebook per its docs) combines quote-level citation verification, a reranker, and local podcast generation in one surface — each mechanism lives in a different project.'
+  sources:
+  - gh-bowerbird-readme
+  - gh-lilbee-arch
+  - gh-surfsense-arch
+  - gemininotebook-audio
+  strength: inferred
+  status: supported
+- id: F-NLMALT-Q9-01
+  statement: 'Storage strategies span plain folders (Bowerbird), SQLite+LanceDB (Knovum), SurrealDB (Synapse), Postgres+pgvector (LibreNote), sqlite-vec (SurfSense search), and LanceDB in-process (Lilbee engine).'
+  sources:
+  - gh-bowerbird-arch
+  - gh-knovum-design
+  - gh-surfsense-arch
+  - gh-lilbee-arch
+  strength: inferred
+  status: supported
+- id: F-NLMALT-Q9-02
+  statement: 'SurfSense documents a measured cross-lingual retrieval failure (bge-small English-only: cosine top-5 on 1 of 8 cross-lingual queries) — embedder choice, not fusion, is the binding constraint there.'
+  sources:
+  - gh-surfsense-arch
+  strength: reported
+  status: supported
+- id: F-NLMALT-Q10-01
+  statement: 'Adopt into Thuon: Bowerbird-style citation verification in notebook.chat (excerpt presence-checked against retrieved chunks, unverified flagged).'
+  sources:
+  - gh-bowerbird-readme
+  - gh-bowerbird-arch
+  strength: inferred
+  status: supported
+- id: F-NLMALT-Q10-02
+  statement: 'Adopt into Thuon: optional cross-encoder reranking after hybrid fusion (Lilbee pattern), off by default for latency, on for citation-sensitive queries.'
+  sources:
+  - gh-lilbee-readme
+  - gh-lilbee-arch
+  strength: inferred
+  status: supported
+- id: F-NLMALT-Q10-03
+  statement: 'Reject wholesale SurfSense adoption/fork integration: substrate mismatch (its own desktop+Docker stack) vs Thuon contracts; learn mechanisms (blend weights, chunk-addressed citations, transcript-podcast) instead.'
+  sources:
+  - gh-surfsense-arch
+  - gh-surfsense-readme
+  strength: inferred
+  status: supported
+- id: F-NLMALT-Q6-04
+  statement: 'LibreNote-AI inference routes through OpenRouter (getChatModel import in the chat route; hardcoded model constants per researcher code inspection), so its self-hosted claim covers data/storage, not inference locality.'
+  sources:
+  - gh-librenote-models
+  strength: reported
+  status: supported

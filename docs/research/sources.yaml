@@ -846,3 +846,446 @@ sources:
   claims:
   - F-PARITY-Q7-03
   used_in: []
+
+- id: gemininotebook-chat
+  title: Use chat in Gemini Notebook
+  publisher: Google
+  url: https://support.google.com/gemininotebook/answer/16179559?hl=en
+  fetched: '2026-12-14'
+  tier: T2
+  kind: vendor
+  publisher_sells: true
+  credibility: 0.6
+  archive: docs/research/sources/gemininotebook-chat.md
+  raw: docs/research/sources/raw/gemininotebook-chat.html
+  markdown: docs/research/sources/md/gemininotebook-chat.md
+  sha256: f94a80d59510c5aa2d3b5aec0096d862555b175640ce5681f3f4ce15ff74e218
+  bytes: 1576560
+  claims:
+  - F-NLMALT-Q8-01
+  used_in: []
+- id: gemininotebook-audio
+  title: Generate Audio Overview in Gemini Notebook
+  publisher: Google
+  url: https://support.google.com/gemininotebook/answer/16212820?hl=en
+  fetched: '2026-12-14'
+  tier: T2
+  kind: vendor
+  publisher_sells: true
+  credibility: 0.6
+  archive: docs/research/sources/gemininotebook-audio.md
+  raw: docs/research/sources/raw/gemininotebook-audio.html
+  markdown: docs/research/sources/md/gemininotebook-audio.md
+  sha256: 79cdc7c02857d997557ea3af359c213f928f10974a610b941b70b79321bdd6f8
+  bytes: 1584290
+  claims:
+  - F-NLMALT-Q8-01
+  used_in: []
+- id: gemininotebook-reports
+  title: Generate reports in Gemini Notebook
+  publisher: Google
+  url: https://support.google.com/gemininotebook/answer/18323649?hl=en
+  fetched: '2026-12-14'
+  tier: T2
+  kind: vendor
+  publisher_sells: true
+  credibility: 0.6
+  archive: docs/research/sources/gemininotebook-reports.md
+  raw: docs/research/sources/raw/gemininotebook-reports.html
+  markdown: docs/research/sources/md/gemininotebook-reports.md
+  sha256: 199b1ba162a84e230ff3fd1407406dea61a9e3882e612ec726f586f420768d3b
+  bytes: 1580661
+  claims:
+  - F-NLMALT-Q8-01
+  used_in: []
+- id: gh-surfsense-readme
+  title: SurfSense README
+  publisher: SurfSense
+  url: https://raw.githubusercontent.com/MODSetter/SurfSense/main/README.md
+  fetched: '2026-12-14'
+  tier: T2
+  kind: oss
+  publisher_sells: false
+  credibility: 0.6
+  archive: docs/research/sources/gh-surfsense-readme.md
+  raw: docs/research/sources/raw/gh-surfsense-readme.md
+  markdown: docs/research/sources/md/gh-surfsense-readme.md
+  sha256: b3792303c4a63491187389f44408f1f6b92856579efbdeeca88335a31234c67c
+  bytes: 7493
+  claims:
+  - F-NLMALT-Q1-01
+  - F-NLMALT-Q2-03
+  used_in: []
+- id: gh-surfsense-arch
+  title: SurfSense search architecture
+  publisher: SurfSense
+  url: https://raw.githubusercontent.com/MODSetter/SurfSense/main/docs/architecture/search.md
+  fetched: '2026-12-14'
+  tier: T2
+  kind: oss
+  publisher_sells: false
+  credibility: 0.6
+  archive: docs/research/sources/gh-surfsense-arch.md
+  raw: docs/research/sources/raw/gh-surfsense-arch.md
+  markdown: docs/research/sources/md/gh-surfsense-arch.md
+  sha256: f3789580781457b53d79aa4986a95de2020805858f963bdf0690c6d2c943270a
+  bytes: 7943
+  claims:
+  - F-NLMALT-Q2-01
+  - F-NLMALT-Q2-02
+  - F-NLMALT-Q9-02
+  used_in: []
+- id: gh-surfsense-api
+  title: SurfSense GitHub API metadata
+  publisher: GitHub
+  url: https://api.github.com/repos/MODSetter/SurfSense
+  fetched: '2026-12-14'
+  tier: T2
+  kind: repo
+  publisher_sells: false
+  credibility: 0.3
+  archive: docs/research/sources/gh-surfsense-api.md
+  raw: docs/research/sources/raw/gh-surfsense-api.json
+  markdown: docs/research/sources/md/gh-surfsense-api.md
+  sha256: 09f154e540650f27731a3469410382607b498e89804fc2a2d94500528b0e3973
+  bytes: 11402
+  claims:
+  - F-NLMALT-Q1-01
+  used_in: []
+- id: gh-knovum-readme
+  title: Knovum README
+  publisher: Knovum
+  url: https://raw.githubusercontent.com/madebyzan/knovum/main/README.md
+  fetched: '2026-12-14'
+  tier: T2
+  kind: oss
+  publisher_sells: false
+  credibility: 0.6
+  archive: docs/research/sources/gh-knovum-readme.md
+  raw: docs/research/sources/raw/gh-knovum-readme.md
+  markdown: docs/research/sources/md/gh-knovum-readme.md
+  sha256: 5d4970902b09f2bc30802c170d74458f49753153d1be644058999dda88afa30e
+  bytes: 21808
+  claims:
+  - F-NLMALT-Q1-02
+  - F-NLMALT-Q3-01
+  used_in: []
+- id: gh-knovum-design
+  title: Knovum DESIGN.md
+  publisher: Knovum
+  url: https://raw.githubusercontent.com/madebyzan/knovum/main/DESIGN.md
+  fetched: '2026-12-14'
+  tier: T2
+  kind: oss
+  publisher_sells: false
+  credibility: 0.6
+  archive: docs/research/sources/gh-knovum-design.md
+  raw: docs/research/sources/raw/gh-knovum-design.md
+  markdown: docs/research/sources/md/gh-knovum-design.md
+  sha256: c3335da52307d69ccc0045d4a4c8957cc7df085b36019f36a66b5b9ef35d8cbe
+  bytes: 13350
+  claims:
+  - F-NLMALT-Q3-03
+  - F-NLMALT-Q9-01
+  used_in: []
+- id: gh-knovum-api
+  title: Knovum GitHub API metadata
+  publisher: GitHub
+  url: https://api.github.com/repos/madebyzan/knovum
+  fetched: '2026-12-14'
+  tier: T2
+  kind: repo
+  publisher_sells: false
+  credibility: 0.3
+  archive: docs/research/sources/gh-knovum-api.md
+  raw: docs/research/sources/raw/gh-knovum-api.json
+  markdown: docs/research/sources/md/gh-knovum-api.md
+  sha256: 000dbdf08608c05b049e4314bd4a1aea3c182ebb9f841fde8ae91f3f26e1f6cb
+  bytes: 5535
+  claims:
+  - F-NLMALT-Q1-02
+  used_in: []
+- id: gh-bowerbird-readme
+  title: Bowerbird README
+  publisher: Bowerbird
+  url: https://raw.githubusercontent.com/jolovicdev/bowerbird/main/README.md
+  fetched: '2026-12-14'
+  tier: T2
+  kind: oss
+  publisher_sells: false
+  credibility: 0.6
+  archive: docs/research/sources/gh-bowerbird-readme.md
+  raw: docs/research/sources/raw/gh-bowerbird-readme.md
+  markdown: docs/research/sources/md/gh-bowerbird-readme.md
+  sha256: d01229af343654ba5e9b878631bdfe7d96a3f2ab88503fd82abaf8f8e4b03139
+  bytes: 16974
+  claims:
+  - F-NLMALT-Q1-03
+  - F-NLMALT-Q4-01
+  - F-NLMALT-Q4-02
+  used_in: []
+- id: gh-bowerbird-arch
+  title: Bowerbird ARCHITECTURE.md
+  publisher: Bowerbird
+  url: https://raw.githubusercontent.com/jolovicdev/bowerbird/main/ARCHITECTURE.md
+  fetched: '2026-12-14'
+  tier: T2
+  kind: oss
+  publisher_sells: false
+  credibility: 0.6
+  archive: docs/research/sources/gh-bowerbird-arch.md
+  raw: docs/research/sources/raw/gh-bowerbird-arch.md
+  markdown: docs/research/sources/md/gh-bowerbird-arch.md
+  sha256: b4a5186bf33390b574716a046501d1f0df97c9b00ad1e1f95d767c8ac247c6e1
+  bytes: 6090
+  claims:
+  - F-NLMALT-Q4-03
+  - F-NLMALT-Q9-01
+  used_in: []
+- id: gh-bowerbird-api
+  title: Bowerbird GitHub API metadata
+  publisher: GitHub
+  url: https://api.github.com/repos/jolovicdev/bowerbird
+  fetched: '2026-12-14'
+  tier: T2
+  kind: repo
+  publisher_sells: false
+  credibility: 0.3
+  archive: docs/research/sources/gh-bowerbird-api.md
+  raw: docs/research/sources/raw/gh-bowerbird-api.json
+  markdown: docs/research/sources/md/gh-bowerbird-api.md
+  sha256: 0ef37317929c5bf723a8f8a6ddf71216cb7890c1a2adfeafdf4804db8b746f47
+  bytes: 5776
+  claims:
+  - F-NLMALT-Q1-03
+  used_in: []
+- id: gh-synapse-readme
+  title: Synapse README
+  publisher: Synapse
+  url: https://raw.githubusercontent.com/Malaybhai11/synapse/main/README.md
+  fetched: '2026-12-14'
+  tier: T2
+  kind: oss
+  publisher_sells: false
+  credibility: 0.6
+  archive: docs/research/sources/gh-synapse-readme.md
+  raw: docs/research/sources/raw/gh-synapse-readme.md
+  markdown: docs/research/sources/md/gh-synapse-readme.md
+  sha256: c7a1358808a10f9e9e27ff01594add3fb015f6059d603e59de9a7d26503f1461
+  bytes: 1429
+  claims:
+  - F-NLMALT-Q1-04
+  - F-NLMALT-Q5-01
+  used_in: []
+- id: gh-synapse-podcast
+  title: Synapse podcast commands
+  publisher: Synapse
+  url: https://raw.githubusercontent.com/Malaybhai11/synapse/main/commands/podcast_commands.py
+  fetched: '2026-12-14'
+  tier: T2
+  kind: oss
+  publisher_sells: false
+  credibility: 0.6
+  archive: docs/research/sources/gh-synapse-podcast.md
+  raw: docs/research/sources/raw/gh-synapse-podcast.py.txt
+  markdown: docs/research/sources/md/gh-synapse-podcast.md
+  sha256: 98d3c7d3d96c9258d5f24b7ae381fb37652811fe5400afcdd2e17f8ec5fb980e
+  bytes: 11278
+  claims:
+  - F-NLMALT-Q5-01
+  - F-NLMALT-Q5-02
+  used_in: []
+- id: gh-synapse-api
+  title: Synapse GitHub API metadata
+  publisher: GitHub
+  url: https://api.github.com/repos/Malaybhai11/synapse
+  fetched: '2026-12-14'
+  tier: T2
+  kind: repo
+  publisher_sells: false
+  credibility: 0.3
+  archive: docs/research/sources/gh-synapse-api.md
+  raw: docs/research/sources/raw/gh-synapse-api.json
+  markdown: docs/research/sources/md/gh-synapse-api.md
+  sha256: f513e9705413e44fb6faf27f34c86e0ab194dbeeaaf7f284b2b7de0742f30497
+  bytes: 5509
+  claims:
+  - F-NLMALT-Q1-04
+  used_in: []
+- id: gh-synapse-tree
+  title: Synapse repo tree listing
+  publisher: GitHub
+  url: https://api.github.com/repos/Malaybhai11/synapse/git/trees/main?recursive=1
+  fetched: '2026-12-14'
+  tier: T2
+  kind: repo
+  publisher_sells: false
+  credibility: 0.3
+  archive: docs/research/sources/gh-synapse-tree.md
+  raw: docs/research/sources/raw/gh-synapse-tree.json
+  markdown: docs/research/sources/md/gh-synapse-tree.md
+  sha256: 28c4b69b51324eb4373382a823e3b6ccd4b60e92ff9b56681256789016e49f00
+  bytes: 139643
+  claims:
+  - F-NLMALT-Q5-03
+  used_in: []
+- id: gh-librenote-readme
+  title: LibreNote AI README
+  publisher: LibreNote AI
+  url: https://raw.githubusercontent.com/devyanshyadav/librenote-ai/main/README.md
+  fetched: '2026-12-14'
+  tier: T2
+  kind: oss
+  publisher_sells: false
+  credibility: 0.6
+  archive: docs/research/sources/gh-librenote-readme.md
+  raw: docs/research/sources/raw/gh-librenote-readme.md
+  markdown: docs/research/sources/md/gh-librenote-readme.md
+  sha256: 09c445c3fa6326771d8c6a38b76a2f35e1afd291e3b274e04ee01322327ba510
+  bytes: 7674
+  claims:
+  - F-NLMALT-Q1-05
+  - F-NLMALT-Q6-01
+  used_in: []
+- id: gh-librenote-studio
+  title: LibreNote studio artifact registry
+  publisher: LibreNote AI
+  url: https://raw.githubusercontent.com/devyanshyadav/librenote-ai/main/src/lib/studio/artifact-registry.ts
+  fetched: '2026-12-14'
+  tier: T2
+  kind: oss
+  publisher_sells: false
+  credibility: 0.6
+  archive: docs/research/sources/gh-librenote-studio.md
+  raw: docs/research/sources/raw/gh-librenote-studio.txt
+  markdown: docs/research/sources/md/gh-librenote-studio.md
+  sha256: 66eacaf1dce29e021d9a48575454fa2364e4f6ab8203ada1255418083db0d364
+  bytes: 18490
+  claims:
+  - F-NLMALT-Q6-01
+  - F-NLMALT-Q6-03
+  used_in: []
+- id: gh-librenote-api
+  title: LibreNote-AI GitHub API metadata
+  publisher: GitHub
+  url: https://api.github.com/repos/devyanshyadav/librenote-ai
+  fetched: '2026-12-14'
+  tier: T2
+  kind: repo
+  publisher_sells: false
+  credibility: 0.3
+  archive: docs/research/sources/gh-librenote-api.md
+  raw: docs/research/sources/raw/gh-librenote-api.json
+  markdown: docs/research/sources/md/gh-librenote-api.md
+  sha256: 83b938054bb4f825309fe9b2218b3dc0e03901db1d9518de6a2780b3c3b8d0bc
+  bytes: 5753
+  claims:
+  - F-NLMALT-Q1-05
+  used_in: []
+- id: gh-librenote-tree
+  title: LibreNote-AI repo tree listing
+  publisher: GitHub
+  url: https://api.github.com/repos/devyanshyadav/librenote-ai/git/trees/main?recursive=1
+  fetched: '2026-12-14'
+  tier: T2
+  kind: repo
+  publisher_sells: false
+  credibility: 0.3
+  archive: docs/research/sources/gh-librenote-tree.md
+  raw: docs/research/sources/raw/gh-librenote-tree.json
+  markdown: docs/research/sources/md/gh-librenote-tree.md
+  sha256: 47dc7431fd83961c78ae2eb0dfc0fd663c39e8aea4aa8d61dc331c21bd852e79
+  bytes: 112623
+  claims:
+  - F-NLMALT-Q6-02
+  used_in: []
+- id: gh-lilbee-readme
+  title: Obsidian-Lilbee README
+  publisher: Lilbee
+  url: https://raw.githubusercontent.com/tobocop2/obsidian-lilbee/main/README.md
+  fetched: '2026-12-14'
+  tier: T2
+  kind: oss
+  publisher_sells: false
+  credibility: 0.6
+  archive: docs/research/sources/gh-lilbee-readme.md
+  raw: docs/research/sources/raw/gh-lilbee-readme.md
+  markdown: docs/research/sources/md/gh-lilbee-readme.md
+  sha256: f80ce8677e6e15e3b98b7915610dc98f2f233f94cb83932df79a2aba1854a36e
+  bytes: 42501
+  claims:
+  - F-NLMALT-Q1-06
+  - F-NLMALT-Q7-01
+  - F-NLMALT-Q7-03
+  used_in: []
+- id: gh-lilbee-arch
+  title: Lilbee engine architecture
+  publisher: Lilbee
+  url: https://raw.githubusercontent.com/tobocop2/lilbee/main/docs/architecture.md
+  fetched: '2026-12-14'
+  tier: T2
+  kind: oss
+  publisher_sells: false
+  credibility: 0.6
+  archive: docs/research/sources/gh-lilbee-arch.md
+  raw: docs/research/sources/raw/gh-lilbee-arch.md
+  markdown: docs/research/sources/md/gh-lilbee-arch.md
+  sha256: 9dfd8362e68b4c6b5d09c4a93aa178d4fc74f88f9544ec7e2e0186a6079888b0
+  bytes: 6927
+  claims:
+  - F-NLMALT-Q7-01
+  - F-NLMALT-Q7-02
+  used_in: []
+- id: gh-lilbee-api
+  title: Obsidian-Lilbee GitHub API metadata
+  publisher: GitHub
+  url: https://api.github.com/repos/tobocop2/obsidian-lilbee
+  fetched: '2026-12-14'
+  tier: T2
+  kind: repo
+  publisher_sells: false
+  credibility: 0.3
+  archive: docs/research/sources/gh-lilbee-api.md
+  raw: docs/research/sources/raw/gh-lilbee-api.json
+  markdown: docs/research/sources/md/gh-lilbee-api.md
+  sha256: 23e10fe7014d2190ff983fffb9a8a56e13e5ee6c0060c7cfe635e1e43c52e036
+  bytes: 6006
+  claims:
+  - F-NLMALT-Q1-06
+  used_in: []
+
+- id: gh-librenote-schema
+  title: LibreNote DB schema
+  publisher: LibreNote AI
+  url: https://raw.githubusercontent.com/devyanshyadav/librenote-ai/main/src/db/schema.ts
+  fetched: '2026-12-14'
+  tier: T2
+  kind: oss
+  publisher_sells: false
+  credibility: 0.6
+  archive: docs/research/sources/gh-librenote-schema.md
+  raw: docs/research/sources/raw/gh-librenote-schema.txt
+  markdown: docs/research/sources/md/gh-librenote-schema.md
+  sha256: 30401c3688edd74efe92eefb129df2e1811bc9cf1035d4bfbd7fa2e5efa3cc42
+  bytes: 13683
+  claims:
+  - F-NLMALT-Q6-03
+  - F-NLMALT-Q9-01
+  used_in: []
+- id: gh-librenote-models
+  title: LibreNote chat route (OpenRouter import)
+  publisher: LibreNote AI
+  url: https://raw.githubusercontent.com/devyanshyadav/librenote-ai/main/src/app/api/chat/route.ts
+  fetched: '2026-12-14'
+  tier: T2
+  kind: oss
+  publisher_sells: false
+  credibility: 0.6
+  archive: docs/research/sources/gh-librenote-models.md
+  raw: docs/research/sources/raw/gh-librenote-models.txt
+  markdown: docs/research/sources/md/gh-librenote-models.md
+  sha256: 6c34fbc176d362154715fc79f4ad52582e8be188aaccda6750aa25485825069e
+  bytes: 4345
+  claims:
+  - F-NLMALT-Q6-04
+  used_in: []
