@@ -126,13 +126,54 @@ class NotebookCap:
 		if not answer:
 			excerpts = '\n\n'.join(f"[{i + 1}] {str(r.get('text') or '')[:300]}" for i, r in enumerate(results[:3]))
 			answer = ('No language model is configured, so here are the most relevant source excerpts:\n\n' + excerpts) if excerpts else 'No matching sources were found.'
+		quote_checks = self._verify_quotes(answer, results)
+		refs = {int(m) for m in re.findall(r'\[(\d+)\]', str(answer or ''))}
+		invalid_refs = sorted(r for r in refs if r < 1 or r > len(results))
 		saved = None
 		if str(save_note or 'false').strip().lower() in ('true', '1', 'yes'):
 			body = f'Q: {question}\n\nA: {answer}\n\n## Citations\n' + '\n'.join(
 				f"[{c['n']}] {c['source']}" for c in citations)
+			body += (f"\n\nQuotes verified: {sum(1 for q in quote_checks if q['verified'])}"
+					 f"/{len(quote_checks)}")
 			saved = self._save_note('chat', 'Notebook chat', body)
 		return {'status': 'success', 'answer': answer, 'citations': citations,
-				'sources_used': len(results), 'saved_note': saved}
+				'sources_used': len(results), 'saved_note': saved,
+				'quote_checks': quote_checks,
+				'quotes_verified': sum(1 for q in quote_checks if q['verified']),
+				'invalid_citation_refs': invalid_refs}
+
+	def _verify_quotes(self, answer: str, results: list[dict]) -> list[dict]:
+		"""Presence-check quoted spans in the answer against retrieved chunks
+		(Bowerbird-style): normalized substring match per chunk; ellipsis
+		quotes verify when each substantial piece is present nearby in the
+		same chunk. Presence only — not entailment."""
+		def norm(s: str) -> str:
+			return re.sub(r'\s+', ' ', re.sub(r'[^a-z0-9 ]', ' ', str(s or '').lower())).strip()
+
+		chunks = [(str(r.get('source') or ''), norm(r.get('text') or '')) for r in results]
+		quotes: list[str] = []
+		for m in re.finditer(r'"([^"]{12,})"|“([^”]{12,})”', str(answer or '')):
+			quotes.append(m.group(1) or m.group(2) or '')
+		checks: list[dict] = []
+		for quote in quotes:
+			pieces = [p.strip() for p in re.split(r'…|\.\.\.', quote) if len(norm(p)) >= 15]
+			if not pieces:
+				pieces = [quote]
+			verified, found_in = False, ''
+			for source, haystack in chunks:
+				positions = []
+				for piece in pieces:
+					needle = norm(piece)
+					pos = haystack.find(needle) if needle else -1
+					if pos < 0:
+						break
+					positions.append(pos)
+				else:
+					if positions and max(positions) - min(positions) <= 600:
+						verified, found_in = True, source
+						break
+			checks.append({'quote': quote[:120], 'verified': verified, 'found_in': found_in})
+		return checks
 
 	def source_guide(self, source: str = '') -> dict:
 		require_text(source=source)

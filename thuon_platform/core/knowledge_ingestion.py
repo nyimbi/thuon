@@ -9,6 +9,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 import threading
 from pathlib import Path
 
@@ -16,13 +17,26 @@ _log_ = logging.getLogger('thuon.knowledge_ingestion')
 
 
 def _chunk_text(text: str, size: int = 1000, overlap: int = 150) -> list[str]:
-	words = text.split()
-	chunks = []
-	i = 0
-	while i < len(words):
-		chunk = ' '.join(words[i:i + size])
-		chunks.append(chunk)
-		i += size - overlap
+	# Heading-aware: markdown sections never share a chunk (a chunk that
+	# straddles a heading mixes two topics and blurs citations), then
+	# word-window within each section as before.
+	sections: list[str] = []
+	current: list[str] = []
+	for line in str(text or '').splitlines():
+		if re.match(r'#{1,6}\s', line) and current:
+			sections.append('\n'.join(current))
+			current = [line]
+		else:
+			current.append(line)
+	if current:
+		sections.append('\n'.join(current))
+	chunks: list[str] = []
+	for section in sections:
+		words = section.split()
+		i = 0
+		while i < len(words):
+			chunks.append(' '.join(words[i:i + size]))
+			i += size - overlap
 	return [c for c in chunks if len(c.strip()) > 50]
 
 

@@ -21,7 +21,8 @@ from core.capability_support import require_text
 _EXCLUDE_DIRS = {'.git', '.obsidian', '.lake', 'node_modules', '__pycache__', '.venv', '.trash'}
 from core.image_index import RASTER_SUFFIXES
 
-_DEFAULT_INCLUDE = 'md,txt,docx,pdf,xlsx,pptx,png,jpg,jpeg,gif,webp,bmp,tif,tiff,svg'
+_DEFAULT_INCLUDE = 'md,txt,docx,pdf,xlsx,pptx,png,jpg,jpeg,gif,webp,bmp,tif,tiff,svg,mp3,wav,flac,ogg,m4a'
+_AUDIO_SUFFIXES = {'.mp3', '.wav', '.flac', '.ogg', '.m4a'}
 
 
 def _extract_xlsx(path: Path) -> str:
@@ -64,6 +65,11 @@ def extract_file_text(path: Path) -> str:
 		return _extract_xlsx(path)
 	if suffix == 'pptx':
 		return _extract_pptx(path)
+	if f'.{suffix}' in _AUDIO_SUFFIXES:
+		# Audio recordings become transcript sources (local Cohere STT).
+		from core.transcribe import transcribe_file
+
+		return str(transcribe_file(path).get('text') or '')
 	return path.read_text(encoding='utf-8', errors='replace')
 
 

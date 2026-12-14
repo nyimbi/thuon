@@ -115,7 +115,19 @@ class KbQueryCap:
 			[{'text': str(h.get('text') or h.get('content') or ''), 'source': _source_of(h),
 			  'score': float(h.get('score') or 0.0), 'sources': ['vector']} for h in vector_hits])
 
-		if order_key == 'source':
+		rerank_applied = False
+		rerank_error = ''
+		if order_key == 'relevance' and len(results) > 1:
+			from core.rerank import enabled as _rerank_enabled
+
+			if _rerank_enabled():
+				from core.rerank import rerank_results
+
+				results, rerank_error = rerank_results(str(query), results)
+				rerank_applied = not rerank_error
+		if rerank_applied:
+			pass  # cross-encoder order is the relevance order
+		elif order_key == 'source':
 			results.sort(key=lambda r: (str(r.get('source') or '').lower(), -float(r.get('score') or 0)))
 		elif order_key in ('newest', 'oldest'):
 			results.sort(key=lambda r: _source_mtime(profile, str(r.get('source') or '')),
@@ -129,8 +141,8 @@ class KbQueryCap:
 			r['score'] = round(float(r.get('score') or 0.0), 4)
 		return {'status': 'success', 'query': str(query), 'mode': mode_key, 'order': order_key,
 				'source_filter': needle or None, 'results': page, 'count': len(page),
-				'total': total, 'limit': lim, 'offset': off,
-				'bm25_error': bm25_error, 'vector_error': vector_error}
+				'total': total, 'limit': lim, 'offset': off, 'reranked': rerank_applied,
+				'bm25_error': bm25_error, 'vector_error': vector_error, 'rerank_error': rerank_error}
 
 	def documents(self, order: str = 'newest', limit: int = 50, offset: int = 0) -> dict:
 		"""List KB documents (chunk sources) with counts/sizes/mtimes."""

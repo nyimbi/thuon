@@ -932,6 +932,22 @@ class TestKbQuery:
 
 		reset_company_profile()
 
+	def test_rerank_reorders_when_enabled(self, tmp_path, monkeypatch):
+		self._profile(tmp_path, monkeypatch)
+		monkeypatch.setenv('THUON_RERANK', '1')
+		# fake cross-encoder: beta chunk (release notes) outranks alpha for this query
+		monkeypatch.setattr('core.rerank.scores',
+							lambda query, texts: [0.1 if 'beta' in t else 0.9 for t in texts])
+		from capabilities.kb_query import KbQueryCap
+
+		out = KbQueryCap().search(query='beta release rollout', limit=10)
+		assert out['reranked'] is True
+		assert all('rerank_score' in r for r in out['results'])
+		assert out['results'][0]['rerank_score'] >= out['results'][-1]['rerank_score']
+		from core.company_profile import reset_company_profile
+
+		reset_company_profile()
+
 	def test_http_endpoints(self, tmp_path, monkeypatch):
 		self._profile(tmp_path, monkeypatch)
 		monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
@@ -1043,6 +1059,54 @@ class TestNotebook:
 		assert imp['imported'] == 1 and imp['chunks_added'] >= 1
 		from core.company_profile import reset_company_profile
 
+		reset_company_profile()
+
+
+class TestAdoptionItems:
+	def test_heading_aware_chunking(self):
+		from core.knowledge_ingestion import _chunk_text
+
+		doc = '# Alpha Section\n' + 'alpha words here today ' * 200 + '\n\n# Beta Section\n' + 'beta content follows now ' * 200
+		chunks = _chunk_text(doc)
+		assert len(chunks) == 2
+		assert chunks[1].startswith('# Beta Section')
+
+	def test_chat_quote_verification(self, tmp_path, monkeypatch):
+		TestKbQuery()._profile(tmp_path, monkeypatch)
+
+		class _LLM:
+			def generate_text(self, prompt, generation_parameters=None):
+				return ('The handbook says "alpha beta gamma handbook of testing" [1] '
+						'and also "a phrase that was never written anywhere" [1].')
+
+		from capabilities.notebook import NotebookCap
+
+		out = NotebookCap(ai_engine=_LLM()).chat(question='alpha beta handbook testing', collection='')
+		assert out['quotes_verified'] == 1
+		verdicts = {q['quote'][:15]: q['verified'] for q in out['quote_checks']}
+		assert verdicts['alpha beta gamm'] is True
+		assert verdicts['a phrase that w'] is False
+		assert out['invalid_citation_refs'] == []
+		from core.company_profile import reset_company_profile
+
+		reset_company_profile()
+
+	def test_audio_import_transcribes(self, tmp_path, monkeypatch):
+		monkeypatch.setenv('THUON_DATA_DIR', str(tmp_path))
+		monkeypatch.setattr('core.transcribe.transcribe_file',
+							lambda path, language='auto': {'text': 'transcribed audio content about onboarding procedures and team rituals today'})
+		from core.company_profile import reset_company_profile
+
+		reset_company_profile()
+		root = tmp_path / 'audio'
+		root.mkdir()
+		(root / 'memo.mp3').write_bytes(b'not really audio')
+		from capabilities.directory_import import DirectoryImportCap
+
+		out = DirectoryImportCap().import_directory(path=str(root), include='mp3', label='audio-test')
+		assert out['imported'] == 1
+		sidecar = next((tmp_path / 'company' / 'imports' / 'audio-test').rglob('*.md'))
+		assert 'transcribed audio content' in sidecar.read_text(encoding='utf-8')
 		reset_company_profile()
 
 
