@@ -1096,6 +1096,48 @@ class TestNotebook:
 
 		reset_company_profile()
 
+	def test_audio_length_budget_and_research(self, tmp_path, monkeypatch):
+		cap = self._cap(tmp_path, monkeypatch)
+		prompts: list[str] = []
+		orig_llm = cap._llm
+
+		def recording_llm(prompt):
+			prompts.append(prompt)
+			return orig_llm(prompt)
+
+		cap._llm = recording_llm
+
+		class _Search:
+			def search(self, query, num_results=5, time_range=None):
+				return [{'title': 'Gateway Guide', 'href': 'https://example.com/gateway', 'body': 'web snippet'}]
+
+		cap.search_engine = _Search()
+		monkeypatch.setattr('core.knowledge_ingestion._extract_url',
+							lambda url: ('State of the art payment gateway material with current industry practices '
+										 'detailed here for merchants and platforms evaluating switches and providers today. '
+										 'Modern platforms emphasize idempotency, webhook reliability and reconciliation tooling.'))
+		import soundfile as _sf
+
+		def fake_synthesize(text, voice='', rate=0, engine=''):
+			import numpy as _np
+
+			path = str(tmp_path / f'tts4-{abs(hash(text + voice)) % 99999}.wav')
+			_sf.write(path, (_np.sin(_np.arange(800) / 10) * 0.1).astype('float32'), 16000)
+			return {'status': 'success', 'path': path, 'engine': 'fake'}
+
+		monkeypatch.setattr('core.tts.synthesize', fake_synthesize)
+		out = cap.audio_overview(topic='payment gateway', length='short', research='true')
+		assert out['status'] == 'success'
+		assert out['word_budget'] == 550  # deep_dive 1100 * 0.5
+		assert out['web_sources'] == ['web:example.com']
+		assert any('web:example.com' in p for p in prompts)
+		# explicit minutes override wins over the length preset
+		out2 = cap.audio_overview(topic='payment gateway', target_minutes='2')
+		assert out2['word_budget'] == 300
+		from core.company_profile import reset_company_profile
+
+		reset_company_profile()
+
 	def test_discover_and_import_urls(self, tmp_path, monkeypatch):
 		cap = self._cap(tmp_path, monkeypatch)
 
@@ -1193,7 +1235,11 @@ class TestWorldClassFixes:
 
 		cap = NotebookCap(ai_engine=_LLM())
 		lines = cap._script('deep_dive', [{'text': 'alpha beta', 'source': 'x.md'}], 'alpha')
-		assert [l['speaker'] for l in lines] == ['A', 'B', 'A']
+		# LLM lines normalized (Host 1->A, HOST B->B, Narrator->position parity A);
+		# enforced intro/outro template lines wrap them.
+		body = [l for l in lines if l.get('segment') == 'body']
+		assert [l['speaker'] for l in body] == ['A', 'B', 'A']
+		assert lines[0]['segment'] == 'intro' and lines[-1]['segment'] == 'outro'
 		from core.company_profile import reset_company_profile
 
 		reset_company_profile()

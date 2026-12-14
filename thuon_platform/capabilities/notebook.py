@@ -404,19 +404,54 @@ class NotebookCap:
 	# -- audio overview ----------------------------------------------------
 
 	def audio_overview(self, topic: str = '', format: str = 'deep_dive', collection: str = '',
-					   sources: str = '') -> dict:
+					   sources: str = '', length: str = 'default', target_minutes: str = '',
+					   research: str = 'false') -> dict:
 		"""Podcast from a topic search, a collection, or an explicit document
 		selection (sources = comma-separated source-path substrings, e.g. a
-		kb_query searched set). Topic may be empty when sources are given."""
+		kb_query searched set). Topic may be empty when sources are given.
+
+		length: short|default|long word-budget scaling, or target_minutes
+		(explicit minutes, ~150 spoken words/min) to size the episode.
+		research=true first gathers fresh web sources on the topic (SOTA
+		context beyond the KB) and folds them into the script context.
+		"""
 		if not str(topic or '').strip() and not str(sources or '').strip():
 			require_text(topic=topic)
 		fmt = str(format or 'deep_dive').strip().lower().replace(' ', '_').replace('-', '_')
 		if fmt not in _AUDIO_FORMATS:
 			fmt = 'deep_dive'
+		budget = self._length_budget(fmt, length, target_minutes)
 		results = self._retrieve(str(topic), str(collection or ''), limit=10, sources=str(sources or ''))
-		script = self._script(fmt, results, str(topic))
+		web_sources: list[str] = []
+		research_error = ''
+		if str(research or 'false').strip().lower() in ('true', '1', 'yes') and str(topic or '').strip():
+			web_results, web_sources, research_error = self._web_research(str(topic), limit=3)
+			results = results + web_results
+		script = self._script(fmt, results, str(topic), word_budget=budget)
 		if not script:
 			return {'status': 'error', 'error': 'could not build an overview script from the sources'}
+		# Script-first artifact: persist the structured script BEFORE any
+		# synthesis, so it exists (and can be edited/re-rendered) even if
+		# TTS fails partway. Runtime estimated at ~150 spoken words/min.
+		from core.bundle import writable_data_dir
+
+		script_stamp = time.strftime('%Y%m%d-%H%M%S')
+		script_dir = writable_data_dir() / 'exports' / 'notebook'
+		script_dir.mkdir(parents=True, exist_ok=True)
+		script_path = script_dir / f'podcast-script-{script_stamp}.md'
+		script_lines_md: list[str] = [
+			f'# Podcast script — {topic or sources or "selection"}', '',
+			f'Format: {fmt} · Estimated runtime: {round(sum(len(l["text"].split()) for l in script) / 2.5)}s · Lines: {len(script)}', '']
+		current_segment = None
+		for entry in script:
+			if entry.get('segment') != current_segment:
+				current_segment = entry.get('segment') or 'body'
+				script_lines_md += [f"## {current_segment.title()}", '']
+			est = round(len(str(entry['text']).split()) / 2.5, 1)
+			script_lines_md.append(f"**{entry['speaker']}:** {entry['text']}  _(~{est}s)_")
+			script_lines_md.append('')
+		script_path.write_text('\n'.join(script_lines_md), encoding='utf-8')
+		estimated_runtime = round(sum(len(l['text'].split()) for l in script) / 2.5)
 		# Split over-long lines at sentence boundaries (TTS engines cap
 		# input length; a truncated line would silently lose its ending).
 		expanded: list[dict] = []
@@ -493,14 +528,142 @@ class NotebookCap:
 				'audio_wav': str(wav_path), 'duration_s': round(len(audio) / sr, 1) if sr else 0,
 				'lines': len(script), 'script_preview': [l['text'][:120] for l in script[:4]],
 				'voices_used': voices_used, 'distinct_voices': len(set(voices_used)),
+				'length': str(length or 'default'), 'word_budget': budget, 'web_sources': web_sources,
+				'research_error': research_error,
+				'script_path': str(script_path), 'estimated_runtime_s': estimated_runtime,
+				'segments': list(dict.fromkeys(str(l.get('segment') or 'body') for l in script)),
 				'saved_note': saved}
 
-	def _script(self, fmt: str, results: list[dict], topic: str) -> list[dict]:
+	def _length_budget(self, fmt: str, length: str = '', target_minutes: str = '') -> int:
+		"""Word budget for an episode: explicit minutes win (~150 wpm),
+		else format base scaled by short/default/long. Brief stays ≤2min."""
+		if str(target_minutes or '').strip():
+			try:
+				return max(150, min(3000, int(float(target_minutes) * 150)))
+			except (TypeError, ValueError):
+				pass
+		base = self._WORD_BUDGETS.get(fmt, 1100)
+		factor = {'short': 0.5, 'default': 1.0, 'long': 1.75}.get(str(length or 'default').strip().lower(), 1.0)
+		budget = int(base * factor)
+		if fmt == 'brief':
+			budget = min(budget, 300)
+		return max(120, budget)
+
+	def _web_research(self, topic: str, limit: int = 3) -> tuple[list[dict], list[str], str]:
+		"""Fresh web sources on the topic (SOTA context beyond the KB):
+		search, fetch top pages, return pseudo-chunks labelled web:<domain>.
+		Third element is a visible error string when research yields nothing
+		(rate limits are common) — callers surface it, never swallow it."""
+		engine = self.search_engine
+		if engine is None:
+			try:
+				from core.search_engine import DuckDuckGoSearch
+
+				engine = DuckDuckGoSearch()
+			except Exception as exc:
+				return [], [], f'no web search engine available: {exc}'
+		raw = None
+		last_error = ''
+		for attempt in range(2):
+			try:
+				raw = engine.search(str(topic), num_results=max(1, int(limit or 3)))
+				break
+			except Exception as exc:
+				last_error = f'{type(exc).__name__}: {str(exc)[:200]}'
+				time.sleep(2)
+		if raw is None:
+			return [], [], f'web search failed: {last_error}'
+		from core.knowledge_ingestion import _extract_url
+
+		out: list[dict] = []
+		domains: list[str] = []
+		for hit in (raw or [])[: int(limit or 3)]:
+			if not isinstance(hit, dict):
+				continue
+			url = str(hit.get('href') or hit.get('url') or '')
+			if not url.startswith(('http://', 'https://')):
+				continue
+			try:
+				text = _extract_url(url)
+			except Exception:
+				continue
+			text = str(text or '').strip()
+			if len(text) < 200:
+				continue
+			domain = url.split('/')[2] if '//' in url else url
+			label = f'web:{domain}'
+			out.append({'text': text[:3500], 'source': label, 'score': 0.0, 'sources': ['web']})
+			domains.append(label)
+		if not out:
+			return [], [], 'web search returned no usable sources (rate limit or thin pages)'
+		return out, domains, ''
+
+	def _outline(self, fmt: str, results: list[dict], topic: str, beats: int = 4) -> list[dict]:
 		prompt = (
-			f'Write {fmt} audio overview script about "{topic}" from the sources below. '
-			'Reply ONLY a JSON array [{"speaker":"A","text":"..."}]. Two distinct hosts A and B '
-			'(single narrator "A" only for brief format). Conversational, factual, cite nothing.\n\n'
+			f'Outline a {fmt} audio overview about "{topic}" as ONLY a JSON array '
+			'[{"segment":"intro|body|outro","goal":"..."}]. Segments: intro (hook and roadmap), '
+			f'{int(beats or 4)} body beats in a logical order, outro (recap and close).\n\n'
+			+ self._context(results, per_chunk=400))
+		parsed = _loads_json(self._llm(prompt) or '')
+		if isinstance(parsed, list) and parsed:
+			segs = []
+			for item in parsed:
+				if isinstance(item, dict):
+					seg = str(item.get('segment') or 'body').strip().lower()
+					segs.append({'segment': seg if seg in ('intro', 'body', 'outro') else 'body',
+								 'goal': str(item.get('goal') or '')[:160]})
+			if segs:
+				return segs
+		# fallback outline: intro -> one beat per source -> outro
+		segs = [{'segment': 'intro', 'goal': f'Introduce {topic}'}]
+		seen: list[str] = []
+		for r in results:
+			src = str(r.get('source') or '')
+			if src and src not in seen:
+				seen.append(src)
+				segs.append({'segment': 'body', 'goal': src})
+		segs.append({'segment': 'outro', 'goal': 'Recap and close'})
+		return segs[:7]
+
+	def _intro_lines(self, fmt: str, topic: str) -> list[dict]:
+		if fmt == 'brief':
+			return [{'segment': 'intro', 'speaker': 'A',
+					 'text': f"Here's {topic} in brief — the key takeaways from your sources."}]
+		return [
+			{'segment': 'intro', 'speaker': 'A',
+			 'text': f"Welcome in. Today we're unpacking {topic} — what the sources actually say, where they agree, and what matters most."},
+			{'segment': 'intro', 'speaker': 'B',
+			 'text': "And we'll keep it grounded in the material itself. Let's start at the beginning."},
+		]
+
+	def _outro_lines(self, fmt: str) -> list[dict]:
+		if fmt == 'brief':
+			return [{'segment': 'outro', 'speaker': 'A',
+					 'text': "And that's the brief. The details are in your notes whenever you need them."}]
+		return [
+			{'segment': 'outro', 'speaker': 'A',
+			 'text': "That's the core of it. The full sources are linked in the transcript note if you want to go deeper."},
+			{'segment': 'outro', 'speaker': 'B',
+			 'text': 'Thanks for listening — see you next time.'},
+		]
+
+	_WORD_BUDGETS = {'deep_dive': 1100, 'brief': 260, 'critique': 900, 'debate': 900}
+
+	def _script(self, fmt: str, results: list[dict], topic: str, word_budget: int | None = None) -> list[dict]:
+		budget = int(word_budget) if word_budget else self._WORD_BUDGETS.get(fmt, 1100)
+		beats = 2 if budget < 400 else 3 if budget < 800 else 5 if budget < 1400 else 7
+		outline = self._outline(fmt, results, topic, beats=beats)
+		outline_text = '\n'.join(f"- {s['segment']}: {s['goal']}" for s in outline)
+		prompt = (
+			f'Write a {fmt} audio overview script about "{topic}" following this outline:\n{outline_text}\n'
+			'Reply ONLY a JSON array [{"segment":"intro|body|outro","speaker":"A","text":"..."}]. '
+			'Two distinct hosts A and B (single narrator "A" only for brief format). '
+			'Listenability rules: each line 15-45 words; natural contractions; signpost transitions '
+			'("first", "now", "and here is the thing"); ask and answer questions between hosts; '
+		'callback to earlier points; no lists, headings, markdown, URLs, or bracket citations; '
+		'conversational, factual, and grounded only in the sources below.\n\n'
 			+ self._context(results, per_chunk=600))
+		lines: list[dict] = []
 		parsed = _loads_json(self._llm(prompt) or '')
 		if isinstance(parsed, list):
 			def _speaker(raw: object, idx: int) -> str:
@@ -513,18 +676,37 @@ class NotebookCap:
 					return 'A'
 				return 'AB'[idx % 2]
 
-			lines = [{'speaker': _speaker(l.get('speaker'), i), 'text': str(l.get('text') or '')}
-					 for i, l in enumerate(parsed) if isinstance(l, dict) and str(l.get('text') or '').strip()]
+			for i, l in enumerate(parsed):
+				if not (isinstance(l, dict) and str(l.get('text') or '').strip()):
+					continue
+				seg = str(l.get('segment') or 'body').strip().lower()
+				text = re.sub(r'[*#`_|]+', ' ', str(l.get('text') or ''))
+				text = re.sub(r'https?://\S+', '', text)
+				text = re.sub(r'\s+', ' ', text).strip()
+				if text:
+					lines.append({'segment': seg if seg in ('intro', 'body', 'outro') else 'body',
+								  'speaker': _speaker(l.get('speaker'), i), 'text': text})
 			if fmt == 'brief':
 				for entry in lines:
 					entry['speaker'] = 'A'
-			if lines:
-				return lines[:24]
-		# extractive fallback: alternate sentences between two voices
-		sents = self._sentences(results)[:12]
+		if not lines:
+			# extractive fallback: intro template -> body sentences -> outro template
+			sents = self._sentences(results)[:10]
+			lines = [{'segment': 'body', 'speaker': 'AB'[i % 2] if fmt != 'brief' else 'A', 'text': s}
+					 for i, s in enumerate(sents)]
+		# enforce structure: exactly one intro block at the head, outro at the tail
+		body = [l for l in lines if l.get('segment') == 'body'] or lines
+		lines = self._intro_lines(fmt, topic) + body + self._outro_lines(fmt)
 		if fmt == 'brief':
-			return [{'speaker': 'A', 'text': s} for s in sents[:4]]
-		return [{'speaker': 'AB'[i % 2], 'text': s} for i, s in enumerate(sents)]
+			for entry in lines:
+				entry['speaker'] = 'A'
+		# word budget for the episode length: trim middle body lines first (keep head/tail shape)
+		while sum(len(l['text'].split()) for l in lines) > budget:
+			body_idx = [i for i, l in enumerate(lines) if l.get('segment') == 'body']
+			if len(body_idx) <= 1:
+				break
+			del lines[body_idx[len(body_idx) // 2]]
+		return lines[:40]
 
 	# -- discovery ---------------------------------------------------------
 
