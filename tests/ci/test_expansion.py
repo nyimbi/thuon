@@ -1128,12 +1128,46 @@ class TestNotebook:
 		monkeypatch.setattr('core.tts.synthesize', fake_synthesize)
 		out = cap.audio_overview(topic='payment gateway', length='short', research='true')
 		assert out['status'] == 'success'
-		assert out['word_budget'] == 550  # deep_dive 1100 * 0.5
+		assert out['word_budget'] == 600  # deep_dive short preset (~4 min)
 		assert out['web_sources'] == ['web:example.com']
 		assert any('web:example.com' in p for p in prompts)
 		# explicit minutes override wins over the length preset
 		out2 = cap.audio_overview(topic='payment gateway', target_minutes='2')
 		assert out2['word_budget'] == 300
+		from core.company_profile import reset_company_profile
+
+		reset_company_profile()
+
+	def test_long_preset_is_thirty_minutes(self, tmp_path, monkeypatch):
+		cap = self._cap(tmp_path, monkeypatch)
+		assert cap._length_budget('deep_dive', 'long') == 4500
+		assert cap._length_budget('deep_dive', 'default') == 1200
+		assert cap._length_budget('brief', 'long') == 450
+		assert cap._length_budget('deep_dive', 'short', target_minutes='30') == 4500
+		from core.company_profile import reset_company_profile
+
+		reset_company_profile()
+
+	def test_script_continuation_fills_long_budget(self, tmp_path, monkeypatch):
+		TestKbQuery()._profile(tmp_path, monkeypatch)
+		calls = {'n': 0}
+
+		class _LLM:
+			def generate_text(self, prompt, generation_parameters=None):
+				p = str(prompt)
+				if p.startswith('Outline a'):
+					return '[{"segment":"intro","goal":"hook"},{"segment":"body","goal":"beats"},{"segment":"outro","goal":"close"}]'
+				calls['n'] += 1
+				line = ' '.join(['filler words for the episode body here'] * 6)
+				return json.dumps([{'speaker': 'A', 'text': line}, {'speaker': 'B', 'text': line}])
+
+		from capabilities.notebook import NotebookCap
+
+		cap = NotebookCap(ai_engine=_LLM())
+		lines = cap._script('deep_dive', [{'text': 'alpha beta', 'source': 'x.md'}], 'alpha', word_budget=300)
+		total = sum(len(l['text'].split()) for l in lines)
+		assert total >= 255  # >=85% of the 300-word budget via continuation rounds
+		assert calls['n'] >= 2  # initial + at least one continuation
 		from core.company_profile import reset_company_profile
 
 		reset_company_profile()
@@ -1227,6 +1261,10 @@ class TestWorldClassFixes:
 
 		class _LLM:
 			def generate_text(self, prompt, generation_parameters=None):
+				if str(prompt).startswith('Continue the'):
+					return '[]'
+				if str(prompt).startswith('Outline a'):
+					return '[{"segment":"body","goal":"points"}]'
 				return ('[{"speaker":"Host 1","text":"First point here."},'
 						'{"speaker":"HOST B","text":"Second point follows."},'
 						'{"speaker":"Narrator","text":"Third point wraps up."}]')

@@ -54,6 +54,17 @@ def _loads_json(text: str):
 	return None
 
 
+def _normalize_speaker(raw: object, idx: int) -> str:
+	# Normalize free-form speaker labels ("Host 1", "HOST B", "Narrator")
+	# to A/B: explicit B/2/second markers win, else alternate by position.
+	s = str(raw or '').strip().upper()
+	if s.startswith('B') or 'HOST 2' in s or 'SECOND' in s or s.endswith('B'):
+		return 'B'
+	if s.startswith('A') or 'HOST 1' in s or 'FIRST' in s:
+		return 'A'
+	return 'AB'[idx % 2]
+
+
 class NotebookCap:
 	def __init__(self, ai_engine=None, search_engine=None):
 		self.ai_engine = ai_engine
@@ -534,20 +545,27 @@ class NotebookCap:
 				'segments': list(dict.fromkeys(str(l.get('segment') or 'body') for l in script)),
 				'saved_note': saved}
 
+	# Length presets in spoken words (~150 wpm): long deep-dive/critique/
+	# debate episodes target ~30 minutes; brief stays brief by definition.
+	_LENGTH_PRESETS = {
+		'deep_dive': {'short': 600, 'default': 1200, 'long': 4500},
+		'critique': {'short': 600, 'default': 1200, 'long': 4500},
+		'debate': {'short': 600, 'default': 1200, 'long': 4500},
+		'brief': {'short': 150, 'default': 260, 'long': 450},
+	}
+
 	def _length_budget(self, fmt: str, length: str = '', target_minutes: str = '') -> int:
-		"""Word budget for an episode: explicit minutes win (~150 wpm),
-		else format base scaled by short/default/long. Brief stays ≤2min."""
+		"""Word budget for an episode: explicit minutes win (~150 wpm,
+		clamped 150..6000 words), else the per-format length preset
+		(short/default/long; long = ~30 min for full formats)."""
 		if str(target_minutes or '').strip():
 			try:
-				return max(150, min(3000, int(float(target_minutes) * 150)))
+				return max(150, min(6000, int(float(target_minutes) * 150)))
 			except (TypeError, ValueError):
 				pass
-		base = self._WORD_BUDGETS.get(fmt, 1100)
-		factor = {'short': 0.5, 'default': 1.0, 'long': 1.75}.get(str(length or 'default').strip().lower(), 1.0)
-		budget = int(base * factor)
-		if fmt == 'brief':
-			budget = min(budget, 300)
-		return max(120, budget)
+		presets = self._LENGTH_PRESETS.get(fmt, self._LENGTH_PRESETS['deep_dive'])
+		key = str(length or 'default').strip().lower()
+		return presets.get(key, presets['default'])
 
 	def _web_research(self, topic: str, limit: int = 3) -> tuple[list[dict], list[str], str]:
 		"""Fresh web sources on the topic (SOTA context beyond the KB):
@@ -650,8 +668,8 @@ class NotebookCap:
 	_WORD_BUDGETS = {'deep_dive': 1100, 'brief': 260, 'critique': 900, 'debate': 900}
 
 	def _script(self, fmt: str, results: list[dict], topic: str, word_budget: int | None = None) -> list[dict]:
-		budget = int(word_budget) if word_budget else self._WORD_BUDGETS.get(fmt, 1100)
-		beats = 2 if budget < 400 else 3 if budget < 800 else 5 if budget < 1400 else 7
+		budget = int(word_budget) if word_budget else self._LENGTH_PRESETS.get(fmt, self._LENGTH_PRESETS['deep_dive'])['default']
+		beats = 2 if budget < 400 else 3 if budget < 800 else 5 if budget < 1400 else 7 if budget < 2500 else 10
 		outline = self._outline(fmt, results, topic, beats=beats)
 		outline_text = '\n'.join(f"- {s['segment']}: {s['goal']}" for s in outline)
 		prompt = (
@@ -666,16 +684,6 @@ class NotebookCap:
 		lines: list[dict] = []
 		parsed = _loads_json(self._llm(prompt) or '')
 		if isinstance(parsed, list):
-			def _speaker(raw: object, idx: int) -> str:
-				# Normalize free-form speaker labels ("Host 1", "HOST B", "Narrator")
-				# to A/B: explicit B/2/second markers win, else alternate by position.
-				s = str(raw or '').strip().upper()
-				if s.startswith('B') or 'HOST 2' in s or 'SECOND' in s or s.endswith('B'):
-					return 'B'
-				if s.startswith('A') or 'HOST 1' in s or 'FIRST' in s:
-					return 'A'
-				return 'AB'[idx % 2]
-
 			for i, l in enumerate(parsed):
 				if not (isinstance(l, dict) and str(l.get('text') or '').strip()):
 					continue
@@ -685,7 +693,7 @@ class NotebookCap:
 				text = re.sub(r'\s+', ' ', text).strip()
 				if text:
 					lines.append({'segment': seg if seg in ('intro', 'body', 'outro') else 'body',
-								  'speaker': _speaker(l.get('speaker'), i), 'text': text})
+								  'speaker': _normalize_speaker(l.get('speaker'), i), 'text': text})
 			if fmt == 'brief':
 				for entry in lines:
 					entry['speaker'] = 'A'
@@ -694,6 +702,38 @@ class NotebookCap:
 			sents = self._sentences(results)[:10]
 			lines = [{'segment': 'body', 'speaker': 'AB'[i % 2] if fmt != 'brief' else 'A', 'text': s}
 					 for i, s in enumerate(sents)]
+		# Length fulfilment: one-shot scripts underfill long budgets, so keep
+		# requesting additional body beats until ~85% of the word budget.
+		_round = 0
+		_round_limit = 14 if budget >= 2500 else 4
+		_more_lines = 14 if budget >= 2500 else 8
+		while lines and sum(len(l['text'].split()) for l in lines) < 0.85 * budget and _round < _round_limit:
+			_round += 1
+			last_texts = ' | '.join(l['text'][:80] for l in lines[-2:])
+			cont_prompt = (
+				f'Continue the {fmt} audio overview script about "{topic}" following this outline:\n{outline_text}\n'
+				f'Reply ONLY a JSON array [{{"segment":"body","speaker":"A","text":"..."}}] with {_more_lines} MORE body lines '
+				'(15-45 words each) covering material not yet covered. '
+				f'The script so far ends with: {last_texts}\n'
+				'Same listenability rules: contractions, signpost transitions, questions between hosts, '
+				'no lists, headings, markdown, URLs, or bracket citations.\n\n'
+				+ self._context(results, per_chunk=600))
+			more = _loads_json(self._llm(cont_prompt) or '')
+			added = 0
+			if isinstance(more, list):
+				for i, l in enumerate(more):
+					if not (isinstance(l, dict) and str(l.get('text') or '').strip()):
+						continue
+					text = re.sub(r'[*#`_|]+', ' ', str(l.get('text') or ''))
+					text = re.sub(r'https?://\S+', '', text)
+					text = re.sub(r'\s+', ' ', text).strip()
+					if text:
+						lines.append({'segment': 'body',
+									  'speaker': _normalize_speaker(l.get('speaker'), len(lines) + i),
+									  'text': text})
+						added += 1
+			if not added:
+				break
 		# enforce structure: exactly one intro block at the head, outro at the tail
 		body = [l for l in lines if l.get('segment') == 'body'] or lines
 		lines = self._intro_lines(fmt, topic) + body + self._outro_lines(fmt)
@@ -706,7 +746,7 @@ class NotebookCap:
 			if len(body_idx) <= 1:
 				break
 			del lines[body_idx[len(body_idx) // 2]]
-		return lines[:40]
+		return lines[:max(40, budget // 20)]
 
 	# -- discovery ---------------------------------------------------------
 
