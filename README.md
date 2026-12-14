@@ -45,7 +45,7 @@ uv run python thuon_platform/main.py cli report --type market_analysis --context
 
 ```bash
 # Pull required Ollama models (see "Model requirements" below)
-ollama pull granite4.2:8b   # local text generation / reasoning (offline fallback)
+ollama pull qwen3:8b        # local text generation / reasoning (offline fallback)
 ollama pull qwen2.5vl:3b    # vision: image captioning, diagram/receipt reading (~3.2GB)
 # Default chat model is Ollama Cloud (deepseek-v4.1-flash:cloud, needs OLLAMA_API_KEY env)
 ```
@@ -57,7 +57,7 @@ All models run **locally** via Ollama/HuggingFace caches unless marked cloud. No
 | Purpose | Model | How obtained | Required? |
 |---|---|---|---|
 | Chat / reasoning (default) | `deepseek-v4.1-flash:cloud` | Ollama Cloud (`OLLAMA_API_KEY` env only, never in config files) | Default config; swap `ollama.model` in `config.yaml` |
-| Chat / reasoning (offline) | `granite4.2:8b` | `ollama pull granite4.2:8b` | Recommended local fallback |
+| Chat / reasoning (offline) | `qwen3:8b` | `ollama pull qwen3:8b` | Recommended local fallback (Qwen-first: local + vision are Qwen; no current Qwen cloud flagship — qwen3.5/qwen3-coder cloud retired Jul–Sep 2026 — so the cloud default remains DeepSeek for now) |
 | Vision (captioning, diagrams, receipts) | `qwen2.5vl:3b` | `ollama pull qwen2.5vl:3b` (~3.2 GB) | Optional — image indexing degrades to OCR+CLIP without it; set `ollama.vision_model` in config or `THUON_VISION_MODEL` env |
 | Speech-to-text | Cohere Transcribe 2 Nano (`CohereLabs/cohere-transcribe-2.0-nano`) | Local mirror at `~/Models/cohere-transcribe-2.0-nano` (or HF download) | Optional — falls back to openai-whisper (`uv add openai-whisper`) |
 | Text embeddings (semantic search) | ONNX MiniLM-L6-v2 (384-dim, via Chroma's embedding function) | Auto-downloaded to the HF cache on first vector index (~80 MB) | Automatic |
@@ -91,8 +91,8 @@ Notes:
 ┌──────▼──────┐ ┌────▼────┐ ┌──────▼──────┐ ┌───▼──────────────┐
 │  AI Engine  │ │ Search  │ │  Knowledge  │ │  Persistent Data  │
 │ OllamaModel │ │DuckDuckG│ │    Store    │ │  SQLite / JSON    │
-│ deepseek-r1 │ │ Tavily  │ │ BM25 + RAG  │ │  tasks · rfp      │
-│  qwen2.5   │ └─────────┘ └─────────────┘ │  calendar · memory│
+│ deepseek-v4.1 │ │ Tavily  │ │ BM25 + RAG  │ │  tasks · rfp      │
+│  qwen3:8b  │ └─────────┘ └─────────────┘ │  calendar · memory│
 └──────┬──────┘                             └───────────────────┘
        │
 ┌──────▼──────────────────────────────────────────────────────────┐
@@ -111,7 +111,7 @@ Notes:
 ```yaml
 ollama:
   endpoint: http://localhost:11434
-  model: deepseek-v4.1-flash:cloud  # text generation, reasoning (cloud; use granite4.2:8b for fully local)
+  model: deepseek-v4.1-flash:cloud  # text generation, reasoning (cloud; use qwen3:8b for fully local)
   chat_model: deepseek-v4.1-flash:cloud  # tool-calling agent loop
   vision_model: qwen2.5vl:3b  # image captioning / diagram + receipt reading (ollama pull qwen2.5vl:3b)
 

@@ -39,7 +39,7 @@ class _Resp:
 def _fake_tags(*a, **k):
 	return _Resp({'models': [
 		{'name': 'deepseek-v4.1-flash:cloud', 'size': 3_000_000_000},
-		{'name': 'granite4.2:3b', 'size': 2_000_000_000},
+		{'name': 'qwen3:8b', 'size': 2_000_000_000},
 		{'name': 'nomic-embed-text:latest', 'size': 300_000_000},
 	]})
 
@@ -95,13 +95,13 @@ class TestModelSwitch:
 		client = _create_test_app().test_client()
 		with patch('interfaces.web_app.get_settings', return_value=fake), \
 		     patch('requests.get', side_effect=_fake_tags):
-			resp = client.post('/api/settings/model', json={'model': 'granite4.2:3b'})
+			resp = client.post('/api/settings/model', json={'model': 'qwen3:8b'})
 		assert resp.status_code == 200, resp.get_data(as_text=True)
 		assert resp.get_json()['previous'] == 'old:model'
 		text = path.read_text(encoding='utf-8')
 		assert '# keep this comment' in text
-		assert "model: 'granite4.2:3b'" in text
-		assert "chat_model: 'granite4.2:3b'" in text
+		assert "model: 'qwen3:8b'" in text
+		assert "chat_model: 'qwen3:8b'" in text
 		assert "model: 'openai/gpt-4o-mini'" in text  # litellm untouched
 
 	def test_unknown_model_rejected(self, tmp_path, monkeypatch):

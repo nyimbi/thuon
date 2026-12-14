@@ -13,7 +13,7 @@ class TestStripThink:
 		assert _strip_think(text) == '{"a": 1}'
 
 	def test_lone_closing_tag_stripped(self):
-		# Some Ollama templates drop the opening tag (granite4.2 behaviour).
+		# Some Ollama templates drop the opening <think> tag.
 		text = 'reasoning without opener</think>\n{"a": 1}'
 		assert _strip_think(text) == '{"a": 1}'
 
@@ -26,7 +26,7 @@ class TestStripThink:
 
 
 class TestExtractJsonWithThink:
-	def test_granite_style_response_parses(self):
+	def test_dropped_opener_style_response_parses(self):
 		text = (
 			'Okay, I need to output {"ok": true, "answer": 42} exactly. '
 			'Let me verify...</think>\n{"ok": true, "answer": 42}'

@@ -35,7 +35,7 @@ class TestNormalize:
 	def test_cloud_detection(self):
 		assert is_cloud_model('deepseek-v4.1-flash:cloud')
 		assert is_cloud_model('qwen3:8b', endpoint='https://ollama.com')
-		assert not is_cloud_model('granite4.2:8b', endpoint='http://localhost:11434')
+		assert not is_cloud_model('qwen3:4b', endpoint='http://localhost:11434')
 		u = normalize_usage({**DOCS_EXAMPLE, 'model': 'x:cloud'})
 		assert u['cloud'] is True
 
