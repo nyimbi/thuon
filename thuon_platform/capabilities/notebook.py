@@ -87,7 +87,10 @@ class NotebookCap:
 		if query:
 			hits = KbQueryCap().search(query=query, source=str(collection or ''), limit=limit, mode='hybrid')
 			results = hits.get('results') or []
-		if not results:  # fall back to the collection's own chunks (or KB head)
+		if not results and not query:
+			# No query to ground against: fall back to the collection's own
+			# chunks (or KB head). With a query, zero hits stays zero —
+			# arbitrary chunks must never masquerade as relevant sources.
 			from core.company_profile import get_company_profile
 
 			needle = str(collection or '').lower()
@@ -125,9 +128,14 @@ class NotebookCap:
 	# -- chat / guides / reports ------------------------------------------
 
 	def chat(self, question: str = '', collection: str = '', style: str = 'default',
-			 save_note: str = 'false', sources: str = '') -> dict:
+			 save_note: str = 'false', sources: str = '', history: str = '') -> dict:
 		require_text(question=question)
 		results = self._retrieve(str(question), str(collection or ''), limit=8, sources=str(sources or ''))
+		if not results:
+			return {'status': 'success',
+					'answer': 'No matching sources were found in the knowledge base for this question.',
+					'citations': [], 'sources_used': 0, 'saved_note': None,
+					'quote_checks': [], 'quotes_verified': 0, 'invalid_citation_refs': []}
 		citations = self._citations(results)
 		style_key = str(style or 'default').strip().lower()
 		style_line = ''
@@ -135,10 +143,14 @@ class NotebookCap:
 			style_line = 'Teach step by step like a learning guide: define terms, sequence ideas, end with a check-your-understanding question.'
 		elif style_key not in ('', 'default'):
 			style_line = f'Follow this style: {style}'
+		history_block = ''
+		if str(history or '').strip():
+			history_block = f'Prior conversation (for context only; answer from the sources):\n{str(history)[:4000]}\n\n'
 		prompt = (
 			'Answer using ONLY the sources below. Cite supporting claims with bracket numbers like [1]. '
 			'If the sources do not contain the answer, say so plainly.\n'
 			+ (style_line + '\n' if style_line else '')
+			+ history_block
 			+ f'\nSources:\n{self._context(results)}\n\nQuestion: {question}'
 		)
 		answer = self._llm(prompt)
@@ -148,6 +160,16 @@ class NotebookCap:
 		quote_checks = self._verify_quotes(answer, results)
 		refs = {int(m) for m in re.findall(r'\[(\d+)\]', str(answer or ''))}
 		invalid_refs = sorted(r for r in refs if r < 1 or r > len(results))
+		for c in citations:
+			c['referenced'] = c['n'] in refs
+		# Prune unreferenced citations from the reply: when the answer cites
+		# nothing (refusal or pure synthesis), presenting retrieved-but-unused
+		# sources as citations would overstate grounding.
+		grounded = bool(refs) or any(q['verified'] for q in quote_checks)
+		if refs:
+			citations = [c for c in citations if c['referenced']]
+		elif not grounded:
+			citations = []
 		saved = None
 		if str(save_note or 'false').strip().lower() in ('true', '1', 'yes'):
 			body = f'Q: {question}\n\nA: {answer}\n\n## Citations\n' + '\n'.join(
@@ -156,7 +178,7 @@ class NotebookCap:
 					 f"/{len(quote_checks)}")
 			saved = self._save_note('chat', 'Notebook chat', body)
 		return {'status': 'success', 'answer': answer, 'citations': citations,
-				'sources_used': len(results), 'saved_note': saved,
+				'sources_used': len(results), 'grounded': grounded, 'saved_note': saved,
 				'quote_checks': quote_checks,
 				'quotes_verified': sum(1 for q in quote_checks if q['verified']),
 				'invalid_citation_refs': invalid_refs}
@@ -395,6 +417,24 @@ class NotebookCap:
 		script = self._script(fmt, results, str(topic))
 		if not script:
 			return {'status': 'error', 'error': 'could not build an overview script from the sources'}
+		# Split over-long lines at sentence boundaries (TTS engines cap
+		# input length; a truncated line would silently lose its ending).
+		expanded: list[dict] = []
+		for entry in script:
+			text = str(entry.get('text') or '')
+			if len(text) <= 800:
+				expanded.append(entry)
+				continue
+			buf = ''
+			for sent in re.split(r'(?<=[.!?])\s+', text):
+				if buf and len(buf) + len(sent) + 1 > 800:
+					expanded.append({'speaker': entry['speaker'], 'text': buf})
+					buf = sent
+				else:
+					buf = (buf + ' ' + sent).strip()
+			if buf:
+				expanded.append({'speaker': entry['speaker'], 'text': buf})
+		script = expanded
 		from core.tts import synthesize
 
 		import soundfile as sf
@@ -463,8 +503,21 @@ class NotebookCap:
 			+ self._context(results, per_chunk=600))
 		parsed = _loads_json(self._llm(prompt) or '')
 		if isinstance(parsed, list):
-			lines = [{'speaker': str(l.get('speaker') or 'A')[:1], 'text': str(l.get('text') or '')}
-					 for l in parsed if isinstance(l, dict) and str(l.get('text') or '').strip()]
+			def _speaker(raw: object, idx: int) -> str:
+				# Normalize free-form speaker labels ("Host 1", "HOST B", "Narrator")
+				# to A/B: explicit B/2/second markers win, else alternate by position.
+				s = str(raw or '').strip().upper()
+				if s.startswith('B') or 'HOST 2' in s or 'SECOND' in s or s.endswith('B'):
+					return 'B'
+				if s.startswith('A') or 'HOST 1' in s or 'FIRST' in s:
+					return 'A'
+				return 'AB'[idx % 2]
+
+			lines = [{'speaker': _speaker(l.get('speaker'), i), 'text': str(l.get('text') or '')}
+					 for i, l in enumerate(parsed) if isinstance(l, dict) and str(l.get('text') or '').strip()]
+			if fmt == 'brief':
+				for entry in lines:
+					entry['speaker'] = 'A'
 			if lines:
 				return lines[:24]
 		# extractive fallback: alternate sentences between two voices
@@ -509,7 +562,12 @@ class NotebookCap:
 		imported = 0
 		failures: list[dict] = []
 		chunks = 0
+		from capabilities.core_nodes import _host_blocked
+
 		for url in items:
+			if _host_blocked(url):
+				failures.append({'url': url, 'error': 'blocked host (SSRF guard)'})
+				continue
 			try:
 				text = _extract_url(url)
 			except Exception as exc:

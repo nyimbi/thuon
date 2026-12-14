@@ -159,9 +159,13 @@ class HybridSearchCap:
 				vector_hits = raw
 		except Exception as exc:
 			vector_error = str(exc)
+		from core.vector_store import min_score as _vec_min_score
+
 		for rank, hit in enumerate(vector_hits):
 			if not isinstance(hit, dict):
 				continue
+			if float(hit.get('score') or 0.0) < _vec_min_score():
+				continue  # relevance gate: nearest != relevant
 			text = str(hit.get('text') or hit.get('content') or '')
 			meta = hit.get('metadata') if isinstance(hit.get('metadata'), dict) else {}
 			source = str(meta.get('source') or hit.get('id') or 'vector')

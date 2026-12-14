@@ -853,6 +853,8 @@ class TestKbQuery:
 
 		class _FakeVec:
 			def search(self, query, collection='default', max_results=10):
+				if not any(t in str(query).lower() for t in ('alpha', 'beta', 'gamma', 'handbook', 'testing', 'rollout')):
+					return {'status': 'success', 'results': []}
 				return {'status': 'success', 'results': [
 					{'text': 'alpha beta gamma handbook', 'score': 0.9,
 					 'metadata': {'source': 'imports/notes/alpha.md'}, 'id': 'v1'}]}
@@ -1158,6 +1160,52 @@ class TestAdoptionItems:
 		assert out['imported'] == 1
 		sidecar = next((tmp_path / 'company' / 'imports' / 'audio-test').rglob('*.md'))
 		assert 'transcribed audio content' in sidecar.read_text(encoding='utf-8')
+		reset_company_profile()
+
+
+class TestWorldClassFixes:
+	def test_off_topic_chat_reports_no_sources(self, tmp_path, monkeypatch):
+		TestKbQuery()._profile(tmp_path, monkeypatch)
+
+		class _LLM:
+			def generate_text(self, prompt, generation_parameters=None):
+				return 'should not be asked: no relevant sources needed'
+
+		from capabilities.notebook import NotebookCap
+
+		out = NotebookCap(ai_engine=_LLM()).chat(question='how do I bake a sourdough loaf in a garment steamer')
+		assert out['sources_used'] == 0 and out['citations'] == []
+		assert 'No matching sources' in out['answer']
+		from core.company_profile import reset_company_profile
+
+		reset_company_profile()
+
+	def test_speaker_normalization(self, tmp_path, monkeypatch):
+		TestKbQuery()._profile(tmp_path, monkeypatch)
+
+		class _LLM:
+			def generate_text(self, prompt, generation_parameters=None):
+				return ('[{"speaker":"Host 1","text":"First point here."},'
+						'{"speaker":"HOST B","text":"Second point follows."},'
+						'{"speaker":"Narrator","text":"Third point wraps up."}]')
+
+		from capabilities.notebook import NotebookCap
+
+		cap = NotebookCap(ai_engine=_LLM())
+		lines = cap._script('deep_dive', [{'text': 'alpha beta', 'source': 'x.md'}], 'alpha')
+		assert [l['speaker'] for l in lines] == ['A', 'B', 'A']
+		from core.company_profile import reset_company_profile
+
+		reset_company_profile()
+
+	def test_import_urls_blocks_metadata_host(self, tmp_path, monkeypatch):
+		TestKbQuery()._profile(tmp_path, monkeypatch)
+		from capabilities.notebook import NotebookCap
+
+		out = NotebookCap().import_urls(urls='http://169.254.169.254/latest/meta-data/', label='ssrf-test')
+		assert out['imported'] == 0 and out['failures_sample'][0]['error'].startswith('blocked host')
+		from core.company_profile import reset_company_profile
+
 		reset_company_profile()
 
 

@@ -68,6 +68,16 @@ def _normalize(vec: list[float]) -> list[float]:
 	return (arr / norm).tolist()
 
 
+def min_score() -> float:
+    """Cosine relevance floor for vector hits (env THUON_VECTOR_MIN_SCORE,
+    default 0.30). Below this, a nearest neighbour is treated as noise —
+    grounded consumers must be able to say 'no matching sources'."""
+    try:
+        return float(os.environ.get('THUON_VECTOR_MIN_SCORE') or 0.30)
+    except (TypeError, ValueError):
+        return 0.30
+
+
 def _sha(text: str, metadata: dict) -> str:
 	payload = json.dumps({'text': text, 'metadata': metadata}, sort_keys=True, default=str)
 	return hashlib.sha1(payload.encode()).hexdigest()

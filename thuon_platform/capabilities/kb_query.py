@@ -4,6 +4,8 @@ explicit ordering (relevance/source/newest/oldest), pagination, and
 document-level listing/stats over the company KB chunk store.
 """
 
+import re
+
 from core.capability_support import clamp, require_text
 
 _ORDERS = ('relevance', 'source', 'newest', 'oldest')
@@ -85,6 +87,19 @@ class KbQueryCap:
 				bm25_hits = profile.search(str(query), top_k=min(500, lim * 5 + 50))
 			except Exception as exc:
 				bm25_error = str(exc)
+			# Content-term floor: stopword-only BM25 matches are noise, not
+			# relevance (keeps off-topic queries honestly empty downstream).
+			_stop = {'how', 'do', 'does', 'the', 'and', 'what', 'why', 'when', 'where', 'with', 'from', 'that', 'this',
+					 'time', 'times', 'way', 'ways', 'about', 'into', 'your', 'you', 'are', 'can', 'all', 'any'}
+			_terms = {t for t in re.findall(r'[a-z0-9]+', str(query).lower()) if len(t) > 2 and t not in _stop}
+			if _terms and bm25_hits:
+				need = min(2, len(_terms))
+				kept = []
+				for h in bm25_hits:
+					text_low = str(h.get('text') or '').lower()
+					if sum(1 for t in _terms if t in text_low) >= need:
+						kept.append(h)
+				bm25_hits = kept
 		vector_hits: list[dict] = []
 		vector_error = ''
 		if mode_key in ('hybrid', 'vector'):
@@ -99,6 +114,14 @@ class KbQueryCap:
 					vector_error = str(raw.get('error') or 'vector search failed')
 			except Exception as exc:
 				vector_error = str(exc)
+		# Relevance gate: vec0 always returns nearest neighbours, even for
+		# off-topic queries. Drop sub-threshold cosine hits so grounded
+		# consumers (notebook.chat) can honestly report "no sources".
+		if vector_hits:
+			from core.vector_store import min_score as _min_score
+
+			threshold = _min_score()
+			vector_hits = [h for h in vector_hits if float(h.get('score') or 0.0) >= threshold]
 
 		def _source_of(hit: dict) -> str:
 			meta = hit.get('metadata') if isinstance(hit.get('metadata'), dict) else {}
