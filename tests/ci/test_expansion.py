@@ -1043,6 +1043,28 @@ class TestNotebook:
 
 		reset_company_profile()
 
+	def test_audio_overview_from_explicit_selection(self, tmp_path, monkeypatch):
+		cap = self._cap(tmp_path, monkeypatch)
+		# selection restricts retrieval to the imports doc only
+		results = cap._retrieve('', sources='imports/notes/alpha.md')
+		assert results and all('imports/notes/alpha.md' in r['source'] for r in results)
+
+		def fake_synthesize(text, voice='', rate=0, engine=''):
+			import numpy as _np
+			import soundfile as _sf
+
+			path = str(tmp_path / f'tts2-{abs(hash(text)) % 99999}.wav')
+			_sf.write(path, (_np.sin(_np.arange(800) / 10) * 0.1).astype('float32'), 16000)
+			return {'status': 'success', 'path': path, 'engine': 'fake'}
+
+		monkeypatch.setattr('core.tts.synthesize', fake_synthesize)
+		out = cap.audio_overview(sources='imports/notes/alpha.md', format='brief')
+		assert out['status'] == 'success' and out['lines'] >= 1
+		assert os.path.isfile(out['audio_mp3'])
+		from core.company_profile import reset_company_profile
+
+		reset_company_profile()
+
 	def test_discover_and_import_urls(self, tmp_path, monkeypatch):
 		cap = self._cap(tmp_path, monkeypatch)
 

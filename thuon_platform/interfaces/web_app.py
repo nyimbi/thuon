@@ -1641,6 +1641,7 @@ CAPABILITY_REGISTRY: dict[str, dict[str, Any]] = {
 			{'name': 'collection', 'type': 'str', 'required': False, 'default': '', 'description': 'Source collection filter (substring, e.g. imports/icloud-notes/)'},
 			{'name': 'style', 'type': 'str', 'required': False, 'default': 'default', 'description': 'default | learning_guide | custom instruction'},
 			{'name': 'save_note', 'type': 'str', 'required': False, 'default': 'false', 'description': 'true = save Q&A as a KB note (becomes a source)'},
+			{'name': 'sources', 'type': 'str', 'required': False, 'default': '', 'description': 'Explicit selection: comma-separated source-path substrings to answer from (overrides collection)'},
 		],
 		'deps': ['ai_engine', 'search_engine'],
 		'module': 'capabilities.notebook',

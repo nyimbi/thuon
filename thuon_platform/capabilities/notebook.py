@@ -60,7 +60,25 @@ class NotebookCap:
 
 	# -- retrieval helpers -------------------------------------------------
 
-	def _retrieve(self, topic: str, collection: str = '', limit: int = 12) -> list[dict]:
+	def _retrieve(self, topic: str, collection: str = '', limit: int = 12, sources: str = '') -> list[dict]:
+		# Explicit selection (specific documents / a searched set): chunks
+		# whose source contains any of the comma-separated substrings.
+		# With a topic, selection chunks are ranked by topic-term overlap.
+		selected_needles = [s.strip().lower() for s in str(sources or '').split(',') if s.strip()]
+		if selected_needles:
+			from core.company_profile import get_company_profile
+
+			chunks = [c for c in get_company_profile()._kb.all_chunks()
+					  if any(n in str(c.get('source') or '').lower() for n in selected_needles)]
+			terms = [t for t in re.findall(r'[a-z0-9]+', str(topic or '').lower()) if len(t) > 2]
+			if terms:
+				def _overlap(c: dict) -> int:
+					text = str(c.get('text') or '').lower()
+					return sum(1 for t in set(terms) if t in text)
+
+				chunks = sorted(chunks, key=lambda c: -_overlap(c))
+			return [{'text': str(c.get('text') or ''), 'source': str(c.get('source') or ''),
+					 'score': 0.0, 'sources': ['kb']} for c in chunks[:limit]]
 		from capabilities.kb_query import KbQueryCap
 
 		query = str(topic or '').strip()
@@ -106,9 +124,9 @@ class NotebookCap:
 	# -- chat / guides / reports ------------------------------------------
 
 	def chat(self, question: str = '', collection: str = '', style: str = 'default',
-			 save_note: str = 'false') -> dict:
+			 save_note: str = 'false', sources: str = '') -> dict:
 		require_text(question=question)
-		results = self._retrieve(str(question), str(collection or ''), limit=8)
+		results = self._retrieve(str(question), str(collection or ''), limit=8, sources=str(sources or ''))
 		citations = self._citations(results)
 		style_key = str(style or 'default').strip().lower()
 		style_line = ''
@@ -203,10 +221,11 @@ class NotebookCap:
 				'suggested_questions': [], 'grounded': False}
 
 	def report(self, kind: str = 'briefing', topic: str = '', collection: str = '',
-			   custom_instructions: str = '') -> dict:
+			   custom_instructions: str = '', sources: str = '') -> dict:
 		kind_key = str(kind or 'briefing').strip().lower().replace(' ', '_')
 		instruction = _REPORT_INSTRUCTIONS.get(kind_key, _REPORT_INSTRUCTIONS['custom'])
-		results = self._retrieve(str(topic or collection or 'overview'), str(collection or ''), limit=12)
+		results = self._retrieve(str(topic or collection or 'overview'), str(collection or ''), limit=12,
+								 sources=str(sources or ''))
 		prompt = (f'Write {instruction}. Use only the sources below and cite claims as [n].\n'
 				  + (f'Additional instructions: {custom_instructions}\n' if custom_instructions else '')
 				  + f'\nSources:\n{self._context(results, per_chunk=600)}')
@@ -361,12 +380,17 @@ class NotebookCap:
 
 	# -- audio overview ----------------------------------------------------
 
-	def audio_overview(self, topic: str = '', format: str = 'deep_dive', collection: str = '') -> dict:
-		require_text(topic=topic)
+	def audio_overview(self, topic: str = '', format: str = 'deep_dive', collection: str = '',
+					   sources: str = '') -> dict:
+		"""Podcast from a topic search, a collection, or an explicit document
+		selection (sources = comma-separated source-path substrings, e.g. a
+		kb_query searched set). Topic may be empty when sources are given."""
+		if not str(topic or '').strip() and not str(sources or '').strip():
+			require_text(topic=topic)
 		fmt = str(format or 'deep_dive').strip().lower().replace(' ', '_').replace('-', '_')
 		if fmt not in _AUDIO_FORMATS:
 			fmt = 'deep_dive'
-		results = self._retrieve(str(topic), str(collection or ''), limit=10)
+		results = self._retrieve(str(topic), str(collection or ''), limit=10, sources=str(sources or ''))
 		script = self._script(fmt, results, str(topic))
 		if not script:
 			return {'status': 'error', 'error': 'could not build an overview script from the sources'}
@@ -413,7 +437,7 @@ class NotebookCap:
 		write_wav(wav_path, audio, sr)
 		write_mp3(mp3_path, audio, sr)
 		script_md = '\n\n'.join(f"**{l['speaker']}:** {l['text']}" for l in script)
-		saved = self._save_note('audio-overview', f'Audio overview: {topic}', script_md)
+		saved = self._save_note('audio-overview', f"Audio overview: {topic or sources or 'selection'}", script_md)
 		return {'status': 'success', 'format': fmt, 'audio_mp3': str(mp3_path),
 				'audio_wav': str(wav_path), 'duration_s': round(len(audio) / sr, 1) if sr else 0,
 				'lines': len(script), 'script_preview': [l['text'][:120] for l in script[:4]],
