@@ -564,7 +564,7 @@ class NotebookCap:
 				return [], [], f'no web search engine available: {exc}'
 		raw = None
 		last_error = ''
-		for attempt in range(2):
+		for _attempt in range(2):
 			try:
 				raw = engine.search(str(topic), num_results=max(1, int(limit or 3)))
 				break
