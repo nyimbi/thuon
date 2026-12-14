@@ -1065,6 +1065,35 @@ class TestNotebook:
 
 		reset_company_profile()
 
+	def test_audio_overview_voice_fallback_chain(self, tmp_path, monkeypatch):
+		# Regression: a failed primary voice must fall back to the speaker's
+		# ALTERNATE voice, never silently to the shared engine default
+		# (which collapses both hosts into one voice).
+		cap = self._cap(tmp_path, monkeypatch)
+		import soundfile as _sf
+
+		calls: list[str] = []
+
+		def flaky_synthesize(text, voice='', rate=0, engine=''):
+			import numpy as _np2
+
+			calls.append(voice)
+			if voice == 'en-US-GuyNeural':
+				return {'status': 'error', 'error': 'voice unavailable'}
+			path = str(tmp_path / f'tts3-{abs(hash(text + voice)) % 99999}.wav')
+			_sf.write(path, (_np2.sin(_np2.arange(800) / 10) * 0.1).astype('float32'), 16000)
+			return {'status': 'success', 'path': path, 'engine': 'fake'}
+
+		monkeypatch.setattr('core.tts.synthesize', flaky_synthesize)
+		out = cap.audio_overview(topic='alpha handbook', format='deep_dive')
+		assert out['status'] == 'success'
+		assert out['distinct_voices'] == 2
+		assert 'en-GB-RyanNeural' in out['voices_used']
+		assert '(engine default)' not in out['voices_used']
+		from core.company_profile import reset_company_profile
+
+		reset_company_profile()
+
 	def test_discover_and_import_urls(self, tmp_path, monkeypatch):
 		cap = self._cap(tmp_path, monkeypatch)
 

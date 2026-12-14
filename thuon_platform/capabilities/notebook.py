@@ -35,6 +35,7 @@ _AUDIO_FORMATS = {
 	'debate': 'a formal back-and-forth debate presenting multiple perspectives fairly',
 }
 _VOICES = {'A': 'en-US-AriaNeural', 'B': 'en-US-GuyNeural'}
+_VOICES_ALT = {'A': 'en-US-JennyNeural', 'B': 'en-GB-RyanNeural'}
 
 
 def _loads_json(text: str):
@@ -400,13 +401,23 @@ class NotebookCap:
 
 		segments: list = []
 		sr = None
+		voices_used: list[str] = []
 		for line in script:
 			voice = '' if fmt == 'brief' else _VOICES.get(line['speaker'], '')
+			# Fallback chain: speaker voice -> alternate distinct voice ->
+			# engine default. Never silently collapse both hosts to the
+			# default voice without recording it (that reads as one voice).
+			alt = _VOICES_ALT.get(line['speaker'], '') if fmt != 'brief' else ''
 			out = None
-			for attempt_voice in (voice, ''):
+			used_voice = ''
+			for attempt_voice in (voice, alt, ''):
+				if attempt_voice == used_voice and attempt_voice:
+					continue
 				out = synthesize(line['text'], voice=attempt_voice)
 				if out.get('status') == 'success':
+					used_voice = attempt_voice or '(engine default)'
 					break
+			voices_used.append(used_voice)
 			if not out or out.get('status') != 'success':
 				return {'status': 'error', 'error': f"TTS failed for line: {out.get('error') if out else 'unknown'}"}
 			data, this_sr = sf.read(out['path'], dtype='float32')
@@ -441,6 +452,7 @@ class NotebookCap:
 		return {'status': 'success', 'format': fmt, 'audio_mp3': str(mp3_path),
 				'audio_wav': str(wav_path), 'duration_s': round(len(audio) / sr, 1) if sr else 0,
 				'lines': len(script), 'script_preview': [l['text'][:120] for l in script[:4]],
+				'voices_used': voices_used, 'distinct_voices': len(set(voices_used)),
 				'saved_note': saved}
 
 	def _script(self, fmt: str, results: list[dict], topic: str) -> list[dict]:
