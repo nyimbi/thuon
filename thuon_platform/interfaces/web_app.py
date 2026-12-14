@@ -1616,6 +1616,22 @@ CAPABILITY_REGISTRY: dict[str, dict[str, Any]] = {
 		'module': 'capabilities.narration_edit',
 		'class': 'NarrationEditCap',
 	},
+
+	'kb_query': {
+		'description': 'Query the knowledge base properly: BM25+vector hybrid (or single-leg) search with source-substring filters, relevance/source/newest/oldest ordering, pagination; document listing and KB stats.',
+		'method': 'search',
+		'params': [
+			{'name': 'query', 'type': 'str', 'required': True, 'default': '', 'description': 'Search query'},
+			{'name': 'source', 'type': 'str', 'required': False, 'default': '', 'description': 'Only chunks whose source path contains this substring (e.g. bookmarks/, imports/icloud-notes)'},
+			{'name': 'order', 'type': 'str', 'required': False, 'default': 'relevance', 'description': 'relevance | source | newest | oldest'},
+			{'name': 'mode', 'type': 'str', 'required': False, 'default': 'hybrid', 'description': 'hybrid | bm25 | vector'},
+			{'name': 'limit', 'type': 'int', 'required': False, 'default': 20, 'description': 'Results per page (1-200)'},
+			{'name': 'offset', 'type': 'int', 'required': False, 'default': 0, 'description': 'Pagination offset'},
+		],
+		'deps': [],
+		'module': 'capabilities.kb_query',
+		'class': 'KbQueryCap',
+	},
 	'google_workspace': {
 		'description': 'Two-way Google Workspace connector: Gmail list/get/send/modify/trash and Google Calendar list/create/update/delete via env OAuth (THUON_GOOGLE_CLIENT_ID/SECRET/REFRESH_TOKEN). Quota-aware (429 + Retry-After surfaced).',
 		'method': 'gmail_list',
@@ -2248,6 +2264,7 @@ _CATEGORY_MAP = {
 	'voice':               'data',
 	'system_optimize':     'data',
 	'wearable_events':     'data',
+	'kb_query':           'research',
 	'narration_edit':     'content',
 	'image_index':        'data',
 	'directory_import':   'research',
@@ -4816,7 +4833,7 @@ def create_app() -> Flask:
 	# as selectable node operations (connectors act through methods:
 	# reads feed steps, writes consume them). Params are derived from the
 	# live signatures so the builder form can never drift from the code.
-	_BUILDER_METHOD_CAPS = {'google_workspace', 'microsoft_graph', 'slack_api', 'zoom_meetings', 'singer_tap', 'webhook_trigger', 'http_request', 'code_node', 'loop_items', 'merge_items', 'wait_node', 'human_approval', 'sub_workflow', 'poll_source', 'transform', 'data_table', 'ai_agent', 'browser_automation', 'chat_trigger', 'form_trigger', 'desktop_automation', 'situation_picture', 'action_extract', 'decision_log', 'news_radar', 'subscription_radar', 'vault_export', 'usage_stats', 'hybrid_search', 'agent_terminal', 'telegram_notify', 'travel_brief', 'whatsapp', 'google_chat', 'imessage', 'discord_bot', 'voice', 'system_optimize', 'wearable_events', 'finance_intelligence', 'extract_to_table', 'vector_search', 'bookmark_import', 'directory_import', 'image_index', 'narration_edit'}
+	_BUILDER_METHOD_CAPS = {'google_workspace', 'microsoft_graph', 'slack_api', 'zoom_meetings', 'singer_tap', 'webhook_trigger', 'http_request', 'code_node', 'loop_items', 'merge_items', 'wait_node', 'human_approval', 'sub_workflow', 'poll_source', 'transform', 'data_table', 'ai_agent', 'browser_automation', 'chat_trigger', 'form_trigger', 'desktop_automation', 'situation_picture', 'action_extract', 'decision_log', 'news_radar', 'subscription_radar', 'vault_export', 'usage_stats', 'hybrid_search', 'agent_terminal', 'telegram_notify', 'travel_brief', 'whatsapp', 'google_chat', 'imessage', 'discord_bot', 'voice', 'system_optimize', 'wearable_events', 'finance_intelligence', 'extract_to_table', 'vector_search', 'bookmark_import', 'directory_import', 'image_index', 'narration_edit', 'kb_query'}
 
 	def _capability_methods(cap: str) -> dict:
 		import importlib as _il
@@ -5488,6 +5505,32 @@ def create_app() -> Flask:
 		return jsonify({'status': 'success', 'import_file': stored.name,
 			'clip_file': result.get('clip_file'), 'chunks_added': result.get('chunks_added', 0),
 			'chars': len(text), 'truncated': truncated})
+
+	@app.route('/api/kb/search')
+	def kb_search():
+		"""KB chunk search: ?query=&source=&order=relevance|source|newest|oldest&mode=hybrid|bm25|vector&limit=&offset="""
+		from capabilities.kb_query import KbQueryCap
+
+		return jsonify(KbQueryCap().search(
+			query=str(request.args.get('query') or ''), source=str(request.args.get('source') or ''),
+			order=str(request.args.get('order') or 'relevance'), mode=str(request.args.get('mode') or 'hybrid'),
+			limit=int(request.args.get('limit') or 20), offset=int(request.args.get('offset') or 0)))
+
+	@app.route('/api/kb/documents')
+	def kb_documents():
+		"""KB document listing: ?order=newest|oldest|name|chunks_desc&limit=&offset="""
+		from capabilities.kb_query import KbQueryCap
+
+		return jsonify(KbQueryCap().documents(
+			order=str(request.args.get('order') or 'newest'),
+			limit=int(request.args.get('limit') or 50), offset=int(request.args.get('offset') or 0)))
+
+	@app.route('/api/kb/stats')
+	def kb_stats():
+		"""KB totals: chunks, documents, by-area (company/bookmarks/imports), vectors indexed."""
+		from capabilities.kb_query import KbQueryCap
+
+		return jsonify(KbQueryCap().stats())
 
 	@app.route('/approvals')
 	def approvals_page():

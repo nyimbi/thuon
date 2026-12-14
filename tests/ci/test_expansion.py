@@ -843,6 +843,112 @@ class TestNarrationEdit:
 			assert Path(out['files'][key]).is_file(), key
 
 
+class TestKbQuery:
+	def _profile(self, tmp_path, monkeypatch):
+		import os as _os
+
+		monkeypatch.setenv('THUON_DATA_DIR', str(tmp_path))
+		monkeypatch.setenv('THUON_VECTOR_DB', str(tmp_path / 'vectors.sqlite3'))
+		import tools.vector_search as vs_mod
+
+		class _FakeVec:
+			def search(self, query, collection='default', max_results=10):
+				return {'status': 'success', 'results': [
+					{'text': 'alpha beta gamma handbook', 'score': 0.9,
+					 'metadata': {'source': 'imports/notes/alpha.md'}, 'id': 'v1'}]}
+
+			def add_documents(self, texts, metadata=None, collection='default'):
+				return {'status': 'success', 'added': len(texts)}
+
+		monkeypatch.setattr(vs_mod, 'VectorSearchTool', _FakeVec)
+		from core.company_profile import CompanyProfile, reset_company_profile
+
+		reset_company_profile()
+		profile = CompanyProfile(profile_dir=tmp_path / 'company')
+		docs = [
+			('alpha.md', 'alpha beta gamma handbook of testing practices and procedures', 1000000),
+			('bookmarks/beta.md', 'beta release notes for the alpha client rollout plan', 2000000),
+			('imports/notes/alpha.md', 'alpha beta gamma handbook volume two with extended testing checklists', 3000000),
+		]
+		for rel, body, mtime in docs:
+			path = tmp_path / 'company' / rel
+			path.parent.mkdir(parents=True, exist_ok=True)
+			path.write_text(f'# {rel}\n\n{body}\n', encoding='utf-8')
+			_os.utime(path, (mtime, mtime))
+		profile.reload()
+		return profile
+
+	def test_search_filter_sort_paginate(self, tmp_path, monkeypatch):
+		self._profile(tmp_path, monkeypatch)
+		from capabilities.kb_query import KbQueryCap
+
+		cap = KbQueryCap()
+		allhits = cap.search(query='alpha beta', limit=10)
+		assert allhits['status'] == 'success' and allhits['total'] >= 2
+		# source filter narrows to imports
+		filtered = cap.search(query='alpha beta', source='imports/')
+		assert filtered['total'] >= 1
+		assert all('imports/' in r['source'] for r in filtered['results'])
+		# newest order: imports/notes/alpha.md has the latest mtime
+		newest = cap.search(query='alpha', order='newest', limit=10)
+		assert newest['results'][0]['source'].endswith('imports/notes/alpha.md')
+		# pagination disjointness
+		p1 = cap.search(query='alpha beta', limit=1, offset=0)
+		p2 = cap.search(query='alpha beta', limit=1, offset=1)
+		assert p1['results'][0]['text'] != p2['results'][0]['text']
+		assert p1['total'] == p2['total']
+		from core.company_profile import reset_company_profile
+
+		reset_company_profile()
+
+	def test_legacy_absolute_sources_retagged(self, tmp_path, monkeypatch):
+		self._profile(tmp_path, monkeypatch)
+		from core.company_profile import CompanyProfile, reset_company_profile
+		from core.knowledge_ingestion import KnowledgeIngestionPipeline
+
+		company = tmp_path / 'company'
+		legacy = KnowledgeIngestionPipeline(store_path=str(company.parent / '_company_kb.json'))
+		legacy.retag_sources(lambda s: str(company / s) if not s.startswith('/') else s)
+		reset_company_profile()
+		profile = CompanyProfile(profile_dir=company)
+		sources = {c['source'] for c in profile._kb.all_chunks()}
+		assert sources and all(not s.startswith('/') for s in sources), sources
+		reset_company_profile()
+
+	def test_documents_and_stats(self, tmp_path, monkeypatch):
+		self._profile(tmp_path, monkeypatch)
+		from capabilities.kb_query import KbQueryCap
+
+		cap = KbQueryCap()
+		docs = cap.documents(order='newest')
+		assert docs['total'] == 3
+		assert docs['documents'][0]['source'].endswith('imports/notes/alpha.md')
+		by_name = cap.documents(order='name')
+		assert [d['source'] for d in by_name['documents']] == sorted(d['source'] for d in by_name['documents'])
+		stats = cap.stats()
+		assert stats['chunks'] >= 3 and stats['documents'] == 3
+		assert stats['by_area'].get('bookmarks') == 1 and stats['by_area'].get('imports') == 1
+		from core.company_profile import reset_company_profile
+
+		reset_company_profile()
+
+	def test_http_endpoints(self, tmp_path, monkeypatch):
+		self._profile(tmp_path, monkeypatch)
+		monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
+		from tests.ci.test_core_nodes import _create_test_app
+
+		client = _create_test_app().test_client()
+		resp = client.get('/api/kb/search?query=alpha&source=bookmarks/')
+		assert resp.status_code == 200, resp.get_data(as_text=True)
+		body = resp.get_json()
+		assert body['total'] >= 1 and all('bookmarks/' in r['source'] for r in body['results'])
+		assert client.get('/api/kb/documents?order=name').get_json()['total'] == 3
+		assert client.get('/api/kb/stats').get_json()['documents'] == 3
+		from core.company_profile import reset_company_profile
+
+		reset_company_profile()
+
+
 class TestTrayCompanion:
 	def _load(self, name, path):
 		spec = importlib.util.spec_from_file_location(name, path)

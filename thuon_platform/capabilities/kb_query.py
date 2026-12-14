@@ -1,0 +1,195 @@
+# capabilities/kb_query.py
+"""Knowledge-base query: BM25 + vector fusion with source filters,
+explicit ordering (relevance/source/newest/oldest), pagination, and
+document-level listing/stats over the company KB chunk store.
+"""
+
+from core.capability_support import clamp, require_text
+
+_ORDERS = ('relevance', 'source', 'newest', 'oldest')
+
+
+def _source_mtime(profile, source: str) -> float:
+	"""Best-effort mtime for a chunk source (filename or imports/... path)."""
+	candidates = [profile._dir / str(source), profile._dir / 'imports' / str(source)]
+	for cand in candidates:
+		try:
+			return cand.stat().st_mtime
+		except OSError:
+			continue
+	return 0.0
+
+
+def _fuse(bm25_hits: list[dict], vector_hits: list[dict]) -> list[dict]:
+	fused: dict[str, dict] = {}
+
+	def key(text: str, source: str) -> str:
+		return str(source or '') + '|' + ' '.join(str(text or '').lower().split())[:120]
+
+	for rank, hit in enumerate(bm25_hits):
+		text = str(hit.get('text') or '')
+		k = key(text, str(hit.get('source') or ''))
+		entry = fused.setdefault(k, {'text': text, 'source': str(hit.get('source') or ''), 'score': 0.0, 'sources': []})
+		entry['score'] += 1.0 / (60 + rank + 1)
+		if 'bm25' not in entry['sources']:
+			entry['sources'].append('bm25')
+	for rank, hit in enumerate(vector_hits):
+		if not isinstance(hit, dict):
+			continue
+		text = str(hit.get('text') or hit.get('content') or '')
+		meta = hit.get('metadata') if isinstance(hit.get('metadata'), dict) else {}
+		source = str(meta.get('source') or hit.get('id') or 'vector')
+		k = key(text, source)
+		prev = fused.get(k)
+		prev_score = float(prev.get('score') or 0.0) if prev else 0.0
+		prev_sources = [str(s) for s in (prev.get('sources') or [])] if prev else []
+		if 'vector' not in prev_sources:
+			prev_sources.append('vector')
+		entry = dict(prev) if prev else {'text': text, 'source': source}
+		entry['score'] = prev_score + 1.0 / (60 + rank + 1)
+		entry['sources'] = prev_sources
+		fused[k] = entry
+	return list(fused.values())
+
+
+class KbQueryCap:
+	def __init__(self, ai_engine=None, search_engine=None):
+		self.ai_engine = ai_engine
+		self.search_engine = search_engine
+
+	def _profile(self):
+		from core.company_profile import get_company_profile
+
+		return get_company_profile()
+
+	def search(self, query: str = '', source: str = '', order: str = 'relevance',
+			   mode: str = 'hybrid', limit: int = 20, offset: int = 0) -> dict:
+		"""Search KB chunks. mode: hybrid|bm25|vector. source: substring
+		filter on chunk source path. order: relevance|source|newest|oldest."""
+		require_text(query=query)
+		lim = int(clamp(limit, 1, 200, default=20))
+		off = max(0, int(offset or 0))
+		order_key = str(order or 'relevance').strip().lower()
+		if order_key not in _ORDERS:
+			order_key = 'relevance'
+		mode_key = str(mode or 'hybrid').strip().lower()
+		if mode_key not in ('hybrid', 'bm25', 'vector'):
+			mode_key = 'hybrid'
+		needle = str(source or '').strip().lower()
+
+		profile = self._profile()
+		bm25_hits: list[dict] = []
+		bm25_error = ''
+		if mode_key in ('hybrid', 'bm25'):
+			try:
+				bm25_hits = profile.search(str(query), top_k=min(500, lim * 5 + 50))
+			except Exception as exc:
+				bm25_error = str(exc)
+		vector_hits: list[dict] = []
+		vector_error = ''
+		if mode_key in ('hybrid', 'vector'):
+			try:
+				from tools.vector_search import VectorSearchTool
+
+				raw = VectorSearchTool().search(str(query), collection='default',
+												max_results=min(500, lim * 5 + 50))
+				if isinstance(raw, dict) and raw.get('status') == 'success':
+					vector_hits = raw.get('results') or []
+				elif isinstance(raw, dict):
+					vector_error = str(raw.get('error') or 'vector search failed')
+			except Exception as exc:
+				vector_error = str(exc)
+
+		def _source_of(hit: dict) -> str:
+			meta = hit.get('metadata') if isinstance(hit.get('metadata'), dict) else {}
+			return str(hit.get('source') or meta.get('source') or '')
+
+		if needle:
+			bm25_hits = [h for h in bm25_hits if needle in _source_of(h).lower()]
+			vector_hits = [h for h in vector_hits if needle in _source_of(h).lower()]
+
+		results = _fuse(bm25_hits, vector_hits) if mode_key == 'hybrid' else (
+			[{'text': str(h.get('text') or ''), 'source': _source_of(h), 'score': 1.0,
+			  'sources': list(_fuse([h], [])[0]['sources']) if _fuse([h], []) else []}
+			 for h in bm25_hits] if mode_key == 'bm25' else
+			[{'text': str(h.get('text') or h.get('content') or ''), 'source': _source_of(h),
+			  'score': float(h.get('score') or 0.0), 'sources': ['vector']} for h in vector_hits])
+
+		if order_key == 'source':
+			results.sort(key=lambda r: (str(r.get('source') or '').lower(), -float(r.get('score') or 0)))
+		elif order_key in ('newest', 'oldest'):
+			results.sort(key=lambda r: _source_mtime(profile, str(r.get('source') or '')),
+						 reverse=(order_key == 'newest'))
+		else:
+			results.sort(key=lambda r: -float(r.get('score') or 0.0))
+
+		total = len(results)
+		page = results[off:off + lim]
+		for r in page:
+			r['score'] = round(float(r.get('score') or 0.0), 4)
+		return {'status': 'success', 'query': str(query), 'mode': mode_key, 'order': order_key,
+				'source_filter': needle or None, 'results': page, 'count': len(page),
+				'total': total, 'limit': lim, 'offset': off,
+				'bm25_error': bm25_error, 'vector_error': vector_error}
+
+	def documents(self, order: str = 'newest', limit: int = 50, offset: int = 0) -> dict:
+		"""List KB documents (chunk sources) with counts/sizes/mtimes."""
+		lim = int(clamp(limit, 1, 500, default=50))
+		off = max(0, int(offset or 0))
+		profile = self._profile()
+		by_source: dict[str, dict] = {}
+		for chunk in profile._kb.all_chunks():
+			src = str(chunk.get('source') or 'unknown')
+			entry = by_source.setdefault(src, {'source': src, 'chunks': 0, 'chars': 0})
+			entry['chunks'] += 1
+			entry['chars'] += len(str(chunk.get('text') or ''))
+		docs = []
+		for entry in by_source.values():
+			mtime = _source_mtime(profile, entry['source'])
+			entry = {**entry, 'updated': _iso(mtime), 'mtime': mtime}
+			docs.append(entry)
+		key = str(order or 'newest').strip().lower()
+		if key == 'name':
+			docs.sort(key=lambda d: d['source'].lower())
+		elif key == 'chunks_desc':
+			docs.sort(key=lambda d: -d['chunks'])
+		elif key == 'oldest':
+			docs.sort(key=lambda d: d['mtime'])
+		else:
+			docs.sort(key=lambda d: -d['mtime'])
+		total = len(docs)
+		return {'status': 'success', 'documents': docs[off:off + lim], 'count': min(lim, max(0, total - off)),
+				'total': total, 'limit': lim, 'offset': off}
+
+	def stats(self) -> dict:
+		profile = self._profile()
+		chunks = profile._kb.all_chunks()
+		by_area: dict[str, int] = {}
+		for c in chunks:
+			src = str(c.get('source') or '')
+			area = ('bookmarks' if '/bookmarks/' in src or src.startswith('bookmarks/') else
+					'imports' if '/imports/' in src or src.startswith('imports/') else 'company')
+			by_area[area] = by_area.get(area, 0) + 1
+		from core.vector_store import get_vector_store
+
+		try:
+			vectors = get_vector_store().count()
+		except Exception:
+			vectors = None
+		return {'status': 'success', 'chunks': len(chunks), 'documents': len({str(c.get('source')) for c in chunks}),
+				'by_area': by_area, 'vectors_indexed': vectors,
+				'kb_dir': str(profile._dir), 'store_path': str(profile._kb.store_path or '')}
+
+	def status(self) -> dict:
+		try:
+			return {'status': 'success', 'configured': True, **{k: v for k, v in self.stats().items() if k != 'status'}}
+		except Exception as exc:
+			return {'status': 'success', 'configured': False, 'error': str(exc)[:200]}
+
+
+def _iso(mtime: float) -> str:
+	if not mtime:
+		return ''
+	from datetime import datetime, timezone
+
+	return datetime.fromtimestamp(mtime, tz=timezone.utc).isoformat()

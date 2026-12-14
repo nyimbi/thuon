@@ -221,9 +221,18 @@ class CompanyProfile:
 	def _load_all(self) -> None:
 		if not self._dir.exists():
 			return
+		# Heal legacy absolute-path chunk sources to company-relative ones
+		# (dedupe would otherwise keep the absolute variants forever).
+		self._kb.retag_sources(
+			lambda s: Path(s).relative_to(self._dir).as_posix()
+			if Path(s).is_absolute() and Path(s).is_relative_to(self._dir) else s)
 		for md_file in sorted(self._dir.rglob('*.md')):
 			try:
-				self._kb.ingest_file(str(md_file))
+				# Relative source paths keep chunk sources clean/filterable
+				# (bookmarks/..., imports/..., plain company files) instead of
+				# absolute filesystem paths.
+				text = md_file.read_text(encoding='utf-8', errors='replace')
+				self._kb.ingest_text(text, source=md_file.relative_to(self._dir).as_posix())
 			except Exception as exc:
 				import logging
 				logging.getLogger('thuon.company_profile').warning('Failed to ingest %s: %s', md_file.name, exc)

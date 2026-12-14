@@ -1,8 +1,8 @@
 # Thuon Platform — Capability Catalog
 
-157 capabilities across 9 business categories (plus the skills meta-tools). This
+158 capabilities across 9 business categories (plus the skills meta-tools). This
 catalog gives every capability a full entry: the 36 core business capabilities
-are documented inline by category, and the remaining 121 appear under
+are documented inline by category, and the remaining 122 appear under
 [Additional capabilities](#additional-capabilities) at the end.
 `CAPABILITY_REGISTRY` in `thuon_platform/interfaces/web_app.py` is the source of
 truth for both the web UI and the pipeline runner.
@@ -2665,6 +2665,25 @@ curl -X POST http://localhost:5000/api/incident_analyst \
 
 
 ---
+
+### `kb_query`
+
+Query the knowledge base properly: BM25+vector hybrid (or single-leg) search with source-substring filters, relevance/source/newest/oldest ordering, pagination; document listing and KB stats.
+
+**Dependencies:** none
+
+**Parameters (search):**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `query` | str | yes | `` | Search query |
+| `source` | str | no | `` | Only chunks whose source path contains this substring (e.g. bookmarks/, imports/icloud-notes) |
+| `order` | str | no | `relevance` | relevance / source / newest / oldest |
+| `mode` | str | no | `hybrid` | hybrid / bm25 / vector |
+| `limit` | int | no | `20` | Results per page (1-200) |
+| `offset` | int | no | `0` | Pagination offset |
+
+**Output schema:** structured dict result (see capability method); connector caps expose further methods in the Workflow Builder method picker.
 
 ### `knowledge_reviewer`
 

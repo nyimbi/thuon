@@ -147,6 +147,20 @@ class KnowledgeIngestionPipeline:
 		with self._lock:
 			return [dict(c) for c in self._chunks]
 
+	def retag_sources(self, transform) -> int:
+		"""Rewrite chunk sources via transform(source)->new_source.
+		Returns how many changed; persists when anything changed."""
+		with self._lock:
+			changed = 0
+			for c in self._chunks:
+				new = transform(str(c.get('source') or ''))
+				if new and new != c.get('source'):
+					c['source'] = new
+					changed += 1
+			if changed and self.store_path:
+				self._save()
+			return changed
+
 	@property
 	def chunk_count(self) -> int:
 		return len(self._chunks)
