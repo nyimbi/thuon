@@ -707,6 +707,44 @@ class TestImageIndex:
 		assert 'HELLO OCR WORLD' in sidecar.read_text(encoding='utf-8')
 		reset_company_profile()
 
+	def test_caption_lands_in_sidecar(self, tmp_path, monkeypatch):
+		monkeypatch.setenv('THUON_DATA_DIR', str(tmp_path))
+		monkeypatch.setenv('THUON_VECTOR_DB', str(tmp_path / 'vectors.sqlite3'))
+		ii = self._fake_clip(monkeypatch)
+		monkeypatch.setattr(ii, 'caption_image', lambda path, model_name='': 'A ladder diagram showing escalation steps one to six.')
+		from core.company_profile import reset_company_profile
+
+		reset_company_profile()
+		path = self._png(tmp_path, 'ladder2.png')
+		from capabilities.image_index import ImageIndexCap
+
+		out = ImageIndexCap().index_image(file_path=str(path), label='captest', caption='true')
+		assert out['status'] == 'success' and out['caption_chars'] > 0
+		assert out['caption_model'] == ii.resolve_vision_model()
+		sidecars = list((tmp_path / 'company' / 'imports' / 'captest' / 'images').glob('*.md'))
+		assert sidecars and 'ladder diagram showing escalation' in sidecars[0].read_text(encoding='utf-8')
+		reset_company_profile()
+
+	def test_caption_failure_is_recorded_not_fatal(self, tmp_path, monkeypatch):
+		monkeypatch.setenv('THUON_DATA_DIR', str(tmp_path))
+		monkeypatch.setenv('THUON_VECTOR_DB', str(tmp_path / 'vectors.sqlite3'))
+		ii = self._fake_clip(monkeypatch)
+
+		def boom(path, model_name=''):
+			raise RuntimeError('vision model not pulled')
+
+		monkeypatch.setattr(ii, 'caption_image', boom)
+		from core.company_profile import reset_company_profile
+
+		reset_company_profile()
+		path = self._png(tmp_path, 'plain.png')
+		from capabilities.image_index import ImageIndexCap
+
+		out = ImageIndexCap().index_image(file_path=str(path), label='captest2', caption='true')
+		assert out['status'] == 'success' and out['clip_indexed'] is True
+		assert 'vision model not pulled' in out.get('caption_error', '')
+		reset_company_profile()
+
 	def test_directory_import_routes_images(self, tmp_path, monkeypatch):
 		monkeypatch.setenv('THUON_DATA_DIR', str(tmp_path))
 		monkeypatch.setenv('THUON_VECTOR_DB', str(tmp_path / 'vectors.sqlite3'))

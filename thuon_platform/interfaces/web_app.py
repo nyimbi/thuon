@@ -1594,6 +1594,7 @@ CAPABILITY_REGISTRY: dict[str, dict[str, Any]] = {
 		'params': [
 			{'name': 'file_path', 'type': 'str', 'required': True, 'default': '', 'description': 'Image file to index (png/jpg/gif/webp/bmp/tif/svg)'},
 			{'name': 'label', 'type': 'str', 'required': False, 'default': 'images', 'description': 'Import label under company/imports/<label>/images/'},
+			{'name': 'caption', 'type': 'str', 'required': False, 'default': 'true', 'description': 'true = vision-caption the image into its sidecar (qwen2.5vl:3b, ~20s/image); false = OCR+CLIP only'},
 		],
 		'deps': [],
 		'module': 'capabilities.image_index',

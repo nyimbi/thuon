@@ -33,7 +33,7 @@ class TestOllamaVisionModelInit:
 		with patch('langchain_ollama.ChatOllama'):
 			from core.ai_engine import OllamaVisionModel
 			vm = OllamaVisionModel()
-		assert vm.model_name == 'minicpm-v:4.5'
+		assert vm.model_name == 'qwen2.5vl:3b'
 
 	def test_custom_model(self):
 		with patch('langchain_ollama.ChatOllama'):

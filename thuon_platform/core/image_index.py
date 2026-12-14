@@ -84,6 +84,55 @@ def embed_text_clip(text: str) -> list[float]:
 	return _normalize(embeds[0].tolist())
 
 
+CAPTION_PROMPT = ('Describe this image for indexing: what kind of diagram/photo it is, '
+                  'the main elements and labels, and any text visible. Be factual and concise (max 80 words).')
+
+DEFAULT_VISION_MODEL = 'qwen2.5vl:3b'
+
+
+def resolve_vision_model() -> str:
+    """First pulled vision model among env override, settings
+    ollama.vision_model, and the qwen2.5vl:3b default (small, tested)."""
+    import os as _os
+
+    candidates: list[str] = []
+    env_model = str(_os.environ.get('THUON_VISION_MODEL') or '').strip()
+    if env_model:
+        candidates.append(env_model)
+    try:
+        from core.settings_manager import get_settings
+
+        configured = str(get_settings().get_setting('ollama.vision_model', '') or '').strip()
+        if configured:
+            candidates.append(configured)
+    except Exception:
+        pass
+    candidates.append(DEFAULT_VISION_MODEL)
+    try:
+        import requests as _rq
+
+        from core.settings_manager import get_settings
+
+        endpoint = str(get_settings().get_setting('ollama.endpoint', 'http://localhost:11434')).rstrip('/')
+        tags = _rq.get(endpoint + '/api/tags', timeout=3).json()
+        pulled = [str(m.get('name') or '') for m in (tags.get('models') or [])]
+        for cand in candidates:
+            if cand in pulled or any(p == cand or p.startswith(cand + ':') or cand.startswith(p + ':') for p in pulled):
+                return cand
+    except Exception:
+        pass
+    return candidates[0]
+
+
+def caption_image(path: str | Path, model_name: str = '') -> str:
+    """Vision caption via Ollama (qwen2.5vl default). Raises on failure —
+    callers record and continue (OCR/CLIP still index the image)."""
+    from core.ai_engine import OllamaVisionModel
+
+    model = OllamaVisionModel(model_name=str(model_name or resolve_vision_model()))
+    return str(model.analyze_image(str(path), CAPTION_PROMPT) or '').strip()
+
+
 def ocr_image(path: str | Path) -> str:
 	if shutil.which('tesseract') is None:
 		return ''
@@ -177,10 +226,12 @@ def slug_for(path: Path) -> str:
 	return f"{stem}-{_file_sha(path)[:8]}"
 
 
-def process_image(path: str | Path, profile, rel_target: str) -> dict:
-	"""Full per-image pipeline: OCR + metadata sidecar into the KB
-	(BM25 + text vectors), plus CLIP vector. Never raises for OCR/CLIP
-	failures — they are recorded in the result."""
+def process_image(path: str | Path, profile, rel_target: str, caption: bool = False) -> dict:
+	"""Full per-image pipeline: OCR (+ optional vision caption) +
+	metadata sidecar into the KB (BM25 + text vectors), plus CLIP
+	vector. Never raises for OCR/caption/CLIP failures — they are
+	recorded in the result. Captioning costs ~20s/image with the
+	default small VL model, so bulk callers leave it off."""
 	p = Path(path)
 	result: dict = {'status': 'success', 'path': str(p), 'clip_indexed': False}
 	meta = image_meta(p)
@@ -199,10 +250,20 @@ def process_image(path: str | Path, profile, rel_target: str) -> dict:
 		except Exception as exc:
 			result['ocr_error'] = str(exc)[:200]
 	result['ocr_chars'] = len(ocr)
+	caption_text = ''
+	if caption and p.suffix.lower() != '.svg':
+		try:
+			caption_text = caption_image(p)
+			result['caption_model'] = resolve_vision_model()
+		except Exception as exc:
+			result['caption_error'] = f'{type(exc).__name__}: {str(exc)[:200]}'
+	result['caption_chars'] = len(caption_text)
 	tokens = ' '.join(re.findall(r'[A-Za-z0-9]+', p.stem))
 	content = (f'# {p.name}\n\nSource: {p}\nType: image '
 			   f"{meta.get('width', '?')}x{meta.get('height', '?')} {meta.get('format', '')}\n\n"
-			   f'## OCR text\n{ocr or "(no text detected)"}\n\n## Filename\n{tokens}\n')
+			   f'## OCR text\n{ocr or "(no text detected)"}\n\n'
+			   + (f'## Caption\n{caption_text}\n\n' if caption_text else '')
+			   + f'## Filename\n{tokens}\n')
 	ingested = profile.ingest_document(rel_target, content)
 	result['chunks_added'] = ingested.get('chunks_added', 0)
 	result['sidecar'] = ingested.get('clip_file')

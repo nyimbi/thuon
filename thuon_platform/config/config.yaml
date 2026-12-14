@@ -17,7 +17,7 @@ ollama:
   endpoint: 'http://localhost:11434'
   model: 'deepseek-v4.1-flash:cloud'
   chat_model: 'deepseek-v4.1-flash:cloud'
-  vision_model: 'minicpm-v:4.5'
+  vision_model: 'qwen2.5vl:3b'
 vector_store:
   backend: 'chroma'           # chroma | weaviate | none
   chroma_path: 'thuon_platform/data/chroma'

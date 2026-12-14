@@ -168,8 +168,8 @@ class OllamaVisionModel:
 	Multimodal vision+language model via Ollama.
 
 	Recommended models (pull before use):
-	  ollama pull minicpm-v:4.5   # fast, great OCR + chart reading, ~4GB
-	  ollama pull minicpm-v:4.6   # same + better multilingual OCR, ~5GB
+	  ollama pull qwen2.5vl:3b    # default: small VL model, tested captioning/diagram OCR ~3.2GB
+	  ollama pull minicpm-v:4.5   # alternative, great OCR + chart reading, ~4GB
 	  ollama pull gemma4           # stronger reasoning over complex scenes, ~8GB
 
 	All run locally — no Anthropic API key needed.
@@ -180,7 +180,7 @@ class OllamaVisionModel:
 		resolved_model = (
 			model_name
 			or settings.get_setting('ollama.vision_model')
-			or 'minicpm-v:4.5'
+			or 'qwen2.5vl:3b'  # small VL model, tested for captioning/OCR/diagram reading
 		)
 		resolved_url = base_url or settings.get_setting('ollama.endpoint', 'http://localhost:11434')
 		self.model_name = resolved_model

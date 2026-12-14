@@ -15,7 +15,7 @@ class ImageIndexCap:
 		self.ai_engine = ai_engine
 		self.search_engine = search_engine
 
-	def index_image(self, file_path: str = '', label: str = 'images') -> dict:
+	def index_image(self, file_path: str = '', label: str = 'images', caption: str = 'true') -> dict:
 		require_text(file_path=file_path)
 		path = Path(str(file_path)).expanduser()
 		if not path.is_file():
@@ -25,10 +25,11 @@ class ImageIndexCap:
 
 		label_slug = re.sub(r'[^A-Za-z0-9_-]+', '-', str(label or 'images').lower()).strip('-') or 'images'
 		rel = f'{label_slug}/images/{slug_for(path)}.md'
-		return process_image(path, get_company_profile(), rel)
+		want_caption = str(caption or 'true').strip().lower() not in ('false', '0', 'no')
+		return process_image(path, get_company_profile(), rel, caption=want_caption)
 
 	def index_directory(self, path: str = '', label: str = 'images', limit: int = 0,
-						dry_run: str = 'false') -> dict:
+						dry_run: str = 'false', caption: str = 'false') -> dict:
 		require_text(path=path)
 		root = Path(str(path)).expanduser()
 		if not root.is_dir():
@@ -55,7 +56,8 @@ class ImageIndexCap:
 			if target.exists():
 				continue
 			try:
-				res = process_image(f, profile, f'{label_slug}/images/{slug_for(f)}.md')
+				want_caption = str(caption or 'false').strip().lower() in ('true', '1', 'yes')
+				res = process_image(f, profile, f'{label_slug}/images/{slug_for(f)}.md', caption=want_caption)
 				indexed += 1
 				chunks += int(res.get('chunks_added') or 0)
 			except Exception as exc:
@@ -90,7 +92,7 @@ class ImageIndexCap:
 	def status(self) -> dict:
 		import shutil
 
-		from core.image_index import CLIP_MODEL_ID, clip_loaded, count
+		from core.image_index import CLIP_MODEL_ID, clip_loaded, count, resolve_vision_model
 
 		try:
 			indexed = count()
@@ -99,4 +101,5 @@ class ImageIndexCap:
 		return {'status': 'success', 'configured': True,
 				'tesseract': shutil.which('tesseract') is not None,
 				'clip_model': CLIP_MODEL_ID, 'clip_loaded': clip_loaded(),
+				'vision_model': resolve_vision_model(),
 				'images_indexed': indexed}

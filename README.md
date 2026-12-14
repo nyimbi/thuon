@@ -44,10 +44,31 @@ uv run python thuon_platform/main.py cli report --type market_analysis --context
 | Weaviate | 1.24+ | optional — RAG capabilities only |
 
 ```bash
-# Pull required Ollama models
-ollama pull deepseek-r1   # text generation / reasoning
-ollama pull qwen2.5       # tool-calling agent loop
+# Pull required Ollama models (see "Model requirements" below)
+ollama pull granite4.2:8b   # local text generation / reasoning (offline fallback)
+ollama pull qwen2.5vl:3b    # vision: image captioning, diagram/receipt reading (~3.2GB)
+# Default chat model is Ollama Cloud (deepseek-v4.1-flash:cloud, needs OLLAMA_API_KEY env)
 ```
+
+### Model requirements
+
+All models run **locally** via Ollama/HuggingFace caches unless marked cloud. Nothing is downloaded at runtime except the two auto-cached embedding models (first use only).
+
+| Purpose | Model | How obtained | Required? |
+|---|---|---|---|
+| Chat / reasoning (default) | `deepseek-v4.1-flash:cloud` | Ollama Cloud (`OLLAMA_API_KEY` env only, never in config files) | Default config; swap `ollama.model` in `config.yaml` |
+| Chat / reasoning (offline) | `granite4.2:8b` | `ollama pull granite4.2:8b` | Recommended local fallback |
+| Vision (captioning, diagrams, receipts) | `qwen2.5vl:3b` | `ollama pull qwen2.5vl:3b` (~3.2 GB) | Optional — image indexing degrades to OCR+CLIP without it; set `ollama.vision_model` in config or `THUON_VISION_MODEL` env |
+| Speech-to-text | Cohere Transcribe 2 Nano (`CohereLabs/cohere-transcribe-2.0-nano`) | Local mirror at `~/Models/cohere-transcribe-2.0-nano` (or HF download) | Optional — falls back to openai-whisper (`uv add openai-whisper`) |
+| Text embeddings (semantic search) | ONNX MiniLM-L6-v2 (384-dim, via Chroma's embedding function) | Auto-downloaded to the HF cache on first vector index (~80 MB) | Automatic |
+| Image embeddings (CLIP) | `openai/clip-vit-base-patch32` (512-dim) | Auto-downloaded to the HF cache on first image index (~600 MB) | Automatic |
+| Text-to-speech | edge-tts / gTTS / pyttsx3 / `say` / espeak-ng | Auto-detected (`THUON_TTS_ENGINE` to force) | Optional — degrades gracefully |
+
+Notes:
+
+- **Vision captioning** (`image_index` with `caption=true`, `receipt_analyzer`): `qwen2.5vl:3b` was live-tested on real diagrams — it reads timeline/diagram labels accurately (~20 s/image locally). Bulk directory imports leave captioning off by default (`caption=false`) because of that latency; OCR + CLIP still index every image.
+- **Embeddings are infrastructure, not configuration**: the vector store is dimension-locked to MiniLM (text) and CLIP (images). Swapping embedders means re-indexing those collections.
+- Cloud models bill against your Ollama Cloud quota; local models cost only electricity. `GET /health` reports the active model and cloud/local status.
 
 ---
 
@@ -90,8 +111,9 @@ ollama pull qwen2.5       # tool-calling agent loop
 ```yaml
 ollama:
   endpoint: http://localhost:11434
-  model: deepseek-r1          # text generation, reasoning
-  chat_model: qwen2.5         # tool-calling agent loop
+  model: deepseek-v4.1-flash:cloud  # text generation, reasoning (cloud; use granite4.2:8b for fully local)
+  chat_model: deepseek-v4.1-flash:cloud  # tool-calling agent loop
+  vision_model: qwen2.5vl:3b  # image captioning / diagram + receipt reading (ollama pull qwen2.5vl:3b)
 
 database:
   host: localhost
