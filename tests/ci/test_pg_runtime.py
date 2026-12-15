@@ -916,6 +916,57 @@ class TestLlmBudgetsPgMode:
 		assert out2['valid_from_backfilled'] >= 1
 		assert bf2.active_chunks(as_of='2020-01-01')
 
+	def test_events_pg_parity_and_linking(self, pg_uri, tmp_path):
+		from core.events import EventsStore, extract_events, link_invoices
+
+		text = ('Invoice INV-2026-042 from Acme Labs for KES 45,000.00 dated 2026-12-01. '
+				'We paid KES 45,000.00 to Acme Labs on 2026-12-02. '
+				'VAT return due date: 2027-01-15 for the filing.')
+		evs = extract_events(text, chunk_id='c1', source='mail.md',
+							 default_date='2026-12-01')
+		types = {e['event_type'] for e in evs}
+		assert 'invoice_issued' in types and 'payment' in types and 'deadline' in types
+		inv = [e for e in evs if e['event_type'] == 'invoice_issued'][0]
+		assert inv['amount'] == 45000.0 and inv['reference'] == 'INV-2026-042'
+
+		chunks = [{'id': 'c1', 'source': 'mail.md', 'text_sha': 't1', 'text': text,
+				   'valid_from': '2026-12-01'}]
+		txs = [{'id': 'tx1', 'tx_date': '2026-12-02',
+				'description': 'Payment to Acme Labs invoice',
+				'amount': -45000.0, 'category': 'services'}]
+
+		def exercise(store):
+			out = store.rebuild(chunks)
+			assert out['events'] >= 3
+			stats = store.stats()
+			assert stats['by_type'].get('invoice_issued') == 1
+			events = store.list_events(event_type='invoice_issued')
+			links = link_invoices(events, txs)
+			assert links['paid_count'] == 1
+			assert links['links'][0]['transaction_id'] == 'tx1'
+			assert links['links'][0]['paid'] is True
+			assert links['links'][0]['score'] >= 4.0
+
+		pg_store = EventsStore(pg_uri=pg_uri)
+		assert pg_store._pg is True
+		exercise(pg_store)
+		exercise(EventsStore(db_path=tmp_path / 'events.db'))
+
+		# Month-first dates and plain-integer amounts also parse.
+		evs2 = extract_events(
+			'Invoice INV-9 from Beta Corp for KES 12000. Filing deadline December 7, 2026.',
+			chunk_id='c9', source='x.md', default_date='2026-01-01')
+		inv2 = [e for e in evs2 if e['event_type'] == 'invoice_issued']
+		assert inv2 and inv2[0]['amount'] == 12000.0
+		dl = [e for e in evs2 if e['event_type'] == 'deadline']
+		assert dl and dl[0]['event_date'] == '2026-12-07'
+
+		# Unmatched invoice stays unmatched (no fake links).
+		unmatched = link_invoices(
+			[{'id': 'e9', 'event_type': 'invoice_issued', 'amount': 999.0,
+			  'counterparty': 'Nobody', 'event_date': '2026-01-01'}], txs)
+		assert unmatched['links'] == [] and len(unmatched['unmatched_invoices']) == 1
+
 	def test_sqlite_mode_unchanged(self, tmp_path):
 		from core.llm_budgets import LlmBudgetStore
 

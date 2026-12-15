@@ -12,9 +12,17 @@ from core.entities import EntityStore
 
 
 class KnowledgeGraphCap:
-	def __init__(self, store: EntityStore | None = None, profile=None):
+	def __init__(self, store: EntityStore | None = None, profile=None, events_store=None):
 		self._store = store or EntityStore()
 		self._profile = profile
+		self._events_store = events_store
+
+	def _get_events_store(self):
+		if self._events_store is not None:
+			return self._events_store
+		from core.events import EventsStore
+
+		return EventsStore()
 
 	def _get_profile(self):
 		if self._profile is not None:
@@ -71,6 +79,35 @@ class KnowledgeGraphCap:
 		items = self._store.suggested_merges(limit=lim)
 		return {'status': 'success', 'count': len(items), 'suggestions': items}
 
+	def build_events(self, limit: str = '0') -> dict:
+		"""(Re)extract events (invoices/payments/deadlines) from active chunks."""
+		chunks = self._get_profile().active_chunks()
+		lim = int(clamp(limit, 0, 100000, default=0))
+		if lim:
+			chunks = chunks[:lim]
+		out = self._get_events_store().rebuild(chunks)
+		return {'status': 'success', 'chunks_scanned': len(chunks), **out}
+
+	def events(self, type: str = '', limit: str = '100') -> dict:
+		lim = int(clamp(limit, 1, 1000, default=100))
+		items = self._get_events_store().list_events(event_type=type, limit=lim)
+		return {'status': 'success', 'count': len(items), 'events': items}
+
+	def invoice_links(self) -> dict:
+		"""Match extracted invoice events to finance_ledger transactions
+		(amount + date window + counterparty). Builds events if empty."""
+		from core.events import link_invoices
+		from core.finance_ledger import FinanceLedgerStore
+
+		store = self._get_events_store()
+		events = store.list_events(limit=10000)
+		if not events:
+			self.build_events(limit='0')
+			events = store.list_events(limit=10000)
+		txs = FinanceLedgerStore().list_transactions(limit=1000)
+		out = link_invoices(events, txs)
+		return {'status': 'success', **out}
+
 	def merge_entity(self, canonical: str = '', alias: str = '',
 					 reason: str = 'manual merge') -> dict:
 		"""Merge *alias* entity into *canonical* (alias recorded,
@@ -94,6 +131,7 @@ CAPABILITIES: dict[str, dict] = {
 		'category': 'data',
 		'builder': True,
 		'effects': 'read',
-		'method_effects': {'build_graph': 'write', 'merge_entity': 'write'},
+		'method_effects': {'build_graph': 'write', 'merge_entity': 'write',
+						   'build_events': 'write'},
 	},
 }
