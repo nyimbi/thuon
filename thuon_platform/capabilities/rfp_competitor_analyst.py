@@ -149,3 +149,18 @@ class RFPCompetitorAnalyst:
 						graph_updates['errors'].append(f'{name}: {exc}')
 		landscape['graph_updates'] = graph_updates
 		return landscape
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'rfp_competitor_analyst': {'description': 'Identify incumbents, likely bidders, and competitive differentiation angles.',
+	 'method': 'analyze',
+	 'params': [{'name': 'rfp_title', 'type': 'str', 'required': True},
+	            {'name': 'scope_summary', 'type': 'str', 'required': False, 'default': ''},
+	            {'name': 'issuer', 'type': 'str', 'required': False, 'default': ''}],
+	 'deps': ['ai_engine', 'search_engine'],
+	 'module': 'capabilities.rfp_competitor_analyst',
+	 'class': 'RFPCompetitorAnalyst'},
+}

@@ -718,3 +718,35 @@ class DemoCapture:
 			video.replace(renamed)
 			video = renamed
 		return video
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'demo_capture': {'description': 'Record/edit/share demo captures of a running web app or window: shot-list plan, '
+	                'Playwright screenshots (incl. before/after pairs), Cirro/Playwright video '
+	                'recording, screenplay edit (validate/render/frame), and share-to-project/PR text. '
+	                'Codex-Capture-class workflow without the proprietary binary.',
+	 'method': 'record',
+	 'params': [{'name': 'target',
+	             'type': 'str',
+	             'required': True,
+	             'description': 'http(s) URL to capture, or native window/app when Cirro is installed'},
+	            {'name': 'duration_s',
+	             'type': 'number',
+	             'required': False,
+	             'default': 8,
+	             'description': 'Recording length in seconds (web fallback)'},
+	            {'name': 'actions',
+	             'type': 'str',
+	             'required': False,
+	             'default': '',
+	             'description': 'JSON action script: [{type: click|fill|press|wait|scroll, selector?, '
+	                            'text?, key?, ms?}] executed while recording. For a one-shot repo demo '
+	                            'use the flow method: goal + url + actions (+ optional '
+	                            'start_command/cwd to boot the dev server).'}],
+	 'deps': ['ai_engine'],
+	 'module': 'capabilities.demo_capture',
+	 'class': 'DemoCapture'},
+}

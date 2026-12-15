@@ -113,3 +113,23 @@ class InternalCommunicationsAutomator:
 			'comm_type': communication_type,
 			'warnings': warnings,
 		}
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'internal_communications_automator': {'description': 'Drafts internal communications, memos, and announcements.',
+	 'method': 'draft_internal_communication',
+	 'params': [{'name': 'communication_type', 'type': 'str', 'required': True},
+	            {'name': 'context_data', 'type': 'dict', 'required': True},
+	            {'name': 'audience', 'type': 'str', 'required': True},
+	            {'name': 'tone', 'type': 'str', 'required': False, 'default': 'professional'},
+	            {'name': 'output_path',
+	             'type': 'str',
+	             'required': False,
+	             'default': 'internal_communication.docx'}],
+	 'deps': ['ai_engine', 'template_manager'],
+	 'module': 'capabilities.internal_communications_automator',
+	 'class': 'InternalCommunicationsAutomator'},
+}

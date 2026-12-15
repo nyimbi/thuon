@@ -102,3 +102,34 @@ class BrowserAgent:
 
 		except Exception as e:
 			return {'status': 'error', 'error': str(e)}
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'browser_agent': {'description': 'Headless Chromium browser agent — navigate to a URL, perform actions (click, '
+	                'fill, scroll, press, wait), extract page title and body text, optionally capture '
+	                'a base64-encoded PNG screenshot.',
+	 'method': 'navigate',
+	 'params': [{'name': 'url', 'type': 'str', 'required': True, 'description': 'URL to navigate to'},
+	            {'name': 'actions',
+	             'type': 'list',
+	             'required': False,
+	             'default': [],
+	             'description': 'Ordered list of action dicts; each has "type" '
+	                            '(click/fill/wait/scroll/press) plus type-specific keys'},
+	            {'name': 'screenshot',
+	             'type': 'bool',
+	             'required': False,
+	             'default': False,
+	             'description': 'If True, capture a PNG screenshot and return it as base64'},
+	            {'name': 'timeout',
+	             'type': 'int',
+	             'required': False,
+	             'default': 30,
+	             'description': 'Page load timeout in seconds'}],
+	 'deps': [],
+	 'module': 'tools.browser_agent',
+	 'class': 'BrowserAgent'},
+}

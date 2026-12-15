@@ -396,3 +396,34 @@ Return ONLY valid JSON:
 			'recommended_actions':       ['Re-run evaluation or review proposal manually.'],
 			'submit_recommendation':     'major_revision',
 		}
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'proposal_red_team': {'description': 'Adversarial proposal evaluation: play the government evaluator, score the '
+	                'proposal, find weaknesses, identify ghosting vulnerabilities before submission.',
+	 'method': 'evaluate',
+	 'params': [{'name': 'proposal_sections',
+	             'type': 'dict',
+	             'required': True,
+	             'description': 'Dict of {section_name: content}'},
+	            {'name': 'evaluation_criteria',
+	             'type': 'list',
+	             'required': True,
+	             'description': 'Evaluation criteria from RFP'},
+	            {'name': 'rfp_requirements',
+	             'type': 'list',
+	             'required': False,
+	             'default': [],
+	             'description': 'Full requirements list'},
+	            {'name': 'company_context',
+	             'type': 'str',
+	             'required': False,
+	             'default': '',
+	             'description': 'Company KB context'}],
+	 'deps': ['ai_engine'],
+	 'module': 'capabilities.proposal_red_team',
+	 'class': 'ProposalRedTeam'},
+}

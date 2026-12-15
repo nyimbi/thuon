@@ -164,3 +164,18 @@ class SecurityAuditor:
 			'hosts_audited':     len(server_reports),
 			'warnings':          analysis_warnings,
 		}
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'security_auditor': {'description': 'Audit fleet servers for cryptominers, failed SSH attempts, authorized_keys count, '
+	                'and open ports. Returns critical findings with AI analysis.',
+	 'method': 'audit',
+	 'params': [{'name': 'hosts', 'type': 'str', 'required': False, 'default': 'all'},
+	            {'name': 'include_ai_analysis', 'type': 'bool', 'required': False, 'default': True}],
+	 'deps': ['ai_engine'],
+	 'module': 'capabilities.security_auditor',
+	 'class': 'SecurityAuditor'},
+}

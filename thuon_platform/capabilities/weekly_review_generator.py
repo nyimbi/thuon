@@ -255,3 +255,17 @@ Return only the JSON object."""
 			except json.JSONDecodeError:
 				pass
 		return {'headline': 'Weekly review generated', 'notes': text[:1000]}
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'weekly_review_generator': {'description': 'Generate an executive weekly review aggregating RFP pipeline, tasks, calendar, '
+	                'and memory.',
+	 'method': 'generate',
+	 'params': [{'name': 'week_ending', 'type': 'string', 'required': False, 'default': ''}],
+	 'deps': ['ai_engine', 'company_profile'],
+	 'module': 'capabilities.weekly_review_generator',
+	 'class': 'WeeklyReviewGenerator'},
+}

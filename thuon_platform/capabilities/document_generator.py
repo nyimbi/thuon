@@ -161,3 +161,20 @@ class DocumentGenerator:
 
 		flush()
 		return slides
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'document_generator': {'description': 'Generate a report, proposal, memo or presentation as docx, pdf, pptx or xlsx.',
+	 'method': 'generate',
+	 'params': [{'name': 'topic', 'type': 'str', 'required': True},
+	            {'name': 'format', 'type': 'str', 'required': False, 'default': 'docx'},
+	            {'name': 'doc_type', 'type': 'str', 'required': False, 'default': 'report'},
+	            {'name': 'context', 'type': 'str', 'required': False, 'default': ''},
+	            {'name': 'output_path', 'type': 'str', 'required': False, 'default': ''}],
+	 'deps': ['ai_engine'],
+	 'module': 'capabilities.document_generator',
+	 'class': 'DocumentGenerator'},
+}

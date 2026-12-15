@@ -293,3 +293,32 @@ class CapabilityJudge:
 			output_a=output_a,
 			output_b=output_b,
 		)
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'capability_judge': {'description': 'A/B test judge: evaluate two capability outputs blind, score both, declare a '
+	                'winner, and auto-promote when one variant has enough wins.',
+	 'method': 'run_trial',
+	 'params': [{'name': 'capability_name',
+	             'type': 'str',
+	             'required': True,
+	             'description': 'Capability being A/B tested'},
+	            {'name': 'input_text',
+	             'type': 'str',
+	             'required': True,
+	             'description': 'Input given to both variants'},
+	            {'name': 'output_a',
+	             'type': 'str',
+	             'required': True,
+	             'description': 'Output from variant A'},
+	            {'name': 'output_b',
+	             'type': 'str',
+	             'required': True,
+	             'description': 'Output from variant B'}],
+	 'deps': ['ai_engine'],
+	 'module': 'capabilities.capability_judge',
+	 'class': 'CapabilityJudge'},
+}

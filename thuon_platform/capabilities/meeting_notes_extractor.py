@@ -200,3 +200,21 @@ Return only the JSON object."""
 		data['follow_ups_created'] = len(side_effects['calendar']['created'])
 		data['side_effects'] = side_effects
 		return data
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'meeting_notes_extractor': {'description': 'Extract decisions, action items, and follow-ups from meeting transcripts. '
+	                'Auto-creates tasks and calendar events.',
+	 'method': 'extract',
+	 'params': [{'name': 'transcript', 'type': 'text', 'required': True},
+	            {'name': 'meeting_title', 'type': 'string', 'required': False, 'default': ''},
+	            {'name': 'attendees', 'type': 'string', 'required': False, 'default': ''},
+	            {'name': 'meeting_date', 'type': 'string', 'required': False, 'default': ''},
+	            {'name': 'auto_create_tasks', 'type': 'bool', 'required': False, 'default': True}],
+	 'deps': ['ai_engine', 'company_profile'],
+	 'module': 'capabilities.meeting_notes_extractor',
+	 'class': 'MeetingNotesExtractor'},
+}

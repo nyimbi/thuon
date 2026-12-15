@@ -264,3 +264,30 @@ class BidCalendarBuilder:
 			"by_month": {month_key: [sample_opp]},
 			"api_note": note,
 		}
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'bid_calendar_builder': {'description': 'Build a 12-month forward pipeline of likely solicitations by analyzing '
+	                'USASpending.gov contract end-dates and predicting recompetes.',
+	 'method': 'build_calendar',
+	 'params': [{'name': 'naics_codes',
+	             'type': 'list',
+	             'required': True,
+	             'description': 'NAICS codes to search (e.g. ["541511","541512"])'},
+	            {'name': 'keywords',
+	             'type': 'list',
+	             'required': False,
+	             'default': [],
+	             'description': 'Additional keywords to filter contracts'},
+	            {'name': 'months_ahead',
+	             'type': 'int',
+	             'required': False,
+	             'default': 12,
+	             'description': 'How many months forward to look'}],
+	 'deps': ['ai_engine'],
+	 'module': 'capabilities.bid_calendar_builder',
+	 'class': 'BidCalendarBuilder'},
+}

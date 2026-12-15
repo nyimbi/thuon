@@ -118,3 +118,20 @@ class LegalComplianceOfficer:
 		if result.get('status') == 'degraded':
 			review['raw_response'] = result.get('raw_response', '')
 		return review
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'legal_compliance_officer': {'description': 'Reviews contracts for GDPR, CCPA, HIPAA, and other compliance gaps.',
+	 'method': 'review_contract_for_compliance',
+	 'params': [{'name': 'contract_text', 'type': 'str', 'required': True},
+	            {'name': 'compliance_standards',
+	             'type': 'list',
+	             'required': False,
+	             'default': ['GDPR', 'CCPA', 'HIPAA']}],
+	 'deps': ['ai_engine', 'search_engine'],
+	 'module': 'capabilities.LegalComplianceOfficer',
+	 'class': 'LegalComplianceOfficer'},
+}

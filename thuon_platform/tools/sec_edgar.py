@@ -144,3 +144,30 @@ class SECEdgarTool:
 
 		except Exception as e:
 			return {'status': 'error', 'error': str(e)}
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'sec_edgar_tool': {'description': 'Search SEC EDGAR for company filings (10-K, 10-Q, 8-K, etc.) and retrieve '
+	                'structured XBRL company facts including recent financials.',
+	 'method': 'search_filings',
+	 'params': [{'name': 'company',
+	             'type': 'str',
+	             'required': True,
+	             'description': 'Company name to search for in SEC EDGAR'},
+	            {'name': 'form_type',
+	             'type': 'str',
+	             'required': False,
+	             'default': '10-K',
+	             'description': 'SEC form type (e.g. 10-K, 10-Q, 8-K)'},
+	            {'name': 'max_results',
+	             'type': 'int',
+	             'required': False,
+	             'default': 5,
+	             'description': 'Maximum number of filings to return'}],
+	 'deps': [],
+	 'module': 'tools.sec_edgar',
+	 'class': 'SECEdgarTool'},
+}

@@ -145,3 +145,22 @@ class DeploymentRunner:
 			'analysis': analysis,
 			'warnings': analysis_warnings,
 		}
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'deployment_runner': {'description': 'Deploy to a remote server: git pull, run deploy script, reload services. Defaults '
+	                'to dry_run=True.',
+	 'method': 'deploy',
+	 'params': [{'name': 'host', 'type': 'str', 'required': True},
+	            {'name': 'repo_path', 'type': 'str', 'required': False, 'default': ''},
+	            {'name': 'deploy_script', 'type': 'str', 'required': False, 'default': ''},
+	            {'name': 'services_to_reload', 'type': 'str', 'required': False, 'default': ''},
+	            {'name': 'branch', 'type': 'str', 'required': False, 'default': 'main'},
+	            {'name': 'dry_run', 'type': 'bool', 'required': False, 'default': True}],
+	 'deps': ['ai_engine'],
+	 'module': 'capabilities.deployment_runner',
+	 'class': 'DeploymentRunner'},
+}

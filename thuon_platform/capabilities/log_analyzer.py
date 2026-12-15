@@ -136,3 +136,28 @@ class LogAnalyzer:
 			'status':      'success' if res.success or raw_log else 'error',
 			'warnings':    warnings,
 		}
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'log_analyzer': {'description': 'Tail and analyse logs from a remote server via SSH + LLM. Supports journald units '
+	                'and log files.',
+	 'method': 'analyze',
+	 'params': [{'name': 'host', 'type': 'str', 'required': True, 'description': 'hostname or IP'},
+	            {'name': 'source',
+	             'type': 'str',
+	             'required': False,
+	             'default': 'journald:caddy',
+	             'description': 'journald:<unit> or file:/path'},
+	            {'name': 'lines', 'type': 'int', 'required': False, 'default': 100},
+	            {'name': 'pattern', 'type': 'str', 'required': False, 'default': ''},
+	            {'name': 'question',
+	             'type': 'str',
+	             'required': False,
+	             'default': 'Are there any errors or anomalies?'}],
+	 'deps': ['ai_engine'],
+	 'module': 'capabilities.log_analyzer',
+	 'class': 'LogAnalyzer'},
+}

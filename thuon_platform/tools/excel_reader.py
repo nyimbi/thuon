@@ -136,3 +136,30 @@ class ExcelReader:
 			}
 		except Exception as e:
 			return {'status': 'error', 'error': str(e)}
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'excel_reader': {'description': 'Read .xlsx and .csv files, returning headers and row data per sheet with optional '
+	                'sheet filtering and row limit.',
+	 'method': 'read',
+	 'params': [{'name': 'file_path',
+	             'type': 'str',
+	             'required': True,
+	             'description': 'Absolute or relative path to the .xlsx or .csv file.'},
+	            {'name': 'sheet_name',
+	             'type': 'str',
+	             'required': False,
+	             'default': '',
+	             'description': 'Sheet name to read (xlsx only). Empty string reads all sheets.'},
+	            {'name': 'max_rows',
+	             'type': 'int',
+	             'required': False,
+	             'default': 500,
+	             'description': 'Maximum rows to return per sheet.'}],
+	 'deps': [],
+	 'module': 'tools.excel_reader',
+	 'class': 'ExcelReader'},
+}

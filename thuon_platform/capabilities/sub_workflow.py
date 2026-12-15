@@ -96,3 +96,26 @@ class SubWorkflowCap:
 		result = PipelineRunner(_PlatformShim()).run(spec, _parse_inputs(inputs))
 		data = result.to_dict() if hasattr(result, 'to_dict') else result
 		return data if isinstance(data, dict) else {'result': data}
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'sub_workflow': {'description': 'Run another saved pipeline as a single step (inputs as JSON object). Nesting up '
+	                'to 5 deep; the runner intercepts this capability in pipelines.',
+	 'method': 'run',
+	 'params': [{'name': 'pipeline',
+	             'type': 'str',
+	             'required': True,
+	             'default': '',
+	             'description': 'Saved pipeline name (data/pipelines/<name>.yaml)'},
+	            {'name': 'inputs',
+	             'type': 'str',
+	             'required': False,
+	             'default': '',
+	             'description': 'JSON object of workflow inputs for the sub-pipeline'}],
+	 'deps': [],
+	 'module': 'capabilities.sub_workflow',
+	 'class': 'SubWorkflowCap'},
+}

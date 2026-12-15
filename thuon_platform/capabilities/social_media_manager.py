@@ -103,3 +103,20 @@ class SocialMediaManager:
 		if result.get('status') == 'degraded':
 			out['raw_response'] = result.get('raw_response', '')
 		return out
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'social_media_manager': {'description': 'Analyzes social media trends and generates platform-specific content strategies.',
+	 'method': 'analyze_social_trends',
+	 'params': [{'name': 'keywords', 'type': 'list', 'required': True},
+	            {'name': 'platforms',
+	             'type': 'list',
+	             'required': False,
+	             'default': ['Twitter', 'Facebook', 'Instagram', 'LinkedIn']}],
+	 'deps': ['ai_engine', 'search_engine'],
+	 'module': 'capabilities.social_media_manager',
+	 'class': 'SocialMediaManager'},
+}

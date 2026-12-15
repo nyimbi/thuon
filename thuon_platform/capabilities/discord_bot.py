@@ -47,3 +47,27 @@ class DiscordBotCap:
 
 	def status(self) -> dict:
 		return {'status': 'success', 'configured': bool(_token())}
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'discord_bot': {'description': 'Discord bot messaging: post text to a channel via the bot API '
+	                '(THUON_DISCORD_BOT_TOKEN).',
+	 'method': 'send',
+	 'params': [{'name': 'channel_id',
+	             'type': 'str',
+	             'required': True,
+	             'default': '',
+	             'description': 'Discord channel id'},
+	            {'name': 'message',
+	             'type': 'str',
+	             'required': True,
+	             'default': '',
+	             'description': 'Message text (max 2000 chars)'}],
+	 'deps': [],
+	 'module': 'capabilities.discord_bot',
+	 'class': 'DiscordBotCap',
+	 'connector': {'substrate': 'vendor-api', 'apps': ['discord']}},
+}

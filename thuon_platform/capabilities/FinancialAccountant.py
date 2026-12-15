@@ -232,3 +232,19 @@ class FinancialAccountant:
 			context='financial_accountant',
 		)
 		return invoice
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'financial_accountant': {'description': 'Creates detailed invoices with line items, taxes, and accounting codes.',
+	 'method': 'create_invoice',
+	 'params': [{'name': 'customer_id', 'type': 'str', 'required': True},
+	            {'name': 'invoice_items', 'type': 'list', 'required': True},
+	            {'name': 'invoice_date', 'type': 'str', 'required': True},
+	            {'name': 'due_date', 'type': 'str', 'required': True}],
+	 'deps': ['ai_engine', 'db_handler'],
+	 'module': 'capabilities.FinancialAccountant',
+	 'class': 'FinancialAccountant'},
+}

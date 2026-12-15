@@ -298,3 +298,22 @@ class SituationPictureCap:
 	def list_suggestions(self, status: str = 'proposed') -> dict:
 		rows = SituationStore().list_suggestions(status=str(status or 'proposed'))
 		return {'status': 'success', 'suggestions': rows, 'count': len(rows)}
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'situation_picture': {'description': 'Fused situation picture + advisory learning: aggregates approvals, failed runs, '
+	                'due schedules, overdue tasks, unconfigured connectors and waiting terminals into '
+	                'prioritised advisories (deduped, acceptance-tracked).',
+	 'method': 'build',
+	 'params': [{'name': 'window_hours',
+	             'type': 'int',
+	             'required': False,
+	             'default': 24,
+	             'description': 'Schedule lookahead window in hours'}],
+	 'deps': [],
+	 'module': 'capabilities.situation_picture',
+	 'class': 'SituationPictureCap'},
+}

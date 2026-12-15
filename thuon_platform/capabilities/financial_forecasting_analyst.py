@@ -147,3 +147,21 @@ class FinancialForecastingAnalyst:
 		if result.get('status') == 'degraded':
 			out['raw_response'] = result.get('raw_response', '')
 		return out
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'financial_forecasting_analyst': {'description': 'Forecasts financial performance with scenario analysis from historical data.',
+	 'method': 'forecast_financial_performance',
+	 'params': [{'name': 'financial_data_table', 'type': 'str', 'required': True},
+	            {'name': 'forecast_metrics',
+	             'type': 'list',
+	             'required': False,
+	             'default': ['revenue_forecast', 'profit_margin_forecast', 'cash_flow_forecast']},
+	            {'name': 'forecast_period_years', 'type': 'int', 'required': False, 'default': 5}],
+	 'deps': ['ai_engine', 'db_handler'],
+	 'module': 'capabilities.financial_forecasting_analyst',
+	 'class': 'FinancialForecastingAnalyst'},
+}

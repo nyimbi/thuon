@@ -202,3 +202,32 @@ class SkillHub:
 					call[required[0]] = text
 		_ = names
 		return call
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'skills_list': {'description': 'List the installed SKILL.md skills (prompt, Python-backed and pipeline skills), '
+	                'optionally filtered by category or query.',
+	 'method': 'list_skills',
+	 'params': [{'name': 'category', 'type': 'str', 'required': False, 'default': ''},
+	            {'name': 'query', 'type': 'str', 'required': False, 'default': ''}],
+	 'deps': [],
+	 'module': 'capabilities.skill_hub',
+	 'class': 'SkillHub'},
+	'skills_run': {'description': 'Run an installed markdown skill by name: dispatches Python-backed skills to their '
+	                'class, pipelines to the runner, prompt skills to the model.',
+	 'method': 'run_skill',
+	 'params': [{'name': 'skill', 'type': 'str', 'required': True},
+	            {'name': 'instruction', 'type': 'str', 'required': False, 'default': ''},
+	            {'name': 'query', 'type': 'str', 'required': False, 'default': ''},
+	            {'name': 'arguments',
+	             'type': 'str',
+	             'required': False,
+	             'default': '',
+	             'description': 'Optional JSON object of skill arguments'}],
+	 'deps': ['ai_engine'],
+	 'module': 'capabilities.skill_hub',
+	 'class': 'SkillHub'},
+}

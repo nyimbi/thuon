@@ -95,3 +95,34 @@ class FileWriter:
 			return {'status': 'success', 'path': str(resolved), 'deleted': True}
 		except Exception as e:
 			return {'status': 'error', 'error': str(e)}
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'file_writer': {'description': 'Read, write, list, and delete files on the local filesystem using stdlib pathlib '
+	                'only.',
+	 'method': 'write',
+	 'params': [{'name': 'file_path',
+	             'type': 'str',
+	             'required': True,
+	             'description': 'Destination file path to write.'},
+	            {'name': 'content',
+	             'type': 'str',
+	             'required': True,
+	             'description': 'Text content to write to the file.'},
+	            {'name': 'mode',
+	             'type': 'str',
+	             'required': False,
+	             'default': 'w',
+	             'description': "File open mode: 'w' (overwrite) or 'a' (append)."},
+	            {'name': 'create_dirs',
+	             'type': 'bool',
+	             'required': False,
+	             'default': True,
+	             'description': 'Create parent directories if they do not exist.'}],
+	 'deps': [],
+	 'module': 'tools.file_writer',
+	 'class': 'FileWriter'},
+}

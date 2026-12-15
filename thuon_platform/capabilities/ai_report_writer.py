@@ -115,3 +115,18 @@ class AIReportWriter:
 			'model_status': 'success' if result.get('status') == 'success' else 'degraded',
 			'warnings': warnings,
 		}
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'ai_report_writer': {'description': 'Generates structured business reports from context data using templates.',
+	 'method': 'generate_report',
+	 'params': [{'name': 'report_type', 'type': 'str', 'required': True},
+	            {'name': 'context_data', 'type': 'str', 'required': True},
+	            {'name': 'output_path', 'type': 'str', 'required': False, 'default': 'report.docx'}],
+	 'deps': ['ai_engine', 'template_manager'],
+	 'module': 'capabilities.ai_report_writer',
+	 'class': 'AIReportWriter'},
+}

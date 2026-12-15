@@ -93,3 +93,22 @@ class ServiceStatusChecker:
 			'not_found_count':sum(1 for s in statuses if s.load_state == 'not-found'),
 			'inactive_count': sum(1 for s in statuses if s.active_state == 'inactive'),
 		}
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'service_status_checker': {'description': 'Check systemd service status across the fleet. Returns active/inactive/failed '
+	                'counts and per-host details.',
+	 'method': 'check',
+	 'params': [{'name': 'service',
+	             'type': 'str',
+	             'required': True,
+	             'description': 'systemd unit name (e.g. caddy, postgresql)'},
+	            {'name': 'hosts', 'type': 'str', 'required': False, 'default': 'all'}],
+	 'deps': [],
+	 'module': 'capabilities.service_status_checker',
+	 'class': 'ServiceStatusChecker',
+	 'model_tier': 'fast'},
+}

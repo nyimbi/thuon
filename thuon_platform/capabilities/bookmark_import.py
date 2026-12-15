@@ -186,3 +186,47 @@ class BookmarkImportCap:
 	def status(self) -> dict:
 		path = default_bookmarks_path()
 		return {'status': 'success', 'configured': path.is_file(), 'bookmarks_file': str(path)}
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'bookmark_import': {'description': 'Import Chrome bookmarks and fetch the pages they point to into the KB (BM25 + '
+	                'vectors): resumable bulk import with folder filters, dead-link failures recorded, '
+	                'dry-run available.',
+	 'method': 'import_bookmarks',
+	 'params': [{'name': 'file_path',
+	             'type': 'str',
+	             'required': False,
+	             'default': '',
+	             'description': 'Chrome Bookmarks JSON path (defaults to the Default profile)'},
+	            {'name': 'limit',
+	             'type': 'int',
+	             'required': False,
+	             'default': 0,
+	             'description': 'Max bookmarks to process (0 = all matched)'},
+	            {'name': 'folder',
+	             'type': 'str',
+	             'required': False,
+	             'default': '',
+	             'description': 'Only bookmarks whose folder path contains this substring'},
+	            {'name': 'fetch_content',
+	             'type': 'str',
+	             'required': False,
+	             'default': 'true',
+	             'description': 'true = fetch page text; false = metadata only'},
+	            {'name': 'concurrency',
+	             'type': 'int',
+	             'required': False,
+	             'default': 4,
+	             'description': 'Parallel fetches (1-8)'},
+	            {'name': 'dry_run',
+	             'type': 'str',
+	             'required': False,
+	             'default': 'false',
+	             'description': 'true = list matches without fetching or writing'}],
+	 'deps': [],
+	 'module': 'capabilities.bookmark_import',
+	 'class': 'BookmarkImportCap'},
+}

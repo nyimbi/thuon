@@ -92,3 +92,21 @@ class ProposalCompositor:
 			'proposal_type': proposal_type,
 			'warnings': warnings,
 		}
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'proposal_compositor': {'description': 'Composes professional business proposals from requirements.',
+	 'method': 'compose_proposal',
+	 'params': [{'name': 'proposal_type', 'type': 'str', 'required': True},
+	            {'name': 'context_data', 'type': 'dict', 'required': True},
+	            {'name': 'output_path',
+	             'type': 'str',
+	             'required': False,
+	             'default': 'ai_proposal.docx'}],
+	 'deps': ['ai_engine', 'template_manager'],
+	 'module': 'capabilities.proposal_compositor',
+	 'class': 'ProposalCompositor'},
+}

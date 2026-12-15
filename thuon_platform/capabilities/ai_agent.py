@@ -128,3 +128,36 @@ class AiAgentCap:
 			'finished': False, 'steps': steps_cap,
 			'memory': '\n\n'.join(transcript)[:8000],
 		}
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'ai_agent': {'description': 'In-flow AI agent node: bounded JSON-action loop calling allow-listed capability '
+	                'tools, returning result + memory scratchpad. Needs the ai_engine dep.',
+	 'method': 'run',
+	 'params': [{'name': 'task',
+	             'type': 'str',
+	             'required': True,
+	             'default': '',
+	             'description': 'Task for the agent'},
+	            {'name': 'tools',
+	             'type': 'str',
+	             'required': False,
+	             'default': '',
+	             'description': 'Comma-separated capability names the agent may call'},
+	            {'name': 'max_steps',
+	             'type': 'int',
+	             'required': False,
+	             'default': 5,
+	             'description': 'Max model/tool turns (1-20)'},
+	            {'name': 'memory',
+	             'type': 'str',
+	             'required': False,
+	             'default': '',
+	             'description': 'Scratchpad carried in from an earlier agent node'}],
+	 'deps': ['ai_engine'],
+	 'module': 'capabilities.ai_agent',
+	 'class': 'AiAgentCap'},
+}

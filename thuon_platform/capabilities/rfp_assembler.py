@@ -171,3 +171,19 @@ class RFPAssembler:
 			'status':          'success',
 			'warnings':        warnings,
 		}
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'rfp_assembler': {'description': 'Assemble all proposal sections into a single markdown document and save to disk.',
+	 'method': 'assemble',
+	 'params': [{'name': 'sections', 'type': 'dict', 'required': True},
+	            {'name': 'compliance_matrix', 'type': 'list', 'required': False, 'default': []},
+	            {'name': 'rfp_title', 'type': 'str', 'required': False, 'default': 'RFP Response'},
+	            {'name': 'rfp_id', 'type': 'str', 'required': False, 'default': ''}],
+	 'deps': [],
+	 'module': 'capabilities.rfp_assembler',
+	 'class': 'RFPAssembler'},
+}

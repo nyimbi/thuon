@@ -95,3 +95,21 @@ class RegulatoryChangeManager:
 		if result.get('status') == 'degraded':
 			out['raw_response'] = result.get('raw_response', '')
 		return out
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'regulatory_change_manager': {'description': 'Monitors regulatory changes and assesses business impact.',
+	 'method': 'monitor_regulatory_changes',
+	 'params': [{'name': 'industry', 'type': 'str', 'required': True},
+	            {'name': 'region', 'type': 'str', 'required': True},
+	            {'name': 'keywords',
+	             'type': 'list',
+	             'required': False,
+	             'default': ['regulation', 'compliance']}],
+	 'deps': ['ai_engine', 'search_engine'],
+	 'module': 'capabilities.regulatory_change_manager',
+	 'class': 'RegulatoryChangeManager'},
+}

@@ -71,3 +71,25 @@ class PythonExecutor:
 
 		except Exception as e:
 			return {'status': 'error', 'error': str(e)}
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'python_executor': {'description': 'Execute arbitrary Python code in an isolated subprocess and return stdout, '
+	                'stderr, returncode, and timing.',
+	 'method': 'execute',
+	 'params': [{'name': 'code',
+	             'type': 'str',
+	             'required': True,
+	             'description': 'Python source code to execute'},
+	            {'name': 'timeout',
+	             'type': 'int',
+	             'required': False,
+	             'default': 30,
+	             'description': 'Max execution time in seconds before killing the subprocess'}],
+	 'deps': [],
+	 'module': 'tools.python_executor',
+	 'class': 'PythonExecutor'},
+}

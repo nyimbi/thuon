@@ -115,3 +115,19 @@ class CourseCreator:
 			'status':                 'success' if outline.get('status') == 'success' else 'degraded',
 			'warnings':               warnings,
 		}
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'course_creator': {'description': 'Designs comprehensive course outlines with learning objectives and assessments.',
+	 'method': 'design_course_outline',
+	 'params': [{'name': 'topic', 'type': 'str', 'required': True},
+	            {'name': 'learning_objectives', 'type': 'list', 'required': True},
+	            {'name': 'target_audience', 'type': 'str', 'required': True},
+	            {'name': 'duration_hours', 'type': 'int', 'required': False, 'default': 10}],
+	 'deps': ['ai_engine'],
+	 'module': 'capabilities.course_creator',
+	 'class': 'CourseCreator'},
+}

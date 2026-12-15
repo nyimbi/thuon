@@ -56,3 +56,38 @@ class SlackTool:
 			}
 		except Exception as e:
 			return {'status': 'error', 'error': str(e)}
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'slack_tool': {'description': 'Send a message to a Slack channel via an incoming webhook URL.',
+	 'method': 'send_message',
+	 'params': [{'name': 'channel',
+	             'type': 'str',
+	             'required': True,
+	             'description': 'Slack channel to post to (e.g. #general)'},
+	            {'name': 'message',
+	             'type': 'str',
+	             'required': True,
+	             'description': 'Message text to send'},
+	            {'name': 'webhook_url',
+	             'type': 'str',
+	             'required': False,
+	             'default': '',
+	             'description': 'Incoming webhook URL; overrides tools.slack.webhook_url from config'},
+	            {'name': 'username',
+	             'type': 'str',
+	             'required': False,
+	             'default': 'Thuon',
+	             'description': 'Display name for the bot message'},
+	            {'name': 'icon_emoji',
+	             'type': 'str',
+	             'required': False,
+	             'default': ':robot_face:',
+	             'description': 'Emoji icon for the bot message'}],
+	 'deps': [],
+	 'module': 'tools.slack_tool',
+	 'class': 'SlackTool'},
+}

@@ -44,3 +44,27 @@ class GoogleChatCap:
 
 	def status(self) -> dict:
 		return {'status': 'success', 'configured': bool(_webhook_url())}
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'google_chat': {'description': 'Google Chat messaging via incoming webhooks: post text to a space '
+	                '(THUON_GOOGLE_CHAT_WEBHOOK_URL), optionally threaded via thread_key.',
+	 'method': 'send',
+	 'params': [{'name': 'message',
+	             'type': 'str',
+	             'required': True,
+	             'default': '',
+	             'description': 'Message text'},
+	            {'name': 'thread_key',
+	             'type': 'str',
+	             'required': False,
+	             'default': '',
+	             'description': 'Optional thread key to post into an existing thread'}],
+	 'deps': [],
+	 'module': 'capabilities.google_chat',
+	 'class': 'GoogleChatCap',
+	 'connector': {'substrate': 'vendor-api', 'apps': ['google-chat']}},
+}

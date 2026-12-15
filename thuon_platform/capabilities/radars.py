@@ -167,3 +167,37 @@ class SubscriptionRadarCap:
 			})
 		return {'status': 'success', 'configured': True, 'subscriptions': subscriptions,
 				'count': len(subscriptions), 'scanned': len(ids[:5])}
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'news_radar': {'description': 'RSS/Atom radar: fetch and digest feeds into deduped, date-sorted headlines for '
+	                'briefings.',
+	 'method': 'digest',
+	 'params': [{'name': 'feeds',
+	             'type': 'str',
+	             'required': False,
+	             'default': '',
+	             'description': 'Comma/newline-separated feed URLs (defaults to HN/Ars/Vege)'},
+	            {'name': 'max_items',
+	             'type': 'int',
+	             'required': False,
+	             'default': 20,
+	             'description': 'Max digest items'}],
+	 'deps': [],
+	 'module': 'capabilities.radars',
+	 'class': 'NewsRadarCap'},
+	'subscription_radar': {'description': 'Detect subscriptions/renewals/price changes from Gmail and report vendor, amount '
+	                'and date cues.',
+	 'method': 'scan',
+	 'params': [{'name': 'max_messages',
+	             'type': 'int',
+	             'required': False,
+	             'default': 10,
+	             'description': 'Max messages to scan (1-25)'}],
+	 'deps': [],
+	 'module': 'capabilities.radars',
+	 'class': 'SubscriptionRadarCap'},
+}

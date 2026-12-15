@@ -149,3 +149,47 @@ class ChartGenerator:
 					matplotlib.pyplot.close(fig)
 				except Exception:
 					pass
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'chart_generator': {'description': 'Generate charts (line, bar, pie, scatter, histogram) from data using matplotlib. '
+	                'Returns the image as a file path and base64-encoded PNG.',
+	 'method': 'generate',
+	 'params': [{'name': 'chart_type',
+	             'type': 'str',
+	             'required': True,
+	             'description': "Chart type: 'line', 'bar', 'pie', 'scatter', or 'histogram'"},
+	            {'name': 'data',
+	             'type': 'dict',
+	             'required': True,
+	             'description': "Data dict. line/bar: {'labels': list, 'datasets': [{'label': str, "
+	                            "'data': list}]}. pie: {'labels': list, 'values': list}. scatter: "
+	                            "{'points': [{'x': float, 'y': float}]} or {'x': list, 'y': list}. "
+	                            "histogram: {'values': list, 'bins': int}"},
+	            {'name': 'title',
+	             'type': 'str',
+	             'required': False,
+	             'default': '',
+	             'description': 'Chart title'},
+	            {'name': 'xlabel',
+	             'type': 'str',
+	             'required': False,
+	             'default': '',
+	             'description': 'X-axis label'},
+	            {'name': 'ylabel',
+	             'type': 'str',
+	             'required': False,
+	             'default': '',
+	             'description': 'Y-axis label'},
+	            {'name': 'output_path',
+	             'type': 'str',
+	             'required': False,
+	             'default': '',
+	             'description': 'Output file path. Defaults to /tmp/thuon_chart_{uuid}.png'}],
+	 'deps': [],
+	 'module': 'tools.chart_generator',
+	 'class': 'ChartGenerator'},
+}

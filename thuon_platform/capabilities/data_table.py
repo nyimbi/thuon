@@ -119,3 +119,31 @@ class DataTableCap:
 			cur = conn.execute(f'DELETE FROM "{phys}" WHERE key = ?', (str(key),))
 			deleted = cur.rowcount > 0
 		return {'status': 'success', 'deleted': deleted, 'table': str(table), 'key': str(key)}
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'data_table': {'description': 'Flow-native data tables: named key->JSON tables in SQLite for lookups, dedupe '
+	                'markers and counters between runs.',
+	 'method': 'put',
+	 'params': [{'name': 'table',
+	             'type': 'str',
+	             'required': True,
+	             'default': '',
+	             'description': 'Table name (letters/digits/underscore)'},
+	            {'name': 'key',
+	             'type': 'str',
+	             'required': True,
+	             'default': '',
+	             'description': 'Row key'},
+	            {'name': 'data',
+	             'type': 'str',
+	             'required': False,
+	             'default': '',
+	             'description': 'JSON value to store'}],
+	 'deps': [],
+	 'module': 'capabilities.data_table',
+	 'class': 'DataTableCap'},
+}

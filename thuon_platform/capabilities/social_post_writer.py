@@ -122,3 +122,19 @@ class SocialPostWriter:
 		if not ok:
 			out['raw_response'] = result.get('raw_response', '')
 		return out
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'social_post_writer': {'description': 'Write a platform-specific social media post (LinkedIn, Twitter/X, Instagram).',
+	 'method': 'write',
+	 'params': [{'name': 'idea', 'type': 'str', 'required': True},
+	            {'name': 'platform', 'type': 'str', 'required': False, 'default': 'linkedin'},
+	            {'name': 'context', 'type': 'str', 'required': False, 'default': ''},
+	            {'name': 'tone', 'type': 'str', 'required': False, 'default': ''}],
+	 'deps': ['ai_engine'],
+	 'module': 'capabilities.social_post_writer',
+	 'class': 'SocialPostWriter'},
+}

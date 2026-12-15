@@ -164,3 +164,96 @@ class ZoomCap:
 
 	def list_recordings(self, from_date: str = '', to_date: str = '', user_id: str = 'me') -> dict:
 		return self._client.list_recordings(from_date=from_date, to_date=to_date, user_id=user_id)
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'zoom_meetings': {'description': 'Two-way Zoom connector: list/create/get/delete meetings (join_url returned) and '
+	                'list cloud recordings, via server-to-server OAuth '
+	                '(THUON_ZOOM_ACCOUNT_ID/CLIENT_ID/CLIENT_SECRET) or a preset access token.',
+	 'method': 'list_meetings',
+	 'params': [{'name': 'user_id',
+	             'type': 'str',
+	             'required': False,
+	             'default': 'me',
+	             'description': 'Zoom user id (me = token owner)'},
+	            {'name': 'type',
+	             'type': 'str',
+	             'required': False,
+	             'default': 'scheduled',
+	             'description': 'scheduled|live|upcoming'},
+	            {'name': 'page_size',
+	             'type': 'int',
+	             'required': False,
+	             'default': 30,
+	             'description': 'Page size (1-300)'}],
+	 'deps': [],
+	 'connector': {'substrate': 'vendor-api', 'apps': ['zoom-meetings']},
+	 'module': 'capabilities.connectors',
+	 'class': 'ZoomCap'},
+	'google_workspace': {'description': 'Two-way Google Workspace connector: Gmail list/get/send/modify/trash and Google '
+	                'Calendar list/create/update/delete via env OAuth '
+	                '(THUON_GOOGLE_CLIENT_ID/SECRET/REFRESH_TOKEN). Quota-aware (429 + Retry-After '
+	                'surfaced).',
+	 'method': 'gmail_list',
+	 'params': [{'name': 'query',
+	             'type': 'str',
+	             'required': False,
+	             'default': '',
+	             'description': 'Gmail search query, e.g. "invoices after:2026/12/01"'},
+	            {'name': 'max_results',
+	             'type': 'int',
+	             'required': False,
+	             'default': 20,
+	             'description': 'Max messages (1-100)'}],
+	 'deps': [],
+	 'connector': {'substrate': 'vendor-api', 'apps': ['gmail', 'google-calendar', 'google-meet']},
+	 'module': 'capabilities.connectors',
+	 'class': 'GoogleWorkspaceCap'},
+	'microsoft_graph': {'description': 'Two-way Microsoft Graph connector: Outlook mail list/get/send/mark-read, calendar '
+	                'list/create/delete, Teams list. App-only (client credentials) or preset user '
+	                'token via THUON_MS_* env; 429 throttling surfaced with Retry-After.',
+	 'method': 'mail_list',
+	 'params': [{'name': 'folder',
+	             'type': 'str',
+	             'required': False,
+	             'default': 'inbox',
+	             'description': 'Mail folder (inbox, sentitems, drafts...)'},
+	            {'name': 'top',
+	             'type': 'int',
+	             'required': False,
+	             'default': 20,
+	             'description': 'Max messages (1-100)'},
+	            {'name': 'query',
+	             'type': 'str',
+	             'required': False,
+	             'default': '',
+	             'description': 'KQL search text'}],
+	 'deps': [],
+	 'connector': {'substrate': 'vendor-api',
+	               'apps': ['microsoft-graph-mail',
+	                        'microsoft-graph-calendar',
+	                        'microsoft-teams',
+	                        'microsoft-teams-meetings']},
+	 'module': 'capabilities.connectors',
+	 'class': 'MicrosoftGraphCap'},
+	'slack_api': {'description': 'Slack API read connector (bot token THUON_SLACK_BOT_TOKEN): list channels and '
+	                'read channel history. Sending remains the builtin webhook tool.',
+	 'method': 'channels_list',
+	 'params': [{'name': 'types',
+	             'type': 'str',
+	             'required': False,
+	             'default': 'public_channel,private_channel',
+	             'description': 'Conversation types to list'},
+	            {'name': 'limit',
+	             'type': 'int',
+	             'required': False,
+	             'default': 100,
+	             'description': 'Max channels (1-1000)'}],
+	 'deps': [],
+	 'connector': {'substrate': 'vendor-api', 'apps': ['slack-api']},
+	 'module': 'capabilities.connectors',
+	 'class': 'SlackApiCap'},
+}

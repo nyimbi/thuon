@@ -176,3 +176,33 @@ class FleetHealthMonitor:
 			'status':            'success',
 			'warnings':          summary_warnings,
 		}
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'fleet_health_monitor': {'description': 'Poll all fleet servers in parallel via SSH and return CPU/RAM/disk/load snapshots '
+	                'with anomaly flags and an AI summary.',
+	 'method': 'check',
+	 'params': [{'name': 'hosts',
+	             'type': 'str',
+	             'required': False,
+	             'default': 'all',
+	             'description': 'all | hostname | role:X | tag:X'},
+	            {'name': 'ram_warn',
+	             'type': 'int',
+	             'required': False,
+	             'default': 70,
+	             'description': 'RAM % alert threshold'},
+	            {'name': 'disk_warn',
+	             'type': 'int',
+	             'required': False,
+	             'default': 70,
+	             'description': 'Disk % alert threshold'},
+	            {'name': 'include_ai_summary', 'type': 'bool', 'required': False, 'default': True}],
+	 'deps': ['ai_engine'],
+	 'module': 'capabilities.fleet_health_monitor',
+	 'class': 'FleetHealthMonitor',
+	 'model_tier': 'fast'},
+}

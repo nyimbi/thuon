@@ -63,3 +63,21 @@ class CulturalTransformationDesigner:
 		if result.get('status') == 'degraded':
 			out['raw_response'] = result.get('raw_response', '')
 		return out
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'cultural_transformation_designer': {'description': 'Designs organizational culture transformation plans with KPIs and phases.',
+	 'method': 'design_cultural_transformation_plan',
+	 'params': [{'name': 'current_culture_description', 'type': 'str', 'required': True},
+	            {'name': 'desired_culture_description', 'type': 'str', 'required': True},
+	            {'name': 'change_objectives',
+	             'type': 'list',
+	             'required': False,
+	             'default': ['improved_collaboration', 'increased_innovation']}],
+	 'deps': ['ai_engine'],
+	 'module': 'capabilities.cultural_transformation_designer',
+	 'class': 'CulturalTransformationDesigner'},
+}

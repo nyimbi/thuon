@@ -100,3 +100,26 @@ class ActionExtractCap:
 				}
 		heuristic = heuristic_extract(str(text))
 		return {'status': 'success', 'source': 'heuristic', **heuristic}
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'action_extract': {'description': 'Action compiler: extract structured actions, decisions and commitments from free '
+	                'text (LLM when available, deterministic heuristics offline).',
+	 'method': 'extract',
+	 'params': [{'name': 'text',
+	             'type': 'textarea',
+	             'required': True,
+	             'default': '',
+	             'description': 'Transcript or notes text'},
+	            {'name': 'assignees',
+	             'type': 'str',
+	             'required': False,
+	             'default': '',
+	             'description': 'Known assignee names (comma-separated)'}],
+	 'deps': ['ai_engine'],
+	 'module': 'capabilities.action_extract',
+	 'class': 'ActionExtractCap'},
+}

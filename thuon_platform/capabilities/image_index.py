@@ -103,3 +103,32 @@ class ImageIndexCap:
 				'clip_model': CLIP_MODEL_ID, 'clip_loaded': clip_loaded(),
 				'vision_model': resolve_vision_model(),
 				'images_indexed': indexed}
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'image_index': {'description': 'Index images/drawings: OCR + metadata sidecars into the KB (text-searchable) and '
+	                'CLIP visual embeddings for semantic image search (text->image and image->image).',
+	 'method': 'index_image',
+	 'params': [{'name': 'file_path',
+	             'type': 'str',
+	             'required': True,
+	             'default': '',
+	             'description': 'Image file to index (png/jpg/gif/webp/bmp/tif/svg)'},
+	            {'name': 'label',
+	             'type': 'str',
+	             'required': False,
+	             'default': 'images',
+	             'description': 'Import label under company/imports/<label>/images/'},
+	            {'name': 'caption',
+	             'type': 'str',
+	             'required': False,
+	             'default': 'true',
+	             'description': 'true = vision-caption the image into its sidecar (qwen2.5vl:3b, '
+	                            '~20s/image); false = OCR+CLIP only'}],
+	 'deps': [],
+	 'module': 'capabilities.image_index',
+	 'class': 'ImageIndexCap'},
+}

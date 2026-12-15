@@ -111,3 +111,19 @@ class RFPConsistencyChecker:
 		if result.get('status') == 'degraded':
 			out['raw_response'] = result.get('raw_response', '')
 		return out
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'rfp_consistency_checker': {'description': 'Red-team check: verify all sections cover the compliance matrix and flag '
+	                'inconsistencies.',
+	 'method': 'check',
+	 'params': [{'name': 'sections', 'type': 'str', 'required': False, 'default': ''},
+	            {'name': 'compliance_matrix', 'type': 'str', 'required': False, 'default': ''},
+	            {'name': 'rfp_title', 'type': 'str', 'required': False, 'default': ''}],
+	 'deps': ['ai_engine'],
+	 'module': 'capabilities.rfp_consistency_checker',
+	 'class': 'RFPConsistencyChecker'},
+}

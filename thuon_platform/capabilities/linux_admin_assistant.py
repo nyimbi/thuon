@@ -207,3 +207,27 @@ class LinuxAdminAssistant:
 			'status':              'degraded' if parse_failed else 'success',
 			'warnings':            warnings,
 		}
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'linux_admin_assistant': {'description': 'Natural-language Linux admin assistant. Ask any sysadmin question; it gathers '
+	                'data from the fleet and returns analysis + recommended commands.',
+	 'method': 'ask',
+	 'params': [{'name': 'question',
+	             'type': 'str',
+	             'required': True,
+	             'description': 'Plain English sysadmin question or instruction'},
+	            {'name': 'host', 'type': 'str', 'required': False, 'default': ''},
+	            {'name': 'execute_safe',
+	             'type': 'bool',
+	             'required': False,
+	             'default': False,
+	             'description': 'If True, runs read-only diagnostic commands'}],
+	 'deps': ['ai_engine'],
+	 'module': 'capabilities.linux_admin_assistant',
+	 'class': 'LinuxAdminAssistant',
+	 'model_tier': 'frontier'},
+}

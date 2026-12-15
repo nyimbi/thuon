@@ -170,3 +170,18 @@ class CustomerRelationshipManager:
 			context='customer_relationship_manager',
 		)
 		return profile
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'customer_relationship_manager': {'description': 'Creates and manages customer profiles with CRM intelligence.',
+	 'method': 'create_customer_profile',
+	 'params': [{'name': 'customer_name', 'type': 'str', 'required': True},
+	            {'name': 'contact_details', 'type': 'str', 'required': False, 'default': '{}'},
+	            {'name': 'industry', 'type': 'str', 'required': True}],
+	 'deps': ['ai_engine', 'db_handler'],
+	 'module': 'capabilities.CustomerRelationshipManager',
+	 'class': 'CustomerRelationshipManager'},
+}

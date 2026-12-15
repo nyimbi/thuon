@@ -81,3 +81,19 @@ class CustomerSupportChatbotBuilder:
 		if result.get('status') == 'degraded':
 			out['raw_response'] = result.get('raw_response', '')
 		return out
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'customer_support_chatbot_builder': {'description': 'Designs customer support chatbot flows with intents, responses, and escalation '
+	                'paths.',
+	 'method': 'design_chatbot_flow',
+	 'params': [{'name': 'support_area', 'type': 'str', 'required': True},
+	            {'name': 'common_customer_queries', 'type': 'list', 'required': True},
+	            {'name': 'desired_chatbot_persona', 'type': 'str', 'required': True}],
+	 'deps': ['ai_engine'],
+	 'module': 'capabilities.customer_support_chatbot_builder',
+	 'class': 'CustomerSupportChatbotBuilder'},
+}

@@ -290,3 +290,44 @@ class ExtractToTableCap:
 			xlsx = False
 		return {'status': 'success', 'configured': True, 'xlsx_available': xlsx,
 				'llm_available': self.ai_engine is not None}
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'extract_to_table': {'description': 'General text -> structured rows -> spreadsheet extraction: M-Pesa SMS parser, '
+	                'key/value and CSV/TSV parsers, LLM extraction when an engine is available; writes '
+	                'CSV/XLSX under data/exports/. Compose after imessage.query or clip/import '
+	                'ingestion.',
+	 'method': 'extract',
+	 'params': [{'name': 'text',
+	             'type': 'str',
+	             'required': True,
+	             'default': '',
+	             'description': 'Free text, M-Pesa messages (one per line), key/value blocks, or '
+	                            'CSV/TSV'},
+	            {'name': 'kind',
+	             'type': 'str',
+	             'required': False,
+	             'default': 'generic',
+	             'description': 'generic | mpesa | receipt'},
+	            {'name': 'schema',
+	             'type': 'str',
+	             'required': False,
+	             'default': '',
+	             'description': 'Optional comma-separated output columns for LLM extraction'},
+	            {'name': 'output',
+	             'type': 'str',
+	             'required': False,
+	             'default': 'xlsx',
+	             'description': 'xlsx | csv | both | none (rows only)'},
+	            {'name': 'filename',
+	             'type': 'str',
+	             'required': False,
+	             'default': 'extract',
+	             'description': 'Spreadsheet basename (timestamp appended)'}],
+	 'deps': [],
+	 'module': 'capabilities.extract_to_table',
+	 'class': 'ExtractToTableCap'},
+}

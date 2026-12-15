@@ -118,3 +118,17 @@ class WebsiteContentAuditor:
 		for tag in soup(['script', 'style', 'nav', 'footer', 'header']):
 			tag.decompose()
 		return soup.get_text('\n', strip=True)[:15000]
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'website_content_auditor': {'description': 'Fetch and analyze current website page content for quality and SEO.',
+	 'method': 'audit',
+	 'params': [{'name': 'url', 'type': 'str', 'required': True},
+	            {'name': 'page_path', 'type': 'str', 'required': False, 'default': '/'}],
+	 'deps': ['ai_engine'],
+	 'module': 'capabilities.website_content_auditor',
+	 'class': 'WebsiteContentAuditor'},
+}

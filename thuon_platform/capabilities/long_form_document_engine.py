@@ -1222,3 +1222,32 @@ Return JSON: {{"entries": [{{"term": "...", "sections": ["1", "2.3"], "see_also"
 				'Return ONLY a raw JSON object (no markdown, no explanations).'
 			)
 		return dict(fallback)
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'long_form_document_engine': {'description': 'Generates 50,000–200,000-word (100–400+ page) documents of consulting-grade '
+	                'quality. Architecture: hierarchical outline planning → LaTeX-style two-pass '
+	                'exhibit numbering → serial section generation (rolling context + entity-state '
+	                'consistency) → cross-reference token resolution → ToC assembly → optional Pandoc '
+	                'PDF render. Supports Mermaid diagrams, GFM tables, and self-consistency N=3 for '
+	                'key sections.',
+	 'method': 'generate',
+	 'params': [{'name': 'topic', 'type': 'text', 'required': True, 'default': ''},
+	            {'name': 'document_type',
+	             'type': 'select',
+	             'required': False,
+	             'default': 'report',
+	             'options': ['report', 'whitepaper', 'proposal', 'strategy']},
+	            {'name': 'target_audience', 'type': 'text', 'required': False, 'default': ''},
+	            {'name': 'context', 'type': 'textarea', 'required': False, 'default': ''},
+	            {'name': 'target_pages', 'type': 'number', 'required': False, 'default': 50},
+	            {'name': 'sections_hint', 'type': 'text', 'required': False, 'default': ''},
+	            {'name': 'render_pdf', 'type': 'checkbox', 'required': False, 'default': False},
+	            {'name': 'render_docx', 'type': 'checkbox', 'required': False, 'default': False}],
+	 'deps': ['ai_engine'],
+	 'module': 'capabilities.long_form_document_engine',
+	 'class': 'LongFormDocumentEngine'},
+}

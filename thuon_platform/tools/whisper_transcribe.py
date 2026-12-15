@@ -91,3 +91,31 @@ class WhisperTranscriber:
 			}
 		except Exception as e:
 			return {'status': 'error', 'error': str(e)}
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'whisper_transcriber': {'description': 'Transcribe audio/video files to text using OpenAI Whisper, returning full '
+	                'transcript, detected language, timestamped segments, and duration.',
+	 'method': 'transcribe',
+	 'params': [{'name': 'file_path',
+	             'type': 'str',
+	             'required': True,
+	             'description': 'Path to the audio or video file to transcribe'},
+	            {'name': 'language',
+	             'type': 'str',
+	             'required': False,
+	             'default': '',
+	             'description': 'BCP-47 language code to force (e.g. "en", "fr"). Empty string lets '
+	                            'Whisper auto-detect.'},
+	            {'name': 'model_size',
+	             'type': 'str',
+	             'required': False,
+	             'default': 'base',
+	             'description': 'Whisper model size: tiny, base, small, medium, large'}],
+	 'deps': [],
+	 'module': 'tools.whisper_transcribe',
+	 'class': 'WhisperTranscriber'},
+}

@@ -122,3 +122,18 @@ class BlogTopicResearcher:
 		if result.get('status') == 'degraded':
 			out['raw_response'] = result.get('raw_response', '')
 		return out
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'blog_topic_researcher': {'description': 'Generate SEO-informed blog topic ideas for a domain and audience.',
+	 'method': 'research',
+	 'params': [{'name': 'domain', 'type': 'str', 'required': True},
+	            {'name': 'audience', 'type': 'str', 'required': False, 'default': ''},
+	            {'name': 'num_topics', 'type': 'int', 'required': False, 'default': 5}],
+	 'deps': ['ai_engine', 'search_engine'],
+	 'module': 'capabilities.blog_topic_researcher',
+	 'class': 'BlogTopicResearcher'},
+}

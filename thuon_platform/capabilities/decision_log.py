@@ -148,3 +148,36 @@ class DecisionLogCap:
 
 	def stats(self) -> dict:
 		return {'status': 'success', **DecisionStore().stats()}
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'decision_log': {'description': 'Decision log with probability forecasts: log decisions with forecast %, resolve '
+	                'outcomes, read calibration (Brier score + buckets).',
+	 'method': 'log',
+	 'params': [{'name': 'decision',
+	             'type': 'str',
+	             'required': True,
+	             'default': '',
+	             'description': 'The decision / predicted outcome'},
+	            {'name': 'forecast_pct',
+	             'type': 'number',
+	             'required': False,
+	             'default': 50,
+	             'description': 'Forecast probability 0-100'},
+	            {'name': 'rationale',
+	             'type': 'str',
+	             'required': False,
+	             'default': '',
+	             'description': 'Why this forecast'},
+	            {'name': 'context',
+	             'type': 'str',
+	             'required': False,
+	             'default': '',
+	             'description': 'Context notes'}],
+	 'deps': [],
+	 'module': 'capabilities.decision_log',
+	 'class': 'DecisionLogCap'},
+}

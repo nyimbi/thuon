@@ -185,3 +185,20 @@ class HumanResourceManager:
 			context='human_resource_manager',
 		)
 		return plan
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'human_resource_manager': {'description': 'Onboards employees with structured plans, training schedules, and 30/60/90-day '
+	                'goals.',
+	 'method': 'onboard_new_employee',
+	 'params': [{'name': 'employee_name', 'type': 'str', 'required': True},
+	            {'name': 'job_title', 'type': 'str', 'required': True},
+	            {'name': 'department', 'type': 'str', 'required': True},
+	            {'name': 'start_date', 'type': 'str', 'required': True}],
+	 'deps': ['ai_engine', 'db_handler'],
+	 'module': 'capabilities.HumanResourceManager',
+	 'class': 'HumanResourceManager'},
+}

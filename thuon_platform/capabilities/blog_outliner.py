@@ -94,3 +94,23 @@ class BlogOutliner:
 		if result.get('status') == 'degraded':
 			out['raw_response'] = result.get('raw_response', '')
 		return out
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'blog_outliner': {'description': 'Create a structured, SEO-optimized outline for a blog post.',
+	 'method': 'outline',
+	 'params': [{'name': 'topic', 'type': 'str', 'required': True},
+	            {'name': 'audience', 'type': 'str', 'required': False, 'default': ''},
+	            {'name': 'target_length', 'type': 'int', 'required': False, 'default': 1200},
+	            {'name': 'seo_keyword', 'type': 'str', 'required': False, 'default': ''},
+	            {'name': 'tone',
+	             'type': 'str',
+	             'required': False,
+	             'default': 'authoritative-friendly'}],
+	 'deps': ['ai_engine'],
+	 'module': 'capabilities.blog_outliner',
+	 'class': 'BlogOutliner'},
+}

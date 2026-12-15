@@ -585,3 +585,29 @@ class DeepResearcher:
 			body = str(r.get('body') or r.get('snippet') or '')[:400]
 			lines.append(f'[{title}]({url})\n{body}')
 		return '\n\n'.join(lines)
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'deep_researcher': {'description': 'Multi-level research engine: quick (LLM-only), shallow (single search), '
+	                'medium/deep (agentic loops), comprehensive (multi-angle), academic (multi-phase '
+	                'orchestration), phd (systematic review + thesis output).',
+	 'method': 'research',
+	 'params': [{'name': 'query', 'type': 'str', 'required': True},
+	            {'name': 'level',
+	             'type': 'str',
+	             'required': False,
+	             'default': 'medium',
+	             'choices': ['quick',
+	                         'shallow',
+	                         'medium',
+	                         'deep',
+	                         'comprehensive',
+	                         'academic',
+	                         'phd']}],
+	 'deps': ['ai_engine', 'search_engine'],
+	 'module': 'capabilities.deep_researcher',
+	 'class': 'DeepResearcher'},
+}

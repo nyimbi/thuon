@@ -209,3 +209,18 @@ class SystemOptimizeCap:
 
 	def status(self) -> dict:
 		return {'status': 'success', 'configured': True, 'platform': platform.system()}
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'system_optimize': {'description': 'Cross-platform laptop audit (memory, disk, battery, top processes, cache sizes) '
+	                'and safe optimization planning; purge_caches is dry-run by default and '
+	                'allowlist-scoped to regenerable cache dirs.',
+	 'method': 'audit',
+	 'params': [],
+	 'deps': [],
+	 'module': 'capabilities.system_optimize',
+	 'class': 'SystemOptimizeCap'},
+}

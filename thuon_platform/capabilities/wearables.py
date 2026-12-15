@@ -33,3 +33,22 @@ class WearableEventsCap:
 			pending = None
 		return {'status': 'success', 'configured': True,
 				'events_stored': store.count(), 'pending_approvals': pending}
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'wearable_events': {'description': 'Wearable micro-interaction events (watch/phone companions POST to '
+	                '/api/wearables/events): list/clear stored events and combined status. Event '
+	                'actions (capture/approve/dictate) execute at ingest.',
+	 'method': 'list_events',
+	 'params': [{'name': 'limit',
+	             'type': 'int',
+	             'required': False,
+	             'default': 20,
+	             'description': 'Max events to return (1-200)'}],
+	 'deps': [],
+	 'module': 'capabilities.wearables',
+	 'class': 'WearableEventsCap'},
+}

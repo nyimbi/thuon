@@ -141,3 +141,19 @@ class RFPCustomerResearcher:
 		if result.get('status') == 'degraded':
 			research['raw_response'] = result.get('raw_response', '')
 		return research
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'rfp_customer_researcher': {'description': "Research the RFP issuer's strategic priorities, pain points, and budget "
+	                'environment.',
+	 'method': 'research',
+	 'params': [{'name': 'issuer', 'type': 'str', 'required': True},
+	            {'name': 'scope_summary', 'type': 'str', 'required': False, 'default': ''},
+	            {'name': 'naics', 'type': 'str', 'required': False, 'default': ''}],
+	 'deps': ['ai_engine', 'search_engine', 'market_signal_provider'],
+	 'module': 'capabilities.rfp_customer_researcher',
+	 'class': 'RFPCustomerResearcher'},
+}

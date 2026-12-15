@@ -100,3 +100,42 @@ class EmailSender:
 
 		except Exception as e:
 			return {'status': 'error', 'error': str(e)}
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'email_sender': {'description': 'Send email via SMTP with optional HTML body, CC recipients, and file attachments.',
+	 'method': 'send',
+	 'params': [{'name': 'to',
+	             'type': 'str',
+	             'required': True,
+	             'description': 'Recipient email address'},
+	            {'name': 'subject',
+	             'type': 'str',
+	             'required': True,
+	             'description': 'Email subject line'},
+	            {'name': 'body',
+	             'type': 'str',
+	             'required': True,
+	             'description': 'Plain text email body'},
+	            {'name': 'attachments',
+	             'type': 'list',
+	             'required': False,
+	             'default': [],
+	             'description': 'List of file paths to attach'},
+	            {'name': 'cc',
+	             'type': 'str',
+	             'required': False,
+	             'default': '',
+	             'description': 'CC recipient email address'},
+	            {'name': 'html_body',
+	             'type': 'str',
+	             'required': False,
+	             'default': '',
+	             'description': 'Optional HTML version of the email body'}],
+	 'deps': [],
+	 'module': 'tools.email_sender',
+	 'class': 'EmailSender'},
+}

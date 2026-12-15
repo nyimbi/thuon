@@ -121,3 +121,21 @@ class AccessibilityComplianceVerifier:
 		if result.get('status') == 'degraded':
 			out['raw_response'] = result.get('raw_response', '')
 		return out
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'accessibility_compliance_verifier': {'description': 'Verifies digital assets against WCAG, Section 508, and ADA accessibility '
+	                'standards.',
+	 'method': 'verify_accessibility_compliance',
+	 'params': [{'name': 'digital_asset_description', 'type': 'str', 'required': True},
+	            {'name': 'compliance_standards',
+	             'type': 'list',
+	             'required': False,
+	             'default': ['WCAG', 'Section508', 'ADA']}],
+	 'deps': ['ai_engine', 'search_engine'],
+	 'module': 'capabilities.accessibility_compliance_verifier',
+	 'class': 'AccessibilityComplianceVerifier'},
+}

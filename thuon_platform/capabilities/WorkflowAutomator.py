@@ -241,3 +241,20 @@ class WorkflowAutomator:
 		if result.get('status') == 'degraded':
 			workflow['raw_response'] = result.get('raw_response', '')
 		return workflow
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'workflow_automator': {'description': 'Designs automated workflow definitions with triggers, actions, and decision '
+	                'nodes.',
+	 'method': 'create_workflow',
+	 'params': [{'name': 'workflow_name', 'type': 'str', 'required': True},
+	            {'name': 'description', 'type': 'str', 'required': True},
+	            {'name': 'triggers', 'type': 'list', 'required': True},
+	            {'name': 'actions', 'type': 'list', 'required': True}],
+	 'deps': ['ai_engine'],
+	 'module': 'capabilities.WorkflowAutomator',
+	 'class': 'WorkflowAutomator'},
+}

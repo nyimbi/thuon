@@ -207,3 +207,19 @@ class RFPBidEvaluator:
 			outcome=outcome,
 			notes=notes,
 		)
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'rfp_bid_evaluator': {'description': 'Score an RFP for bid/no-bid with win probability and risk assessment.',
+	 'method': 'evaluate',
+	 'params': [{'name': 'scope_summary', 'type': 'str', 'required': True},
+	            {'name': 'requirements', 'type': 'str', 'required': False, 'default': ''},
+	            {'name': 'evaluation_criteria', 'type': 'str', 'required': False, 'default': ''},
+	            {'name': 'budget', 'type': 'str', 'required': False, 'default': 'Not disclosed'}],
+	 'deps': ['ai_engine'],
+	 'module': 'capabilities.rfp_bid_evaluator',
+	 'class': 'RFPBidEvaluator'},
+}

@@ -41,3 +41,27 @@ class TelegramNotifyCap:
 
 		return {'status': 'success', 'configured': configured(),
 				'chat_id_set': bool(default_chat_id()), 'has_bot_token': bool(bot_token())}
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'telegram_notify': {'description': 'Telegram bot notifications: send messages and approval requests with '
+	                'Approve/Reject inline buttons (decisions land via /api/telegram/webhook). Env: '
+	                'THUON_TELEGRAM_BOT_TOKEN, THUON_TELEGRAM_CHAT_ID.',
+	 'method': 'notify',
+	 'params': [{'name': 'message',
+	             'type': 'str',
+	             'required': True,
+	             'default': '',
+	             'description': 'Message text'},
+	            {'name': 'chat_id',
+	             'type': 'str',
+	             'required': False,
+	             'default': '',
+	             'description': 'Target chat id (defaults to THUON_TELEGRAM_CHAT_ID)'}],
+	 'deps': [],
+	 'module': 'capabilities.telegram_notify',
+	 'class': 'TelegramNotifyCap'},
+}

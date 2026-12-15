@@ -219,3 +219,19 @@ class CodeWriter:
 		if match:
 			return match.group(1).strip()
 		return ''
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'code_writer': {'description': 'Writes, executes, and debugs code using an agent loop. Supports Python code '
+	                'generation, test writing, code review, and bug fixing.',
+	 'method': 'write_and_run',
+	 'params': [{'name': 'task_description', 'type': 'str', 'required': True},
+	            {'name': 'language', 'type': 'str', 'required': False, 'default': 'python'},
+	            {'name': 'output_file', 'type': 'str', 'required': False, 'default': ''}],
+	 'deps': ['ai_engine'],
+	 'module': 'capabilities.code_writer',
+	 'class': 'CodeWriter'},
+}

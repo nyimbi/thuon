@@ -301,3 +301,29 @@ class KnowledgeReviewer:
 
 		records.sort(key=lambda r: r.get('created_at', ''), reverse=True)
 		return records
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'knowledge_reviewer': {'description': 'Review proposed additions to the company knowledge base for consistency and '
+	                'quality before merging. Supports federated team contributions.',
+	 'method': 'review_contribution',
+	 'params': [{'name': 'file_name',
+	             'type': 'str',
+	             'required': True,
+	             'description': 'Target company KB file (e.g. capabilities.md)'},
+	            {'name': 'proposed_content',
+	             'type': 'str',
+	             'required': True,
+	             'description': 'New or updated content to review'},
+	            {'name': 'contributor',
+	             'type': 'str',
+	             'required': False,
+	             'default': 'unknown',
+	             'description': 'Who is submitting this'}],
+	 'deps': ['ai_engine'],
+	 'module': 'capabilities.knowledge_reviewer',
+	 'class': 'KnowledgeReviewer'},
+}

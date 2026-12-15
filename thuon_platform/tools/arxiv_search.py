@@ -111,3 +111,35 @@ class ArxivSearcher:
 
 		except Exception as e:
 			return {'status': 'error', 'error': str(e), 'warnings': warnings}
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'arxiv_searcher': {'description': 'Search arXiv for academic papers by query string, with optional category '
+	                'filtering and sort order.',
+	 'method': 'search',
+	 'params': [{'name': 'query',
+	             'type': 'str',
+	             'required': True,
+	             'description': 'Search terms to look up on arXiv'},
+	            {'name': 'max_results',
+	             'type': 'int',
+	             'required': False,
+	             'default': 10,
+	             'description': 'Maximum number of papers to return'},
+	            {'name': 'sort_by',
+	             'type': 'str',
+	             'required': False,
+	             'default': 'relevance',
+	             'description': "Sort order: 'relevance', 'date', or 'citations'"},
+	            {'name': 'categories',
+	             'type': 'list',
+	             'required': False,
+	             'default': [],
+	             'description': "arXiv category filters, e.g. ['cs.LG', 'stat.ML']"}],
+	 'deps': [],
+	 'module': 'tools.arxiv_search',
+	 'class': 'ArxivSearcher'},
+}

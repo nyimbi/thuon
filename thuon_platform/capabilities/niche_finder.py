@@ -387,3 +387,25 @@ def _format_results(results: list) -> str:
 		body = str(r.get('body') or r.get('snippet') or '')[:400]
 		lines.append(f'[{title}]({url})\n{body}')
 	return '\n\n'.join(lines)
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'niche_finder': {'description': 'Strategic niche-finder: maps competitive landscape, identifies underserved user '
+	                'needs, spots product-market gaps, and synthesises 1-3 concrete niche propositions '
+	                'with revenue models, GTM paths, and risk assessment.',
+	 'method': 'find_niches',
+	 'params': [{'name': 'industry', 'type': 'str', 'required': True},
+	            {'name': 'mode',
+	             'type': 'str',
+	             'required': False,
+	             'default': 'research',
+	             'choices': ['quick', 'research']},
+	            {'name': 'num_niches', 'type': 'int', 'required': False, 'default': 3},
+	            {'name': 'focus_area', 'type': 'str', 'required': False, 'default': ''}],
+	 'deps': ['ai_engine', 'search_engine'],
+	 'module': 'capabilities.niche_finder',
+	 'class': 'NicheFinder'},
+}

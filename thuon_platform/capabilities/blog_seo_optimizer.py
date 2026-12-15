@@ -139,3 +139,19 @@ class BlogSEOOptimizer:
 			out['warnings'].append(f'Obsidian write failed: {exc}')
 
 		return out
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'blog_seo_optimizer': {'description': 'SEO-optimize a complete blog post and save to data/blog/.',
+	 'method': 'optimize',
+	 'params': [{'name': 'full_content', 'type': 'str', 'required': True},
+	            {'name': 'target_keyword', 'type': 'str', 'required': False, 'default': ''},
+	            {'name': 'meta_description', 'type': 'str', 'required': False, 'default': ''},
+	            {'name': 'save_to_disk', 'type': 'bool', 'required': False, 'default': True}],
+	 'deps': ['ai_engine'],
+	 'module': 'capabilities.blog_seo_optimizer',
+	 'class': 'BlogSEOOptimizer'},
+}

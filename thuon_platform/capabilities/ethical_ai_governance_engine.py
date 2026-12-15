@@ -158,3 +158,20 @@ class EthicalAIGovernanceEngine:
 		if result.get('status') == 'degraded':
 			out['raw_response'] = result.get('raw_response', '')
 		return out
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'ethical_ai_governance_engine': {'description': 'Assesses ethical risks in AI systems against governance frameworks.',
+	 'method': 'assess_ethical_risks',
+	 'params': [{'name': 'text_prompt', 'type': 'str', 'required': True},
+	            {'name': 'ethical_guidelines',
+	             'type': 'list',
+	             'required': False,
+	             'default': ['privacy', 'fairness', 'transparency', 'accountability']}],
+	 'deps': ['ai_engine'],
+	 'module': 'capabilities.ethical_ai_governance_engine',
+	 'class': 'EthicalAIGovernanceEngine'},
+}

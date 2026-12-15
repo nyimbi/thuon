@@ -220,3 +220,18 @@ class DataIntegrator:
 		if result.get('status') == 'degraded':
 			plan['raw_response'] = result.get('raw_response', '')
 		return plan
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'data_integrator': {'description': 'Connects to data sources and generates integration pipeline designs.',
+	 'method': 'connect_to_data_source',
+	 'params': [{'name': 'source_name', 'type': 'str', 'required': True},
+	            {'name': 'source_type', 'type': 'str', 'required': True},
+	            {'name': 'connection_parameters', 'type': 'str', 'required': False, 'default': '{}'}],
+	 'deps': ['ai_engine'],
+	 'module': 'capabilities.DataIntegrator',
+	 'class': 'DataIntegrator'},
+}

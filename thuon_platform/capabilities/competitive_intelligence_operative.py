@@ -77,3 +77,23 @@ class CompetitiveIntelligenceOperative:
 		if result.get('status') == 'degraded':
 			out['raw_response'] = result.get('raw_response', '')
 		return out
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'competitive_intelligence_operative': {'description': 'Analyzes competitor landscape with positioning and strategic insights.',
+	 'method': 'analyze_competitor_landscape',
+	 'params': [{'name': 'competitors', 'type': 'list', 'required': True},
+	            {'name': 'areas_of_focus',
+	             'type': 'list',
+	             'required': False,
+	             'default': ['market_share',
+	                         'product_strategy',
+	                         'financial_performance',
+	                         'marketing_tactics']}],
+	 'deps': ['ai_engine', 'search_engine'],
+	 'module': 'capabilities.competitive_intelligence_operative',
+	 'class': 'CompetitiveIntelligenceOperative'},
+}

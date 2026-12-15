@@ -68,3 +68,21 @@ class CrisisSimulationResponseArchitect:
 		if result.get('status') == 'degraded':
 			out['raw_response'] = result.get('raw_response', '')
 		return out
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'crisis_simulation_response_architect': {'description': 'Simulates crisis scenarios and builds response playbooks.',
+	 'method': 'simulate_crisis_scenario',
+	 'params': [{'name': 'crisis_type', 'type': 'str', 'required': True},
+	            {'name': 'organization_profile', 'type': 'str', 'required': True},
+	            {'name': 'external_factors',
+	             'type': 'list',
+	             'required': False,
+	             'default': ['economic_downturn', 'natural_disaster', 'reputational_damage']}],
+	 'deps': ['ai_engine'],
+	 'module': 'capabilities.crisis_simulation_response_architect',
+	 'class': 'CrisisSimulationResponseArchitect'},
+}

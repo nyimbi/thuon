@@ -76,3 +76,21 @@ class WebsiteCreator:
 		if result.get('status') == 'degraded':
 			out['raw_response'] = result.get('raw_response', '')
 		return out
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'website_creator': {'description': 'Generates comprehensive website content, copy, and structure.',
+	 'method': 'generate_website_content',
+	 'params': [{'name': 'website_purpose', 'type': 'str', 'required': True},
+	            {'name': 'target_audience', 'type': 'str', 'required': True},
+	            {'name': 'key_features',
+	             'type': 'list',
+	             'required': False,
+	             'default': ['homepage', 'about_us', 'contact_form', 'product_catalog']}],
+	 'deps': ['ai_engine'],
+	 'module': 'capabilities.website_creator',
+	 'class': 'WebsiteCreator'},
+}

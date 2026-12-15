@@ -105,3 +105,28 @@ class VectorSearchTool:
 
 		except Exception as e:
 			return {'status': 'error', 'error': str(e)}
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'vector_search': {'description': 'Semantic vector search and document indexing via the local SQLite vector store '
+	                '(ONNX MiniLM embeddings) or an injected rag_engine. The company KB is indexed '
+	                'automatically on ingest/reload.',
+	 'method': 'search',
+	 'params': [{'name': 'query', 'type': 'str', 'required': True, 'description': 'Search query text'},
+	            {'name': 'collection',
+	             'type': 'str',
+	             'required': False,
+	             'default': 'default',
+	             'description': 'Collection name to search within'},
+	            {'name': 'max_results',
+	             'type': 'int',
+	             'required': False,
+	             'default': 10,
+	             'description': 'Maximum number of results to return'}],
+	 'deps': ['rag_engine'],
+	 'module': 'tools.vector_search',
+	 'class': 'VectorSearchTool'},
+}

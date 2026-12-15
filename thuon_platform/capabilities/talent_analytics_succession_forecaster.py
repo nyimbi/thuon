@@ -107,3 +107,21 @@ class TalentAnalyticsSuccessionForecaster:
 		if result.get('status') == 'degraded':
 			out['raw_response'] = result.get('raw_response', '')
 		return out
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'talent_analytics_succession_forecaster': {'description': 'Predicts succession candidates using talent analytics and HR data.',
+	 'method': 'predict_succession_candidates',
+	 'params': [{'name': 'job_role', 'type': 'str', 'required': True},
+	            {'name': 'employee_data_table', 'type': 'str', 'required': True},
+	            {'name': 'criteria',
+	             'type': 'list',
+	             'required': False,
+	             'default': ['performance_ratings', 'skill_scores', 'leadership_potential']}],
+	 'deps': ['ai_engine', 'db_handler'],
+	 'module': 'capabilities.talent_analytics_succession_forecaster',
+	 'class': 'TalentAnalyticsSuccessionForecaster'},
+}

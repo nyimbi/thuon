@@ -126,3 +126,20 @@ class SocialTrendResearcher:
 		if result.get('status') == 'degraded':
 			out['raw_response'] = result.get('raw_response', '')
 		return out
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'social_trend_researcher': {'description': 'Research trending context for a social media post idea across platforms.',
+	 'method': 'research',
+	 'params': [{'name': 'idea', 'type': 'str', 'required': True},
+	            {'name': 'platforms',
+	             'type': 'list',
+	             'required': False,
+	             'default': ['linkedin', 'twitter']}],
+	 'deps': ['ai_engine', 'search_engine'],
+	 'module': 'capabilities.social_trend_researcher',
+	 'class': 'SocialTrendResearcher'},
+}

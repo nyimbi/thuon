@@ -109,3 +109,36 @@ class StrategicPlanner:
 		if result.get('status') == 'degraded':
 			out['raw_response'] = result.get('raw_response', '')
 		return out
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'strategic_planning': {'description': 'Strategic planning grounded in a named framework from the strategy catalog '
+	                '(Hoshin Kanri, Balanced Scorecard, 4DX, EOS/Traction). Cascaded objectives with '
+	                'measurable KPIs and a review cadence.',
+	 'method': 'plan',
+	 'params': [{'name': 'strategy_context',
+	             'type': 'str',
+	             'required': True,
+	             'description': 'Agreed strategy and situation to plan from'},
+	            {'name': 'framework',
+	             'type': 'str',
+	             'required': False,
+	             'default': 'hoshin-kanri',
+	             'description': 'Catalog framework id or short name'},
+	            {'name': 'horizon_months',
+	             'type': 'int',
+	             'required': False,
+	             'default': 12,
+	             'description': 'Planning horizon in months (1-60)'},
+	            {'name': 'objectives',
+	             'type': 'list',
+	             'required': False,
+	             'default': [],
+	             'description': 'Pre-agreed objectives to cascade'}],
+	 'deps': ['ai_engine'],
+	 'module': 'capabilities.strategic_planning',
+	 'class': 'StrategicPlanner'},
+}

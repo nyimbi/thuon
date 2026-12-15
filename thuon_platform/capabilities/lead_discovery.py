@@ -423,3 +423,35 @@ class LeadDiscovery:
 			'status': 'success',
 			'warnings': [],
 		}
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'lead_discovery': {'description': 'Prospect lead discovery from Lipa opc-lead-gen4 (55 TTPs): search-driven signal '
+	                'extraction classified by customer forces (push/pull/inertia/friction), '
+	                'quote-grounded evidence, deterministic scoring with the Tier-3 push gate.',
+	 'method': 'discover',
+	 'params': [{'name': 'offer_description',
+	             'type': 'str',
+	             'required': True,
+	             'description': 'What we sell and to whom'},
+	            {'name': 'target_segments',
+	             'type': 'list',
+	             'required': True,
+	             'description': 'Target customer segments'},
+	            {'name': 'locations',
+	             'type': 'list',
+	             'required': False,
+	             'default': ['Kenya'],
+	             'description': 'Geographies to search'},
+	            {'name': 'max_candidates',
+	             'type': 'int',
+	             'required': False,
+	             'default': 10,
+	             'description': 'Max ranked candidates (1-25)'}],
+	 'deps': ['ai_engine', 'search_engine'],
+	 'module': 'capabilities.lead_discovery',
+	 'class': 'LeadDiscovery'},
+}

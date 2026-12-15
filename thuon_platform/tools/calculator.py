@@ -128,3 +128,29 @@ class Calculator:
 			}
 		except Exception as e:
 			return {'status': 'error', 'error': str(e)}
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'calculator': {'description': 'Safe AST-based expression evaluator with math builtins and financial helpers '
+	                '(npv, irr, compound interest, loan payment). Accepts optional variable '
+	                'substitution. Rejects all unsafe AST nodes, attribute access, comprehensions, and '
+	                'unknown names.',
+	 'method': 'calculate',
+	 'params': [{'name': 'expression',
+	             'type': 'str',
+	             'required': True,
+	             'description': 'Mathematical or financial expression to evaluate, e.g. "sqrt(16) + '
+	                            'pi" or "npv(0.1, [100, 200, 300])"'},
+	            {'name': 'variables',
+	             'type': 'dict',
+	             'required': False,
+	             'default': {},
+	             'description': 'Optional mapping of variable names to numeric values, e.g. {"x": 3, '
+	                            '"y": 7}'}],
+	 'deps': [],
+	 'module': 'tools.calculator',
+	 'class': 'Calculator'},
+}

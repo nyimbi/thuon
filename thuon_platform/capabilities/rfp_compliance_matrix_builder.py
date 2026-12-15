@@ -105,3 +105,17 @@ class RFPComplianceMatrixBuilder:
 			out['raw_response'] = result.get('raw_response', '')
 			out['error'] = 'Could not parse compliance matrix'
 		return out
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'rfp_compliance_matrix_builder': {'description': 'Build a compliance matrix mapping every RFP requirement to a response location.',
+	 'method': 'build_matrix',
+	 'params': [{'name': 'requirements', 'type': 'str', 'required': True},
+	            {'name': 'rfp_title', 'type': 'str', 'required': False, 'default': ''}],
+	 'deps': ['ai_engine'],
+	 'module': 'capabilities.rfp_compliance_matrix_builder',
+	 'class': 'RFPComplianceMatrixBuilder'},
+}

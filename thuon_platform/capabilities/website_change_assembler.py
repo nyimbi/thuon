@@ -130,3 +130,20 @@ class WebsiteChangeAssembler:
 			'warnings':           warnings,
 			'errors':             errors,
 		}
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'website_change_assembler': {'description': 'Write finalized website content to the static site repo (human reviews and '
+	                'pushes).',
+	 'method': 'assemble',
+	 'params': [{'name': 'page_path', 'type': 'str', 'required': False, 'default': '/'},
+	            {'name': 'optimized_content', 'type': 'str', 'required': False, 'default': ''},
+	            {'name': 'title_tag', 'type': 'str', 'required': False, 'default': ''},
+	            {'name': 'meta_description', 'type': 'str', 'required': False, 'default': ''}],
+	 'deps': ['ai_engine'],
+	 'module': 'capabilities.website_change_assembler',
+	 'class': 'WebsiteChangeAssembler'},
+}

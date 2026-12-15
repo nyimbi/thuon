@@ -445,3 +445,44 @@ class ProposalWinProbability:
 			'risk_factors':         risk_factors,
 			'suggested_win_themes': suggested,
 		}
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'proposal_win_probability': {'description': 'Predict win probability for an RFP using historical bid outcomes and AI analysis. '
+	                'Returns predicted win %, confidence, risk factors, and suggested win themes.',
+	 'method': 'predict',
+	 'params': [{'name': 'scope_summary',
+	             'type': 'str',
+	             'required': True,
+	             'description': 'RFP scope summary'},
+	            {'name': 'issuer',
+	             'type': 'str',
+	             'required': True,
+	             'description': 'Issuing agency or company'},
+	            {'name': 'naics',
+	             'type': 'str',
+	             'required': False,
+	             'default': '',
+	             'description': 'NAICS code'},
+	            {'name': 'bid_score',
+	             'type': 'float',
+	             'required': False,
+	             'default': 0,
+	             'description': 'Bid score from evaluator (0-100)'},
+	            {'name': 'win_themes',
+	             'type': 'list',
+	             'required': False,
+	             'default': [],
+	             'description': 'Proposed win themes'},
+	            {'name': 'budget_est',
+	             'type': 'float',
+	             'required': False,
+	             'default': 0,
+	             'description': 'Estimated contract value'}],
+	 'deps': ['ai_engine'],
+	 'module': 'capabilities.proposal_win_probability',
+	 'class': 'ProposalWinProbability'},
+}

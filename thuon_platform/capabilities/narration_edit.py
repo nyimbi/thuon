@@ -178,3 +178,49 @@ class NarrationEditCap:
 			sherpa = False
 		return {'status': 'success', 'configured': sherpa and models_ready(),
 				'sherpa_onnx': sherpa, 'models_ready': models_ready()}
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'narration_edit': {'description': 'Automatic punch-and-roll narration editing (offline Parakeet ASR): align the read '
+	                'to your script, keep the last good take of every line, rebuild pauses from room '
+	                'tone, master to ACX (WAV+MP3+reports). Also verify finished audio against script '
+	                '+ ACX specs.',
+	 'method': 'clean',
+	 'params': [{'name': 'recording_path',
+	             'type': 'str',
+	             'required': True,
+	             'default': '',
+	             'description': 'Narration recording (wav/mp3/flac/aiff; retries read straight '
+	                            'through)'},
+	            {'name': 'script_path',
+	             'type': 'str',
+	             'required': False,
+	             'default': '',
+	             'description': 'Script file (.md/.txt); or pass script_text instead'},
+	            {'name': 'script_text',
+	             'type': 'str',
+	             'required': False,
+	             'default': '',
+	             'description': 'Script text inline (alternative to script_path)'},
+	            {'name': 'name',
+	             'type': 'str',
+	             'required': False,
+	             'default': '',
+	             'description': 'Output basename (defaults to recording stem)'},
+	            {'name': 'pickups_path',
+	             'type': 'str',
+	             'required': False,
+	             'default': '',
+	             'description': 'Optional pickups recording appended after the main take'},
+	            {'name': 'output',
+	             'type': 'str',
+	             'required': False,
+	             'default': 'both',
+	             'description': 'wav | both (wav+mp3)'}],
+	 'deps': [],
+	 'module': 'capabilities.narration_edit',
+	 'class': 'NarrationEditCap'},
+}

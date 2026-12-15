@@ -135,3 +135,18 @@ class CybersecurityGuardian:
 		if result.get('status') == 'degraded':
 			assessment['raw_response'] = result.get('raw_response', '')
 		return assessment
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'cybersecurity_guardian': {'description': 'Performs vulnerability assessments and generates security hardening '
+	                'recommendations.',
+	 'method': 'perform_vulnerability_scan',
+	 'params': [{'name': 'system_description', 'type': 'str', 'required': True},
+	            {'name': 'scan_type', 'type': 'str', 'required': False, 'default': 'quick'}],
+	 'deps': ['ai_engine', 'search_engine'],
+	 'module': 'capabilities.CybersecurityGuardian',
+	 'class': 'CybersecurityGuardian'},
+}

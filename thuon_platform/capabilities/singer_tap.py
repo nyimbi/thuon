@@ -157,3 +157,38 @@ class SingerTap:
 		        'schemas': sorted(parsed['schemas'].keys()),
 		        'bad_lines': parsed['bad_lines'], 'state_path': str(state_out),
 		        'artifact_id': artifact_id, 'elapsed_s': round(time.time() - started, 1)}
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'singer_tap': {'description': 'Run a Singer tap (Meltano SDK ecosystem) as a subprocess: --discover emits the '
+	                'stream catalog; a sync run parses SCHEMA/RECORD/STATE messages, persists records '
+	                'as JSONL + new state under connector_syncs/, and optionally saves an artifact. '
+	                'Credentials come from env-assembled config files; never logged.',
+	 'method': 'sync',
+	 'params': [{'name': 'tap_command',
+	             'type': 'str',
+	             'required': True,
+	             'description': 'Tap executable + args, e.g. tap-ms-graph or '
+	                            '/path/to/venv/bin/tap-gmail'},
+	            {'name': 'config_path',
+	             'type': 'str',
+	             'required': False,
+	             'default': '',
+	             'description': 'Tap config JSON path (credentials assembled from env by the caller)'},
+	            {'name': 'catalog_path',
+	             'type': 'str',
+	             'required': False,
+	             'default': '',
+	             'description': 'Catalog JSON path (from discover)'},
+	            {'name': 'state_path',
+	             'type': 'str',
+	             'required': False,
+	             'default': '',
+	             'description': 'Previous state JSON path for incremental resume'}],
+	 'deps': [],
+	 'module': 'capabilities.singer_tap',
+	 'class': 'SingerTap'},
+}

@@ -71,3 +71,29 @@ class WhatsAppCap:
 	def status(self) -> dict:
 		return {'status': 'success', 'configured': configured(),
 				'has_token': bool(_token()), 'has_phone_id': bool(_phone_id())}
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'whatsapp': {'description': 'WhatsApp messaging via the official Meta Cloud API: send text messages to phone '
+	                'numbers (THUON_WHATSAPP_TOKEN, THUON_WHATSAPP_PHONE_ID). Inbound events arrive at '
+	                '/api/whatsapp/webhook (HMAC-verified, fail-closed without '
+	                'THUON_WHATSAPP_APP_SECRET).',
+	 'method': 'send_text',
+	 'params': [{'name': 'to',
+	             'type': 'str',
+	             'required': True,
+	             'default': '',
+	             'description': 'Recipient phone number (E.164, + optional)'},
+	            {'name': 'message',
+	             'type': 'str',
+	             'required': True,
+	             'default': '',
+	             'description': 'Message text (max 4096 chars)'}],
+	 'deps': [],
+	 'module': 'capabilities.whatsapp',
+	 'class': 'WhatsAppCap',
+	 'connector': {'substrate': 'vendor-api', 'apps': ['whatsapp']}},
+}

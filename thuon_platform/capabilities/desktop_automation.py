@@ -97,3 +97,32 @@ class DesktopAutomationCap:
 					'binary': binary, 'daemon_output': (proc.stdout or proc.stderr)[:1000]}
 		except Exception as exc:
 			return {'status': 'success', 'configured': False, 'binary': binary, 'error': str(exc)}
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'desktop_automation': {'description': 'Desktop RPA node via cua-driver: optionally launch an app (name or bundle id), '
+	                'then execute raw cua tool calls [{tool,args}] in order '
+	                '(get_window_state/click/type_text/hotkey...).',
+	 'method': 'act',
+	 'params': [{'name': 'app',
+	             'type': 'str',
+	             'required': False,
+	             'default': '',
+	             'description': 'App name or bundle id to launch first'},
+	            {'name': 'actions',
+	             'type': 'str',
+	             'required': False,
+	             'default': '',
+	             'description': 'JSON list of {tool,args} cua-driver calls'},
+	            {'name': 'timeout_s',
+	             'type': 'int',
+	             'required': False,
+	             'default': 120,
+	             'description': 'Per-call timeout seconds (5-600)'}],
+	 'deps': [],
+	 'module': 'capabilities.desktop_automation',
+	 'class': 'DesktopAutomationCap'},
+}

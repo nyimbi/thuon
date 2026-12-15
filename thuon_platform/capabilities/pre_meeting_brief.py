@@ -153,3 +153,20 @@ Return ONLY a JSON object with these keys:
 		if result.get('status') == 'degraded':
 			brief['raw_response'] = result.get('raw_response', '')
 		return brief
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'pre_meeting_brief': {'description': 'Generate a pre-meeting brief: attendee profiles, relationship history, talking '
+	                'points, open action items.',
+	 'method': 'generate',
+	 'params': [{'name': 'attendees', 'type': 'string', 'required': True},
+	            {'name': 'meeting_purpose', 'type': 'string', 'required': False, 'default': ''},
+	            {'name': 'meeting_date', 'type': 'string', 'required': False, 'default': ''},
+	            {'name': 'duration_minutes', 'type': 'int', 'required': False, 'default': 60}],
+	 'deps': ['ai_engine', 'search_engine', 'company_profile'],
+	 'module': 'capabilities.pre_meeting_brief',
+	 'class': 'PreMeetingBrief'},
+}

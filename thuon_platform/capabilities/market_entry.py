@@ -119,3 +119,35 @@ class MarketEntryAnalyst:
 		if result.get('status') == 'degraded':
 			out['raw_response'] = result.get('raw_response', '')
 		return out
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'market_entry': {'description': 'Market-entry assessment grounded in a named framework from the strategy catalog '
+	                '(Ansoff, CAGE distance, Blue Ocean, coopetition, diversification). Entry modes '
+	                'scored and ranked.',
+	 'method': 'assess',
+	 'params': [{'name': 'target_market',
+	             'type': 'str',
+	             'required': True,
+	             'description': 'Market/geography/segment to enter'},
+	            {'name': 'company_context',
+	             'type': 'str',
+	             'required': True,
+	             'description': 'Company capabilities and current position'},
+	            {'name': 'framework',
+	             'type': 'str',
+	             'required': False,
+	             'default': 'ansoff',
+	             'description': 'Catalog framework id or short name'},
+	            {'name': 'current_markets',
+	             'type': 'str',
+	             'required': False,
+	             'default': '',
+	             'description': 'Markets already served'}],
+	 'deps': ['ai_engine', 'search_engine'],
+	 'module': 'capabilities.market_entry',
+	 'class': 'MarketEntryAnalyst'},
+}

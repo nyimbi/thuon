@@ -70,3 +70,36 @@ class BrowserAutomationCap:
 			'text': text, 'actions_executed': len(acts), 'notes': notes,
 			'journal': list(getattr(_run_actions, 'last_events', []) or []),
 		}
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'browser_automation': {'description': 'Browser RPA-lite node: drive Chromium through click/fill/press/scroll/wait '
+	                'actions on any URL; returns final URL, title, visible text and the input journal.',
+	 'method': 'act',
+	 'params': [{'name': 'url',
+	             'type': 'str',
+	             'required': True,
+	             'default': '',
+	             'description': 'Target URL'},
+	            {'name': 'actions',
+	             'type': 'str',
+	             'required': False,
+	             'default': '',
+	             'description': 'JSON list of actions [{type,selector,text,ms,key}]'},
+	            {'name': 'headless',
+	             'type': 'str',
+	             'required': False,
+	             'default': 'true',
+	             'description': 'true|false'},
+	            {'name': 'timeout_s',
+	             'type': 'int',
+	             'required': False,
+	             'default': 60,
+	             'description': 'Timeout seconds (5-600)'}],
+	 'deps': [],
+	 'module': 'capabilities.browser_automation',
+	 'class': 'BrowserAutomationCap'},
+}

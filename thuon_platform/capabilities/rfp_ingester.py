@@ -310,3 +310,16 @@ class RFPIngester:
 				if tmp_path and os.path.exists(tmp_path):
 					os.unlink(tmp_path)
 		return results
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'rfp_ingester': {'description': 'Parse an RFP from URL, file path, or pasted text into structured JSON.',
+	 'method': 'ingest',
+	 'params': [{'name': 'rfp_source', 'type': 'str', 'required': True}],
+	 'deps': ['ai_engine'],
+	 'module': 'capabilities.rfp_ingester',
+	 'class': 'RFPIngester'},
+}

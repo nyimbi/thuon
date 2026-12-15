@@ -177,3 +177,43 @@ class DirectoryImportCap:
 
 	def status(self) -> dict:
 		return {'status': 'success', 'configured': True}
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'directory_import': {'description': 'Import a whole directory tree (Obsidian vault, iCloud Notes export, document '
+	                'folders) into the KB: extracts md/txt/docx/pdf/xlsx/pptx text, stores normalized '
+	                'markdown under company/imports/<label>/, BM25 + vector indexed. Resumable, '
+	                'dry-run countable.',
+	 'method': 'import_directory',
+	 'params': [{'name': 'path',
+	             'type': 'str',
+	             'required': True,
+	             'default': '',
+	             'description': 'Directory to import'},
+	            {'name': 'include',
+	             'type': 'str',
+	             'required': False,
+	             'default': '',
+	             'description': 'Comma-separated suffixes (default md,txt,docx,pdf,xlsx,pptx)'},
+	            {'name': 'label',
+	             'type': 'str',
+	             'required': False,
+	             'default': 'import',
+	             'description': 'Subdirectory label under company/imports/'},
+	            {'name': 'limit',
+	             'type': 'int',
+	             'required': False,
+	             'default': 0,
+	             'description': 'Max files to process (0 = all matched)'},
+	            {'name': 'dry_run',
+	             'type': 'str',
+	             'required': False,
+	             'default': 'false',
+	             'description': 'true = count files/words/chunks without writing'}],
+	 'deps': [],
+	 'module': 'capabilities.directory_import',
+	 'class': 'DirectoryImportCap'},
+}

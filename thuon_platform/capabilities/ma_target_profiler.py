@@ -90,3 +90,20 @@ class MATargetProfiler:
 		if result.get('status') == 'degraded':
 			out['raw_response'] = result.get('raw_response', '')
 		return out
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'ma_target_profiler': {'description': 'Profiles M&A acquisition targets with financial and strategic analysis.',
+	 'method': 'profile_ma_target',
+	 'params': [{'name': 'target_company_name', 'type': 'str', 'required': True},
+	            {'name': 'areas_of_interest',
+	             'type': 'list',
+	             'required': False,
+	             'default': ['financials', 'market_position', 'technology_stack', 'culture_fit']}],
+	 'deps': ['ai_engine', 'search_engine'],
+	 'module': 'capabilities.ma_target_profiler',
+	 'class': 'MATargetProfiler'},
+}

@@ -151,3 +151,36 @@ class EmailReader:
 			return parsedate_to_datetime(value).isoformat()
 		except (TypeError, ValueError):
 			return ''
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'email_reader': {'description': 'Read emails from an IMAP mailbox. Returns messages with from, to, subject, date, '
+	                'body (plain text preferred, HTML stripped as fallback), and attachment flag.',
+	 'method': 'read_inbox',
+	 'params': [{'name': 'folder',
+	             'type': 'str',
+	             'required': False,
+	             'default': 'INBOX',
+	             'description': 'IMAP folder to read from'},
+	            {'name': 'max_messages',
+	             'type': 'int',
+	             'required': False,
+	             'default': 20,
+	             'description': 'Maximum number of messages to fetch (latest N matching the filter)'},
+	            {'name': 'search_filter',
+	             'type': 'str',
+	             'required': False,
+	             'default': 'UNSEEN',
+	             'description': 'IMAP search filter (e.g. UNSEEN, ALL, FROM "user@example.com")'},
+	            {'name': 'mark_read',
+	             'type': 'bool',
+	             'required': False,
+	             'default': False,
+	             'description': 'Mark fetched messages as read (\\Seen flag)'}],
+	 'deps': [],
+	 'module': 'tools.email_reader',
+	 'class': 'EmailReader'},
+}

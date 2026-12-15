@@ -89,3 +89,84 @@ class FormTriggerCap:
 			'note': 'Payload is injected by the runner from workflow inputs; '
 			        'in production it arrives via the generated form at /api/forms/<pipeline>.',
 		}
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'webhook_trigger': {'description': 'Webhook trigger node: in a pipeline the runner injects the incoming payload '
+	                '(workflow inputs, populated by POST /api/webhooks/<pipeline>) as this step '
+	                'result. Params: secret (optional X-Thuon-Webhook-Secret header check), respond '
+	                '(result|immediate).',
+	 'method': 'receive',
+	 'params': [{'name': 'secret',
+	             'type': 'str',
+	             'required': False,
+	             'default': '',
+	             'description': 'Optional shared secret required in X-Thuon-Webhook-Secret header'},
+	            {'name': 'respond',
+	             'type': 'str',
+	             'required': False,
+	             'default': 'result',
+	             'description': 'result = respond with run output; immediate = 202 ack, run in '
+	                            'background'}],
+	 'deps': [],
+	 'module': 'capabilities.flow_control',
+	 'class': 'WebhookTriggerCap'},
+	'human_approval': {'description': 'Human-in-the-loop approval node: pauses the flow until a person approves/rejects '
+	                'at /api/approvals (timeout_s=0 waits indefinitely; on_timeout decides after a '
+	                'timeout).',
+	 'method': 'request',
+	 'params': [{'name': 'message',
+	             'type': 'str',
+	             'required': False,
+	             'default': '',
+	             'description': 'Shown to the approver'},
+	            {'name': 'timeout_s',
+	             'type': 'int',
+	             'required': False,
+	             'default': 0,
+	             'description': 'Seconds to wait (0 = indefinitely, max 7 days)'},
+	            {'name': 'on_timeout',
+	             'type': 'str',
+	             'required': False,
+	             'default': 'reject',
+	             'description': 'reject|approve'},
+	            {'name': 'approvers',
+	             'type': 'str',
+	             'required': False,
+	             'default': '',
+	             'description': 'Comma-separated approver names for multi-approval'},
+	            {'name': 'policy',
+	             'type': 'str',
+	             'required': False,
+	             'default': 'single',
+	             'description': 'single|sequential|parallel|first_response'}],
+	 'deps': [],
+	 'module': 'capabilities.flow_control',
+	 'class': 'HumanApprovalCap'},
+	'chat_trigger': {'description': 'Chat trigger node: payload injected by the runner from workflow inputs; in '
+	                'production POST /api/chat-triggers/<pipeline> with {message} starts the flow.',
+	 'method': 'receive',
+	 'params': [{'name': 'message',
+	             'type': 'str',
+	             'required': False,
+	             'default': '',
+	             'description': 'Seed message (usually overridden by the POST body)'}],
+	 'deps': [],
+	 'module': 'capabilities.flow_control',
+	 'class': 'ChatTriggerCap'},
+	'form_trigger': {'description': 'Form trigger node: payload injected by the runner from workflow inputs; a '
+	                'generated form at /api/forms/<pipeline> collects {input.*} fields and submits '
+	                'them.',
+	 'method': 'receive',
+	 'params': [{'name': 'form_id',
+	             'type': 'str',
+	             'required': False,
+	             'default': '',
+	             'description': 'Optional form identifier label'}],
+	 'deps': [],
+	 'module': 'capabilities.flow_control',
+	 'class': 'FormTriggerCap'},
+}

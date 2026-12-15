@@ -201,3 +201,21 @@ class RFPSectionWriter:
 			'warnings':                warnings + ['model output could not be parsed as JSON'],
 			'raw_response':             response,
 		}
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'rfp_section_writer': {'description': 'Write one proposal section (executive summary, technical approach, management '
+	                'plan, etc.).',
+	 'method': 'write_section',
+	 'params': [{'name': 'section_name', 'type': 'str', 'required': True},
+	            {'name': 'requirements', 'type': 'str', 'required': False, 'default': ''},
+	            {'name': 'win_themes', 'type': 'str', 'required': False, 'default': ''},
+	            {'name': 'company_context', 'type': 'str', 'required': False, 'default': ''},
+	            {'name': 'sow_excerpt', 'type': 'str', 'required': False, 'default': ''}],
+	 'deps': ['ai_engine'],
+	 'module': 'capabilities.rfp_section_writer',
+	 'class': 'RFPSectionWriter'},
+}

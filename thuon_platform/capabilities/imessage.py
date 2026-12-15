@@ -246,3 +246,28 @@ class IMessageCap:
 	def status(self) -> dict:
 		return {'status': 'success', 'supported': _supported(), 'configured': _supported(),
 				'platform': platform.system()}
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'imessage': {'description': 'iMessage on macOS only: send via the Messages app and read recent messages from '
+	                'the local chat.db (read-only, Full Disk Access). Structured unsupported error on '
+	                'other platforms.',
+	 'method': 'send',
+	 'params': [{'name': 'to',
+	             'type': 'str',
+	             'required': True,
+	             'default': '',
+	             'description': 'Recipient handle (phone number or email)'},
+	            {'name': 'message',
+	             'type': 'str',
+	             'required': True,
+	             'default': '',
+	             'description': 'Message text'}],
+	 'deps': [],
+	 'module': 'capabilities.imessage',
+	 'class': 'IMessageCap',
+	 'connector': {'substrate': 'builtin', 'apps': ['imessage']}},
+}

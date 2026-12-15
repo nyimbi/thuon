@@ -186,3 +186,18 @@ Return empty lists if nothing new and durable was found. Return only the JSON ob
 		if warnings is not None:
 			warnings.append('model output could not be parsed as JSON')
 		return {'user_facts': [], 'memory_facts': []}
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'memory_consolidator': {'description': 'Background memory consolidation: extract durable facts from recent activity into '
+	                'USER.md and MEMORY.md.',
+	 'method': 'consolidate',
+	 'params': [{'name': 'conversation', 'type': 'text', 'required': False, 'default': ''},
+	            {'name': 'force_full_scan', 'type': 'bool', 'required': False, 'default': False}],
+	 'deps': ['ai_engine'],
+	 'module': 'capabilities.memory_consolidator',
+	 'class': 'MemoryConsolidator'},
+}

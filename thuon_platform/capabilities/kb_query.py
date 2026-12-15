@@ -287,3 +287,48 @@ def _iso(mtime: float) -> str:
 	from datetime import datetime, timezone
 
 	return datetime.fromtimestamp(mtime, tz=timezone.utc).isoformat()
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'kb_query': {'description': 'Query the knowledge base properly: BM25+vector hybrid (or single-leg) search with '
+	                'source-substring filters, relevance/source/newest/oldest ordering, pagination; '
+	                'document listing and KB stats.',
+	 'method': 'search',
+	 'params': [{'name': 'query',
+	             'type': 'str',
+	             'required': True,
+	             'default': '',
+	             'description': 'Search query'},
+	            {'name': 'source',
+	             'type': 'str',
+	             'required': False,
+	             'default': '',
+	             'description': 'Only chunks whose source path contains this substring (e.g. '
+	                            'bookmarks/, imports/icloud-notes)'},
+	            {'name': 'order',
+	             'type': 'str',
+	             'required': False,
+	             'default': 'relevance',
+	             'description': 'relevance | source | newest | oldest'},
+	            {'name': 'mode',
+	             'type': 'str',
+	             'required': False,
+	             'default': 'hybrid',
+	             'description': 'hybrid | bm25 | vector'},
+	            {'name': 'limit',
+	             'type': 'int',
+	             'required': False,
+	             'default': 20,
+	             'description': 'Results per page (1-200)'},
+	            {'name': 'offset',
+	             'type': 'int',
+	             'required': False,
+	             'default': 0,
+	             'description': 'Pagination offset'}],
+	 'deps': [],
+	 'module': 'capabilities.kb_query',
+	 'class': 'KbQueryCap'},
+}

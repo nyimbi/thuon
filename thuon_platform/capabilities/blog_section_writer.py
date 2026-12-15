@@ -95,3 +95,22 @@ class BlogSectionWriter:
 		if not ok:
 			out['raw_response'] = result.get('raw_response', '')
 		return out
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'blog_section_writer': {'description': 'Write a blog section or full post from an outline.',
+	 'method': 'write',
+	 'params': [{'name': 'heading', 'type': 'str', 'required': True},
+	            {'name': 'subheadings', 'type': 'list', 'required': False, 'default': []},
+	            {'name': 'seo_keyword', 'type': 'str', 'required': False, 'default': ''},
+	            {'name': 'tone', 'type': 'str', 'required': False, 'default': 'authoritative-friendly'},
+	            {'name': 'word_target', 'type': 'int', 'required': False, 'default': 300},
+	            {'name': 'is_full_post', 'type': 'bool', 'required': False, 'default': False},
+	            {'name': 'outline', 'type': 'list', 'required': False, 'default': []}],
+	 'deps': ['ai_engine'],
+	 'module': 'capabilities.blog_section_writer',
+	 'class': 'BlogSectionWriter'},
+}

@@ -123,3 +123,23 @@ class SupplyChainResiliencePlanner:
 		if result.get('status') == 'degraded':
 			plan['raw_response'] = result.get('raw_response', '')
 		return plan
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'supply_chain_resilience_planner': {'description': 'Assesses supply chain risks and builds resilience strategies.',
+	 'method': 'assess_supply_chain_risks',
+	 'params': [{'name': 'supply_chain_description', 'type': 'str', 'required': True},
+	            {'name': 'risk_factors',
+	             'type': 'list',
+	             'required': False,
+	             'default': ['geopolitical',
+	                         'supplier_concentration',
+	                         'logistics',
+	                         'demand_volatility']}],
+	 'deps': ['ai_engine', 'search_engine'],
+	 'module': 'capabilities.supply_chain_resilience_planner',
+	 'class': 'SupplyChainResiliencePlanner'},
+}

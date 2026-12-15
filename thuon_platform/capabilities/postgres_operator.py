@@ -159,3 +159,27 @@ class PostgresOperator:
 			'analysis':  analysis,
 			'warnings':  analysis_warnings,
 		}
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'postgres_operator': {'description': 'PostgreSQL operations: health check, replication lag, list databases, dump, bloat '
+	                'analysis.',
+	 'method': 'operate',
+	 'params': [{'name': 'action',
+	             'type': 'str',
+	             'required': True,
+	             'description': 'health|replication_lag|list_databases|dump|pg_stat_activity|bloat_check'},
+	            {'name': 'host', 'type': 'str', 'required': False, 'default': 'db-main'},
+	            {'name': 'database', 'type': 'str', 'required': False, 'default': ''},
+	            {'name': 'dump_dir',
+	             'type': 'str',
+	             'required': False,
+	             'default': '/var/backups/postgres'},
+	            {'name': 'dry_run', 'type': 'bool', 'required': False, 'default': True}],
+	 'deps': ['ai_engine'],
+	 'module': 'capabilities.postgres_operator',
+	 'class': 'PostgresOperator'},
+}

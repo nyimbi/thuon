@@ -252,3 +252,27 @@ def _slugify(text: str) -> str:
 	"""Convert any string to a safe snake_case pipeline name."""
 	s = re.sub(r'[^a-z0-9]+', '_', text.lower().strip())
 	return s[:40].strip('_') or 'pipeline'
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'pipeline_planner': {'description': 'Adaptive pipeline compiler: given a plain-language task description, select and '
+	                'sequence capabilities dynamically. Returns an executable pipeline plan.',
+	 'method': 'plan',
+	 'params': [{'name': 'task',
+	             'type': 'str',
+	             'required': True,
+	             'description': 'What needs to be accomplished'},
+	            {'name': 'context',
+	             'type': 'dict',
+	             'required': False,
+	             'default': {},
+	             'description': 'Known input values and additional context'},
+	            {'name': 'max_steps', 'type': 'int', 'required': False, 'default': 10},
+	            {'name': 'pipeline_name', 'type': 'str', 'required': False, 'default': ''}],
+	 'deps': ['ai_engine'],
+	 'module': 'capabilities.pipeline_planner',
+	 'class': 'PipelinePlanner'},
+}

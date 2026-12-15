@@ -81,3 +81,29 @@ class NewsSearcher:
 			}
 		except Exception as e:
 			return {'status': 'error', 'error': str(e)}
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'news_searcher': {'description': 'Search recent news articles via DuckDuckGo, filtered to a rolling time window.',
+	 'method': 'search',
+	 'params': [{'name': 'query',
+	             'type': 'str',
+	             'required': True,
+	             'description': 'News search query string'},
+	            {'name': 'max_results',
+	             'type': 'int',
+	             'required': False,
+	             'default': 10,
+	             'description': 'Maximum number of raw results to fetch from DuckDuckGo'},
+	            {'name': 'days_back',
+	             'type': 'int',
+	             'required': False,
+	             'default': 7,
+	             'description': 'Only return articles published within this many days'}],
+	 'deps': [],
+	 'module': 'tools.news_search',
+	 'class': 'NewsSearcher'},
+}

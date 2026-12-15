@@ -87,3 +87,20 @@ class BrandSentimentOrchestrator:
 		if result.get('status') == 'degraded':
 			out['raw_response'] = result.get('raw_response', '')
 		return out
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'brand_sentiment_orchestrator': {'description': 'Analyzes brand sentiment across channels and generates reputation strategies.',
+	 'method': 'analyze_brand_sentiment',
+	 'params': [{'name': 'brand_name', 'type': 'str', 'required': True},
+	            {'name': 'sources',
+	             'type': 'list',
+	             'required': False,
+	             'default': ['social_media', 'news_articles', 'customer_reviews']}],
+	 'deps': ['ai_engine', 'search_engine'],
+	 'module': 'capabilities.brand_sentiment_orchestrator',
+	 'class': 'BrandSentimentOrchestrator'},
+}

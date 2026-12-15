@@ -112,3 +112,20 @@ class IntellectualPropertyStrategist:
 		if result.get('status') == 'degraded':
 			out['raw_response'] = result.get('raw_response', '')
 		return out
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'intellectual_property_strategist': {'description': 'Conducts patent landscape analysis and IP strategy development.',
+	 'method': 'conduct_patent_landscape_analysis',
+	 'params': [{'name': 'keywords', 'type': 'list', 'required': True},
+	            {'name': 'jurisdictions',
+	             'type': 'list',
+	             'required': False,
+	             'default': ['US', 'EP', 'CN', 'JP']}],
+	 'deps': ['ai_engine', 'search_engine'],
+	 'module': 'capabilities.intellectual_property_strategist',
+	 'class': 'IntellectualPropertyStrategist'},
+}

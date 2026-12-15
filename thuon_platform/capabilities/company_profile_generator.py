@@ -267,3 +267,17 @@ Write the complete {doc_type} markdown document now. Start directly with the mar
 			elif val:
 				lines.append(f'{label}: {val}')
 		return '\n'.join(lines)
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'company_profile_generator': {'description': 'Generate all company KB markdown files from structured interview answers.',
+	 'method': 'generate',
+	 'params': [{'name': 'interview_answers', 'type': 'dict', 'required': True},
+	            {'name': 'preview', 'type': 'bool', 'required': False, 'default': False}],
+	 'deps': ['ai_engine', 'company_profile'],
+	 'module': 'capabilities.company_profile_generator',
+	 'class': 'CompanyProfileGenerator'},
+}

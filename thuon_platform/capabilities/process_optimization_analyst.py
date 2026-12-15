@@ -153,3 +153,24 @@ class ProcessOptimizationAnalyst:
 		if result.get('status') == 'degraded':
 			out['raw_response'] = result.get('raw_response', '')
 		return out
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'process_optimization_analyst': {'description': 'Analyzes process efficiency using Lean/Six Sigma and identifies bottlenecks.',
+	 'method': 'analyze_process_efficiency',
+	 'params': [{'name': 'process_description', 'type': 'str', 'required': True},
+	            {'name': 'process_data_table',
+	             'type': 'str',
+	             'required': False,
+	             'default': 'process_data'},
+	            {'name': 'efficiency_metrics',
+	             'type': 'list',
+	             'required': False,
+	             'default': ['cycle_time', 'resource_utilization', 'error_rate']}],
+	 'deps': ['ai_engine', 'db_handler'],
+	 'module': 'capabilities.process_optimization_analyst',
+	 'class': 'ProcessOptimizationAnalyst'},
+}

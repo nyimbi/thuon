@@ -466,3 +466,87 @@ class TravelBriefCap:
 			'visa_note': visa_note, 'overview': overview, 'markdown': markdown,
 			'sources_errors': errors}
 
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'vault_export': {'description': 'Export decisions and recent runs into an Obsidian vault as Obsidian-flavoured '
+	                'markdown with wikilinks.',
+	 'method': 'export',
+	 'params': [{'name': 'vault_path',
+	             'type': 'str',
+	             'required': False,
+	             'default': '',
+	             'description': 'Vault root (defaults to ~/src/pjs/work_docs if present)'},
+	            {'name': 'include_decisions',
+	             'type': 'str',
+	             'required': False,
+	             'default': 'true',
+	             'description': 'true|false'},
+	            {'name': 'limit',
+	             'type': 'int',
+	             'required': False,
+	             'default': 100,
+	             'description': 'Max decisions exported'}],
+	 'deps': [],
+	 'module': 'capabilities.productivity',
+	 'class': 'VaultExportCap'},
+	'usage_stats': {'description': 'Per-capability usage rollups (count, errors, avg elapsed) over persisted '
+	                'capability runs.',
+	 'method': 'summary',
+	 'params': [{'name': 'window_days',
+	             'type': 'int',
+	             'required': False,
+	             'default': 30,
+	             'description': 'Lookback window in days'}],
+	 'deps': [],
+	 'module': 'capabilities.productivity',
+	 'class': 'UsageStatsCap'},
+	'hybrid_search': {'description': 'Hybrid KB search: fuses the BM25 knowledge index with vector search via '
+	                'reciprocal rank fusion.',
+	 'method': 'search',
+	 'params': [{'name': 'query',
+	             'type': 'str',
+	             'required': True,
+	             'default': '',
+	             'description': 'Search query'},
+	            {'name': 'top_k',
+	             'type': 'int',
+	             'required': False,
+	             'default': 10,
+	             'description': 'Results (1-50)'},
+	            {'name': 'collection',
+	             'type': 'str',
+	             'required': False,
+	             'default': 'default',
+	             'description': 'Vector collection name'}],
+	 'deps': [],
+	 'module': 'capabilities.productivity',
+	 'class': 'HybridSearchCap'},
+	'travel_brief': {'description': 'Gather a live travel brief for a destination (weather forecast, '
+	                'currency/capital/population, sights, Wikipedia overview, passport visa note) from '
+	                'keyless public APIs; the compile method formats caller-supplied calendar events '
+	                'instead.',
+	 'method': 'brief',
+	 'params': [{'name': 'place',
+	             'type': 'str',
+	             'required': True,
+	             'default': '',
+	             'description': 'Destination place (city/region/country)'},
+	            {'name': 'days',
+	             'type': 'int',
+	             'required': False,
+	             'default': 3,
+	             'description': 'Forecast days (1-7)'},
+	            {'name': 'passport',
+	             'type': 'str',
+	             'required': False,
+	             'default': '',
+	             'description': 'Passport country alpha-3 (KEN), alpha-2 (KE) or name, for the visa '
+	                            'note'}],
+	 'deps': ['open-meteo', 'countriesnow', 'nominatim', 'wikipedia'],
+	 'module': 'capabilities.productivity',
+	 'class': 'TravelBriefCap'},
+}

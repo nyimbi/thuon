@@ -187,3 +187,21 @@ class IncidentAnalyst:
 			'status':          'success' if analysis.get('status') != 'parse_failed' else 'degraded',
 			'warnings':        warnings,
 		}
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'incident_analyst': {'description': 'Gather diagnostics from a host (load, failed services, recent errors, OOM events) '
+	                'and produce an AI root-cause analysis with remediation steps.',
+	 'method': 'analyze',
+	 'params': [{'name': 'host', 'type': 'str', 'required': True},
+	            {'name': 'symptom', 'type': 'str', 'required': False, 'default': ''},
+	            {'name': 'affected_service', 'type': 'str', 'required': False, 'default': ''},
+	            {'name': 'gather_extra_logs', 'type': 'str', 'required': False, 'default': ''}],
+	 'deps': ['ai_engine'],
+	 'module': 'capabilities.incident_analyst',
+	 'class': 'IncidentAnalyst',
+	 'model_tier': 'frontier'},
+}

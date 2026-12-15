@@ -42,3 +42,38 @@ class VoiceCap:
 		point = transcribe_status()
 		return {'status': 'success', 'configured': bool(available) or bool(point.get('model')),
 				'tts_engines': available, 'transcribe': point}
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'voice': {'description': 'Unified voice: speak text with the pluggable TTS engines (core.tts auto-detect) '
+	                'and transcribe audio files locally-first (Cohere Nano via core.transcribe, '
+	                'openai-whisper fallback).',
+	 'method': 'speak',
+	 'params': [{'name': 'text',
+	             'type': 'str',
+	             'required': True,
+	             'default': '',
+	             'description': 'Text to speak (max 2000 chars)'},
+	            {'name': 'engine',
+	             'type': 'str',
+	             'required': False,
+	             'default': '',
+	             'description': 'TTS engine: edge-tts|gtts|pyttsx3|say|espeak-ng|espeak '
+	                            '(auto-detects)'},
+	            {'name': 'voice',
+	             'type': 'str',
+	             'required': False,
+	             'default': '',
+	             'description': 'TTS voice name (engine-dependent)'},
+	            {'name': 'rate',
+	             'type': 'int',
+	             'required': False,
+	             'default': 0,
+	             'description': 'Speech rate offset (engine-dependent)'}],
+	 'deps': [],
+	 'module': 'capabilities.voice',
+	 'class': 'VoiceCap'},
+}

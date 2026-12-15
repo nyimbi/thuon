@@ -569,3 +569,65 @@ class AppDemo:
 		        'backends': {'recorder': 'playwright/ffmpeg',
 		                     'tts': _tts_engine_used or 'unavailable',
 		                     'tts_available': [e['engine'] for e in _available_tts() if e['available']]}}
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'app_demo': {'description': 'Autonomous full-app demo à la Sidekick: explore the repo/platform inventory, '
+	                'identify the moat, plan screens, record each scene driving the real UI, narrate '
+	                'with selectable local TTS engines (edge-tts/gTTS/pyttsx3/say/espeak), stitch a '
+	                'captioned+narrated mp4, and build a guide artifact.',
+	 'method': 'execute',
+	 'params': [{'name': 'goal',
+	             'type': 'str',
+	             'required': False,
+	             'default': '',
+	             'description': 'What the demo should prove, in one sentence'},
+	            {'name': 'base_url',
+	             'type': 'str',
+	             'required': False,
+	             'default': 'http://127.0.0.1:5111',
+	             'description': 'Running app base URL to record'},
+	            {'name': 'max_scenes',
+	             'type': 'int',
+	             'required': False,
+	             'default': 5,
+	             'description': 'Scene count (2-10)'},
+	            {'name': 'tts_engine',
+	             'type': 'str',
+	             'required': False,
+	             'default': '',
+	             'description': 'TTS engine: edge-tts|gtts|pyttsx3|say|espeak-ng|espeak (auto-detects; '
+	                            'THUON_TTS_ENGINE env also honored)'},
+	            {'name': 'project_id',
+	             'type': 'str',
+	             'required': False,
+	             'default': '',
+	             'description': 'Save the guide artifact into this project'},
+	            {'name': 'voice',
+	             'type': 'str',
+	             'required': False,
+	             'default': '',
+	             'description': 'TTS voice name (engine-dependent)'},
+	            {'name': 'duration_s',
+	             'type': 'number',
+	             'required': False,
+	             'default': 7,
+	             'description': 'Seconds recorded per scene'},
+	            {'name': 'scenes_json',
+	             'type': 'str',
+	             'required': False,
+	             'default': '',
+	             'description': 'Optional edited shot list as JSON [{url,actions,caption,voiceover}] '
+	                            'overriding the auto-plan'},
+	            {'name': 'parallel',
+	             'type': 'str',
+	             'required': False,
+	             'default': 'true',
+	             'description': 'Record scenes concurrently (true|false)'}],
+	 'deps': ['ai_engine'],
+	 'module': 'capabilities.app_demo',
+	 'class': 'AppDemo'},
+}

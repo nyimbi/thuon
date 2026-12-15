@@ -118,3 +118,35 @@ class FXRatesTool:
 
 		except Exception as e:
 			return {'status': 'error', 'error': str(e)}
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'fx_rates_tool': {'description': 'Fetch live foreign exchange rates from the ECB XML feed (free, no key) with '
+	                'automatic fallback to exchangerate-api. Supports arbitrary base currency via '
+	                'cross-rate calculation and optional currency filtering.',
+	 'method': 'get_rates',
+	 'params': [{'name': 'base',
+	             'type': 'str',
+	             'required': False,
+	             'default': 'USD',
+	             'description': 'Base currency code (e.g. USD, EUR, GBP). Cross-rates are computed '
+	                            'from the EUR-denominated ECB feed.'},
+	            {'name': 'currencies',
+	             'type': 'list',
+	             'required': False,
+	             'default': [],
+	             'description': 'Optional list of currency codes to return. Empty list returns all '
+	                            'available currencies.'},
+	            {'name': 'include_metals',
+	             'type': 'bool',
+	             'required': False,
+	             'default': False,
+	             'description': 'If True, adds a note that ECB does not provide metals and points to '
+	                            'an alternative source.'}],
+	 'deps': [],
+	 'module': 'tools.fx_rates',
+	 'class': 'FXRatesTool'},
+}

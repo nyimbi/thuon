@@ -90,3 +90,19 @@ class WebsiteSectionWriter:
 		if not ok:
 			out['raw_response'] = result.get('raw_response', '')
 		return out
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'website_section_writer': {'description': 'Rewrite or create compelling website copy for a page or section.',
+	 'method': 'write',
+	 'params': [{'name': 'section_name', 'type': 'str', 'required': True},
+	            {'name': 'current_content', 'type': 'str', 'required': False, 'default': ''},
+	            {'name': 'improvements', 'type': 'list', 'required': False, 'default': []},
+	            {'name': 'target_audience', 'type': 'str', 'required': False, 'default': ''}],
+	 'deps': ['ai_engine'],
+	 'module': 'capabilities.website_section_writer',
+	 'class': 'WebsiteSectionWriter'},
+}

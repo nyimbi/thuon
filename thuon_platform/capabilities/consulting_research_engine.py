@@ -1208,3 +1208,32 @@ Return a JSON array of risk objects with: risk, probability, impact, mitigation"
 		except Exception:
 			pass
 		return []
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'consulting_research_engine': {'description': 'McKinsey/BCG-grade research reports from Ollama models. 8-stage pipeline: SCQA '
+	                'framing → MECE issue tree → evidence-first parallel gathering → competing '
+	                'hypotheses testing → pyramid synthesis (self-consistency N=3) → action title '
+	                'validation → G-Eval quality gate → two-layer output (executive summary + full '
+	                'analysis).',
+	 'method': 'research',
+	 'params': [{'name': 'question', 'type': 'text', 'required': True, 'default': ''},
+	            {'name': 'industry', 'type': 'text', 'required': False, 'default': ''},
+	            {'name': 'company_context', 'type': 'text', 'required': False, 'default': ''},
+	            {'name': 'report_type',
+	             'type': 'select',
+	             'required': False,
+	             'default': 'strategy',
+	             'options': ['strategy', 'market', 'competitive', 'operational', 'technology', 'ma']},
+	            {'name': 'output_format',
+	             'type': 'select',
+	             'required': False,
+	             'default': 'both',
+	             'options': ['both', 'executive', 'full']}],
+	 'deps': ['ai_engine', 'search_engine'],
+	 'module': 'capabilities.consulting_research_engine',
+	 'class': 'ConsultingResearchEngine'},
+}

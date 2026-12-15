@@ -1265,3 +1265,60 @@ class NotebookCap:
 			chunks = None
 		return {'status': 'success', 'configured': True, 'kb_chunks': chunks,
 				'llm_available': self.ai_engine is not None}
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'notebook': {'description': 'NotebookLM-style grounded work over the KB: cited chat (hybrid retrieval), '
+	                'per-source guides, briefing/study/FAQ/timeline reports, flashcards, quizzes, mind '
+	                'maps, two-host audio overviews, and web discovery + URL import into labelled '
+	                'collections. Other methods (discoverable in the Workflow Builder / via method '
+	                'dispatch): source_guide(source), report(topic, kind, collection, sources), '
+	                'flashcards(topic, difficulty, count), quiz(topic, difficulty, count), '
+	                'mindmap(topic, collection), audio_overview(topic, '
+	                'format=deep_dive|brief|critique|debate, length=short|default|long ~30min, '
+	                'target_minutes, research=true for fresh web SOTA sources, collection, sources), '
+	                'discover(topic, limit), import_urls(urls, collection), '
+	                'create_notebook/list_notebooks/add_to_notebook/remove_from_notebook/delete_notebook '
+	                '(first-class named memberships; pass the notebook name as collection), '
+	                'import_youtube(urls, label), citation_drift(citations). '
+	                'audio_overview/video_overview also accept script_path to re-render an edited '
+	                'script.',
+	 'method': 'chat',
+	 'params': [{'name': 'question',
+	             'type': 'str',
+	             'required': True,
+	             'default': '',
+	             'description': 'Question to answer from notebook sources'},
+	            {'name': 'collection',
+	             'type': 'str',
+	             'required': False,
+	             'default': '',
+	             'description': 'Source collection filter (substring, e.g. imports/icloud-notes/)'},
+	            {'name': 'style',
+	             'type': 'str',
+	             'required': False,
+	             'default': 'default',
+	             'description': 'default | learning_guide | custom instruction'},
+	            {'name': 'save_note',
+	             'type': 'str',
+	             'required': False,
+	             'default': 'false',
+	             'description': 'true = save Q&A as a KB note (becomes a source)'},
+	            {'name': 'sources',
+	             'type': 'str',
+	             'required': False,
+	             'default': '',
+	             'description': 'Explicit selection: comma-separated source-path substrings to answer '
+	                            'from (overrides collection)'},
+	            {'name': 'history',
+	             'type': 'str',
+	             'required': False,
+	             'default': '',
+	             'description': 'Prior Q&A context (optional, for follow-up grounding)'}],
+	 'deps': ['ai_engine', 'search_engine'],
+	 'module': 'capabilities.notebook',
+	 'class': 'NotebookCap'},
+}

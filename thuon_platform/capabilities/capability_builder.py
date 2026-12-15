@@ -274,3 +274,34 @@ class CapabilityBuilder:
 		if status == 'degraded':
 			out['raw_response'] = result.get('raw_response', '')
 		return out
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'capability_builder': {'description': 'New Capability Builder: describe a capability you need — it checks for a close '
+	                'existing analog first, otherwise designs the new capability (Python code, '
+	                'SKILL.md, tests, registry snippets) and can write the files.',
+	 'method': 'build',
+	 'params': [{'name': 'capability_name',
+	             'type': 'str',
+	             'required': False,
+	             'default': '',
+	             'description': 'Optional snake_case name; otherwise proposed by the builder'},
+	            {'name': 'description',
+	             'type': 'textarea',
+	             'required': True,
+	             'description': 'What the new capability should do, in plain words (multiple lines '
+	                            'welcome)'},
+	            {'name': 'write_files',
+	             'type': 'bool',
+	             'required': False,
+	             'default': False,
+	             'description': 'Optional: when true, also writes capabilities/<name>.py and '
+	                            'skills/<name>/SKILL.md into the repo (never overwrites). Leave off to '
+	                            'just preview the design.'}],
+	 'deps': ['ai_engine', 'search_engine'],
+	 'module': 'capabilities.capability_builder',
+	 'class': 'CapabilityBuilder'},
+}

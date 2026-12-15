@@ -127,3 +127,31 @@ class PDFExtractor:
 		finally:
 			if tmp_path and os.path.exists(tmp_path):
 				os.unlink(tmp_path)
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'pdf_extractor': {'description': 'Extract text and metadata from a PDF given a local file path or URL. Supports '
+	                'page range and max_pages limits.',
+	 'method': 'extract',
+	 'params': [{'name': 'source',
+	             'type': 'str',
+	             'required': True,
+	             'description': 'Local file path or HTTP/HTTPS URL to a PDF file'},
+	            {'name': 'max_pages',
+	             'type': 'int',
+	             'required': False,
+	             'default': 0,
+	             'description': 'Maximum pages to extract; 0 means all pages'},
+	            {'name': 'page_range',
+	             'type': 'str',
+	             'required': False,
+	             'default': '',
+	             'description': 'Page range to extract, e.g. "1-5" or "3" (1-indexed); overrides '
+	                            'max_pages'}],
+	 'deps': [],
+	 'module': 'tools.pdf_extractor',
+	 'class': 'PDFExtractor'},
+}

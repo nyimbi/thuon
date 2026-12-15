@@ -115,3 +115,40 @@ class CorporateStrategyAnalyst:
 		if result.get('status') == 'degraded':
 			out['raw_response'] = result.get('raw_response', '')
 		return out
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'corporate_strategy': {'description': 'Corporate strategy analysis grounded in a named framework from the 110-framework '
+	                'strategy catalog (SWOT, Porter, VRIO, BCG, GE-McKinsey, Ansoff, Blue Ocean, ...).',
+	 'method': 'analyse',
+	 'params': [{'name': 'company_context',
+	             'type': 'str',
+	             'required': True,
+	             'description': 'Company situation, capabilities and position'},
+	            {'name': 'framework',
+	             'type': 'str',
+	             'required': False,
+	             'default': 'swot',
+	             'description': 'Catalog framework id or short name'},
+	            {'name': 'industry',
+	             'type': 'str',
+	             'required': False,
+	             'default': '',
+	             'description': 'Industry context'},
+	            {'name': 'competitors',
+	             'type': 'str',
+	             'required': False,
+	             'default': '',
+	             'description': 'Known competitors'},
+	            {'name': 'horizon_years',
+	             'type': 'int',
+	             'required': False,
+	             'default': 3,
+	             'description': 'Planning horizon in years (1-10)'}],
+	 'deps': ['ai_engine', 'search_engine'],
+	 'module': 'capabilities.corporate_strategy',
+	 'class': 'CorporateStrategyAnalyst'},
+}

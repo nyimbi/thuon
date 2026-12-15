@@ -155,3 +155,28 @@ class CalendarTool:
 
 		except Exception as e:
 			return {'status': 'error', 'error': str(e)}
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'calendar_tool': {'description': 'Read and create calendar events from/to .ics files. get_events returns upcoming '
+	                'events within a configurable window; create_event appends a new VEVENT to an '
+	                'existing or new .ics file.',
+	 'method': 'get_events',
+	 'params': [{'name': 'days_ahead',
+	             'type': 'int',
+	             'required': False,
+	             'default': 7,
+	             'description': 'Number of days ahead from now to include events'},
+	            {'name': 'calendar_path',
+	             'type': 'str',
+	             'required': False,
+	             'default': '',
+	             'description': 'Path to .ics file; falls back to tools.calendar.ics_path config '
+	                            'setting'}],
+	 'deps': [],
+	 'module': 'tools.calendar_tool',
+	 'class': 'CalendarTool'},
+}

@@ -724,3 +724,22 @@ def _extract_email_body(msg: _email_message.Message) -> str:
 			except Exception:
 				pass
 	return ''
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'daily_brief': {'description': 'Generate a structured daily/weekly digest of news, market signals, and KB '
+	                'highlights.',
+	 'method': 'generate',
+	 'params': [{'name': 'date_str',
+	             'type': 'date',
+	             'required': False,
+	             'default': '',
+	             'description': 'Brief date (defaults to today)'},
+	            {'name': 'include_sections', 'type': 'list', 'required': False, 'default': []}],
+	 'deps': ['ai_engine', 'search_engine', 'market_signal_provider'],
+	 'module': 'capabilities.daily_brief',
+	 'class': 'DailyBrief'},
+}

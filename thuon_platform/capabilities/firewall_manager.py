@@ -134,3 +134,26 @@ class FirewallManager:
 			'analysis':      analysis,
 			'warnings':      analysis_warnings,
 		}
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'firewall_manager': {'description': 'Manage UFW firewall rules. Read status or list rules without confirmation; '
+	                'allow/deny/enable default to dry_run=True.',
+	 'method': 'manage',
+	 'params': [{'name': 'action',
+	             'type': 'str',
+	             'required': True,
+	             'description': 'status|list_rules|audit|allow|deny|delete|enable|disable'},
+	            {'name': 'host', 'type': 'str', 'required': False, 'default': ''},
+	            {'name': 'port', 'type': 'str', 'required': False, 'default': ''},
+	            {'name': 'proto', 'type': 'str', 'required': False, 'default': 'tcp'},
+	            {'name': 'from_ip', 'type': 'str', 'required': False, 'default': 'any'},
+	            {'name': 'comment', 'type': 'str', 'required': False, 'default': ''},
+	            {'name': 'dry_run', 'type': 'bool', 'required': False, 'default': True}],
+	 'deps': ['ai_engine'],
+	 'module': 'capabilities.firewall_manager',
+	 'class': 'FirewallManager'},
+}

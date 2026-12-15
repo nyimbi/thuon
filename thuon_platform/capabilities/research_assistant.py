@@ -173,3 +173,22 @@ class ResearchAssistant:
 		except Exception:
 			pass
 		return [{'field': f, 'value': research_data.get(f, ''), 'confidence': 'low'} for f in data_fields]
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'research_assistant': {'description': 'Performs in-depth research using web search and RAG, with summarization and '
+	                'curation.',
+	 'method': 'perform_research',
+	 'params': [{'name': 'research_query', 'type': 'str', 'required': True},
+	            {'name': 'sources',
+	             'type': 'list',
+	             'required': False,
+	             'default': ['web', 'knowledge_graph']},
+	            {'name': 'depth', 'type': 'str', 'required': False, 'default': 'medium'}],
+	 'deps': ['ai_engine', 'search_engine', 'rag_engine'],
+	 'module': 'capabilities.research_assistant',
+	 'class': 'ResearchAssistant'},
+}

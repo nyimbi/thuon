@@ -79,3 +79,32 @@ class SQLExecutor:
 						resource.close()
 					except Exception:
 						pass
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'sql_executor': {'description': 'Execute SQL queries against the configured database, with readonly mode '
+	                'enforcement and row-count limiting.',
+	 'method': 'query',
+	 'params': [{'name': 'sql', 'type': 'str', 'required': True, 'description': 'SQL query to execute'},
+	            {'name': 'params',
+	             'type': 'dict',
+	             'required': False,
+	             'default': {},
+	             'description': 'Query parameters for parameterised execution'},
+	            {'name': 'readonly',
+	             'type': 'bool',
+	             'required': False,
+	             'default': True,
+	             'description': 'If True, reject any query not starting with SELECT, WITH, or EXPLAIN'},
+	            {'name': 'max_rows',
+	             'type': 'int',
+	             'required': False,
+	             'default': 1000,
+	             'description': 'Maximum number of rows to return; excess rows set truncated=True'}],
+	 'deps': ['db_handler'],
+	 'module': 'tools.sql_executor',
+	 'class': 'SQLExecutor'},
+}

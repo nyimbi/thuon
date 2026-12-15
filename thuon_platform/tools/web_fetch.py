@@ -112,3 +112,29 @@ class WebFetcher:
 
 		except Exception as e:
 			return {'status': 'error', 'error': str(e)}
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'web_fetcher': {'description': 'Fetch a URL and return clean extracted text, page title, word count, and outbound '
+	                'links. Supports CSS selector targeting for focused extraction.',
+	 'method': 'fetch',
+	 'params': [{'name': 'url', 'type': 'str', 'required': True, 'description': 'URL to fetch'},
+	            {'name': 'extract_text',
+	             'type': 'bool',
+	             'required': False,
+	             'default': True,
+	             'description': 'Use trafilatura to extract clean article text (ignored when selector '
+	                            'is set)'},
+	            {'name': 'selector',
+	             'type': 'str',
+	             'required': False,
+	             'default': '',
+	             'description': 'CSS selector; if provided, extract only matching elements instead of '
+	                            'full-page text'}],
+	 'deps': [],
+	 'module': 'tools.web_fetch',
+	 'class': 'WebFetcher'},
+}

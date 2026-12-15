@@ -102,3 +102,30 @@ class WebCrawler:
 
 		except Exception as e:
 			return {'status': 'error', 'error': str(e)}
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'web_crawler': {'description': 'BFS web crawler that fetches pages starting from a seed URL, extracts title and '
+	                'text content, and follows links up to a configurable page limit.',
+	 'method': 'crawl',
+	 'params': [{'name': 'seed_url',
+	             'type': 'str',
+	             'required': True,
+	             'description': 'Starting URL for the crawl'},
+	            {'name': 'max_pages',
+	             'type': 'int',
+	             'required': False,
+	             'default': 5,
+	             'description': 'Maximum number of pages to fetch'},
+	            {'name': 'same_domain',
+	             'type': 'bool',
+	             'required': False,
+	             'default': True,
+	             'description': 'Restrict crawl to the same domain as seed_url'}],
+	 'deps': [],
+	 'module': 'tools.web_crawler',
+	 'class': 'WebCrawler'},
+}

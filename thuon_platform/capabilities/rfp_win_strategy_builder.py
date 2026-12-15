@@ -177,3 +177,20 @@ class RFPWinStrategyBuilder:
 		result['discriminators'] = string_list(result.get('discriminators'))
 		result['warnings'] = warnings
 		return result
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'rfp_win_strategy_builder': {'description': 'Build win themes, solution outline, and discriminators from research and '
+	                'criteria.',
+	 'method': 'build_strategy',
+	 'params': [{'name': 'evaluation_criteria', 'type': 'str', 'required': False, 'default': ''},
+	            {'name': 'customer_research', 'type': 'str', 'required': False, 'default': ''},
+	            {'name': 'competitor_analysis', 'type': 'str', 'required': False, 'default': ''},
+	            {'name': 'rfp_title', 'type': 'str', 'required': False, 'default': ''}],
+	 'deps': ['ai_engine'],
+	 'module': 'capabilities.rfp_win_strategy_builder',
+	 'class': 'RFPWinStrategyBuilder'},
+}

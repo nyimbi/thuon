@@ -99,3 +99,28 @@ class ServiceManager:
 			'success_count': sum(1 for r in raw_results if r.success),
 			'fail_count':    sum(1 for r in raw_results if not r.success),
 		}
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'service_manager': {'description': 'Start, stop, restart, reload, enable, or disable systemd services on remote '
+	                'hosts. Defaults to dry_run=True.',
+	 'method': 'manage',
+	 'params': [{'name': 'action',
+	             'type': 'str',
+	             'required': True,
+	             'description': 'start|stop|restart|reload|enable|disable|status|journal'},
+	            {'name': 'service',
+	             'type': 'str',
+	             'required': True,
+	             'description': 'systemd unit name'},
+	            {'name': 'host', 'type': 'str', 'required': False, 'default': ''},
+	            {'name': 'dry_run', 'type': 'bool', 'required': False, 'default': True},
+	            {'name': 'journal_lines', 'type': 'int', 'required': False, 'default': 50}],
+	 'deps': [],
+	 'module': 'capabilities.service_manager',
+	 'class': 'ServiceManager',
+	 'model_tier': 'fast'},
+}

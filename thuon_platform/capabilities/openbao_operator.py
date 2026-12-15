@@ -148,3 +148,26 @@ class OpenBaoOperator:
 			'instructions': instructions,
 			'ssh_reachable': res.success or bool(res.stdout),
 		}
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'openbao_operator': {'description': 'Inspect OpenBao (Vault) status and get guided unseal instructions. Never stores '
+	                'or logs unseal keys.',
+	 'method': 'operate',
+	 'params': [{'name': 'action',
+	             'type': 'str',
+	             'required': True,
+	             'description': 'status|seal_status|check_health|list_mounts|unseal_instructions|token_lookup'},
+	            {'name': 'host', 'type': 'str', 'required': False, 'default': 'ml'},
+	            {'name': 'vault_addr',
+	             'type': 'str',
+	             'required': False,
+	             'default': 'http://127.0.0.1:8200'}],
+	 'deps': [],
+	 'module': 'capabilities.openbao_operator',
+	 'class': 'OpenBaoOperator',
+	 'model_tier': 'fast'},
+}

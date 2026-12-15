@@ -282,3 +282,20 @@ class ProjectTaskManager:
 			context='project_task_manager',
 		)
 		return project
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'project_task_manager': {'description': 'Creates project plans with tasks, milestones, risk register, and team '
+	                'assignments.',
+	 'method': 'create_project',
+	 'params': [{'name': 'project_name', 'type': 'str', 'required': True},
+	            {'name': 'description', 'type': 'str', 'required': True},
+	            {'name': 'team_members', 'type': 'list', 'required': True},
+	            {'name': 'deadline', 'type': 'str', 'required': True}],
+	 'deps': ['ai_engine', 'db_handler'],
+	 'module': 'capabilities.ProjectTaskManager',
+	 'class': 'ProjectTaskManager'},
+}

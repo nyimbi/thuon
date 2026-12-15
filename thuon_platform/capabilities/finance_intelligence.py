@@ -106,3 +106,27 @@ class FinanceIntelligenceCap:
 				'net_worth': round(asset_total - liab_total, 2),
 				'assets': asset_detail, 'liabilities': liab_detail,
 				'skipped_rows': skipped_a + skipped_l}
+
+
+# Capability manifest — merged by core.registry.load_registry().
+# Declares this module's cap(s); keep in sync with the class below
+# (tests/ci/test_architecture_fitness.py enforces manifest == signature).
+CAPABILITIES: dict[str, dict] = {
+	'finance_intelligence': {'description': 'Deterministic personal-finance intelligence over user-supplied JSON: budget '
+	                'burn/runway/anomalies (default), portfolio weights, net worth. Informational '
+	                'only, never advice.',
+	 'method': 'budget',
+	 'params': [{'name': 'transactions',
+	             'type': 'str',
+	             'required': True,
+	             'default': '',
+	             'description': 'JSON list of {date, amount, category, merchant}'},
+	            {'name': 'balance',
+	             'type': 'str',
+	             'required': False,
+	             'default': '',
+	             'description': 'Optional current balance for runway calculation'}],
+	 'deps': [],
+	 'module': 'capabilities.finance_intelligence',
+	 'class': 'FinanceIntelligenceCap'},
+}
