@@ -1,11 +1,9 @@
 # core/vector_store.py
-"""Local vector store: SQLite + sqlite-vec (vec0) over ONNX MiniLM embeddings.
-
-Storage: one SQLite file (vectors.sqlite3 in the data dir) with a vec0
-virtual table — same single-file durability/backup story as Thuon's
-other stores, proper transactional writes, SQL-side KNN + metadata
-filtering, and no Python-side scan. (The previous numpy-blob schema is
-migrated in place on open, reusing stored embeddings without re-embedding.)
+"""Local vector store over ONNX MiniLM embeddings. Dual-backend:
+pgvector on embedded PostgreSQL by default (production), sqlite-vec
+vec0 for explicit paths (tests). Both give exact cosine search over
+L2-normalized vectors behind this one interface; the PG backend
+imports legacy vec0 rows once, reusing stored embeddings.
 
 Why not Chroma: see git history — single-process segment locks,
 compaction corruption risk, format churn.
@@ -88,14 +86,89 @@ def _vec_literal(vec: list[float]) -> str:
 
 
 class VectorStore:
-	"""vec0-backed store keyed by content sha."""
+	"""Vector store keyed by content sha. Dual-backend: pgvector on
+	embedded PostgreSQL when pg_uri/runtime is given (production via
+	get_vector_store), sqlite-vec vec0 for explicit paths (tests).
+	Exact cosine search on L2-normalized vectors in both backends —
+	score = 1 - cosine_distance, identical to the vec0 L2 mapping."""
 
-	def __init__(self, path: Path | None = None, embedder=None, dim: int = DEFAULT_DIM):
+	def __init__(self, path: Path | None = None, embedder=None, dim: int = DEFAULT_DIM,
+				 pg_uri: str | None = None, runtime=None):
 		self.path = Path(path) if path else db_path()
 		self.path.parent.mkdir(parents=True, exist_ok=True)
 		self._embedder = embedder  # callable(texts)->vectors, for tests
 		self.dim = int(dim)
-		self._ensure_schema()
+		self._pg_uri = pg_uri
+		self._runtime = runtime
+		self._pg = pg_uri is not None or runtime is not None
+		# Legacy import only for the production-default PG store.
+		self._is_default_pg = self._pg and pg_uri is None and path is None
+		if self._pg:
+			self._ensure_pg_schema()
+			if self._is_default_pg:
+				self._import_legacy_sqlite()
+		else:
+			self._ensure_schema()
+
+	def _pg_connect(self):
+		import psycopg
+
+		if self._pg_uri:
+			uri = self._pg_uri
+		elif self._runtime is not None:
+			uri = self._runtime.uri()
+		else:
+			raise RuntimeError('VectorStore: PG mode without uri/runtime')
+		return psycopg.connect(uri)
+
+	def _ensure_pg_schema(self) -> None:
+		from typing import Any, cast
+
+		with self._pg_connect() as conn, conn.cursor() as cur:
+			cur.execute('CREATE EXTENSION IF NOT EXISTS vector')
+			cur.execute(cast(Any,
+				'CREATE TABLE IF NOT EXISTS kb_vectors ('
+				'sha TEXT PRIMARY KEY, collection TEXT, source TEXT, chunk_id TEXT, '
+				f'text TEXT, embedding vector({self.dim}))'))
+			conn.commit()
+
+	def _import_legacy_sqlite(self) -> int:
+		"""One-time import of vec0 rows (stored embeddings reused, no
+		re-embedding) when the PG table is empty and the legacy
+		vectors.sqlite3 exists."""
+		if not self.path.exists():
+			return 0
+		with self._pg_connect() as conn, conn.cursor() as cur:
+			cur.execute('SELECT COUNT(*) FROM kb_vectors')
+			count_row = cur.fetchone()
+			if count_row and int(count_row[0]) > 0:
+				return 0
+		import numpy as np
+
+		sconn = self._connect()
+		try:
+			rows = sconn.execute(
+				'SELECT sha, collection, source, chunk_id, text, embedding FROM vectors_vec').fetchall()
+		except sqlite3.Error:
+			return 0
+		finally:
+			sconn.close()
+		migrated = []
+		for sha, collection, source, chunk_id, text, blob in rows:
+			try:
+				vec = np.frombuffer(bytes(blob), dtype=np.float32)[:self.dim].tolist()
+			except (TypeError, ValueError):
+				continue
+			if len(vec) == self.dim:
+				migrated.append((sha, collection, source, chunk_id, text, _vec_literal(_normalize(vec))))
+		if migrated:
+			with self._pg_connect() as conn, conn.cursor() as cur:
+				cur.executemany(
+					'INSERT INTO kb_vectors (sha, collection, source, chunk_id, text, embedding) '
+					'VALUES (%s, %s, %s, %s, %s, %s::vector) ON CONFLICT (sha) DO NOTHING',
+					migrated)
+				conn.commit()
+		return len(migrated)
 
 	def _connect(self) -> sqlite3.Connection:
 		import sqlite_vec
@@ -159,6 +232,26 @@ class VectorStore:
 						  str(meta.get('chunk_id') or ''), clean))
 		if not items:
 			return {'added': 0, 'skipped': 0}
+		if self._pg:
+			with _LOCK, self._pg_connect() as conn, conn.cursor() as cur:
+				cur.execute('SELECT sha FROM kb_vectors WHERE collection = %s', (collection,))
+				existing = {r[0] for r in cur.fetchall()}
+				fresh = [it for it in items if it[0] not in existing]
+				skipped = len(items) - len(fresh)
+				if fresh:
+					vectors = self._embed([it[3] for it in fresh])
+					for vec in vectors:
+						if len(vec) != self.dim:
+							raise ValueError(
+								f'embedding dim {len(vec)} does not match store dim {self.dim} '
+								f'(table was created for a {self.dim}-dim embedder)')
+					cur.executemany(
+						'INSERT INTO kb_vectors (sha, collection, source, chunk_id, text, embedding) '
+						'VALUES (%s, %s, %s, %s, %s, %s::vector)',
+						[(sha, collection, source, chunk_id, text, _vec_literal(_normalize(vec)))
+						 for (sha, source, chunk_id, text), vec in zip(fresh, vectors, strict=False)])
+					conn.commit()
+			return {'added': len(fresh), 'skipped': skipped}
 		with _LOCK, self._connect() as conn:
 			existing = {r[0] for r in conn.execute(
 				'SELECT sha FROM vectors_vec WHERE collection = ?', (collection,))}
@@ -188,6 +281,28 @@ class VectorStore:
 		qvec = _normalize(self._embed([str(query_text)])[0])
 		k = max(1, int(top_k or 10))
 		needle = str(source_substring or '')
+		if self._pg:
+			q_lit = _vec_literal(qvec)
+			with self._pg_connect() as conn, conn.cursor() as cur:
+				if needle:
+					escaped = needle.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
+					cur.execute(
+						'SELECT sha, source, chunk_id, text, 1 - (embedding <=> %s::vector) AS score '
+						'FROM kb_vectors WHERE collection = %s AND source LIKE %s ESCAPE \'\\\' '
+						'ORDER BY embedding <=> %s::vector LIMIT %s',
+						(q_lit, collection, f'%{escaped}%', q_lit, k))
+				else:
+					cur.execute(
+						'SELECT sha, source, chunk_id, text, 1 - (embedding <=> %s::vector) AS score '
+						'FROM kb_vectors WHERE collection = %s '
+						'ORDER BY embedding <=> %s::vector LIMIT %s',
+						(q_lit, collection, q_lit, k))
+				rows = cur.fetchall()
+			return [{'text': text, 'score': max(-1.0, min(1.0, float(score or 0.0))),
+					 'metadata': {'source': source, 'chunk_id': chunk_id}, 'id': sha,
+					 'chunk_id': chunk_id,
+					 'text_sha': hashlib.sha1(str(text or '').encode()).hexdigest()[:16]}
+					for sha, source, chunk_id, text, score in rows]
 		with self._connect() as conn:
 			if needle:
 				escaped = needle.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
@@ -224,6 +339,16 @@ class VectorStore:
 
 	def delete_missing(self, keep_shas: set[str], collection: str = 'default') -> int:
 		"""Full-sync reconciliation: drop vectors absent from the source set."""
+		if self._pg:
+			with _LOCK, self._pg_connect() as conn, conn.cursor() as cur:
+				cur.execute('SELECT sha FROM kb_vectors WHERE collection = %s', (collection,))
+				existing = {r[0] for r in cur.fetchall()}
+				stale = existing - set(keep_shas)
+				if stale:
+					cur.executemany('DELETE FROM kb_vectors WHERE sha = %s AND collection = %s',
+									[(s, collection) for s in stale])
+					conn.commit()
+			return len(stale)
 		with _LOCK, self._connect() as conn:
 			existing = {r[0] for r in conn.execute(
 				'SELECT sha FROM vectors_vec WHERE collection = ?', (collection,))}
@@ -234,10 +359,19 @@ class VectorStore:
 			return len(stale)
 
 	def shas(self, collection: str = 'default') -> set[str]:
+		if self._pg:
+			with self._pg_connect() as conn, conn.cursor() as cur:
+				cur.execute('SELECT sha FROM kb_vectors WHERE collection = %s', (collection,))
+				return {r[0] for r in cur.fetchall()}
 		with self._connect() as conn:
 			return {r[0] for r in conn.execute('SELECT sha FROM vectors_vec WHERE collection = ?', (collection,))}
 
 	def count(self, collection: str = 'default') -> int:
+		if self._pg:
+			with self._pg_connect() as conn, conn.cursor() as cur:
+				cur.execute('SELECT COUNT(*) FROM kb_vectors WHERE collection = %s', (collection,))
+				count_row = cur.fetchone()
+				return int(count_row[0]) if count_row else 0
 		with self._connect() as conn:
 			return int(conn.execute(
 				'SELECT COUNT(*) FROM vectors_vec WHERE collection = ?', (collection,)).fetchone()[0])
@@ -249,9 +383,20 @@ _store_lock = threading.Lock()
 
 def get_vector_store() -> VectorStore:
 	global _store
+	# THUON_VECTOR_DB override (tests/dev) pins the SQLite path; otherwise
+	# production runs on pgvector when embedded PG is available.
+	if not os.environ.get('THUON_VECTOR_DB', ''):
+		from core.pg_runtime import get_pg_runtime, pg_enabled
+
+		if pg_enabled():
+			if _store is None or not _store._pg:
+				with _store_lock:
+					if _store is None or not _store._pg:
+						_store = VectorStore(runtime=get_pg_runtime())
+			return _store
 	path = db_path()
-	if _store is None or _store.path != path:
+	if _store is None or _store._pg or _store.path != path:
 		with _store_lock:
-			if _store is None or _store.path != path:
+			if _store is None or _store._pg or _store.path != path:
 				_store = VectorStore(path)
 	return _store

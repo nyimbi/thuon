@@ -127,6 +127,62 @@ class TestLlmBudgetsPgMode:
 		assert pg_pipe.chunk_count == expected
 		assert pg_pipe.search('legacy import')[0]['source'] == 'legacy.md'
 
+	def test_vector_pg_parity(self, pg_uri, tmp_path):
+		from core.vector_store import VectorStore
+
+		def fake_embed(texts):
+			out = []
+			for t in texts:
+				low = str(t).lower()
+				out.append([low.count('car'), low.count('insurance'),
+							low.count('recipe'), len(low) % 7])
+			return out
+
+		texts = ['car insurance policy', 'pasta recipe steps', 'car accident claim']
+		metas = [{'source': 'a.md'}, {'source': 'b.md'}, {'source': 'a.md'}]
+
+		pg_store = VectorStore(pg_uri=pg_uri, embedder=fake_embed, dim=4)
+		assert pg_store._pg is True
+		added = pg_store.add(texts, metas)
+		assert added == {'added': 3, 'skipped': 0}
+		assert pg_store.add(texts, metas) == {'added': 0, 'skipped': 3}
+		assert pg_store.count() == 3
+		pg_hits = pg_store.search('car insurance', top_k=2)
+		pg_filtered = pg_store.search('car', top_k=5, source_substring='a.md')
+
+		sqlite_store = VectorStore(tmp_path / 'v.sqlite3', embedder=fake_embed, dim=4)
+		sqlite_store.add(texts, metas)
+		sqlite_hits = sqlite_store.search('car insurance', top_k=2)
+		assert [h['text'] for h in pg_hits] == [h['text'] for h in sqlite_hits]
+		for a, b in zip(pg_hits, sqlite_hits, strict=False):
+			assert abs(a['score'] - b['score']) < 1e-6
+		assert {h['metadata']['source'] for h in pg_filtered} == {'a.md'}
+
+		keep = pg_store.shas() - {pg_hits[0]['id']}
+		assert pg_store.delete_missing(keep) == 1
+		assert pg_store.count() == 2
+
+	def test_vector_pg_legacy_import(self, pg_uri, tmp_path):
+		from core.vector_store import VectorStore
+
+		def fake_embed(texts):
+			return [[float(len(str(t))), 1.0, 0.0, 0.5] for t in texts]
+
+		legacy = VectorStore(tmp_path / 'vectors.sqlite3', embedder=fake_embed, dim=4)
+		legacy.add(['alpha doc', 'beta doc'],
+				   [{'source': 'a.md'}, {'source': 'b.md'}])
+		assert legacy.count() == 2
+
+		# PG store pointed at the same legacy file imports stored vectors.
+		pg_store = VectorStore(path=tmp_path / 'vectors.sqlite3',
+							   pg_uri=pg_uri, embedder=fake_embed, dim=4)
+		# pg_uri mode is not the production-default import path; import via
+		# the explicit helper to prove vec0 decoding works.
+		imported = pg_store._import_legacy_sqlite()
+		assert imported == 2
+		assert pg_store.count() == 2
+		assert pg_store.search('alpha doc', top_k=1)
+
 	def test_sqlite_mode_unchanged(self, tmp_path):
 		from core.llm_budgets import LlmBudgetStore
 
