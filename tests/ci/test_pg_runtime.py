@@ -270,6 +270,49 @@ class TestLlmBudgetsPgMode:
 		assert pg_store.list_projects()[0]['name'] == 'Legacy'
 		assert pg_store.verify_run_chain()['ok'] is True
 
+	def test_entities_ontology_pg_parity(self, pg_uri, tmp_path):
+		from core.entities import EntityStore
+		from core.ontology import OntologyStore
+
+		chunks = [
+			{'id': 'c1', 'source': 'a.md', 'text_sha': 't1',
+			 'text': 'Ada Example is the CEO of Acme Labs. Ada Example works at Acme Labs.'},
+			{'id': 'c2', 'source': 'b.md', 'text_sha': 't2',
+			 'text': 'Ada Example is the CEO of Beta Corp. Beta Corp hired Grace Hopper.'},
+		]
+
+		def exercise(store):
+			out = store.rebuild(chunks)
+			assert out['entities'] >= 3
+			ent = store.get('Ada Example')
+			assert ent is not None and ent['mention_count'] >= 2
+			assert store.list_entities(type_='person')
+			assert store.stats()['entities'] >= 3
+			related = store.related('Ada Example')
+			assert any(r['name'] in ('Acme Labs', 'Beta Corp') for r in related)
+
+		pg_entities = EntityStore(pg_uri=pg_uri)
+		assert pg_entities._pg is True
+		exercise(pg_entities)
+		exercise(EntityStore(db_path=tmp_path / 'ent.db'))
+
+		def exercise_onto(store):
+			built = store.rebuild(chunks)
+			assert built['relations'] >= 2
+			rels = store.relations_for('Ada Example')
+			assert any(r['predicate'] == 'ceo_of' for r in rels)
+			assert any(c['predicate'] == 'ceo_of' for c in store.conflicts())
+			assert store.predicates()
+			pack = store.create_pack('people', entity_names=['Ada Example'])
+			assert pack['name'] == 'people'
+			assert store.get_pack('people')['entity_names'] == ['Ada Example']
+			assert len(store.list_packs()) == 1
+
+		pg_onto = OntologyStore(pg_uri=pg_uri)
+		assert pg_onto._pg is True
+		exercise_onto(pg_onto)
+		exercise_onto(OntologyStore(db_path=tmp_path / 'ont.db'))
+
 	def test_sqlite_mode_unchanged(self, tmp_path):
 		from core.llm_budgets import LlmBudgetStore
 

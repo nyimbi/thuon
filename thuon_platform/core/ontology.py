@@ -111,37 +111,151 @@ def extract_relations(text: str) -> list[dict]:
 
 
 class OntologyStore:
-	def __init__(self, db_path: Path | str | None = None):
+	"""Relations/packs store. Dual-backend: embedded PG by default in
+	production (no explicit path, PG available, no data-dir env
+	override); SQLite for explicit paths. Legacy ontology.db imported
+	once on first PG start while the PG relations table is empty."""
+
+	def __init__(self, db_path: Path | str | None = None, pg_uri: str | None = None,
+				 runtime=None):
+		self._pg_uri = pg_uri
+		self._runtime = runtime
+		if pg_uri is None and runtime is None and db_path is None:
+			import os as _os
+
+			if (not _os.environ.get('THUON_DATA_DIR')
+					and not _os.environ.get('THUON_CHAT_DATA_DIR')):
+				from core.pg_runtime import get_pg_runtime, pg_enabled
+
+				if pg_enabled():
+					self._runtime = get_pg_runtime()
+		self._pg = self._pg_uri is not None or self._runtime is not None
+		self._is_default_pg = self._pg and pg_uri is None and db_path is None
 		if db_path is None:
 			from core.bundle import writable_data_dir
 
 			db_path = writable_data_dir() / 'ontology.db'
 		self.db_path = Path(db_path)
 		self.db_path.parent.mkdir(parents=True, exist_ok=True)
-		with _LOCK, self._connect() as conn:
-			conn.executescript(
-				"""
-				CREATE TABLE IF NOT EXISTS relations (
-					id TEXT PRIMARY KEY, subject_key TEXT NOT NULL, subject_name TEXT NOT NULL,
-					predicate TEXT NOT NULL, object_key TEXT NOT NULL, object_name TEXT NOT NULL,
-					chunk_id TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT '',
-					evidence TEXT NOT NULL DEFAULT '', confidence REAL NOT NULL DEFAULT 0.7,
-					created_at REAL NOT NULL
-				);
-				CREATE INDEX IF NOT EXISTS idx_rel_subject ON relations(subject_key, predicate);
-				CREATE INDEX IF NOT EXISTS idx_rel_object ON relations(object_key);
-				CREATE TABLE IF NOT EXISTS packs (
-					name TEXT PRIMARY KEY, entity_names TEXT NOT NULL DEFAULT '[]',
-					types TEXT NOT NULL DEFAULT '[]', created_at REAL NOT NULL
-				);
-				"""
-			)
+		if self._pg:
+			self._init_pg_schema()
+			if self._is_default_pg:
+				self._import_legacy_sqlite()
+		else:
+			with _LOCK, self._connect() as conn:
+				conn.executescript(
+					"""
+					CREATE TABLE IF NOT EXISTS relations (
+						id TEXT PRIMARY KEY, subject_key TEXT NOT NULL, subject_name TEXT NOT NULL,
+						predicate TEXT NOT NULL, object_key TEXT NOT NULL, object_name TEXT NOT NULL,
+						chunk_id TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT '',
+						evidence TEXT NOT NULL DEFAULT '', confidence REAL NOT NULL DEFAULT 0.7,
+						created_at REAL NOT NULL
+					);
+					CREATE INDEX IF NOT EXISTS idx_rel_subject ON relations(subject_key, predicate);
+					CREATE INDEX IF NOT EXISTS idx_rel_object ON relations(object_key);
+					CREATE TABLE IF NOT EXISTS packs (
+						name TEXT PRIMARY KEY, entity_names TEXT NOT NULL DEFAULT '[]',
+						types TEXT NOT NULL DEFAULT '[]', created_at REAL NOT NULL
+					);
+					"""
+				)
+
+	def _pg_connect(self):
+		import psycopg
+
+		if self._pg_uri:
+			uri = self._pg_uri
+		elif self._runtime is not None:
+			uri = self._runtime.uri()
+		else:
+			raise RuntimeError('OntologyStore: PG mode without uri/runtime')
+		return psycopg.connect(uri)
+
+	def _init_pg_schema(self) -> None:
+		with self._pg_connect() as conn, conn.cursor() as cur:
+			cur.execute(
+				'CREATE TABLE IF NOT EXISTS relations (id TEXT PRIMARY KEY, '
+				'subject_key TEXT NOT NULL, subject_name TEXT NOT NULL, predicate TEXT NOT NULL, '
+				'object_key TEXT NOT NULL, object_name TEXT NOT NULL, '
+				'chunk_id TEXT NOT NULL DEFAULT \'\', source TEXT NOT NULL DEFAULT \'\', '
+				'evidence TEXT NOT NULL DEFAULT \'\', confidence DOUBLE PRECISION NOT NULL DEFAULT 0.7, '
+				'created_at DOUBLE PRECISION NOT NULL)')
+			cur.execute('CREATE INDEX IF NOT EXISTS idx_rel_subject ON relations(subject_key, predicate)')
+			cur.execute('CREATE INDEX IF NOT EXISTS idx_rel_object ON relations(object_key)')
+			cur.execute(
+				'CREATE TABLE IF NOT EXISTS packs (name TEXT PRIMARY KEY, '
+				'entity_names TEXT NOT NULL DEFAULT \'[]\', types TEXT NOT NULL DEFAULT \'[]\', '
+				'created_at DOUBLE PRECISION NOT NULL)')
+			conn.commit()
+
+	def _import_legacy_sqlite(self) -> int:
+		if not self.db_path.exists():
+			return 0
+		with self._pg_connect() as conn, conn.cursor() as cur:
+			cur.execute('SELECT COUNT(*) FROM relations')
+			row = cur.fetchone()
+			if row and int(row[0]) > 0:
+				return 0
+		sconn = sqlite3.connect(str(self.db_path))
+		sconn.row_factory = sqlite3.Row
+		total = 0
+		try:
+			with self._pg_connect() as conn, conn.cursor() as cur:
+				for table in ('relations', 'packs'):
+					try:
+						rows = [dict(r) for r in sconn.execute(f'SELECT * FROM {table}').fetchall()]
+					except sqlite3.Error:
+						continue
+					for d in rows:
+						from typing import Any, cast
+
+						cols = list(d.keys())
+						ph = ', '.join(['%s'] * len(cols))
+						cur.execute(
+							cast(Any, f'INSERT INTO {table} ({", ".join(cols)}) VALUES ({ph}) '
+							'ON CONFLICT DO NOTHING'),
+							tuple(d[c] for c in cols))
+						total += 1
+				conn.commit()
+		finally:
+			sconn.close()
+		return total
 
 	def _connect(self) -> sqlite3.Connection:
 		conn = sqlite3.connect(str(self.db_path), timeout=30)
 		conn.row_factory = sqlite3.Row
 		conn.execute('PRAGMA busy_timeout=5000')
 		return conn
+
+	def _query(self, sqlite_sql: str, pg_sql: str, params=()) -> list[dict]:
+		if self._pg:
+			from typing import Any, cast
+
+			from psycopg.rows import dict_row
+
+			with self._pg_connect() as conn, conn.cursor(row_factory=dict_row) as cur:
+				cur.execute(cast(Any, pg_sql), params)
+				return [dict(r) for r in cur.fetchall()]
+		with self._connect() as conn:
+			return [dict(r) for r in conn.execute(sqlite_sql, params).fetchall()]
+
+	def _query_one(self, sqlite_sql: str, pg_sql: str, params=()) -> dict | None:
+		rows = self._query(sqlite_sql, pg_sql, params)
+		return rows[0] if rows else None
+
+	def _modify(self, sqlite_sql: str, pg_sql: str, params=()) -> int:
+		if self._pg:
+			from typing import Any, cast
+
+			with _LOCK, self._pg_connect() as conn, conn.cursor() as cur:
+				cur.execute(cast(Any, pg_sql), params)
+				affected = cur.rowcount
+				conn.commit()
+			return affected
+		with _LOCK, self._connect() as conn:
+			cur = conn.execute(sqlite_sql, params)
+			return cur.rowcount
 
 	def rebuild(self, chunks: list[dict]) -> dict:
 		now = time.time()
@@ -159,44 +273,59 @@ class OntologyStore:
 							 rel['predicate'], rel['object'].lower(), rel['object'],
 							 str(c.get('id') or ''), str(c.get('source') or ''),
 							 text[:300], float(rel['confidence']), now))
-		with _LOCK, self._connect() as conn:
-			conn.execute('DELETE FROM relations')
-			conn.executemany(
-				'INSERT INTO relations (id, subject_key, subject_name, predicate, object_key, '
-				'object_name, chunk_id, source, evidence, confidence, created_at) '
-				'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', rows)
+		if self._pg:
+			with _LOCK, self._pg_connect() as conn, conn.cursor() as cur:
+				cur.execute('DELETE FROM relations')
+				cur.executemany(
+					'INSERT INTO relations (id, subject_key, subject_name, predicate, object_key, '
+					'object_name, chunk_id, source, evidence, confidence, created_at) '
+					'VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)', rows)
+				conn.commit()
+		else:
+			with _LOCK, self._connect() as conn:
+				conn.execute('DELETE FROM relations')
+				conn.executemany(
+					'INSERT INTO relations (id, subject_key, subject_name, predicate, object_key, '
+					'object_name, chunk_id, source, evidence, confidence, created_at) '
+					'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', rows)
 		return {'relations': len(rows), 'chunks_scanned': len(chunks)}
 
 	def relations_for(self, name: str, limit: int = 50) -> list[dict]:
 		key = str(name or '').strip().lower()
-		with self._connect() as conn:
-			rows = conn.execute(
-				'SELECT * FROM relations WHERE subject_key = ? OR object_key = ? '
-				'ORDER BY predicate, subject_name LIMIT ?', (key, key, int(limit))).fetchall()
-		return [dict(r) for r in rows]
+		return self._query(
+			'SELECT * FROM relations WHERE subject_key = ? OR object_key = ? '
+			'ORDER BY predicate, subject_name LIMIT ?',
+			'SELECT * FROM relations WHERE subject_key = %s OR object_key = %s '
+			'ORDER BY predicate, subject_name LIMIT %s',
+			(key, key, int(limit)))
 
 	def conflicts(self, limit: int = 50) -> list[dict]:
 		"""Same subject+predicate pointing at different objects."""
-		with self._connect() as conn:
-			groups = conn.execute(
-				'SELECT subject_key, subject_name, predicate, COUNT(DISTINCT object_key) AS n '
-				'FROM relations GROUP BY subject_key, predicate HAVING n > 1 '
-				'ORDER BY subject_name LIMIT ?', (int(limit),)).fetchall()
-			out: list[dict] = []
-			for g in groups:
-				objs = conn.execute(
-					'SELECT DISTINCT object_name FROM relations '
-					'WHERE subject_key = ? AND predicate = ? ORDER BY object_name',
-					(str(g['subject_key']), str(g['predicate']))).fetchall()
-				out.append({'subject': str(g['subject_name']), 'predicate': str(g['predicate']),
-							'objects': [str(o['object_name']) for o in objs]})
+		groups = self._query(
+			'SELECT subject_key, subject_name, predicate, COUNT(DISTINCT object_key) AS n '
+			'FROM relations GROUP BY subject_key, predicate HAVING n > 1 '
+			'ORDER BY subject_name LIMIT ?',
+			'SELECT subject_key, subject_name, predicate, COUNT(DISTINCT object_key) AS n '
+			'FROM relations GROUP BY subject_key, subject_name, predicate '
+			'HAVING COUNT(DISTINCT object_key) > 1 '
+			'ORDER BY subject_name LIMIT %s',
+			(int(limit),))
+		out: list[dict] = []
+		for g in groups:
+			objs = self._query(
+				'SELECT DISTINCT object_name FROM relations '
+				'WHERE subject_key = ? AND predicate = ? ORDER BY object_name',
+				'SELECT DISTINCT object_name FROM relations '
+				'WHERE subject_key = %s AND predicate = %s ORDER BY object_name',
+				(str(g['subject_key']), str(g['predicate'])))
+			out.append({'subject': str(g['subject_name']), 'predicate': str(g['predicate']),
+						'objects': [str(o['object_name']) for o in objs]})
 		return out
 
 	def predicates(self) -> list[dict]:
-		with self._connect() as conn:
-			return [dict(r) for r in conn.execute(
-				'SELECT predicate, COUNT(*) AS n FROM relations GROUP BY predicate '
-				'ORDER BY n DESC').fetchall()]
+		sql = ('SELECT predicate, COUNT(*) AS n FROM relations GROUP BY predicate '
+			   'ORDER BY n DESC')
+		return self._query(sql, sql)
 
 	# -- packs ---------------------------------------------------------------
 
@@ -207,23 +336,24 @@ class OntologyStore:
 		name = str(name or '').strip()
 		if not name:
 			raise ValueError('pack name must be non-empty')
-		with _LOCK, self._connect() as conn:
-			conn.execute(
-				'INSERT INTO packs (name, entity_names, types, created_at) VALUES (?, ?, ?, ?) '
-				'ON CONFLICT(name) DO UPDATE SET entity_names = excluded.entity_names, types = excluded.types',
-				(name[:200], _json.dumps([str(x) for x in (entity_names or [])]),
-				 _json.dumps([str(x) for x in (types or [])]), time.time()))
+		self._modify(
+			'INSERT INTO packs (name, entity_names, types, created_at) VALUES (?, ?, ?, ?) '
+			'ON CONFLICT(name) DO UPDATE SET entity_names = excluded.entity_names, types = excluded.types',
+			'INSERT INTO packs (name, entity_names, types, created_at) VALUES (%s, %s, %s, %s) '
+			'ON CONFLICT (name) DO UPDATE SET entity_names = EXCLUDED.entity_names, types = EXCLUDED.types',
+			(name[:200], _json.dumps([str(x) for x in (entity_names or [])]),
+			 _json.dumps([str(x) for x in (types or [])]), time.time()))
 		return self.get_pack(name) or {}
 
 	def get_pack(self, name: str) -> dict | None:
 		import json as _json
 
-		with self._connect() as conn:
-			row = conn.execute('SELECT * FROM packs WHERE lower(name) = lower(?)',
-							   (str(name or ''),)).fetchone()
-		if not row:
+		out = self._query_one(
+			'SELECT * FROM packs WHERE lower(name) = lower(?)',
+			'SELECT * FROM packs WHERE lower(name) = lower(%s)',
+			(str(name or ''),))
+		if not out:
 			return None
-		out = dict(row)
 		try:
 			out['entity_names'] = _json.loads(out.get('entity_names') or '[]')
 			out['types'] = _json.loads(out.get('types') or '[]')
@@ -234,8 +364,8 @@ class OntologyStore:
 	def list_packs(self) -> list[dict]:
 		import json as _json
 
-		with self._connect() as conn:
-			rows = [dict(r) for r in conn.execute('SELECT * FROM packs ORDER BY created_at').fetchall()]
+		sql = 'SELECT * FROM packs ORDER BY created_at'
+		rows = self._query(sql, sql)
 		for r in rows:
 			try:
 				r['entity_names'] = _json.loads(r.get('entity_names') or '[]')
@@ -245,7 +375,10 @@ class OntologyStore:
 		return rows
 
 	def stats(self) -> dict:
-		with self._connect() as conn:
-			rels = conn.execute('SELECT COUNT(*) AS n FROM relations').fetchone()['n']
-			packs = conn.execute('SELECT COUNT(*) AS n FROM packs').fetchone()['n']
-		return {'relations': int(rels), 'packs': int(packs), 'predicates': self.predicates()}
+		rels_row = self._query_one('SELECT COUNT(*) AS n FROM relations',
+								   'SELECT COUNT(*) AS n FROM relations')
+		packs_row = self._query_one('SELECT COUNT(*) AS n FROM packs',
+									'SELECT COUNT(*) AS n FROM packs')
+		return {'relations': int(rels_row['n']) if rels_row else 0,
+				'packs': int(packs_row['n']) if packs_row else 0,
+				'predicates': self.predicates()}
