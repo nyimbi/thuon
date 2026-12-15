@@ -250,21 +250,40 @@ step 1 as the enabler the other watchers consume.
 
 ## Build order (frequency × substrate readiness, POS source annotated)
 
-1. `expiry_radar` + deadline entity **[POS adopt]** — pattern exists, cheap.
-2. `spaced_repetition` **[POS adopt]** — flashcards exist; SM-2 port is small.
-3. `price_watch` **[POS adopt]** + interruption policy **[POS adopt]** (S each).
-4. `personal_crm` + `occasion_radar` **[POS adopt]** — iMessage/email local.
-5. `trip_planner` expansion **[POS adopt]** (+ packing, wallet).
-6. Money loop: `finance_import` **[POS adopt]** → budgets/debt/goals
+1. **Proactive-agent substrate [Duet/Dots]** — the enabler under
+   items 2–5 (full analysis: `proactive-agents-duet-dots-lessons.md`):
+   - `watch` responsibility entity (mandate, sources, cadence,
+     alert threshold, prohibitions, approval scope) over the
+     pipeline runner, with diff-vs-last-check alerting.
+   - `proactive_scan` — scheduled read-only sweep (connectors + KB
+     + inbox) with write tools structurally withheld; findings to
+     /inbox + situation_picture.
+   - Agent notes — per-responsibility living notes updated per
+     interaction, shared across chat/voice/messaging channels.
+   - Scoped standing approvals (channel + action-kind + window
+     rule objects) + always-you action classes in the supervisor.
+   - Generalized auto-review — run/ask/block pre-action review for
+     all side-effecting caps (supervisor beyond terminals; absorbs
+     the critic-role item in step 8).
+   - Browser takeover + server-side credential form for
+     `browser_automation`; scoped email ingress (per-watch Gmail
+     filters) instead of whole-mailbox grants; memory viewer page
+     (per-fact edit/delete — the anti-Dots feature).
+2. `expiry_radar` + deadline entity **[POS adopt]** — pattern exists, cheap.
+3. `spaced_repetition` **[POS adopt]** — flashcards exist; SM-2 port is small.
+4. `price_watch` **[POS adopt]** + interruption policy **[POS adopt]** (S each).
+5. `personal_crm` + `occasion_radar` **[POS adopt]** — iMessage/email local.
+6. `trip_planner` expansion **[POS adopt]** (+ packing, wallet).
+7. Money loop: `finance_import` **[POS adopt]** → budgets/debt/goals
    **[POS adapt]**; `bill_calendar` **[new]**.
-7. `github` cap **[POS adopt]** + supervisor critic **[POS adopt]**.
-8. `medication_schedule` + `symptom_diary` **[new**, coaching-loop design**]**.
-9. `meal_planner` → grocery list; `habit_tracker`/`workout_planner` **[new]**.
-10. `home_maintenance`, `insurance_vault`, `pet_care`, `school_radar` **[new]**.
-11. `language_tutor`, `teach_back`, `reading_queue` **[new]**; skill_tree
+8. `github` cap **[POS adopt]** + supervisor critic **[POS adopt]**.
+9. `medication_schedule` + `symptom_diary` **[new**, coaching-loop design**]**.
+10. `meal_planner` → grocery list; `habit_tracker`/`workout_planner` **[new]**.
+11. `home_maintenance`, `insurance_vault`, `pet_care`, `school_radar` **[new]**.
+12. `language_tutor`, `teach_back`, `reading_queue` **[new]**; skill_tree
     **[POS adapt]**; journal **[POS adapt]**; AST gate + audit receipts
     **[POS adapt]** platform hardening alongside.
-12. Big decisions **[SEP]**: deepen framework catalog with application
+13. Big decisions **[SEP]**: deepen framework catalog with application
     data → `recommend_framework` → `big_decision` workflow → decision
     follow-through obligations in decision_log/situation_picture.
 
