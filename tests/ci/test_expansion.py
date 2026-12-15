@@ -1786,7 +1786,7 @@ class TestNewCaps:
 
 		for name in ('expiry_radar', 'spaced_repetition', 'price_watch', 'watch'):
 			assert name in CAPABILITY_REGISTRY
-		assert len(CAPABILITY_REGISTRY) == 174
+		assert len(CAPABILITY_REGISTRY) == 176
 
 
 class TestEffectsPolicy:
@@ -1944,7 +1944,7 @@ class TestCoreEntities:
 
 		for name in ('personal_crm', 'household', 'agent_notes'):
 			assert name in CAPABILITY_REGISTRY
-		assert len(CAPABILITY_REGISTRY) == 174
+		assert len(CAPABILITY_REGISTRY) == 176
 
 
 class TestNotificationBusTelegram:
@@ -2791,6 +2791,52 @@ class TestOntology:
 		packed = cap.pack_chunks(name='kenya-people')
 		assert packed['status'] == 'success' and 'c1' in packed['chunk_ids']
 		assert cap.list_packs()['count'] == 1
+
+
+class TestAccounting:
+	def _cap(self, tmp_path):
+		from capabilities.accounting import AccountingCap
+		from core.accounting import AccountingStore
+		from core.finance_ledger import FinanceLedgerStore
+
+		ledger = FinanceLedgerStore(tmp_path / 'fin.db')
+		ledger.add_transaction('2026-12-01', 'salary dec', 90000,
+							   category='salary', source='manual')
+		ledger.add_transaction('2026-12-02', 'Naivas groceries', -3000,
+							   category='groceries', source='manual')
+		ledger.add_debt('Card', 12000, apr_percent=20, min_payment=1000)
+		return AccountingCap(store=AccountingStore(tmp_path / 'acc.db'),
+							 ledger_store=ledger)
+
+	def test_position_balanced_statements(self, tmp_path):
+		cap = self._cap(tmp_path)
+		p = cap.position(month='2026-12')
+		assert p['status'] == 'success'
+		assert p['cash_balance'] == 87000.0
+		assert p['debt_total'] == 12000.0
+		assert p['ledger_sync']['posted'] == 2
+		bs = p['balance_sheet']
+		assert bs['balanced'] is True and bs['net_worth'] == 87000.0
+		assert bs['total_assets'] == 87000.0
+		assert p['income_statement']['net_income'] == 87000.0
+		assert p['trial_balance_balanced'] is True
+		# Idempotent resync: second position posts nothing new.
+		assert cap.position(month='2026-12')['ledger_sync']['posted'] == 0
+
+	def test_unbalanced_entry_rejected(self, tmp_path):
+		cap = self._cap(tmp_path)
+		bad = cap.post_entry(entry_date='2026-12-03', memo='bad',
+							 lines='[{"account":"5010","debit":"100"},'
+								   '{"account":"1010","credit":"99"}]')
+		assert bad['status'] == 'error'
+		both = cap.post_entry(entry_date='2026-12-03', memo='bad2',
+							  lines='[{"account":"5010","debit":"100","credit":"100"},'
+									'{"account":"1010","credit":"100"}]')
+		assert both['status'] == 'error'
+		ok = cap.post_entry(entry_date='2026-12-03', memo='rent',
+							lines='[{"account":"5030","debit":"40000"},'
+								  '{"account":"1010","credit":"40000"}]')
+		assert ok['status'] == 'success'
 
 
 class TestTrayCompanion:

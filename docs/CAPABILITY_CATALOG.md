@@ -1,8 +1,8 @@
 # Thuon Platform — Capability Catalog
 
-175 capabilities across 10 business categories (plus the skills meta-tools). This
+176 capabilities across 10 business categories (plus the skills meta-tools). This
 catalog gives every capability a full entry: the 36 core business capabilities
-are documented inline by category, and the remaining 139 appear under
+are documented inline by category, and the remaining 140 appear under
 [Additional capabilities](#additional-capabilities) at the end.
 `CAPABILITY_REGISTRY` in `thuon_platform/interfaces/web_app.py` is the source of
 truth for both the web UI and the pipeline runner.
@@ -5125,3 +5125,14 @@ Ontology services over the KB: typed relation extraction (is-a, works-at, locate
 **Parameters (types):** none
 
 **Output schema:** `{status, entity_types, predicates, relations}`; other methods: `build_ontology`, `entity_relations`, `conflicts`, `create_pack`, `list_packs`, `pack_chunks`, `stats`.
+
+
+### `accounting`
+
+Comprehensive double-entry accounting: chart of accounts, balanced journal entries, trial balance, income statement, balance sheet and cashflow statement, bridged idempotently from the finance ledger. `position()` answers "what is my current financial position?" (cash, assets, liabilities, net worth, debts, goals, forecast).
+
+**Dependencies:** none
+
+**Parameters (types):** month/sync_ledger/as_of for `position`
+
+**Output schema:** `{status, cash_balance, debt_total, balance_sheet, income_statement, cashflow, forecast}`; other methods: `seed_chart`, `add_account`, `post_entry`, `trial_balance`, `income_statement`, `balance_sheet`, `cashflow_statement`, `post_ledger_transactions`, `account_balances`.
