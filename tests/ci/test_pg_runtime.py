@@ -548,6 +548,27 @@ class TestLlmBudgetsPgMode:
 			exercise(pg_store)
 			exercise(cls(**kw))
 
+	def test_checkpoint_pg_parity(self, pg_uri, tmp_path):
+		from core.pipeline_checkpoint_store import PipelineCheckpointStore
+
+		def exercise(store):
+			rid = store.start_run('pipe', {'x': 1}, spec={'steps': []})
+			store.save_step(rid, 'step1', 'cap', {'ok': 1}, 0.5)
+			store.save_step(rid, 'step1', 'cap', {'ok': 2}, 0.6)  # upsert
+			run = store.get_run(rid)
+			assert run['status'] == 'running' and run['inputs'] == {'x': 1}
+			resumed = store.resume_run(rid)
+			assert resumed['completed_steps']['step1']['result'] == {'ok': 2}
+			assert resumed['resume_from_step'] == 'step1'
+			assert store.list_runs(pipeline_name='pipe')
+			store.mark_completed(rid)
+			assert store.get_run(rid)['status'] == 'completed'
+
+		pg_store = PipelineCheckpointStore(pg_uri=pg_uri)
+		assert pg_store._pg is True
+		exercise(pg_store)
+		exercise(PipelineCheckpointStore(db_path=tmp_path / 'cp.db'))
+
 	def test_sqlite_mode_unchanged(self, tmp_path):
 		from core.llm_budgets import LlmBudgetStore
 
