@@ -1,8 +1,8 @@
 # Thuon Platform — Capability Catalog
 
-182 capabilities across 10 business categories (plus the skills meta-tools). This
+183 capabilities across 10 business categories (plus the skills meta-tools). This
 catalog gives every capability a full entry: the 36 core business capabilities
-are documented inline by category, and the remaining 146 appear under
+are documented inline by category, and the remaining 147 appear under
 [Additional capabilities](#additional-capabilities) at the end.
 `CAPABILITY_REGISTRY` in `thuon_platform/interfaces/web_app.py` is the source of
 truth for both the web UI and the pipeline runner.
@@ -37,7 +37,7 @@ All capabilities are accessible via:
 | [Analytics & Finance](#analytics--finance) | `analytics` | financial_forecasting_analyst, financial_accountant, process_optimization_analyst, sustainability_impact_simulator |
 | [Strategy & Operations](#strategy--operations) | `strategy` | negotiation_strategy_builder, supply_chain_resilience_planner, crisis_simulation_response_architect, cultural_transformation_designer, workflow_automator, social_media_manager, brand_sentiment_orchestrator, intellectual_property_strategist, niche_finder |
 | [HR & People](#hr--people) | `hr` | human_resource_manager, talent_analytics_succession_forecaster, project_task_manager, cultural_transformation_designer |
-| [Personal Life](#additional-capabilities) | `personal` | expiry_radar, spaced_repetition, price_watch, watch, personal_crm, household, agent_notes, meal_planner, habit_tracker, recipe_vault, fridge_expiry |
+| [Personal Life](#additional-capabilities) | `personal` | expiry_radar, spaced_repetition, price_watch, watch, personal_crm, household, agent_notes, meal_planner, habit_tracker, recipe_vault, fridge_expiry, workout_planner |
 | [Risk & Compliance](#risk--compliance) | `risk` | ethical_ai_governance_engine, cybersecurity_guardian, legal_compliance_officer, accessibility_compliance_verifier, crisis_simulation_response_architect, regulatory_change_manager |
 | [Data](#data) | `data` | customer_relationship_manager, data_integrator |
 | [Dev](#dev) | `dev` | code_writer, deep_researcher, niche_finder |
@@ -5198,3 +5198,13 @@ Fridge/pantry/freezer stock expiry: physical food items with quantities, locatio
 **Parameters (summary):** `add_item(name, expires_on, location, qty, unit, opened_on, notes)`, `list_items(location, soon_days)`, `radar(days)`, `use_item(item_id, qty)`, `dispose_item(item_id)`.
 
 **Output schema:** `{status, expired_count, expiring_count, unknown_count, expired, expiring_soon, use_first, unknown}` for `radar`.
+
+### `workout_planner`
+
+Workout planner: exercise library (muscle/equipment) and deterministic weekly plans by goal (strength/hypertrophy/endurance/general), equipment and time budget — muscle-group rotation, set counts fitted to ~4 min/set, bodyweight always eligible. Done-tracking with week summary; ad-hoc logging remains in `health`.
+
+**Dependencies:** none
+
+**Parameters (summary):** `add_exercise(name, muscle, equipment, kind)`, `list_exercises(muscle, equipment)`, `generate_week(start_date, goal, days_per_week, minutes, equipment, focus)`, `week_plan(start_date, days)`, `mark_done(entry_id, done)`, `week_summary(start_date, days)`.
+
+**Output schema:** `{status, count, entries}` / summary `{entries, done_entries, completion, total_sets, done_sets, estimated_minutes}`.

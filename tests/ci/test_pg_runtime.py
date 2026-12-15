@@ -1120,6 +1120,29 @@ class TestLlmBudgetsPgMode:
 		exercise(pg_store)
 		exercise(FridgeExpiryStore(db_path=tmp_path / 'fridge.db'))
 
+	def test_workout_planner_pg_parity(self, pg_uri, tmp_path):
+		from core.workout_planner import WorkoutPlannerStore
+
+		def exercise(store):
+			store.add_exercise('Push-up', muscle='chest', equipment='')
+			store.add_exercise('Squat', muscle='legs', equipment='')
+			created = store.generate_week('2026-12-21', goal='general',
+										  days=2, minutes=30, equipment='')
+			assert created and all(e['sets'] >= 2 for e in created)
+			assert store.mark_done(created[0]['id']) is True
+			s = store.week_summary('2026-12-21', days=7)
+			assert s['done_entries'] == 1 and s['entries'] == len(created)
+			again = store.generate_week('2026-12-21', goal='general',
+										days=2, minutes=30, equipment='')
+			sig1 = [(e['entry_date'], e['exercise_name'], e['sets']) for e in created]
+			sig2 = [(e['entry_date'], e['exercise_name'], e['sets']) for e in again]
+			assert sig1 == sig2  # deterministic across backends/runs
+
+		pg_store = WorkoutPlannerStore(pg_uri=pg_uri)
+		assert pg_store._pg is True
+		exercise(pg_store)
+		exercise(WorkoutPlannerStore(db_path=tmp_path / 'workouts.db'))
+
 	def test_sqlite_mode_unchanged(self, tmp_path):
 		from core.llm_budgets import LlmBudgetStore
 
