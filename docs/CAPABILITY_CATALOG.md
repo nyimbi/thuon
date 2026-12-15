@@ -1,8 +1,8 @@
 # Thuon Platform — Capability Catalog
 
-169 capabilities across 10 business categories (plus the skills meta-tools). This
+171 capabilities across 10 business categories (plus the skills meta-tools). This
 catalog gives every capability a full entry: the 36 core business capabilities
-are documented inline by category, and the remaining 133 appear under
+are documented inline by category, and the remaining 135 appear under
 [Additional capabilities](#additional-capabilities) at the end.
 `CAPABILITY_REGISTRY` in `thuon_platform/interfaces/web_app.py` is the source of
 truth for both the web UI and the pipeline runner.
@@ -5051,3 +5051,28 @@ GitHub via REST (env token THUON_GITHUB_TOKEN only): notifications, issues, pull
 | `limit` | str | no | `20` | Max items per leg |
 
 **Output schema:** `{status, legs, errors, total_items}`; other methods: `notifications`, `list_issues`, `list_prs`, `workflow_runs`.
+
+
+### `journal`
+
+Journal: morning/evening/free reflection entries with mood; week review rollups (counts by kind/mood, days covered).
+
+**Dependencies:** none
+
+**Parameters (week_review):**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `days` | str | no | `7` | Review window in days |
+
+**Output schema:** `{status, entries, count, by_kind, by_mood, days_covered}`; other methods: `add_entry`, `recent`.
+
+### `skill_tree`
+
+Skill tree over the registry: skills grouped by category with counts, and learning paths (related skills toward a goal skill).
+
+**Dependencies:** none
+
+**Parameters (tree):** none
+
+**Output schema:** `{status, total, categories}`; other method: `learning_path`.

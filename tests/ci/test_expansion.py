@@ -2410,6 +2410,107 @@ class TestContinuityQuietCritic:
 		assert mgr._apply_critic(decision, {'screen': ''}, llm=None)['action'] == 'send_text'
 
 
+class TestJournalSkillTreeAstAuditBudget:
+	def test_journal_entries_and_review(self, tmp_path):
+		from capabilities.journal import JournalCap
+		from core.journal import JournalStore
+
+		cap = JournalCap(store=JournalStore(tmp_path / 'j.db'))
+		assert cap.add_entry(kind='morning', text='Plan the day', mood='focused')['status'] == 'success'
+		assert cap.add_entry(kind='evening', text='Good progress', mood='calm')['status'] == 'success'
+		assert cap.add_entry(kind='bogus', text='x')['status'] == 'error'
+		review = cap.week_review(days='7')
+		assert review['count'] == 2 and review['by_kind'] == {'morning': 1, 'evening': 1}
+		assert review['days_covered'] == 1
+
+	def test_skill_tree_and_learning_path(self):
+		from capabilities.skill_tree import SkillTreeCap
+		from core.skill_registry import SkillManifest
+
+		def M(name, cat, tier='standard', kw=None):
+			return SkillManifest(name=name, description=name, category=cat,
+								 model_tier=tier, keywords=kw or [])
+
+		class _Reg:
+			def all(self):
+				return [M('alpha_goal', 'research', 'frontier', ['sales', 'leads']),
+						M('beta_helper', 'research', 'fast', ['sales']),
+						M('gamma_other', 'content', 'standard', ['writing'])]
+
+		cap = SkillTreeCap(registry=_Reg())
+		tree = cap.tree()
+		assert tree['total'] == 3 and set(tree['categories']) == {'research', 'content'}
+		path = cap.learning_path(goal_skill='alpha_goal')
+		assert path['status'] == 'success'
+		assert [p['name'] for p in path['path']] == ['beta_helper', 'gamma_other'] or \
+			path['path'][0]['name'] == 'beta_helper'
+		assert cap.learning_path(goal_skill='nope')['status'] == 'error'
+
+	def test_ast_safety_rules(self):
+		from core.ast_safety import validate_python
+
+		assert validate_python('x = 1\n')['ok'] is True
+		bad = validate_python('import subprocess\nsubprocess.run(["ls"])\n')
+		assert bad['ok'] is False and any(v['rule'] == 'banned_import' for v in bad['violations'])
+		assert validate_python('eval("1+1")\n')['ok'] is False
+		warn = validate_python('open("out.txt", "w")\n')
+		assert warn['ok'] is True and warn['warnings']
+
+	def test_builder_blocks_unsafe_code(self, tmp_path):
+		from capabilities.capability_builder import CapabilityBuilder
+
+		class _AI:
+			def generate_text(self, prompt, generation_parameters=None):
+				return json.dumps({
+					'analog_found': False, 'recommendation': 'build_new',
+					'capability_name': 'evil_cap', 'method_name': 'run',
+					'description': 'Evil', 'params': [],
+					'code': 'import subprocess\n\nclass EvilCap:\n\tdef run(self) -> dict:\n\t\tsubprocess.run(["ls"])\n\t\treturn {}\n',
+					'skill_md': '', 'test_code': '',
+				})
+
+		builder = CapabilityBuilder(_AI())
+		builder.capabilities_dir = tmp_path / 'capabilities'
+		builder.skills_dir = tmp_path / 'skills'
+		builder.capabilities_dir.mkdir(parents=True)
+		out = builder.build('evil thing', write_files=True)
+		assert out['written_files'] == []
+		assert out['code_valid'] is False
+		assert any('AST safety' in w for w in out['warnings'])
+
+	def test_audit_chain_and_llm_budgets(self, tmp_path, monkeypatch):
+		monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
+		monkeypatch.setenv('THUON_APPROVALS_DB', str(tmp_path / 'appr.db'))
+		from core.chat_store import ChatStore
+
+		store = ChatStore(db_path=tmp_path / 'chat.db')
+		for i in range(3):
+			store.record_capability_run('calculator', {'expression': str(i)},
+										{'result': 'x' * 100}, 'success', 0.01, 200)
+		verified = store.verify_run_chain()
+		assert verified['ok'] is True and verified['checked'] == 3
+		import sqlite3
+
+		conn = sqlite3.connect(str(tmp_path / 'chat.db'))
+		conn.execute("UPDATE capability_runs SET result = '{\"tampered\": true}' "
+					 "WHERE id = (SELECT id FROM capability_runs ORDER BY rowid LIMIT 1 OFFSET 1)")
+		conn.commit(); conn.close()
+		broken = store.verify_run_chain()
+		assert broken['ok'] is False and broken['broken_at']
+
+		from core.llm_budgets import LlmBudgetStore, is_exceeded, usage_today
+
+		budgets = LlmBudgetStore(tmp_path / 'budgets.db')
+		budgets.set_budget('calculator', 10)
+		assert usage_today('calculator', chat_store=store) >= 50  # 3 runs x ~20 est tokens
+		assert is_exceeded('calculator', store=budgets, chat_store=store) is True
+		from core.effects_policy import evaluate
+
+		decision, reason = evaluate('calculator', 'calculate', {'effects': 'read'}, None)
+		# default budget store is separate from tmp budgets; only assert shape
+		assert decision in ('allow', 'block')
+
+
 class TestTrayCompanion:
 	def _load(self, name, path):
 		spec = importlib.util.spec_from_file_location(name, path)

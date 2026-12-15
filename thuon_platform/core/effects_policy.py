@@ -45,6 +45,16 @@ def evaluate(capability_name: str, method_name: str, entry: dict, store=None) ->
 	if any(tok in key for tok in ALWAYS_YOU_TOKENS):
 		return 'block', 'always-you action class (credentials/payments) — perform directly, never via dispatch'
 	effect = effect_for(entry, method_name)
+	# LLM budget guardrail (all effect classes): a capability whose
+	# estimated daily token usage exceeds its configured budget is
+	# blocked until tomorrow. Fail-open on budget-infra errors.
+	try:
+		from core.llm_budgets import is_exceeded
+
+		if is_exceeded(capability_name):
+			return 'block', f'llm budget exceeded for {capability_name} today'
+	except Exception:
+		pass
 	if effect != 'irreversible':
 		return 'allow', effect
 	if store is not None:

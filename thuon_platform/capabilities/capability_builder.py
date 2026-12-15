@@ -206,6 +206,7 @@ class CapabilityBuilder:
 		new_description = str(result.get('description') or description).strip()[:300]
 
 		code_valid = False
+		ast_safety: dict | None = None
 		if code:
 			try:
 				ast.parse(code)
@@ -213,6 +214,16 @@ class CapabilityBuilder:
 			except SyntaxError as exc:
 				warnings.append(f'generated code does not parse: {exc}')
 				code_valid = False
+			if code_valid:
+				from core.ast_safety import validate_python
+
+				ast_safety = validate_python(code)
+				if not ast_safety['ok']:
+					code_valid = False
+					for v in ast_safety['violations']:
+						warnings.append(f"AST safety violation L{v['line']} [{v['rule']}]: {v['detail']}")
+				for w in ast_safety['warnings']:
+					warnings.append(f"AST safety warning L{w['line']} [{w['rule']}]: {w['detail']}")
 
 		written: list[str] = []
 		if write and recommendation != 'use_existing' and name:
@@ -255,6 +266,7 @@ class CapabilityBuilder:
 			},
 			'code': code,
 			'code_valid': code_valid,
+			'ast_safety': ast_safety,
 			'skill_md': skill_md,
 			'test_code': test_code,
 			'registry_snippets': snippets,

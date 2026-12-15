@@ -107,6 +107,39 @@ class UsageStatsCap:
 		return {'status': 'success', 'window_days': days, 'sampled_runs': len(rows),
 				'total': total, 'errors': errors, 'by_capability': ranked[:20]}
 
+	def set_llm_budget(self, capability: str = '', daily_token_limit: str = '') -> dict:
+		"""Set a per-capability daily token budget (estimated from runs)."""
+		from core.capability_support import require_text
+		from core.llm_budgets import LlmBudgetStore
+
+		require_text(capability=capability, daily_token_limit=daily_token_limit)
+		try:
+			row = LlmBudgetStore().set_budget(capability, int(float(daily_token_limit)))
+		except (ValueError, TypeError) as exc:
+			return {'status': 'error', 'error': str(exc)}
+		return {'status': 'success', 'budget': row}
+
+	def budget_status(self) -> dict:
+		"""Today's estimated token usage vs configured budgets."""
+		from core.chat_store import get_chat_store
+		from core.llm_budgets import LlmBudgetStore, usage_today
+
+		store = LlmBudgetStore()
+		chat = get_chat_store()
+		out: list[dict] = []
+		for b in store.budgets():
+			used = usage_today(str(b['capability']), chat_store=chat)
+			limit = int(b['daily_token_limit'])
+			out.append({**b, 'used_today_est': used, 'exceeded': used > limit})
+		return {'status': 'success', 'budgets': out}
+
+	def verify_audit_chain(self) -> dict:
+		"""Verify the hash chain over recorded capability runs."""
+		from core.chat_store import get_chat_store
+
+		result = get_chat_store().verify_run_chain()
+		return {'status': 'success', **result}
+
 
 class HybridSearchCap:
 	"""BM25 + vector search fused with reciprocal rank fusion (RRF)."""
@@ -646,7 +679,8 @@ CAPABILITIES: dict[str, dict] = {
 	 'class': 'UsageStatsCap',
 	 'category': 'analytics',
 	 'builder': True,
-	 'effects': 'read'},
+	 'effects': 'read',
+	 'method_effects': {'set_llm_budget': 'write'}},
 	'hybrid_search': {'description': 'Hybrid KB search: fuses the BM25 knowledge index with vector search via '
 	                'reciprocal rank fusion.',
 	 'method': 'search',

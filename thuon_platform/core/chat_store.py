@@ -147,6 +147,12 @@ class ChatStore:
 				CREATE INDEX IF NOT EXISTS idx_ollama_usage_model ON ollama_usage_events(model, ts DESC);
 				"""
 			)
+			# Audit chain columns (hash-chained capability runs).
+			cols = {r[1] for r in conn.execute('PRAGMA table_info(capability_runs)').fetchall()}
+			if 'chain_hash' not in cols:
+				conn.execute("ALTER TABLE capability_runs ADD COLUMN chain_hash TEXT NOT NULL DEFAULT ''")
+			if 'prev_hash' not in cols:
+				conn.execute("ALTER TABLE capability_runs ADD COLUMN prev_hash TEXT NOT NULL DEFAULT ''")
 
 	# ── Projects ──────────────────────────────────────────────────────────
 
@@ -584,6 +590,17 @@ class ChatStore:
 				'ollama': self.ollama_usage_stats(),
 			}
 
+	@staticmethod
+	def _chain_hash(prev_hash: str, run_id: str, capability: str, params_json: str,
+					result_json: str, status: str, elapsed, http_status,
+					project_id: str, created_at: float) -> str:
+		import hashlib
+
+		canonical = '|'.join([prev_hash, run_id, str(capability), params_json, result_json,
+							  str(status), repr(elapsed), repr(http_status),
+							  str(project_id or ''), repr(created_at)])
+		return hashlib.sha256(canonical.encode()).hexdigest()[:32]
+
 	def record_capability_run(self, capability: str, params: dict, result, status: str = 'success',
 	                          elapsed: float | None = None, http_status: int | None = None,
 	                          project_id: str = '') -> dict | None:
@@ -591,14 +608,52 @@ class ChatStore:
 		result_json = json.dumps(result, default=str)
 		if len(result_json) > 1_000_000:
 			result_json = json.dumps({'_truncated': True, 'preview': result_json[:5000]})
+		params_json = json.dumps(params or {}, default=str)
+		created_at = time.time()
 		with _LOCK, self._connect() as conn:
+			row = conn.execute(
+				"SELECT chain_hash FROM capability_runs WHERE chain_hash != '' "
+				'ORDER BY rowid DESC LIMIT 1').fetchone()
+			prev_hash = str(row['chain_hash']) if row else ''
+			chain_hash = self._chain_hash(prev_hash, run_id, str(capability), params_json,
+										   result_json, str(status), elapsed, http_status,
+										   str(project_id or ''), created_at)
 			conn.execute(
-				"""INSERT INTO capability_runs (id, capability, params, result, status, elapsed, http_status, project_id, created_at)
-				   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-				(run_id, capability, json.dumps(params or {}, default=str), result_json,
-				 status, elapsed, http_status, project_id or '', time.time()),
+				"""INSERT INTO capability_runs (id, capability, params, result, status, elapsed, http_status, project_id, created_at, prev_hash, chain_hash)
+				   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+				(run_id, capability, params_json, result_json,
+				 status, elapsed, http_status, project_id or '', created_at, prev_hash, chain_hash),
 			)
 		return self.get_capability_run(run_id)
+
+	def verify_run_chain(self, limit: int = 1000) -> dict:
+		"""Recompute the audit hash chain over capability runs.
+
+		Rows recorded before chaining (empty chain_hash) are skipped
+		and counted as unverified legacy; the first hashed row must
+		chain from the genesis prev_hash ''."""
+		with self._connect() as conn:
+			rows = conn.execute(
+				'SELECT * FROM capability_runs ORDER BY rowid ASC LIMIT ?', (int(limit),)).fetchall()
+		prev = ''
+		checked = legacy = 0
+		for r in rows:
+			d = dict(r)
+			stored = str(d.get('chain_hash') or '')
+			if not stored:
+				legacy += 1
+				continue
+			expected = self._chain_hash(
+				prev, str(d.get('id') or ''), str(d.get('capability') or ''),
+				str(d.get('params') or '{}'), str(d.get('result') or '{}'),
+				str(d.get('status') or ''), d.get('elapsed'), d.get('http_status'),
+				str(d.get('project_id') or ''), float(d.get('created_at') or 0))
+			if expected != stored or str(d.get('prev_hash') or '') != prev:
+				return {'ok': False, 'checked': checked, 'legacy_unverified': legacy,
+						'broken_at': str(d.get('id') or '')}
+			prev = stored
+			checked += 1
+		return {'ok': True, 'checked': checked, 'legacy_unverified': legacy, 'broken_at': None}
 
 	def list_capability_runs(self, capability: str | None = None, limit: int = 50) -> list[dict]:
 		limit = max(1, min(200, int(limit or 50)))
@@ -621,6 +676,25 @@ class ChatStore:
 				d['params'] = json.loads(d.get('params') or '{}')
 			except Exception:
 				d['params'] = {}
+			out.append(d)
+		return out
+
+	def capability_runs_since(self, capability: str, since_ts: float, limit: int = 200) -> list[dict]:
+		"""Runs for one capability at/after a timestamp, result parsed
+		(public accessor for budget accounting)."""
+		with self._connect() as conn:
+			rows = conn.execute(
+				'SELECT * FROM capability_runs WHERE capability = ? AND created_at >= ? '
+				'ORDER BY created_at DESC LIMIT ?',
+				(str(capability), float(since_ts), int(limit))).fetchall()
+		out = []
+		for r in rows:
+			d = dict(r)
+			for key in ('params', 'result'):
+				try:
+					d[key] = json.loads(d.get(key) or '{}')
+				except Exception:
+					pass
 			out.append(d)
 		return out
 
