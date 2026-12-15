@@ -1,0 +1,84 @@
+# Embedded PostgreSQL for Thuon — evaluation & recommendation
+
+Decision context (2026-12-15): move Thuon from per-store SQLite to an
+embedded PostgreSQL so concurrent agents (scheduler, pipelines, chat,
+MCP clients, terminal agents, tray/CLI processes) get simultaneous
+read/write access with real transactions. Requirements, in the user's
+order: **multi-OS** (Thuon ships worldwide), **small size**,
+**minimal management** (the punter must never administer a database).
+
+Candidates examined by cloning/inspecting sources and smoke-testing
+the finalists on this machine (macOS arm64):
+
+| Solution | Form | PG / pgvector | mac-arm64 size | Lifecycle | Verdict |
+|---|---|---|---|---|---|
+| **kainpl `embedded-postgres`** | PyPI wheel (py3-none per platform), Apache-2.0 | 18.6 / 0.8.6 + contrib | 12 MB wheel, 41 MB installed | `get_server(pgdata)`; inter-process refcount (DiskList+file lock): start once, stop when last process exits; Unix-socket URI on mac/linux | **RECOMMENDED** |
+| pg0 (hindsightai) | Rust binary + Python SDK, MIT | 18.7 / 0.8.5 | 33 MB wheel; extracts 124 MB to `~/.pg0/installation` | Explicit named-instance start/stop; TCP 127.0.0.1:5432 (auto-fallback port) | Viable, rejected (below) |
+| orm011 `pgserver` | PyPI wheel (per-Python-version), Apache-2.0 | 16.2 / pgvector | 10 MB | Same API as kainpl (its fork source) | Stale since mid-2024; exit-strategy value only |
+| leontrolski `postgresql-binaries` | Binaries-only wheel (theseus-rs builds) | 18.x / none | 13 MB | None — caller shells initdb/pg_ctl | Rejected: requires Python ≥3.12 (Thuon is 3.11), no lifecycle layer |
+| zonkyio binaries | Maven/Java ecosystem | 17/18 / no pgvector in vanilla builds | — | Java-first; Python wrappers download at runtime | Ecosystem mismatch |
+| PGlite (ElectricSQL) | WASM Postgres (JS/Node/browser), Apache-2.0 | PG 17-ish / pgvector | — | In-process JS | Rejected: no Python embedding; needs a Node sidecar — more management, not less |
+| testing.postgresql / pytest-postgresql / testcontainers | Test fixtures | system/Docker | — | Ephemeral test DBs | Test-only; possible CI use later, not a runtime |
+| System PostgreSQL (brew/apt) | User-installed | varies | — | User administers | Rejected by definition (this machine already has a 5432 listener with an incompatible role setup — exactly the friction embedded exists to remove) |
+
+## Evidence from smoke tests (this machine, macOS arm64)
+
+- `embedded-postgres`: `get_server()` → PostgreSQL 18.6 live in ~2 s,
+  `CREATE EXTENSION vector` + distance operator work, URI is a Unix
+  socket (`host=<pgdata>`). **Two processes** against one pgdata wrote
+  20 rows each concurrently with zero loss; the server stopped itself
+  when the last process exited — the exact multi-agent lifecycle
+  Thuon needs, with nobody managing start/stop.
+- `pg0`: also works (18.7 + vector), but: TCP listener (port
+  collisions + macOS firewall prompt risk for an unsigned binary
+  across worldwide installs), explicit instance lifecycle, and this
+  machine's `~/.pg0` already carries **910 MB of orphaned instances**
+  from prior use — instance sprawl is the management tax Thuon must
+  not ship. 33 MB wheel vs 12 MB.
+
+## Why kainpl `embedded-postgres` wins under the stated criteria
+
+1. **Multi-OS, one wheel each:** manylinux x86_64/aarch64/armv7l,
+   macOS arm64/x86_64, win_amd64; single `py3-none` wheel per platform
+   (not per Python version). Python ≥3.9 — Thuon 3.11 covered.
+2. **Small:** 12 MB download; binaries are a vanilla source build
+   (`world-bin`, `--without-icu/openssl`, localhost/socket-oriented),
+   no bundled extras to bloat or patch around.
+3. **Minimal management:** one call owns everything — initdb if
+   needed, port/socket selection, multi-process refcount, shutdown at
+   last exit, root-in-container handling. The punter's data dir simply
+   gains a `pgdata/`; there is no server to install, configure,
+   secure, or remember to stop. Unix sockets also dodge corporate
+   firewalls and antivirus port scanners worldwide.
+4. **Exit strategy is built in:** it is a fork of `pgserver` with an
+   identical `get_server(pgdata, cleanup_mode=...)` API — if the
+   (young, single-maintainer, Sep-2026) project stalls, swapping to
+   pgserver or pg0 behind Thuon's own wrapper is a small change. The
+   Python layer is 641 lines over upstream binaries; worst case we
+   vendor it (Apache-2.0).
+
+Known caveats to design around: Windows admin-token issue with
+`mkdtemp()`-created dirs (Thuon will own its data dir explicitly —
+mitigated); PostgreSQL major upgrades need a `pg_upgrade`/dump-restore
+path (true of every embedded option; pin the package version and move
+deliberately); per-test `initdb` is slow, so the test fixture will
+use one session server + `CREATE DATABASE … TEMPLATE` cloning.
+
+## Migration shape (when scheduled)
+
+1. `core/pg_runtime.py`: owns `get_server(writable_data_dir()/pgdata)`,
+   exposes the URI; all stores connect via psycopg here. One server,
+   many schemas/databases — not one server per store.
+2. Hot stores first by concurrency pain: KB chunks + vectors
+   (pgvector behind the existing `VectorSearchTool` interface),
+   job_scheduler, chat_store, approvals. Then the long tail.
+3. Per-store SQLite→PG migration scripts (schema translation is
+   mechanical: same names/types, `INSERT OR IGNORE` → `ON CONFLICT`,
+   rowid ordering → explicit sequence/identity where relied upon).
+4. Single-transaction wins as we land each store: accounting↔ledger
+   bridge and invoice↔ledger matching become real joins/transactions.
+5. Test fixture: session-scoped server, per-test database via template
+   clone; keep the 1,850-test suite at comparable speed.
+
+Non-goal: running Thuon against an external/system PostgreSQL.
+Embedded-only keeps the worldwide install story identical everywhere.
