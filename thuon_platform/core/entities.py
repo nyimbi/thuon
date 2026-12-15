@@ -389,7 +389,7 @@ class EntityStore:
 			if a == b or a not in by_id or b not in by_id:
 				return
 			key = tuple(sorted((a, b)))
-			cur = scores.setdefault(key, {'score': 0.0, 'reasons': cast(list, [])})
+			cur = scores.setdefault(key, cast(dict[str, Any], {'score': 0.0, 'reasons': []}))
 			cur['score'] += score
 			if reason not in cur['reasons']:
 				cur['reasons'].append(reason)
