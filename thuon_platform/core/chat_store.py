@@ -626,15 +626,21 @@ class ChatStore:
 			)
 		return self.get_capability_run(run_id)
 
-	def verify_run_chain(self, limit: int = 1000) -> dict:
+	def verify_run_chain(self, limit: int = 0) -> dict:
 		"""Recompute the audit hash chain over capability runs.
 
 		Rows recorded before chaining (empty chain_hash) are skipped
 		and counted as unverified legacy; the first hashed row must
-		chain from the genesis prev_hash ''."""
+		chain from the genesis prev_hash ''. limit=0 scans the whole
+		table (the default — a capped oldest-first scan could miss
+		the chained segment entirely on mature databases)."""
 		with self._connect() as conn:
-			rows = conn.execute(
-				'SELECT * FROM capability_runs ORDER BY rowid ASC LIMIT ?', (int(limit),)).fetchall()
+			if int(limit or 0) > 0:
+				rows = conn.execute(
+					'SELECT * FROM capability_runs ORDER BY rowid ASC LIMIT ?', (int(limit),)).fetchall()
+			else:
+				rows = conn.execute(
+					'SELECT * FROM capability_runs ORDER BY rowid ASC').fetchall()
 		prev = ''
 		checked = legacy = 0
 		for r in rows:
