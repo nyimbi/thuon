@@ -1270,6 +1270,28 @@ class TestLlmBudgetsPgMode:
 		exercise(pg_store)
 		exercise(SchoolRadarStore(db_path=tmp_path / 'school.db'))
 
+	def test_language_tutor_pg_parity(self, pg_uri, tmp_path):
+		from core.language_tutor import LanguageTutorStore
+
+		def exercise(store):
+			for term, tr in [('bonjour', 'hello'), ('merci', 'thank you'),
+							 ('chat', 'cat'), ('chien', 'dog')]:
+				store.add_word('fr', term, tr)
+			quiz = store.build_quiz('fr', n=3, seed='2026-12-16')
+			assert len(quiz) == 3 and quiz[0]['word_id'] in quiz[0]['options']
+			wid = quiz[0]['word_id']
+			row = store.record_answer(wid, correct=True)
+			assert row['mastery'] == 1 and row['correct'] == 1
+			prog = store.progress('fr')
+			assert prog['total'] == 4 and prog['by_mastery'][1] == 1
+			store.set_goal('fr', daily_goal=5)
+			assert store.goal()['daily_goal'] == 5
+
+		pg_store = LanguageTutorStore(pg_uri=pg_uri)
+		assert pg_store._pg is True
+		exercise(pg_store)
+		exercise(LanguageTutorStore(db_path=tmp_path / 'lang.db'))
+
 	def test_sqlite_mode_unchanged(self, tmp_path):
 		from core.llm_budgets import LlmBudgetStore
 
