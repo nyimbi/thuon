@@ -2592,6 +2592,113 @@ class TestSecondReviewFixes:
 		assert (skills_dir / 'SKILL.md').read_text() == 'ORIGINAL'
 
 
+class TestProvenanceVersioning:
+	def test_reingest_supersedes_vanished_chunks(self, tmp_path):
+		from core.knowledge_ingestion import KnowledgeIngestionPipeline
+
+		pipe = KnowledgeIngestionPipeline(store_path=str(tmp_path / 'kb.json'))
+		v1 = ' '.join(['alpha'] * 30 + ['zephyrquill'] + ['filler'] * 30)
+		r1 = pipe.ingest_text(v1, source='doc.md')
+		assert r1['chunks_added'] >= 1 and r1['superseded'] == 0
+		assert pipe.active_chunks()[0].get('origin') == 'text'
+		assert pipe.active_chunks()[0].get('ingested_at')
+		# identical re-ingest: no-op, nothing superseded
+		r_dup = pipe.ingest_text(v1, source='doc.md')
+		assert r_dup['superseded'] == 0
+		# changed version: old chunks superseded, excluded from search
+		v2 = ' '.join(['beta'] * 30 + ['differentcontent'] + ['filler'] * 30)
+		r2 = pipe.ingest_text(v2, source='doc.md')
+		assert r2['superseded'] >= 1
+		active_texts = ' '.join(c['text'] for c in pipe.active_chunks())
+		assert 'zephyrquill' not in active_texts and 'differentcontent' in active_texts
+		assert len(pipe.all_chunks()) > len(pipe.active_chunks())
+		# persisted across reload (superseded survives in extra column)
+		fresh = KnowledgeIngestionPipeline(store_path=str(tmp_path / 'kb.json'))
+		assert fresh.active_chunks()[0]['text'].find('differentcontent') >= 0
+
+
+class TestKnowledgeSubstrate:
+	def test_entity_extraction_and_graph(self, tmp_path):
+		from capabilities.knowledge_graph import KnowledgeGraphCap
+		from core.entities import EntityStore, extract_entities
+
+		text = ('MUHAMMAD Ali met officials from the Central Bank of Kenya in Nairobi. '
+				'Ali contacted the bank at ali@example.com about the Nairobi launch. '
+				'The CBK published the schedule.')
+		ents = {e['name'].lower(): e['type'] for e in extract_entities(text)}
+		assert 'central bank of kenya' in ents
+		assert 'ali@example.com' in ents
+		chunks = [
+			{'id': 'c1', 'source': 'a.md', 'text': text, 'text_sha': 't1'},
+			{'id': 'c2', 'source': 'b.md', 'text': 'Nairobi hosted the CBK briefing for MUHAMMAD Ali again.',
+			 'text_sha': 't2'},
+			{'id': 'c3', 'source': 'mirror/a.md', 'text': text, 'text_sha': 't1'},
+		]
+
+		class _Profile:
+			def active_chunks(self):
+				return chunks
+
+		cap = KnowledgeGraphCap(store=EntityStore(tmp_path / 'ent.db'), profile=_Profile())
+		built = cap.build_graph()
+		assert built['status'] == 'success' and built['entities'] >= 3
+		detail = cap.entity(name='Central Bank of Kenya')
+		assert detail['status'] == 'success' and detail['entity']['mention_count'] >= 1
+		related = cap.related(name='Nairobi')
+		assert related['status'] == 'success'
+		dupes = cap.duplicate_groups()
+		assert dupes['count'] == 1 and dupes['groups'][0]['sources'] == ['a.md', 'mirror/a.md']
+
+	def test_federated_search_merges_kb_and_web(self, tmp_path, monkeypatch):
+		TestKbQuery()._profile(tmp_path, monkeypatch)
+
+		class _Web:
+			def search(self, query, num_results=5):
+				return [{'title': 'Payment Gateways Explained', 'href': 'https://example.com/gw',
+						 'body': 'How gateways route payments.'}]
+
+		from capabilities.federated_search import FederatedSearchCap
+
+		cap = FederatedSearchCap(search_engine=_Web())
+		out = cap.search(query='alpha handbook', limit='10')
+		assert out['status'] == 'success'
+		sources = {r['source'] for r in out['results']}
+		assert 'web' in sources and 'kb' in sources
+		self._reset()
+
+	def test_joplin_import(self, tmp_path, monkeypatch):
+		import sqlite3
+
+		TestKbQuery()._profile(tmp_path, monkeypatch)
+		db = tmp_path / 'joplin.db'
+		conn = sqlite3.connect(str(db))
+		conn.executescript(
+			"""
+			CREATE TABLE folders (id TEXT PRIMARY KEY, title TEXT);
+			CREATE TABLE notes (id TEXT PRIMARY KEY, title TEXT, body TEXT, parent_id TEXT,
+				is_todo INTEGER DEFAULT 0, deleted_time INTEGER DEFAULT 0, user_updated_time INTEGER);
+			INSERT INTO folders VALUES ('f1', 'Trips');
+			INSERT INTO notes VALUES ('n1', 'Safari notes', 'Lions near the river crossing at dawn.',
+				'f1', 0, 0, 1700000000000);
+			INSERT INTO notes VALUES ('n2', 'Trashed', 'should not import', 'f1', 0, 1700000000000, 1700000000000);
+			""")
+		conn.commit(); conn.close()
+		from capabilities.directory_import import DirectoryImportCap
+
+		out = DirectoryImportCap().import_joplin(db_path=str(db), label='joplin-test')
+		assert out['status'] == 'success' and out['imported'] == 1
+		from core.company_profile import get_company_profile
+
+		texts = ' '.join(c['text'] for c in get_company_profile().active_chunks())
+		assert 'Safari notes' in texts and 'should not import' not in texts
+		self._reset()
+
+	def _reset(self):
+		from core.company_profile import reset_company_profile
+
+		reset_company_profile()
+
+
 class TestTrayCompanion:
 	def _load(self, name, path):
 		spec = importlib.util.spec_from_file_location(name, path)

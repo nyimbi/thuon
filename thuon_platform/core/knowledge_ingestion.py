@@ -11,6 +11,7 @@ import logging
 import os
 import re
 import threading
+import time
 from pathlib import Path
 
 _log_ = logging.getLogger('thuon.knowledge_ingestion')
@@ -201,14 +202,25 @@ class KnowledgeIngestionPipeline:
 		self._chunk_keys = {(str(c.get('source') or ''), str(c.get('text_sha') or _chunk_sha(c.get('text') or '')))
 							for c in self._chunks}
 
-	def ingest_text(self, text: str, source: str = 'text') -> dict:
+	def ingest_text(self, text: str, source: str = 'text', origin: str = 'text') -> dict:
 		# Locked load-modify-save: concurrent ingests on one pipeline
 		# instance cannot lose each other's chunks. Dedupe is per
 		# (source, chunk-text) so the same content may legitimately live
 		# under two collections, while re-ingesting one source is a no-op.
+		# Re-ingesting a changed version of a source supersedes its
+		# vanished chunks (kept for lineage, excluded from search).
 		with self._lock:
 			sha = hashlib.sha256(str(text).encode()).hexdigest()
 			spans = _chunk_spans(str(text))
+			now = time.time()
+			new_shas = {_chunk_sha(span['text']) for span in spans}
+			superseded = 0
+			for existing in self._chunks:
+				if (str(existing.get('source') or '') == str(source)
+						and not existing.get('superseded_at')
+						and str(existing.get('text_sha') or _chunk_sha(existing.get('text') or '')) not in new_shas):
+					existing['superseded_at'] = now
+					superseded += 1
 			added_chunks: list[dict] = []
 			for span in spans:
 				chunk_text = span['text']
@@ -225,16 +237,19 @@ class KnowledgeIngestionPipeline:
 					'text_sha': text_sha,
 					'start_line': span['start_line'],
 					'end_line': span['end_line'],
+					'ingested_at': now,
+					'origin': str(origin or 'text')[:60],
 				}
 				self._chunks.append(chunk)
 				self._chunk_keys.add(key)
 				added_chunks.append(dict(chunk))
-			if added_chunks:
+			if added_chunks or superseded:
 				self._index = None
 			if self.store_path and not self._batch_depth:
 				self._save()
 			status = 'ok' if added_chunks else 'duplicate'
 			return {'status': status, 'source': source, 'chunks_added': len(added_chunks),
+					'superseded': superseded,
 					'sha256': sha, 'added_chunks': added_chunks}
 
 	def ingest_file(self, path: str) -> dict:
@@ -246,23 +261,28 @@ class KnowledgeIngestionPipeline:
 		else:
 			with open(path, encoding='utf-8', errors='replace') as f:
 				text = f.read()
-		return self.ingest_text(text, source=path)
+		return self.ingest_text(text, source=path, origin='file')
 
 	def ingest_url(self, url: str) -> dict:
 		text = _extract_url(url)
-		return self.ingest_text(text, source=url)
+		return self.ingest_text(text, source=url, origin='url')
 
 	# ── Search ───────────────────────────────────────────────────────────────
 
+	def active_chunks(self) -> list[dict]:
+		"""Non-superseded chunks (the searchable current versions)."""
+		return [dict(c) for c in self._chunks if not c.get('superseded_at')]
+
 	def search(self, query: str, top_k: int = 5) -> list[dict]:
-		if not self._chunks:
+		active = self.active_chunks()
+		if not active:
 			return []
 		self._ensure_index()
 		if self._index is None:
 			return []
 		tokenized_query = query.lower().split()
 		scores = self._index.get_scores(tokenized_query)
-		ranked = sorted(zip(scores, self._chunks, strict=False), key=lambda x: -x[0])
+		ranked = sorted(zip(scores, active, strict=False), key=lambda x: -x[0])
 		return [
 			{'score': float(score), 'source': c['source'], 'text': c['text'],
 			 'id': c.get('id'), 'chunk_id': c.get('id'),
@@ -323,8 +343,8 @@ class KnowledgeIngestionPipeline:
 	def _ensure_index(self) -> None:
 		if self._index is None:
 			from rank_bm25 import BM25Okapi
-			tokenized = [c['text'].lower().split() for c in self._chunks]
-			self._index = BM25Okapi(tokenized)
+			tokenized = [c['text'].lower().split() for c in self.active_chunks()]
+			self._index = BM25Okapi(tokenized) if tokenized else None
 
 	def _connect_db(self):
 		import sqlite3

@@ -1,6 +1,6 @@
 # Thuon
 
-Thuon is a locally-run AI business automation platform. It chains 171 atomic capabilities — each producing structured JSON — into YAML pipelines that cover the full business development cycle: lead discovery, RFP response, content creation, company knowledge management, competitive intelligence, and more.
+Thuon is a locally-run AI business automation platform. It chains 173 atomic capabilities — each producing structured JSON — into YAML pipelines that cover the full business development cycle: lead discovery, RFP response, content creation, company knowledge management, competitive intelligence, and more.
 
 All inference runs through a local **Ollama** server. No external LLM API keys required. Runs as a macOS menu-bar app, a web server, or a CLI.
 
@@ -81,7 +81,7 @@ Notes:
 └──────────────────────────┬──────────────────────────────────────┘
                            │
 ┌──────────────────────────▼──────────────────────────────────────┐
-│                   Capability Layer  (171 capabilities)           │
+│                   Capability Layer  (173 capabilities)           │
 │  RFP: ingester · bid_evaluator · section_writer · assembler      │
 │  Content: blog_researcher · blog_writer · seo_optimizer          │
 │  Intel: deep_researcher · competitive_intel · niche_finder       │

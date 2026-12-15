@@ -208,6 +208,11 @@ class CompanyProfile:
 		with self._lock:
 			return self._kb.all_chunks()
 
+	def active_chunks(self) -> list[dict]:
+		"""Non-superseded chunks (current versions only)."""
+		with self._lock:
+			return self._kb.active_chunks()
+
 	def chunks_by_source(self, needle: str) -> list[dict]:
 		"""Chunks whose source path contains needle (case-insensitive)."""
 		n = str(needle or '').lower()

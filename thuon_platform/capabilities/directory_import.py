@@ -175,6 +175,69 @@ class DirectoryImportCap:
 				'failed': len(failures), 'failures_sample': failures[:10],
 				'elapsed_s': round(time.time() - started, 1)}
 
+	def import_joplin(self, db_path: str = '', label: str = 'joplin') -> dict:
+		"""Import a Joplin notes database (joplin.db sqlite export):
+		each non-trashed note becomes imports/<label>/joplin-<slug>.md
+		via the profile (BM25 + vectors, re-import deduped)."""
+		require_text(db_path=db_path)
+		import sqlite3 as _sq
+
+		p = Path(str(db_path)).expanduser()
+		if not p.is_file():
+			return {'status': 'error', 'error': f'joplin db not found: {db_path}'}
+		try:
+			conn = _sq.connect(str(p))
+			conn.row_factory = _sq.Row
+			tables = {r[0] for r in conn.execute(
+				"SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+			if 'notes' not in tables:
+				conn.close()
+				return {'status': 'error', 'error': 'not a Joplin database (no notes table)'}
+			cols = {r[1] for r in conn.execute('PRAGMA table_info(notes)').fetchall()}
+			folder_names: dict[str, str] = {}
+			if 'folders' in tables:
+				try:
+					for r in conn.execute('SELECT id, title FROM folders').fetchall():
+						folder_names[str(r['id'])] = str(r['title'] or '')
+				except Exception:
+					folder_names = {}
+			where = 'WHERE (deleted_time IS NULL OR deleted_time = 0)' if 'deleted_time' in cols else ''
+			order = 'user_updated_time' if 'user_updated_time' in cols else 'id'
+			notes = conn.execute(f'SELECT * FROM notes {where} ORDER BY {order}').fetchall()
+			rows = [dict(r) for r in notes]
+			conn.close()
+		except Exception as exc:
+			return {'status': 'error', 'error': f'{type(exc).__name__}: {str(exc)[:200]}'}
+
+		from core.company_profile import get_company_profile
+
+		profile = get_company_profile()
+		label_slug = re.sub(r'[^A-Za-z0-9_-]+', '-', str(label or 'joplin').lower()).strip('-') or 'joplin'
+		imported = 0
+		chunks_added = 0
+		failures: list[dict] = []
+		with profile.batch():
+			for row in rows:
+				title = str(row.get('title') or 'Untitled').strip() or 'Untitled'
+				body = str(row.get('body') or '')
+				if not body.strip():
+					continue
+				slug = re.sub(r'[^A-Za-z0-9_-]+', '-', title.lower()).strip('-')[:48] or 'note'
+				folder = folder_names.get(str(row.get('parent_id') or ''), '')
+				rel = f'{label_slug}/joplin-{slug}.md'
+				content = f'# {title}\n'
+				if folder:
+					content += f'\nFolder: {folder}\n'
+				content += f'\n{body}\n'
+				try:
+					res = profile.ingest_document(rel, content)
+					chunks_added += int(res.get('chunks_added') or 0)
+					imported += 1
+				except Exception as exc:
+					failures.append({'title': title[:80], 'error': str(exc)[:150]})
+		return {'status': 'success', 'imported': imported, 'chunks_added': chunks_added,
+				'failed': len(failures), 'failures_sample': failures[:5]}
+
 	def status(self) -> dict:
 		return {'status': 'success', 'configured': True}
 
@@ -218,5 +281,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'class': 'DirectoryImportCap',
 	 'category': 'research',
 	 'builder': True,
-	 'effects': 'write'},
+	 'effects': 'write',
+	 'method_effects': {'import_joplin': 'write'}},
 }

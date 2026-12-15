@@ -1,8 +1,8 @@
 # Thuon Platform — Capability Catalog
 
-171 capabilities across 10 business categories (plus the skills meta-tools). This
+173 capabilities across 10 business categories (plus the skills meta-tools). This
 catalog gives every capability a full entry: the 36 core business capabilities
-are documented inline by category, and the remaining 135 appear under
+are documented inline by category, and the remaining 137 appear under
 [Additional capabilities](#additional-capabilities) at the end.
 `CAPABILITY_REGISTRY` in `thuon_platform/interfaces/web_app.py` is the source of
 truth for both the web UI and the pipeline runner.
@@ -5076,3 +5076,30 @@ Skill tree over the registry: skills grouped by category with counts, and learni
 **Parameters (tree):** none
 
 **Output schema:** `{status, total, categories}`; other method: `learning_path`.
+
+
+### `knowledge_graph`
+
+Knowledge graph over the KB: deterministic entity extraction (names, acronyms, contacts, sources), mentions per chunk, co-occurrence relatedness, and cross-source duplicate groups.
+
+**Dependencies:** none
+
+**Parameters (stats):** none
+
+**Output schema:** `{status, entities, mentions, by_type}`; other methods: `build_graph`, `entity`, `related`, `list_entities`, `duplicate_groups`.
+
+### `federated_search`
+
+Federated search: one query across the KB (hybrid BM25+vector) and the web, RRF-merged with kb/web provenance tags.
+
+**Dependencies:** search_engine
+
+**Parameters (search):**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `query` | str | no | `` | Query |
+| `limit` | str | no | `10` | Max merged results |
+| `include_web` | str | no | `true` | Include web leg |
+
+**Output schema:** `{status, query, count, results, errors}` with per-result `source` tags.
