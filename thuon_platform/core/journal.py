@@ -69,7 +69,7 @@ class JournalStore:
 			return [dict(r) for r in conn.execute(sql, params).fetchall()]
 
 	def week_review(self, days: int = 7) -> dict:
-		entries = self.list(days=int(days), limit=500)
+		entries = self.list_entries(days=int(days), limit=500)
 		by_kind: dict[str, int] = {}
 		by_mood: dict[str, int] = {}
 		for e in entries:
