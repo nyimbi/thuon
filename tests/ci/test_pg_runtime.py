@@ -569,6 +569,27 @@ class TestLlmBudgetsPgMode:
 		exercise(pg_store)
 		exercise(PipelineCheckpointStore(db_path=tmp_path / 'cp.db'))
 
+	def test_lineage_pg_parity(self, pg_uri, tmp_path):
+		from core.lineage_store import LineageStore
+
+		def exercise(store):
+			doc = store.create_document('rfp', rfp_id='r1', title='Bid')
+			sec = store.create_section(doc, 'intro', 'hello world content')
+			store.add_source(sec, 'kb_file', 'company/about.md',
+							 source_excerpt='hello', capability='cap', model='m1')
+			store.record_edit(sec, 'editor', 'hello world content', 'hello new content')
+			lineage = store.get_document_lineage(doc)
+			assert lineage['document']['title'] == 'Bid'
+			assert lineage['sections'][0]['sources'][0]['source_ref'] == 'company/about.md'
+			assert lineage['sections'][0]['edits']
+			assert store.find_sections_citing('company/about.md')
+			assert store.get_section_history(sec)
+
+		pg_store = LineageStore(pg_uri=pg_uri)
+		assert pg_store._pg is True
+		exercise(pg_store)
+		exercise(LineageStore(db_path=tmp_path / 'lineage.db'))
+
 	def test_sqlite_mode_unchanged(self, tmp_path):
 		from core.llm_budgets import LlmBudgetStore
 
