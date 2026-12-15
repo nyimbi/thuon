@@ -56,7 +56,12 @@ class CompanyProfile:
 					runtime = get_pg_runtime()
 		except Exception:
 			runtime = None
-		self._kb = KnowledgeIngestionPipeline(store_path=store_path, runtime=runtime)
+		# Only pass runtime when cutting over: keeps the historical
+		# single-kwarg construction for test doubles/fakes.
+		if runtime is not None:
+			self._kb = KnowledgeIngestionPipeline(store_path=store_path, runtime=runtime)
+		else:
+			self._kb = KnowledgeIngestionPipeline(store_path=store_path)
 		self._lock = threading.Lock()
 		self._batch_depth = 0
 		self._pending_vector_chunks: list[dict] = []
