@@ -94,6 +94,25 @@ def test_every_manifest_declares_effects():
 			assert eff in ('read', 'write', 'irreversible'), f'{name}.{m}: bad method effect {eff!r}'
 
 
+# Caps grandfathered over the 800-line rule (engine extraction debt).
+# The set must match reality exactly: split a file's engine into core/
+# and delete its entry here; never add without a linked extraction plan.
+SIZE_GRANDFATHER = {'notebook.py', 'long_form_document_engine.py',
+					'consulting_research_engine.py'}
+SIZE_LIMIT = 800
+
+
+def test_capability_file_sizes_within_limit_or_grandfathered():
+	violators = set()
+	for f in sorted((PLAT / 'capabilities').glob('*.py')):
+		lines = len(f.read_text(encoding='utf-8', errors='replace').splitlines())
+		if lines > SIZE_LIMIT:
+			violators.add(f.name)
+	assert violators == SIZE_GRANDFATHER, (
+		f'oversized cap files changed: new={sorted(violators - SIZE_GRANDFATHER)} '
+		f'now-compliant (remove from SIZE_GRANDFATHER)={sorted(SIZE_GRANDFATHER - violators)}')
+
+
 def test_no_interfaces_imports_below_web_layer():
 	pattern = re.compile(r'^\s*(from|import)\s+interfaces\.', re.M)
 	offenders = []
