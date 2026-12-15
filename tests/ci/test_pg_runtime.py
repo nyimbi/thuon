@@ -1143,6 +1143,30 @@ class TestLlmBudgetsPgMode:
 		exercise(pg_store)
 		exercise(WorkoutPlannerStore(db_path=tmp_path / 'workouts.db'))
 
+	def test_nutrition_log_pg_parity(self, pg_uri, tmp_path):
+		import datetime as _dt
+
+		from core.nutrition_log import NutritionLogStore
+
+		today = _dt.date.today().isoformat()
+
+		def exercise(store):
+			store.set_targets(calories=2000, protein=100)
+			store.log_entry('Oatmeal', meal_type='breakfast', date=today,
+							calories=350, protein=12)
+			store.log_entry('Soup (photo)', meal_type='lunch', date=today,
+							source='photo-caption', photo_path='/tmp/s.jpg')
+			day = store.day_summary(today)
+			assert day['entry_count'] == 2
+			assert day['calories'] == 350.0 and day['calories_known'] == 1
+			assert day['vs_targets']['calories']['remaining'] == 1650.0
+			assert store.get_targets()['calories'] == 2000.0
+
+		pg_store = NutritionLogStore(pg_uri=pg_uri)
+		assert pg_store._pg is True
+		exercise(pg_store)
+		exercise(NutritionLogStore(db_path=tmp_path / 'nutrition.db'))
+
 	def test_sqlite_mode_unchanged(self, tmp_path):
 		from core.llm_budgets import LlmBudgetStore
 
