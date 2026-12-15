@@ -143,3 +143,27 @@ pattern as pgvector, `make install` into the tree, `CREATE EXTENSION
 age` smoke test in CI). Treat PostGIS as a follow-up decision: build
 time per release roughly doubles-to-triples, and Thuon's geospatial
 need (places/trips) is unproven — ship vector-core only if adopted.
+
+**Done (Datacraft fork `3bbd57a`, pushed):** AGE as a first-class
+PGXS build (serial, GNU-bison handling, per-OS smoke Cypher test);
+tier-A Lindela extensions built and live-verified on macOS arm64 —
+`pg_cron` (v1.6.8), `hypopg` (1.4.6), `pg_qualstats` (2.1.4),
+`pg_stat_kcache` (REL2_3_2), `rum` (1.3.15, needs `USE_PGXS=1`),
+`ip4r` (2.0.2 + downstream PG18 TRUE/FALSE sed patch), `semver`
+(v0.43.0), `pgtap` (v1.3.4), `pg_partman` (v5.5.1) — plus a macOS
+install-name fixup for libpq-linked dylibs (absolute CI-runner paths
+would otherwise break relocated wheels; found via pg_cron). Also
+landed in the same commit: hardened `prepare_pgdata` in the package
+(auto-creates missing parents, tighten leaf to 0700, clear errors
+for file/non-empty/version-mismatched pgdata, never deletes user
+data) with unit tests.
+
+**Still outstanding from Lindela's 38:** PostGIS family +
+`pgrouting`/`ogr_fdw`/`pointcloud` (GEOS/PROJ/GDAL builds — see size
+table above), `timescaledb`/`vectorscale` (own build system,
+`shared_preload_libraries` requirement, split Apache/TSL licensing),
+`h3` (needs the H3 C library built first), `pgcrypto`/`http`
+(absent from the `world-bin` install set; http needs libcurl),
+and unverified-upstream set (`pg_wait_sampling`, `pg_show_plans`,
+`pg_sphere`, `tdigest`, `prefix`, `icu_ext`, `unit`) — add only once
+a canonical source is verified, never guessed.
