@@ -55,6 +55,22 @@ class OntologyCap:
 		items = self._store.conflicts()
 		return {'status': 'success', 'count': len(items), 'conflicts': items}
 
+	def certify_relation(self, subject: str = '', predicate: str = '', object: str = '',
+						 certified: str = 'true') -> dict:
+		"""Mark an extracted relation user-certified (trusted for
+		context assembly) or clear the flag with certified=false."""
+		require_text(subject=subject, predicate=predicate, object=object)
+		updated = self._store.certify_relation(
+			subject, predicate, object,
+			certified=str(certified or '').strip().lower() in ('true', '1', 'yes'))
+		return {'status': 'success', 'updated': updated}
+
+	def certified_relations(self, name: str = '') -> dict:
+		require_text(name=name)
+		items = self._store.certified_relations_for(name)
+		return {'status': 'success', 'entity': name, 'count': len(items),
+				'relations': items}
+
 	def types(self) -> dict:
 		"""Entity-type taxonomy counts + relation predicates in use."""
 		entity_stats = self._get_entity_store().stats()
@@ -115,6 +131,7 @@ CAPABILITIES: dict[str, dict] = {
 		'category': 'data',
 		'builder': True,
 		'effects': 'read',
-		'method_effects': {'build_ontology': 'write', 'create_pack': 'write'},
+		'method_effects': {'build_ontology': 'write', 'create_pack': 'write',
+						   'certify_relation': 'write'},
 	},
 }

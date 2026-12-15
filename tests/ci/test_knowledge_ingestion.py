@@ -18,6 +18,16 @@ class TestChunkText:
 		chunks = _chunk_text('hi', size=100, overlap=10)
 		assert chunks == []
 
+	def test_short_sections_do_not_explode(self):
+		# Regression: sentence-boundary step must not collapse on
+		# sections shorter than the window (was 4001 spans / 34KB file).
+		from core.knowledge_ingestion import _chunk_spans
+		text = '\n\n'.join(
+			f'# Section {i}\n' + ' '.join(['word'] * 40) + '.'
+			for i in range(20))
+		spans = _chunk_spans(text)
+		assert 0 < len(spans) <= 25
+
 	def test_overlap_creates_extra_chunks(self):
 		from core.knowledge_ingestion import _chunk_text
 		text = ' '.join(['word'] * 500)

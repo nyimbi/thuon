@@ -55,12 +55,29 @@ def _chunk_spans(text: str, size: int = 1000, overlap: int = 150) -> list[dict]:
 		while i < len(words):
 			window = words[i:i + size]
 			first, last = window[0], window[-1]
+			end_pos = last.end()
+			# Sentence-boundary extension: a window ending mid-sentence
+			# extends to the next terminator (bounded lookahead) so
+			# relation extraction and citation lines stay coherent.
+			if end_pos < len(section) and section[end_pos - 1] not in '.!?':
+				m = re.search(r'[.!?](?=\s|$)', section[end_pos:end_pos + 240])
+				if m:
+					end_pos = end_pos + m.start() + 1
 			spans.append({
-				'text': section[first.start():last.end()],
+				'text': section[first.start():end_pos],
 				'start_line': lo + _bisect.bisect_right(line_starts, first.start()),
 				'end_line': lo + _bisect.bisect_right(line_starts, last.start()),
 			})
-			i += size - overlap
+			consumed = 0
+			for w in words[i:]:
+				if w.start() < end_pos:
+					consumed += 1
+				else:
+					break
+			# Step by the nominal window (not the possibly-shorter actual
+			# window) so sections shorter than `size` yield one span;
+			# sentence extension can only grow the step via `consumed`.
+			i += max(1, max(size, consumed) - overlap)
 	# merge tiny spans forward so short-but-real content stays indexable
 	merged: list[dict] = []
 	buffer: list[dict] = []
@@ -234,6 +251,11 @@ class KnowledgeIngestionPipeline:
 	def _rebuild_chunk_keys(self) -> None:
 		self._chunk_keys = {(str(c.get('source') or ''), str(c.get('text_sha') or _chunk_sha(c.get('text') or '')))
 							for c in self._chunks}
+		# Persistent key->chunk index for O(1) dedupe/backfill lookups
+		# (rebuilding it per ingest made profile reload quadratic).
+		self._chunk_map = {(str(c.get('source') or ''),
+							str(c.get('text_sha') or _chunk_sha(c.get('text') or ''))): c
+						   for c in self._chunks}
 
 	def ingest_text(self, text: str, source: str = 'text', origin: str = 'text',
 					valid_from: str = '') -> dict:
@@ -265,6 +287,8 @@ class KnowledgeIngestionPipeline:
 					superseded += 1
 			added_chunks: list[dict] = []
 			backfilled = 0
+			if not hasattr(self, '_chunk_map'):
+				self._rebuild_chunk_keys()
 			for span in spans:
 				chunk_text = span['text']
 				text_sha = _chunk_sha(chunk_text)
@@ -272,11 +296,10 @@ class KnowledgeIngestionPipeline:
 				if key in self._chunk_keys:
 					# Backfill valid_from on deduped chunks that predate
 					# bi-temporal threading (e.g. file reloads passing mtime).
-					for existing in self._chunks:
-						if ((str(existing.get('source') or ''), str(existing.get('text_sha') or '')) == key
-								and not existing.get('valid_from')):
-							existing['valid_from'] = vf
-							backfilled += 1
+					existing = self._chunk_map.get(key)
+					if existing is not None and not existing.get('valid_from'):
+						existing['valid_from'] = vf
+						backfilled += 1
 					continue
 				cid = hashlib.sha1(f"{source}\n{chunk_text}".encode()).hexdigest()[:12]
 				chunk = {
@@ -293,6 +316,7 @@ class KnowledgeIngestionPipeline:
 				}
 				self._chunks.append(chunk)
 				self._chunk_keys.add(key)
+				self._chunk_map[key] = chunk
 				added_chunks.append(dict(chunk))
 			if added_chunks or superseded:
 				self._index = None
@@ -421,6 +445,7 @@ class KnowledgeIngestionPipeline:
 		with self._lock:
 			self._chunks = []
 			self._chunk_keys = set()
+			self._chunk_map = {}
 			self._index = None
 			if self._pg:
 				with self._pg_connect() as conn, conn.cursor() as cur:

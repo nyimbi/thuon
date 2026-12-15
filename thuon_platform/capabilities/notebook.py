@@ -67,9 +67,10 @@ def _normalize_speaker(raw: object, idx: int) -> str:
 
 
 class NotebookCap:
-	def __init__(self, ai_engine=None, search_engine=None):
+	def __init__(self, ai_engine=None, search_engine=None, ontology_store=None):
 		self.ai_engine = ai_engine
 		self.search_engine = search_engine
+		self._ontology_store = ontology_store
 
 	# -- retrieval helpers -------------------------------------------------
 
@@ -145,7 +146,41 @@ class NotebookCap:
 		blocks = []
 		for n, r in enumerate(results, 1):
 			blocks.append(f"[{n}] ({r.get('source')})\n{str(r.get('text') or '')[:per_chunk]}")
+		neighbourhood = self._neighbourhood_block(results)
+		if neighbourhood:
+			blocks.append(neighbourhood)
 		return '\n\n'.join(blocks)
+
+	def _neighbourhood_block(self, results: list[dict]) -> str:
+		"""Certified-relation neighbourhood for entities in the retrieved
+		chunks (context assembly upgrade): only user-certified relations
+		are injected, so extraction noise never pollutes grounding."""
+		try:
+			from core.entities import extract_entities
+			from core.ontology import OntologyStore
+
+			store = self._ontology_store or OntologyStore()
+			names: list[str] = []
+			for r in results:
+				for ent in extract_entities(str(r.get('text') or '')):
+					if ent.get('name') and ent['name'] not in names:
+						names.append(str(ent['name']))
+			lines: list[str] = []
+			seen: set[str] = set()
+			for name in names[:20]:
+				for rel in store.certified_relations_for(name, limit=5):
+					line = (f"{rel.get('subject_name') or ''} "
+							f"{rel.get('predicate') or ''} "
+							f"{rel.get('object_name') or ''}").strip()
+					if line and line not in seen:
+						seen.add(line)
+						lines.append(line)
+			if not lines:
+				return ''
+			return 'Certified relations (user-verified):\n' + '\n'.join(
+				f'- {line}' for line in lines[:12])
+		except Exception:
+			return ''
 
 	def _citations(self, results: list[dict]) -> list[dict]:
 		out: list[dict] = []

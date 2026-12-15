@@ -150,6 +150,7 @@ class OntologyStore:
 						predicate TEXT NOT NULL, object_key TEXT NOT NULL, object_name TEXT NOT NULL,
 						chunk_id TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT '',
 						evidence TEXT NOT NULL DEFAULT '', confidence REAL NOT NULL DEFAULT 0.7,
+						certified INTEGER NOT NULL DEFAULT 0, certified_at REAL,
 						created_at REAL NOT NULL
 					);
 					CREATE INDEX IF NOT EXISTS idx_rel_subject ON relations(subject_key, predicate);
@@ -160,6 +161,11 @@ class OntologyStore:
 					);
 					"""
 				)
+				rel_cols = {r[1] for r in conn.execute('PRAGMA table_info(relations)').fetchall()}
+				if 'certified' not in rel_cols:
+					conn.execute('ALTER TABLE relations ADD COLUMN certified INTEGER NOT NULL DEFAULT 0')
+				if 'certified_at' not in rel_cols:
+					conn.execute('ALTER TABLE relations ADD COLUMN certified_at REAL')
 
 	def _pg_connect(self):
 		import psycopg
@@ -180,7 +186,10 @@ class OntologyStore:
 				'object_key TEXT NOT NULL, object_name TEXT NOT NULL, '
 				'chunk_id TEXT NOT NULL DEFAULT \'\', source TEXT NOT NULL DEFAULT \'\', '
 				'evidence TEXT NOT NULL DEFAULT \'\', confidence DOUBLE PRECISION NOT NULL DEFAULT 0.7, '
+				'certified BOOLEAN NOT NULL DEFAULT FALSE, certified_at DOUBLE PRECISION, '
 				'created_at DOUBLE PRECISION NOT NULL)')
+			cur.execute('ALTER TABLE relations ADD COLUMN IF NOT EXISTS certified BOOLEAN NOT NULL DEFAULT FALSE')
+			cur.execute('ALTER TABLE relations ADD COLUMN IF NOT EXISTS certified_at DOUBLE PRECISION')
 			cur.execute('CREATE INDEX IF NOT EXISTS idx_rel_subject ON relations(subject_key, predicate)')
 			cur.execute('CREATE INDEX IF NOT EXISTS idx_rel_object ON relations(object_key)')
 			cur.execute(
@@ -273,6 +282,14 @@ class OntologyStore:
 							 rel['predicate'], rel['object'].lower(), rel['object'],
 							 str(c.get('id') or ''), str(c.get('source') or ''),
 							 text[:300], float(rel['confidence']), now))
+		# Preserve user certifications across rebuilds: capture certified
+		# triples first, re-apply after the rewrite.
+		certified_before = {
+			(str(r['subject_key']), str(r['predicate']), str(r['object_key']))
+			for r in self._query(
+				'SELECT subject_key, predicate, object_key FROM relations WHERE certified',
+				'SELECT subject_key, predicate, object_key FROM relations WHERE certified')
+		}
 		if self._pg:
 			with _LOCK, self._pg_connect() as conn, conn.cursor() as cur:
 				cur.execute('DELETE FROM relations')
@@ -280,6 +297,11 @@ class OntologyStore:
 					'INSERT INTO relations (id, subject_key, subject_name, predicate, object_key, '
 					'object_name, chunk_id, source, evidence, confidence, created_at) '
 					'VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)', rows)
+				for sk, pred, ok in certified_before:
+					cur.execute(
+						'UPDATE relations SET certified = TRUE, certified_at = %s '
+						'WHERE subject_key = %s AND predicate = %s AND object_key = %s',
+						(now, sk, pred, ok))
 				conn.commit()
 		else:
 			with _LOCK, self._connect() as conn:
@@ -288,7 +310,36 @@ class OntologyStore:
 					'INSERT INTO relations (id, subject_key, subject_name, predicate, object_key, '
 					'object_name, chunk_id, source, evidence, confidence, created_at) '
 					'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', rows)
+				for sk, pred, ok in certified_before:
+					conn.execute(
+						'UPDATE relations SET certified = 1, certified_at = ? '
+						'WHERE subject_key = ? AND predicate = ? AND object_key = ?',
+						(now, sk, pred, ok))
 		return {'relations': len(rows), 'chunks_scanned': len(chunks)}
+
+	def certify_relation(self, subject: str, predicate: str, obj: str,
+						 certified: bool = True) -> int:
+		"""Mark matching relations user-certified (or clear the flag).
+		Returns rows updated. Certified relations are the trusted
+		substrate for context assembly; uncertified stay surfaced-only."""
+		flag: object = certified if self._pg else (1 if certified else 0)
+		with _LOCK:
+			return self._modify(
+				'UPDATE relations SET certified = ?, certified_at = ? '
+				'WHERE lower(subject_name) = lower(?) AND predicate = ? AND lower(object_name) = lower(?)',
+				'UPDATE relations SET certified = %s, certified_at = %s '
+				'WHERE lower(subject_name) = lower(%s) AND predicate = %s AND lower(object_name) = lower(%s)',
+				(flag, time.time() if certified else None,
+				 str(subject or ''), str(predicate or ''), str(obj or '')))
+
+	def certified_relations_for(self, name: str, limit: int = 20) -> list[dict]:
+		key = str(name or '').strip().lower()
+		return self._query(
+			'SELECT * FROM relations WHERE certified AND (subject_key = ? OR object_key = ?) '
+			'ORDER BY predicate, subject_name LIMIT ?',
+			'SELECT * FROM relations WHERE certified AND (subject_key = %s OR object_key = %s) '
+			'ORDER BY predicate, subject_name LIMIT %s',
+			(key, key, int(limit)))
 
 	def relations_for(self, name: str, limit: int = 50) -> list[dict]:
 		key = str(name or '').strip().lower()

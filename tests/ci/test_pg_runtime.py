@@ -967,6 +967,40 @@ class TestLlmBudgetsPgMode:
 			  'counterparty': 'Nobody', 'event_date': '2026-01-01'}], txs)
 		assert unmatched['links'] == [] and len(unmatched['unmatched_invoices']) == 1
 
+	def test_certified_relations_and_context(self, pg_uri, tmp_path):
+		from capabilities.notebook import NotebookCap
+		from core.ontology import OntologyStore
+
+		chunks = [{'id': 'c1', 'source': 'a.md', 'text_sha': 't1',
+				   'text': 'Ada Example is the CEO of Acme Labs. '
+						   'Ada Example works at Acme Labs in Nairobi.'}]
+
+		def exercise(store):
+			store.rebuild(chunks)
+			assert store.certify_relation('Ada Example', 'ceo_of', 'Acme Labs') >= 1
+			certified = store.certified_relations_for('Ada Example')
+			assert certified and certified[0]['certified']
+			# Certification survives a rebuild.
+			store.rebuild(chunks)
+			assert store.certified_relations_for('Ada Example')
+			assert store.certify_relation('Ada Example', 'ceo_of', 'Acme Labs',
+										  certified=False) >= 1
+			assert store.certified_relations_for('Ada Example') == []
+
+		pg_onto = OntologyStore(pg_uri=pg_uri)
+		assert pg_onto._pg is True
+		exercise(pg_onto)
+		exercise(OntologyStore(db_path=tmp_path / 'ont.db'))
+
+		# Context assembly: certified relations appear as a neighbourhood
+		# block; uncertified relations never do.
+		pg_onto.rebuild(chunks)
+		pg_onto.certify_relation('Ada Example', 'ceo_of', 'Acme Labs')
+		cap = NotebookCap(ontology_store=pg_onto)
+		ctx = cap._context([{'source': 'a.md', 'text': chunks[0]['text']}])
+		assert 'Certified relations' in ctx
+		assert 'Ada Example ceo_of Acme Labs' in ctx
+
 	def test_sqlite_mode_unchanged(self, tmp_path):
 		from core.llm_budgets import LlmBudgetStore
 
