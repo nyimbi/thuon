@@ -488,6 +488,32 @@ class TestLlmBudgetsPgMode:
 			exercise(pg_store)
 			exercise(cls(**kw))
 
+	def test_tail_batch5a_pg_parity(self, pg_uri, tmp_path):
+		from core.wearables import WearableStore
+		from core.webhook_events import WebhookEventStore
+
+		def exercise_wear(store):
+			e = store.record('note', text='hello wrist')
+			assert store.count() >= 1
+			assert store.recent()[0]['id'] == e['id']
+			assert store.clear() >= 1
+			assert store.count() == 0
+
+		def exercise_webhook(store):
+			eid = store.record('pipe', {'a': 1}, cap_per_pipeline=2)
+			got = store.get(eid)
+			assert got['payload'] == {'a': 1}
+			assert store.list_for('pipe')
+
+		for exercise, cls, kw in (
+			(exercise_wear, WearableStore, {'db_path': tmp_path / 'wear.db'}),
+			(exercise_webhook, WebhookEventStore, {'db_path': tmp_path / 'whk.db'}),
+		):
+			pg_store = cls(pg_uri=pg_uri)
+			assert pg_store._pg is True
+			exercise(pg_store)
+			exercise(cls(**kw))
+
 	def test_sqlite_mode_unchanged(self, tmp_path):
 		from core.llm_budgets import LlmBudgetStore
 
