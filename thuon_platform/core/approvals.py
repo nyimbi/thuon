@@ -50,33 +50,148 @@ def _default_db_path() -> Path:
 
 
 class ApprovalStore:
-	def __init__(self, db_path: Path | None = None):
+	"""Approvals + standing rules. Dual-backend: embedded PG by default
+	in production (no explicit path/env pin, PG available, no data-dir
+	env override); SQLite otherwise. Legacy approvals.db imported once
+	on first PG start while the PG approvals table is empty."""
+
+	def __init__(self, db_path: Path | None = None, pg_uri: str | None = None,
+				 runtime=None):
 		self.db_path = Path(db_path) if db_path else _default_db_path()
 		self.db_path.parent.mkdir(parents=True, exist_ok=True)
 		self._lock = threading.Lock()
 		self._events: dict[str, threading.Event] = {}
-		self._connect().executescript(
-			"""
-			CREATE TABLE IF NOT EXISTS approvals (
-				id TEXT PRIMARY KEY, message TEXT NOT NULL, created_at REAL NOT NULL,
-				timeout_s REAL NOT NULL DEFAULT 0, on_timeout TEXT NOT NULL DEFAULT 'reject',
-				decision INTEGER, decided_at REAL, group_id TEXT NOT NULL DEFAULT '',
-				approver TEXT NOT NULL DEFAULT '', policy TEXT NOT NULL DEFAULT 'single',
-				status TEXT NOT NULL DEFAULT 'pending'
-			);
-			CREATE INDEX IF NOT EXISTS idx_appr_pending ON approvals(status, created_at);
-			CREATE TABLE IF NOT EXISTS approval_rules (
-				id TEXT PRIMARY KEY, capability TEXT NOT NULL, method TEXT NOT NULL DEFAULT '',
-				scope TEXT NOT NULL DEFAULT '', expires_at REAL NOT NULL DEFAULT 0,
-				created_at REAL NOT NULL
-			);
-			"""
-		)
+		self._pg_uri = pg_uri
+		self._runtime = runtime
+		if pg_uri is None and runtime is None and db_path is None:
+			if (not os.environ.get('THUON_APPROVALS_DB')
+					and not os.environ.get('THUON_DATA_DIR')
+					and not os.environ.get('THUON_CHAT_DATA_DIR')):
+				from core.pg_runtime import get_pg_runtime, pg_enabled
+
+				if pg_enabled():
+					self._runtime = get_pg_runtime()
+		self._pg = self._pg_uri is not None or self._runtime is not None
+		self._is_default_pg = (self._pg and pg_uri is None and db_path is None
+							   and not os.environ.get('THUON_APPROVALS_DB'))
+		if self._pg:
+			self._init_pg_schema()
+			if self._is_default_pg:
+				self._import_legacy_sqlite()
+		else:
+			self._connect().executescript(
+				"""
+				CREATE TABLE IF NOT EXISTS approvals (
+					id TEXT PRIMARY KEY, message TEXT NOT NULL, created_at REAL NOT NULL,
+					timeout_s REAL NOT NULL DEFAULT 0, on_timeout TEXT NOT NULL DEFAULT 'reject',
+					decision INTEGER, decided_at REAL, group_id TEXT NOT NULL DEFAULT '',
+					approver TEXT NOT NULL DEFAULT '', policy TEXT NOT NULL DEFAULT 'single',
+					status TEXT NOT NULL DEFAULT 'pending'
+				);
+				CREATE INDEX IF NOT EXISTS idx_appr_pending ON approvals(status, created_at);
+				CREATE TABLE IF NOT EXISTS approval_rules (
+					id TEXT PRIMARY KEY, capability TEXT NOT NULL, method TEXT NOT NULL DEFAULT '',
+					scope TEXT NOT NULL DEFAULT '', expires_at REAL NOT NULL DEFAULT 0,
+					created_at REAL NOT NULL
+				);
+				"""
+			)
+
+	def _pg_connect(self):
+		import psycopg
+
+		if self._pg_uri:
+			uri = self._pg_uri
+		elif self._runtime is not None:
+			uri = self._runtime.uri()
+		else:
+			raise RuntimeError('ApprovalStore: PG mode without uri/runtime')
+		return psycopg.connect(uri)
+
+	def _init_pg_schema(self) -> None:
+		with self._pg_connect() as conn, conn.cursor() as cur:
+			cur.execute(
+				'CREATE TABLE IF NOT EXISTS approvals (id TEXT PRIMARY KEY, '
+				'message TEXT NOT NULL, created_at DOUBLE PRECISION NOT NULL, '
+				'timeout_s DOUBLE PRECISION NOT NULL DEFAULT 0, '
+				'on_timeout TEXT NOT NULL DEFAULT \'reject\', decision INTEGER, '
+				'decided_at DOUBLE PRECISION, group_id TEXT NOT NULL DEFAULT \'\', '
+				'approver TEXT NOT NULL DEFAULT \'\', policy TEXT NOT NULL DEFAULT \'single\', '
+				'status TEXT NOT NULL DEFAULT \'pending\')')
+			cur.execute('CREATE INDEX IF NOT EXISTS idx_appr_pending ON approvals(status, created_at)')
+			cur.execute(
+				'CREATE TABLE IF NOT EXISTS approval_rules (id TEXT PRIMARY KEY, '
+				'capability TEXT NOT NULL, method TEXT NOT NULL DEFAULT \'\', '
+				'scope TEXT NOT NULL DEFAULT \'\', expires_at DOUBLE PRECISION NOT NULL DEFAULT 0, '
+				'created_at DOUBLE PRECISION NOT NULL)')
+			conn.commit()
+
+	def _import_legacy_sqlite(self) -> int:
+		if not self.db_path.exists():
+			return 0
+		with self._pg_connect() as conn, conn.cursor() as cur:
+			cur.execute('SELECT COUNT(*) FROM approvals')
+			row = cur.fetchone()
+			if row and int(row[0]) > 0:
+				return 0
+		sconn = sqlite3.connect(str(self.db_path))
+		sconn.row_factory = sqlite3.Row
+		total = 0
+		try:
+			with self._pg_connect() as conn, conn.cursor() as cur:
+				for table in ('approvals', 'approval_rules'):
+					try:
+						rows = [dict(r) for r in sconn.execute(f'SELECT * FROM {table}').fetchall()]
+					except sqlite3.Error:
+						continue
+					for d in rows:
+						from typing import Any, cast
+
+						cols = list(d.keys())
+						ph = ', '.join(['%s'] * len(cols))
+						cur.execute(
+							cast(Any, f'INSERT INTO {table} ({", ".join(cols)}) VALUES ({ph}) '
+							'ON CONFLICT DO NOTHING'),
+							tuple(d[c] for c in cols))
+						total += 1
+				conn.commit()
+		finally:
+			sconn.close()
+		return total
 
 	def _connect(self) -> sqlite3.Connection:
 		conn = sqlite3.connect(str(self.db_path), check_same_thread=False)
 		conn.row_factory = sqlite3.Row
 		return conn
+
+	def _query(self, sqlite_sql: str, pg_sql: str, params=()) -> list[dict]:
+		if self._pg:
+			from typing import Any, cast
+
+			from psycopg.rows import dict_row
+
+			with self._pg_connect() as conn, conn.cursor(row_factory=dict_row) as cur:
+				cur.execute(cast(Any, pg_sql), params)
+				return [dict(r) for r in cur.fetchall()]
+		with self._connect() as conn:
+			return [dict(r) for r in conn.execute(sqlite_sql, params).fetchall()]
+
+	def _query_one(self, sqlite_sql: str, pg_sql: str, params=()) -> dict | None:
+		rows = self._query(sqlite_sql, pg_sql, params)
+		return rows[0] if rows else None
+
+	def _modify(self, sqlite_sql: str, pg_sql: str, params=()) -> int:
+		if self._pg:
+			from typing import Any, cast
+
+			with self._pg_connect() as conn, conn.cursor() as cur:
+				cur.execute(cast(Any, pg_sql), params)
+				affected = cur.rowcount
+				conn.commit()
+			return affected
+		with self._connect() as conn:
+			cur = conn.execute(sqlite_sql, params)
+			return cur.rowcount
 
 	def _notify(self, approval: Approval) -> None:
 		try:
@@ -109,13 +224,13 @@ class ApprovalStore:
 		)
 		with self._lock:
 			self._events[approval.id] = approval._event
-			with self._connect() as conn:
-				conn.execute(
-					'INSERT INTO approvals (id, message, created_at, timeout_s, on_timeout, decision, decided_at, group_id, approver, policy, status) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
-					(approval.id, approval.message, approval.created_at, approval.timeout_s,
-					 approval.on_timeout, approval.decision, approval.decided_at,
-					 approval.group_id, approval.approver, approval.policy, approval.status),
-				)
+			self._modify(
+				'INSERT INTO approvals (id, message, created_at, timeout_s, on_timeout, decision, decided_at, group_id, approver, policy, status) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+				'INSERT INTO approvals (id, message, created_at, timeout_s, on_timeout, decision, decided_at, group_id, approver, policy, status) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)',
+				(approval.id, approval.message, approval.created_at, approval.timeout_s,
+				 approval.on_timeout, approval.decision, approval.decided_at,
+				 approval.group_id, approval.approver, approval.policy, approval.status),
+			)
 		self._notify(approval)
 		return approval
 
@@ -131,47 +246,56 @@ class ApprovalStore:
 		rule_id = 'rule-' + uuid.uuid4().hex[:12]
 		expires = time.time() + float(days) * 86400 if days else 0.0
 		with self._lock:
-			with self._connect() as conn:
-				conn.execute(
-					'INSERT INTO approval_rules (id, capability, method, scope, expires_at, created_at) '
-					'VALUES (?, ?, ?, ?, ?, ?)',
-					(rule_id, str(capability), str(method or ''), str(scope or ''), expires, time.time()))
+			self._modify(
+				'INSERT INTO approval_rules (id, capability, method, scope, expires_at, created_at) '
+				'VALUES (?, ?, ?, ?, ?, ?)',
+				'INSERT INTO approval_rules (id, capability, method, scope, expires_at, created_at) '
+				'VALUES (%s, %s, %s, %s, %s, %s)',
+				(rule_id, str(capability), str(method or ''), str(scope or ''), expires, time.time()))
 		return self._rule_row(rule_id) or {}
 
 	def _rule_row(self, rule_id: str) -> dict | None:
-		with self._connect() as conn:
-			row = conn.execute('SELECT * FROM approval_rules WHERE id = ?', (str(rule_id),)).fetchone()
-		return dict(row) if row else None
+		return self._query_one(
+			'SELECT * FROM approval_rules WHERE id = ?', 'SELECT * FROM approval_rules WHERE id = %s',
+			(str(rule_id),))
 
 	def find_rule(self, capability: str, method: str = '') -> dict | None:
 		"""Exact-method rule wins over the capability wildcard; expired
 		rules are ignored (and pruned lazily on read)."""
 		now = time.time()
-		with self._connect() as conn:
-			conn.execute('DELETE FROM approval_rules WHERE expires_at > 0 AND expires_at <= ?', (now,))
-			row = conn.execute(
+		self._modify(
+			'DELETE FROM approval_rules WHERE expires_at > 0 AND expires_at <= ?',
+			'DELETE FROM approval_rules WHERE expires_at > 0 AND expires_at <= %s',
+			(now,))
+		row = self._query_one(
+			'SELECT * FROM approval_rules WHERE capability = ? AND method = ? '
+			'ORDER BY created_at DESC LIMIT 1',
+			'SELECT * FROM approval_rules WHERE capability = %s AND method = %s '
+			'ORDER BY created_at DESC LIMIT 1',
+			(str(capability), str(method or '')))
+		if row is None and method:
+			row = self._query_one(
 				'SELECT * FROM approval_rules WHERE capability = ? AND method = ? '
-				'ORDER BY created_at DESC LIMIT 1', (str(capability), str(method or ''))).fetchone()
-			if row is None and method:
-				row = conn.execute(
-					'SELECT * FROM approval_rules WHERE capability = ? AND method = ? '
-					'ORDER BY created_at DESC LIMIT 1', (str(capability), '')).fetchone()
-		return dict(row) if row else None
+				'ORDER BY created_at DESC LIMIT 1',
+				'SELECT * FROM approval_rules WHERE capability = %s AND method = %s '
+				'ORDER BY created_at DESC LIMIT 1',
+				(str(capability), ''))
+		return row
 
 	def list_rules(self) -> list[dict]:
-		with self._connect() as conn:
-			return [dict(r) for r in conn.execute(
-				'SELECT * FROM approval_rules ORDER BY created_at').fetchall()]
+		sql = 'SELECT * FROM approval_rules ORDER BY created_at'
+		return self._query(sql, sql)
 
 	def delete_rule(self, rule_id: str) -> bool:
 		with self._lock:
-			with self._connect() as conn:
-				cur = conn.execute('DELETE FROM approval_rules WHERE id = ?', (str(rule_id),))
-				return cur.rowcount > 0
+			return self._modify(
+				'DELETE FROM approval_rules WHERE id = ?', 'DELETE FROM approval_rules WHERE id = %s',
+				(str(rule_id),)) > 0
 
 	def _refresh(self, approval: Approval) -> Approval:
-		with self._connect() as conn:
-			row = conn.execute('SELECT * FROM approvals WHERE id = ?', (approval.id,)).fetchone()
+		row = self._query_one(
+			'SELECT * FROM approvals WHERE id = ?', 'SELECT * FROM approvals WHERE id = %s',
+			(approval.id,))
 		if row:
 			approval.decision = None if row['decision'] is None else bool(row['decision'])
 			approval.decided_at = row['decided_at']
@@ -190,11 +314,11 @@ class ApprovalStore:
 		timed_out = not finished or approval.decision is None
 		if timed_out and approval.status == 'pending':
 			with self._lock:
-				with self._connect() as conn:
-					conn.execute(
-						"UPDATE approvals SET status = 'timed_out' WHERE id = ? AND status = 'pending'",
-						(approval.id,),
-					)
+				self._modify(
+					"UPDATE approvals SET status = 'timed_out' WHERE id = ? AND status = 'pending'",
+					"UPDATE approvals SET status = 'timed_out' WHERE id = %s AND status = 'pending'",
+					(approval.id,),
+				)
 			approval.status = 'timed_out'
 		with self._lock:
 			self._events.pop(approval.id, None)
@@ -275,11 +399,11 @@ class ApprovalStore:
 									  'approved': bool(approvals.decision), 'timed_out': False})
 				else:
 					with self._lock:
-						with self._connect() as conn:
-							conn.execute(
-								"UPDATE approvals SET status = 'timed_out' WHERE id = ? AND status = 'pending'",
-								(approvals.id,),
-							)
+						self._modify(
+							"UPDATE approvals SET status = 'timed_out' WHERE id = ? AND status = 'pending'",
+							"UPDATE approvals SET status = 'timed_out' WHERE id = %s AND status = 'pending'",
+							(approvals.id,),
+						)
 						self._events.pop(approvals.id, None)
 					decisions.append({'approval_id': approvals.id, 'approver': approver,
 									  'approved': None, 'timed_out': True})
@@ -302,12 +426,11 @@ class ApprovalStore:
 
 	def decide(self, approval_id: str, approve: bool) -> bool:
 		with self._lock:
-			with self._connect() as conn:
-				cur = conn.execute(
-					"UPDATE approvals SET decision = ?, decided_at = ?, status = ? WHERE id = ? AND status = 'pending'",
-					(1 if approve else 0, time.time(), 'approved' if approve else 'rejected', str(approval_id or '')),
-				)
-				changed = cur.rowcount > 0
+			changed = self._modify(
+				"UPDATE approvals SET decision = ?, decided_at = ?, status = ? WHERE id = ? AND status = 'pending'",
+				"UPDATE approvals SET decision = %s, decided_at = %s, status = %s WHERE id = %s AND status = 'pending'",
+				(1 if approve else 0, time.time(), 'approved' if approve else 'rejected', str(approval_id or '')),
+			) > 0
 			event = self._events.get(str(approval_id or ''))
 		if event is not None:
 			event.set()
@@ -317,12 +440,10 @@ class ApprovalStore:
 		sql = f'SELECT * FROM approvals {where} ORDER BY created_at DESC'
 		if limit:
 			sql += f' LIMIT {int(limit)}'
-		with self._connect() as conn:
-			rows = conn.execute(sql).fetchall()
+		rows = self._query(sql, sql)
 		now = time.time()
 		out = []
-		for row in rows:
-			d = dict(row)
+		for d in rows:
 			d['decision'] = None if d['decision'] is None else bool(d['decision'])
 			d['enabled'] = d['status'] == 'pending'
 			d['age_s'] = round(now - float(d['created_at']), 1)
@@ -336,11 +457,11 @@ class ApprovalStore:
 		return self._rows("WHERE status != 'pending'", limit=limit)
 
 	def get(self, approval_id: str) -> dict | None:
-		with self._connect() as conn:
-			row = conn.execute('SELECT * FROM approvals WHERE id = ?', (str(approval_id or ''),)).fetchone()
-		if row is None:
+		d = self._query_one(
+			'SELECT * FROM approvals WHERE id = ?', 'SELECT * FROM approvals WHERE id = %s',
+			(str(approval_id or ''),))
+		if d is None:
 			return None
-		d = dict(row)
 		d['decision'] = None if d['decision'] is None else bool(d['decision'])
 		return d
 
@@ -349,12 +470,29 @@ _store_lock = threading.Lock()
 
 
 def get_approval_store() -> ApprovalStore:
+	# PG cutover mirrors ApprovalStore.__init__ gating: THUON_APPROVALS_DB
+	# or a data-dir env override pins the SQLite path singleton.
+	land_as_pg = (not os.environ.get('THUON_APPROVALS_DB')
+				  and not os.environ.get('THUON_DATA_DIR')
+				  and not os.environ.get('THUON_CHAT_DATA_DIR'))
+	if land_as_pg:
+		from core.pg_runtime import pg_enabled
+
+		if pg_enabled():
+			store = getattr(get_approval_store, '_instance', None)
+			if store is None or not store._pg:
+				with _store_lock:
+					store = getattr(get_approval_store, '_instance', None)
+					if store is None or not store._pg:
+						store = ApprovalStore()
+						get_approval_store._instance = store  # type: ignore[attr-defined]
+			return store
 	path = _default_db_path()
 	store = getattr(get_approval_store, '_instance', None)
-	if store is None or store.db_path != path:
+	if store is None or store._pg or store.db_path != path:
 		with _store_lock:
 			store = getattr(get_approval_store, '_instance', None)
-			if store is None or store.db_path != path:
+			if store is None or store._pg or store.db_path != path:
 				store = ApprovalStore(path)
 				get_approval_store._instance = store  # type: ignore[attr-defined]
 	return store

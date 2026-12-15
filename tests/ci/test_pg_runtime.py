@@ -313,6 +313,44 @@ class TestLlmBudgetsPgMode:
 		exercise_onto(pg_onto)
 		exercise_onto(OntologyStore(db_path=tmp_path / 'ont.db'))
 
+	def test_approvals_pg_parity(self, pg_uri, tmp_path):
+		from core.approvals import ApprovalStore
+
+		def exercise(store):
+			appr = store.create('Ship it?', timeout_s=60)
+			assert store.get(appr.id)['status'] == 'pending'
+			assert any(p['id'] == appr.id for p in store.pending())
+			assert store.decide(appr.id, True) is True
+			assert store.decide(appr.id, True) is False  # already decided
+			got = store.get(appr.id)
+			assert got['status'] == 'approved' and got['decision'] is True
+			rule = store.create_rule('demo_cap', 'run', days=1)
+			assert store.find_rule('demo_cap', 'run')['id'] == rule['id']
+			assert store.find_rule('demo_cap', 'other') is None
+			wild = store.create_rule('demo_cap', '', days=1)
+			assert store.find_rule('demo_cap', 'other')['id'] == wild['id']
+			assert store.find_rule('demo_cap', 'run')['id'] == rule['id']  # exact wins
+			assert len(store.list_rules()) == 2
+			assert store.delete_rule(rule['id']) is True
+			assert store.find_rule('demo_cap', 'run')['id'] == wild['id']
+
+		pg_store = ApprovalStore(pg_uri=pg_uri)
+		assert pg_store._pg is True
+		exercise(pg_store)
+		exercise(ApprovalStore(db_path=tmp_path / 'approvals.db'))
+
+	def test_approvals_pg_legacy_import(self, pg_uri, tmp_path):
+		from core.approvals import ApprovalStore
+
+		legacy = ApprovalStore(db_path=tmp_path / 'approvals.db')
+		appr = legacy.create('Legacy approval')
+		legacy.decide(appr.id, False)
+
+		pg_store = ApprovalStore(db_path=tmp_path / 'approvals.db', pg_uri=pg_uri)
+		assert pg_store._import_legacy_sqlite() == 1
+		got = pg_store.get(appr.id)
+		assert got['status'] == 'rejected' and got['decision'] is False
+
 	def test_sqlite_mode_unchanged(self, tmp_path):
 		from core.llm_budgets import LlmBudgetStore
 
