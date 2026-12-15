@@ -2150,6 +2150,70 @@ class TestReviewLaneFixes:
 			cap._store.log_interaction('Leap Born', summary='x', at_date='not-a-date')
 
 
+class TestSkillBundlesAndDiscovery:
+	def _manifest(self, name, body=''):
+		from core.skill_registry import SkillManifest
+
+		return SkillManifest(name=name, description=f'{name} desc', body=body,
+							 module='capabilities.kb_query' if not body else '',
+							 class_name='KbQueryCap' if not body else '', method='search')
+
+	def test_bundle_roundtrip_and_traversal_guard(self, tmp_path, monkeypatch):
+		monkeypatch.setenv('THUON_DATA_DIR', str(tmp_path))
+		from core.skill_bundles import export_bundle, import_bundle
+
+		manifests = [self._manifest('kb_query'), self._manifest('my_prompt_skill', body='# Mine\n\nDo things.')]
+		out = export_bundle(manifests, dest_dir=tmp_path / 'exports')
+		assert out['count'] == 2
+		imported = import_bundle(out['path'])
+		assert imported['count'] == 2
+		written = tmp_path / 'skills' / 'my_prompt_skill' / 'SKILL.md'
+		assert written.is_file() and 'Do things.' in written.read_text()
+		# traversal entries are skipped, not written outside the skills root
+		import zipfile
+
+		bad_zip = tmp_path / 'bad.zip'
+		with zipfile.ZipFile(bad_zip, 'w') as zf:
+			zf.writestr('skills/../../evil/SKILL.md', 'pwned')
+			zf.writestr('skills/good-one/SKILL.md', '# Good\n')
+		result = import_bundle(bad_zip)
+		assert result['imported'] == ['good-one']
+		assert not (tmp_path / 'evil').exists()
+
+	def test_skill_bundle_cap(self, tmp_path, monkeypatch):
+		monkeypatch.setenv('THUON_DATA_DIR', str(tmp_path))
+		from capabilities.skill_bundle import SkillBundleCap
+
+		fake_manifests = [self._manifest('kb_query')]
+
+		class _FakeReg:
+			def all(self):
+				return fake_manifests
+
+		cap = SkillBundleCap(registry=_FakeReg())
+		out = cap.export_bundle(names='kb_query')
+		assert out['status'] == 'success' and out['skills'] == ['kb_query']
+		assert cap.export_bundle(names='nope_skill')['status'] == 'error'
+		imp = cap.import_bundle(zip_path=out['path'])
+		assert imp['status'] == 'success' and imp['count'] == 1
+
+	def test_discovery_endpoints(self, tmp_path, monkeypatch):
+		monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
+		from tests.ci.test_core_nodes import _create_test_app
+
+		client = _create_test_app().test_client()
+		from core.registry import CAPABILITY_REGISTRY
+
+		llms = client.get('/llms.txt')
+		assert llms.status_code == 200 and f"{len(CAPABILITY_REGISTRY)} capabilities" in llms.get_data(as_text=True)
+		index = client.get('/.well-known/agent-skills/index.json').get_json()
+		assert index['count'] >= 1 and any(s['name'] == 'kb_query' for s in index['skills'])
+		card = client.get('/.well-known/mcp/server-card.json').get_json()
+		assert card['tools'] == len(CAPABILITY_REGISTRY) and card['endpoint'] == '/mcp'
+		catalog = client.get('/.well-known/api-catalog').get_json()
+		assert catalog['linkset'][0]['anchor'].endswith('/api/capabilities')
+
+
 class TestTrayCompanion:
 	def _load(self, name, path):
 		spec = importlib.util.spec_from_file_location(name, path)

@@ -1,8 +1,8 @@
 # Thuon Platform — Capability Catalog
 
-166 capabilities across 10 business categories (plus the skills meta-tools). This
+167 capabilities across 10 business categories (plus the skills meta-tools). This
 catalog gives every capability a full entry: the 36 core business capabilities
-are documented inline by category, and the remaining 130 appear under
+are documented inline by category, and the remaining 131 appear under
 [Additional capabilities](#additional-capabilities) at the end.
 `CAPABILITY_REGISTRY` in `thuon_platform/interfaces/web_app.py` is the source of
 truth for both the web UI and the pipeline runner.
@@ -5006,3 +5006,18 @@ Per-scope agent notes: living notes per watch/capability/global scope (decisions
 | `limit` | str | no | `20` | Max notes |
 
 **Output schema:** `{status, count, notes}`; other methods: `add_note`, `search_notes`, `delete_note`.
+
+
+### `skill_bundle`
+
+Shareable skill bundles: export sets of skills (SKILL.md + manifest) as one zip under data/exports/skill-bundles/, import bundles back into data/skills/ with traversal guards, list exported bundles.
+
+**Dependencies:** none
+
+**Parameters (export_bundle):**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `names` | str | no | `` | Comma-separated skill names; empty exports all |
+
+**Output schema:** `{status, path, skills, count}`; other methods: `import_bundle`, `list_bundles`.
