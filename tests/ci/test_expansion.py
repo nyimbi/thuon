@@ -1907,6 +1907,16 @@ class TestCoreEntities:
 		assert notes.delete_note(id=added['note']['id'])['status'] == 'success'
 		self._reset()
 
+	def test_personal_page_renders(self, tmp_path, monkeypatch):
+		TestKbQuery()._profile(tmp_path, monkeypatch)
+		from interfaces.web_app import create_app
+
+		page = create_app().test_client().get('/personal')
+		assert page.status_code == 200
+		for marker in (b'Expiry radar', b'Spaced repetition', b'Price watches', b'Standing watches', b'loadExpiry'):
+			assert marker in page.data, marker
+		self._reset()
+
 	def test_entity_caps_registered(self):
 		from core.registry import CAPABILITY_REGISTRY
 

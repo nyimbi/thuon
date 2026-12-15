@@ -1,0 +1,252 @@
+{% extends "base.html" %}
+{% block title %}Personal — Thuon{% endblock %}
+
+{% block breadcrumb %}
+  <a href="/" class="tb-bc-link">Workspace</a>
+  <span class="tb-bc-sep">/</span>
+  <span class="tb-bc-current">Personal</span>
+{% endblock %}
+
+{% block extra_styles %}
+.p-grid { display:grid; grid-template-columns:1fr 1fr; gap:24px; align-items:start; }
+@media (max-width: 900px) { .p-grid { grid-template-columns:1fr; } }
+.p-header h1 { font-family:var(--heading-font); font-size:22px; font-weight:700; margin:0 0 4px; letter-spacing:-0.3px; }
+.p-header p { font-size:12.5px; color:var(--text-muted); margin:0 0 18px; }
+.p-card { border:1px solid var(--border); background:var(--surface); border-radius:10px; padding:16px; margin-bottom:14px; }
+.p-card h2 { font-size:14px; margin:0 0 10px; }
+.p-row { display:flex; gap:8px; margin-bottom:10px; flex-wrap:wrap; }
+.p-row input, .p-row select { flex:1 1 140px; padding:8px 10px; border:1px solid var(--border); border-radius:6px; font-size:13px; background:var(--surface); color:var(--text); box-sizing:border-box; }
+.p-btn { background:var(--accent); color:#fff; border:none; border-radius:6px; padding:7px 13px; font-size:12.5px; cursor:pointer; font-weight:600; }
+.p-btn:hover { opacity:.88; }
+.p-btn.alt { background:var(--surface); color:var(--text); border:1px solid var(--border); }
+.p-btn:disabled { opacity:.5; cursor:not-allowed; }
+.p-item { border:1px solid var(--border); border-radius:8px; padding:9px 12px; margin-bottom:8px; font-size:12.5px; }
+.p-item .meta { font-size:11px; color:var(--text-muted); margin-top:2px; }
+.p-item .overdue { color:#dc2626; font-weight:700; }
+.p-status { font-size:12px; color:var(--text-muted); min-height:16px; margin-bottom:8px; }
+.p-grades button { margin-right:4px; }
+{% endblock %}
+
+{% block content %}
+<div class="p-header">
+  <h1>Personal</h1>
+  <p>Expiry radar, spaced-repetition reviews, price watches, standing watches, people and household — one domain page over the personal caps.</p>
+</div>
+
+<div class="p-grid">
+  <div>
+    <div class="p-card">
+      <h2>Expiry radar</h2>
+      <div class="p-row">
+        <input type="text" id="expiryTitle" placeholder="Passport">
+        <input type="date" id="expiryDate" style="flex:0 1 160px">
+        <button class="p-btn" onclick="addExpiry()">Add</button>
+      </div>
+      <div class="p-status" id="expiryStatus"></div>
+      <div id="expiryList">Loading…</div>
+    </div>
+
+    <div class="p-card">
+      <h2>Spaced repetition — due cards</h2>
+      <div class="p-status" id="srStatus"></div>
+      <div id="srList">Loading…</div>
+    </div>
+
+    <div class="p-card">
+      <h2>Price watches</h2>
+      <div class="p-row">
+        <input type="text" id="pwName" placeholder="Product name">
+        <input type="text" id="pwUrl" placeholder="https://…">
+        <input type="text" id="pwTarget" placeholder="Target (optional)" style="flex:0 1 130px">
+        <button class="p-btn" onclick="addPriceWatch()">Watch</button>
+        <button class="p-btn alt" onclick="checkPrices()">Check now</button>
+      </div>
+      <div class="p-status" id="pwStatus"></div>
+      <div id="pwList">Loading…</div>
+    </div>
+  </div>
+
+  <div>
+    <div class="p-card">
+      <h2>Standing watches</h2>
+      <div class="p-row">
+        <input type="text" id="watchName" placeholder="Watch name">
+        <input type="text" id="watchMandate" placeholder="Mandate (what should stay true)">
+        <button class="p-btn" onclick="createWatch()">Create</button>
+      </div>
+      <div class="p-status" id="watchStatus"></div>
+      <div id="watchList">Loading…</div>
+    </div>
+
+    <div class="p-card">
+      <h2>Occasions (birthdays soon)</h2>
+      <div id="peopleList">Loading…</div>
+    </div>
+
+    <div class="p-card">
+      <h2>Household</h2>
+      <div id="householdSummary">Loading…</div>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+async function postCap(cap, payload) {
+  const r = await fetch('/api/' + cap, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload)});
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
+  return d;
+}
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+
+async function loadExpiry() {
+  const box = $('expiryList'); box.innerHTML = '';
+  try {
+    const d = await postCap('expiry_radar', {days: '90'});
+    if (!(d.items || []).length) { box.textContent = 'Nothing due in the next 90 days.'; return; }
+    d.items.forEach(i => {
+      const row = el('div', 'p-item');
+      row.appendChild(el('div', null, i.title));
+      const meta = el('div', 'meta');
+      const overdue = (i.days_until ?? 0) < 0;
+      meta.textContent = `${i.kind} · expires ${i.due_date} · ${overdue ? 'OVERDUE ' + Math.abs(i.days_until) + 'd' : 'in ' + i.days_until + 'd'}`;
+      if (overdue) meta.className = 'meta overdue';
+      row.appendChild(meta);
+      box.appendChild(row);
+    });
+  } catch (e) { box.textContent = 'Error: ' + e.message; }
+}
+async function addExpiry() {
+  $('expiryStatus').textContent = 'Adding…';
+  try {
+    const d = await postCap('expiry_radar', {method:'add_expiry', title: $('expiryTitle').value.trim(), expires_on: $('expiryDate').value, kind: 'document'});
+    if (d.status === 'error') throw new Error(d.error);
+    $('expiryStatus').textContent = 'Added.';
+    loadExpiry();
+  } catch (e) { $('expiryStatus').textContent = 'Error: ' + e.message; }
+}
+
+async function loadSR() {
+  const box = $('srList'); box.innerHTML = '';
+  try {
+    const d = await postCap('spaced_repetition', {limit: '20'});
+    if (!(d.cards || []).length) { box.textContent = 'No cards due. 🎉'; return; }
+    d.cards.forEach(c => {
+      const row = el('div', 'p-item');
+      row.appendChild(el('div', null, c.front));
+      const meta = el('div', 'meta', 'Tap a grade after recalling the answer: ' + c.back);
+      const grades = el('div', 'p-grades');
+      ['again','hard','good','easy'].forEach(g => {
+        const b = el('button', 'p-btn alt', g);
+        b.onclick = () => gradeCard(c.id, g);
+        grades.appendChild(b);
+      });
+      row.append(meta, grades);
+      box.appendChild(row);
+    });
+  } catch (e) { box.textContent = 'Error: ' + e.message; }
+}
+async function gradeCard(id, grade) {
+  $('srStatus').textContent = 'Scheduling…';
+  try {
+    const d = await postCap('spaced_repetition', {method:'review', card_id: id, grade});
+    if (d.status === 'error') throw new Error(d.error);
+    $('srStatus').textContent = `Graded ${grade} — next in ${d.card.interval_days}d.`;
+    loadSR();
+  } catch (e) { $('srStatus').textContent = 'Error: ' + e.message; }
+}
+
+async function loadPrices() {
+  const box = $('pwList'); box.innerHTML = '';
+  try {
+    const d = await postCap('price_watch', {method:'list_watches'});
+    if (!(d.watches || []).length) { box.textContent = 'No watches yet.'; return; }
+    d.watches.forEach(w => {
+      const row = el('div', 'p-item');
+      row.appendChild(el('div', null, w.name));
+      row.appendChild(el('div', 'meta', w.url + (w.target_price != null ? ' · target ' + w.target_price : '')));
+      box.appendChild(row);
+    });
+  } catch (e) { box.textContent = 'Error: ' + e.message; }
+}
+async function addPriceWatch() {
+  $('pwStatus').textContent = 'Adding…';
+  try {
+    const d = await postCap('price_watch', {name: $('pwName').value.trim(), url: $('pwUrl').value.trim(), target_price: $('pwTarget').value.trim()});
+    if (d.status === 'error') throw new Error(d.error);
+    $('pwStatus').textContent = 'Watching.';
+    loadPrices();
+  } catch (e) { $('pwStatus').textContent = 'Error: ' + e.message; }
+}
+async function checkPrices() {
+  $('pwStatus').textContent = 'Checking prices…';
+  try {
+    const d = await postCap('price_watch', {method:'check_prices'});
+    $('pwStatus').textContent = `Checked ${d.checked}; alerts: ${(d.alerts || []).length}.`;
+    loadPrices();
+  } catch (e) { $('pwStatus').textContent = 'Error: ' + e.message; }
+}
+
+async function loadWatches() {
+  const box = $('watchList'); box.innerHTML = '';
+  try {
+    const d = await postCap('watch', {});
+    if (!(d.watches || []).length) { box.textContent = 'No watches yet.'; return; }
+    d.watches.forEach(w => {
+      const row = el('div', 'p-item');
+      row.appendChild(el('div', null, w.name));
+      row.appendChild(el('div', 'meta', w.mandate));
+      const b = el('button', 'p-btn alt', 'Run now');
+      b.onclick = () => runWatch(w.name);
+      row.appendChild(b);
+      box.appendChild(row);
+    });
+  } catch (e) { box.textContent = 'Error: ' + e.message; }
+}
+async function createWatch() {
+  $('watchStatus').textContent = 'Creating…';
+  try {
+    const d = await postCap('watch', {method:'create_watch', name: $('watchName').value.trim(), mandate: $('watchMandate').value.trim()});
+    if (d.status === 'error') throw new Error(d.error);
+    $('watchStatus').textContent = 'Created.';
+    loadWatches();
+  } catch (e) { $('watchStatus').textContent = 'Error: ' + e.message; }
+}
+async function runWatch(name) {
+  $('watchStatus').textContent = 'Running ' + name + '…';
+  try {
+    const d = await postCap('watch', {method:'run_watch', name});
+    $('watchStatus').textContent = d.alert ? 'Change detected — see summary below.' : 'No change.';
+    if (d.summary) $('watchStatus').textContent += ' ' + String(d.summary).slice(0, 220);
+  } catch (e) { $('watchStatus').textContent = 'Error: ' + e.message; }
+}
+
+async function loadPeople() {
+  const box = $('peopleList'); box.innerHTML = '';
+  try {
+    const d = await postCap('personal_crm', {days: '30'});
+    if (!(d.people || []).length) { box.textContent = 'No occasions in the next 30 days.'; return; }
+    d.people.forEach(p => {
+      const row = el('div', 'p-item');
+      row.appendChild(el('div', null, p.name));
+      row.appendChild(el('div', 'meta', `${p.occasion_date} · in ${p.days_until}d`));
+      box.appendChild(row);
+    });
+  } catch (e) { box.textContent = 'Error: ' + e.message; }
+}
+
+async function loadHousehold() {
+  const box = $('householdSummary'); box.innerHTML = '';
+  try {
+    const d = await postCap('household', {});
+    const facts = Object.entries(d.facts || {}).map(([k, v]) => `${k}: ${v}`).join(' · ');
+    box.appendChild(el('div', null, facts || 'No household facts yet.'));
+    (d.members || []).forEach(m => box.appendChild(el('div', 'meta', `${m.name} (${m.role || 'member'})`)));
+    (d.assets || []).forEach(a => box.appendChild(el('div', 'meta', `${a.kind}: ${a.name}${a.expires_on ? ' · expires ' + a.expires_on : ''}`)));
+  } catch (e) { box.textContent = 'Error: ' + e.message; }
+}
+
+loadExpiry(); loadSR(); loadPrices(); loadWatches(); loadPeople(); loadHousehold();
+</script>
+{% endblock %}

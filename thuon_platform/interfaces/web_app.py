@@ -3351,6 +3351,10 @@ def create_app() -> Flask:
 	def notebook_page():
 		return render_template('notebook.html')
 
+	@app.route('/personal')
+	def personal_page():
+		return render_template('personal.html')
+
 	@app.route('/api/kb/search')
 	def kb_search():
 		"""KB chunk search: ?query=&source=&order=relevance|source|newest|oldest&mode=hybrid|bm25|vector&limit=&offset="""
