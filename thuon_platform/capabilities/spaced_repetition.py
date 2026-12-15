@@ -30,27 +30,46 @@ def _today() -> date:
 	return date.today()
 
 
-class _Store:
-	def __init__(self, db_path: Path | str | None = None):
+from core.pg_runtime import PgDualMixin
+
+
+class _Store(PgDualMixin):
+	_pg_schema = 'sr'
+
+	def __init__(self, db_path: Path | str | None = None, pg_uri: str | None = None,
+				 runtime=None):
+		self._pg_setup(db_path_given=db_path is not None, pg_uri=pg_uri, runtime=runtime)
 		if db_path is None:
 			from core.bundle import writable_data_dir
 
 			db_path = writable_data_dir() / 'spaced_repetition.db'
 		self.db_path = Path(db_path)
 		self.db_path.parent.mkdir(parents=True, exist_ok=True)
-		with _LOCK, self._connect() as conn:
-			conn.executescript(
-				"""
-				CREATE TABLE IF NOT EXISTS sr_cards (
-					id TEXT PRIMARY KEY, front TEXT NOT NULL, back TEXT NOT NULL,
-					ease REAL NOT NULL DEFAULT 2.5, reps INTEGER NOT NULL DEFAULT 0,
-					interval_days INTEGER NOT NULL DEFAULT 0, due_date TEXT NOT NULL,
-					reviews INTEGER NOT NULL DEFAULT 0, last_grade TEXT NOT NULL DEFAULT '',
-					created_at REAL NOT NULL
-				);
-				CREATE INDEX IF NOT EXISTS idx_sr_due ON sr_cards(due_date);
-				"""
-			)
+		if self._pg:
+			with self._pg_connect() as conn, conn.cursor() as cur:
+				cur.execute(
+					'CREATE TABLE IF NOT EXISTS sr_cards (id TEXT PRIMARY KEY, '
+					'front TEXT NOT NULL, back TEXT NOT NULL, ease DOUBLE PRECISION NOT NULL DEFAULT 2.5, '
+					'reps INTEGER NOT NULL DEFAULT 0, interval_days INTEGER NOT NULL DEFAULT 0, '
+					"due_date TEXT NOT NULL, reviews INTEGER NOT NULL DEFAULT 0, "
+					"last_grade TEXT NOT NULL DEFAULT '', created_at DOUBLE PRECISION NOT NULL)")
+				cur.execute('CREATE INDEX IF NOT EXISTS idx_sr_due ON sr_cards(due_date)')
+				conn.commit()
+			self._import_legacy_tables(['sr_cards'], 'sr_cards', self.db_path)
+		else:
+			with _LOCK, self._connect() as conn:
+				conn.executescript(
+					"""
+					CREATE TABLE IF NOT EXISTS sr_cards (
+						id TEXT PRIMARY KEY, front TEXT NOT NULL, back TEXT NOT NULL,
+						ease REAL NOT NULL DEFAULT 2.5, reps INTEGER NOT NULL DEFAULT 0,
+						interval_days INTEGER NOT NULL DEFAULT 0, due_date TEXT NOT NULL,
+						reviews INTEGER NOT NULL DEFAULT 0, last_grade TEXT NOT NULL DEFAULT '',
+						created_at REAL NOT NULL
+					);
+					CREATE INDEX IF NOT EXISTS idx_sr_due ON sr_cards(due_date);
+					"""
+				)
 
 	def _connect(self) -> sqlite3.Connection:
 		conn = sqlite3.connect(str(self.db_path), timeout=30)
@@ -59,44 +78,46 @@ class _Store:
 		return conn
 
 	@staticmethod
-	def _row(row: sqlite3.Row) -> dict:
+	def _row(row) -> dict:
 		return dict(row)
 
 	def add_card(self, front: str, back: str) -> tuple[dict, bool]:
 		cid = _card_id(front)
-		with _LOCK, self._connect() as conn:
-			existing = conn.execute('SELECT * FROM sr_cards WHERE id = ?', (cid,)).fetchone()
+		with _LOCK:
+			existing = self.get(cid)
 			if existing:
-				return self._row(existing), False
-			conn.execute(
-				'INSERT INTO sr_cards (id, front, back, ease, reps, interval_days, due_date, created_at) '
-				'VALUES (?, ?, ?, 2.5, 0, 0, ?, ?)',
+				return existing, False
+			self._modify(
+				'INSERT INTO sr_cards (id, front, back, ease, reps, interval_days, due_date, created_at) VALUES (?, ?, ?, 2.5, 0, 0, ?, ?)',
+				'INSERT INTO sr_cards (id, front, back, ease, reps, interval_days, due_date, created_at) VALUES (%s, %s, %s, 2.5, 0, 0, %s, %s)',
 				(cid, str(front), str(back), _today().isoformat(), time.time()))
 		return self.get(cid) or {}, True
 
 	def get(self, cid: str) -> dict | None:
-		with self._connect() as conn:
-			row = conn.execute('SELECT * FROM sr_cards WHERE id = ?', (str(cid),)).fetchone()
+		row = self._query_one(
+			'SELECT * FROM sr_cards WHERE id = ?', 'SELECT * FROM sr_cards WHERE id = %s',
+			(str(cid),))
 		return self._row(row) if row else None
 
 	def due(self, limit: int = 20) -> list[dict]:
-		with self._connect() as conn:
-			rows = conn.execute(
-				'SELECT * FROM sr_cards WHERE due_date <= ? ORDER BY due_date, created_at LIMIT ?',
-				(_today().isoformat(), int(limit))).fetchall()
+		rows = self._query(
+			'SELECT * FROM sr_cards WHERE due_date <= ? ORDER BY due_date, created_at LIMIT ?',
+			'SELECT * FROM sr_cards WHERE due_date <= %s ORDER BY due_date, created_at LIMIT %s',
+			(_today().isoformat(), int(limit)))
 		return [self._row(r) for r in rows]
 
 	def save(self, card: dict) -> dict:
-		with _LOCK, self._connect() as conn:
-			conn.execute(
+		with _LOCK:
+			self._modify(
 				'UPDATE sr_cards SET ease=?, reps=?, interval_days=?, due_date=?, reviews=?, last_grade=? WHERE id=?',
+				'UPDATE sr_cards SET ease=%s, reps=%s, interval_days=%s, due_date=%s, reviews=%s, last_grade=%s WHERE id=%s',
 				(card['ease'], card['reps'], card['interval_days'], card['due_date'],
 				 card['reviews'], card['last_grade'], card['id']))
 		return self.get(card['id']) or card
 
 	def all(self) -> list[dict]:
-		with self._connect() as conn:
-			return [self._row(r) for r in conn.execute('SELECT * FROM sr_cards ORDER BY created_at').fetchall()]
+		sql = 'SELECT * FROM sr_cards ORDER BY created_at'
+		return [self._row(r) for r in self._query(sql, sql)]
 
 
 def _sm2(card: dict, grade: str) -> dict:

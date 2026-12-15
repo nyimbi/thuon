@@ -774,6 +774,39 @@ class TestLlmBudgetsPgMode:
 		exercise(pg_store)
 		exercise(CompetitorGraph(db_path=tmp_path / 'cg.db'))
 
+	def test_sr_dt_pg_parity(self, pg_uri, tmp_path):
+		from capabilities.spaced_repetition import _Store as SrStore
+
+		def exercise_sr(store):
+			card, added = store.add_card('Q?', 'A.')
+			assert added is True
+			_, added2 = store.add_card('Q?', 'A.')
+			assert added2 is False
+			assert store.due(limit=5)
+			card['reps'] = 1
+			assert store.save(card)['reps'] == 1
+
+		pg_sr = SrStore(pg_uri=pg_uri)
+		assert pg_sr._pg is True
+		exercise_sr(pg_sr)
+		exercise_sr(SrStore(db_path=tmp_path / 'sr.db'))
+
+	def test_data_table_pg_mode(self, tmp_path, monkeypatch):
+		monkeypatch.setenv('THUON_PGDATA_DIR', str(tmp_path / 'pgdata'))
+		monkeypatch.delenv('THUON_DATA_TABLES_DB', raising=False)
+		monkeypatch.delenv('THUON_DATA_DIR', raising=False)
+		monkeypatch.delenv('THUON_CHAT_DATA_DIR', raising=False)
+		import capabilities.data_table as dtmod
+
+		dtmod._imported = False
+		assert dtmod._pg_mode() is True
+		cap = dtmod.DataTableCap()
+		assert cap.put(table='counters', key='visits', data='{"n": 1}')['status'] == 'success'
+		got = cap.get(table='counters', key='visits')
+		assert got['found'] is True and got['data'] == {'n': 1}
+		assert cap.list(table='counters')['count'] == 1
+		assert cap.delete(table='counters', key='visits')['deleted'] is True
+
 	def test_sqlite_mode_unchanged(self, tmp_path):
 		from core.llm_budgets import LlmBudgetStore
 

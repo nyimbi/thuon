@@ -31,6 +31,94 @@ def _db_path() -> Path:
 	return data_dir() / fname
 
 
+def _pg_mode() -> bool:
+	if os.environ.get('THUON_DATA_TABLES_DB'):
+		return False
+	if os.environ.get('THUON_DATA_DIR') or os.environ.get('THUON_CHAT_DATA_DIR'):
+		return False
+	from core.pg_runtime import pg_enabled
+
+	return pg_enabled()
+
+
+def _pg_connect_dt():
+	import psycopg
+
+	from core.pg_runtime import get_pg_runtime
+
+	conn = psycopg.connect(get_pg_runtime().uri())
+	with conn.cursor() as cur:
+		cur.execute('CREATE SCHEMA IF NOT EXISTS datatable')
+		cur.execute('SET search_path TO datatable, public')
+	conn.commit()
+	return conn
+
+
+
+def _exec_pg(cur, sql, params=()):
+	"""Execute dynamic-table SQL (table name is sanitised by _table())."""
+	from typing import Any, cast
+
+	cur.execute(cast(Any, sql), params)
+
+_imported = False
+
+
+def _import_legacy_dt() -> None:
+	global _imported
+	if _imported:
+		return
+	_imported = True
+	path = _db_path()
+	if not path.exists():
+		return
+	conn = _pg_connect_dt()
+	try:
+		with conn.cursor() as cur:
+			_exec_pg(cur, 'SELECT COUNT(*) FROM pg_tables WHERE schemaname = %s', ('datatable',))
+			count_row = cur.fetchone()
+			if count_row and int(count_row[0]) > 0:
+				return
+	except Exception:
+		return
+	finally:
+		conn.close()
+	sconn = sqlite3.connect(str(path))
+	sconn.row_factory = sqlite3.Row
+	try:
+		tables = [r[0] for r in sconn.execute(
+			"SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'dt_%'").fetchall()]
+	except sqlite3.Error:
+		return
+	finally:
+		sconn.close()
+	if not tables:
+		return
+	conn = _pg_connect_dt()
+	try:
+		with conn.cursor() as cur:
+			for table in tables:
+				if not _NAME_RE.match(table[3:]):
+					continue
+				_exec_pg(cur, 
+					f'CREATE TABLE IF NOT EXISTS "{table}" (key TEXT PRIMARY KEY, '
+					'data TEXT NOT NULL, updated_at DOUBLE PRECISION NOT NULL)')
+			sconn = sqlite3.connect(str(path))
+			sconn.row_factory = sqlite3.Row
+			try:
+				rows = [dict(r) for r in sconn.execute(f'SELECT * FROM "{table}"').fetchall()]
+			finally:
+				sconn.close()
+			for d in rows:
+				_exec_pg(cur, 
+					f'INSERT INTO "{table}" (key, data, updated_at) VALUES (%s, %s, %s) '
+					'ON CONFLICT (key) DO NOTHING',
+					(d.get('key'), d.get('data'), float(d.get('updated_at') or 0)))
+		conn.commit()
+	finally:
+		conn.close()
+
+
 def _connect() -> sqlite3.Connection:
 	path = _db_path()
 	path.parent.mkdir(parents=True, exist_ok=True)
@@ -45,6 +133,14 @@ def _table(name: str) -> str | None:
 
 
 def _ensure(table: str) -> None:
+	if _pg_mode():
+		_import_legacy_dt()
+		with _pg_connect_dt() as conn, conn.cursor() as cur:
+			_exec_pg(cur, 
+				f'CREATE TABLE IF NOT EXISTS "{table}" (key TEXT PRIMARY KEY, data TEXT NOT NULL, '
+				'updated_at DOUBLE PRECISION NOT NULL)')
+			conn.commit()
+		return
 	with _LOCK, _connect() as conn:
 		conn.execute(
 			f'CREATE TABLE IF NOT EXISTS "{table}" (key TEXT PRIMARY KEY, data TEXT NOT NULL, updated_at REAL NOT NULL)'
@@ -75,6 +171,14 @@ class DataTableCap:
 			return {'status': 'error', 'error': 'key is required'}
 		_ensure(phys)
 		parsed = _parse_data(data)
+		if _pg_mode():
+			with _LOCK, _pg_connect_dt() as conn, conn.cursor() as cur:
+				_exec_pg(cur, 
+					f'INSERT INTO "{phys}" (key, data, updated_at) VALUES (%s, %s, %s) '
+					'ON CONFLICT (key) DO UPDATE SET data = EXCLUDED.data, updated_at = EXCLUDED.updated_at',
+					(str(key), json.dumps(parsed, default=str), time.time()))
+				conn.commit()
+			return {'status': 'success', 'table': str(table), 'key': str(key), 'data': parsed}
 		with _LOCK, _connect() as conn:
 			conn.execute(
 				f'INSERT OR REPLACE INTO "{phys}" (key, data, updated_at) VALUES (?, ?, ?)',
@@ -87,6 +191,16 @@ class DataTableCap:
 		if phys is None:
 			return {'status': 'error', 'error': f'invalid table name {table!r}'}
 		_ensure(phys)
+		if _pg_mode():
+			from psycopg.rows import dict_row
+
+			with _pg_connect_dt() as conn, conn.cursor(row_factory=dict_row) as cur:
+				_exec_pg(cur, f'SELECT * FROM "{phys}" WHERE key = %s', (str(key),))
+				row = cur.fetchone()
+			if row is None:
+				return {'status': 'success', 'found': False, 'table': str(table), 'key': str(key), 'data': None}
+			return {'status': 'success', 'found': True, 'table': str(table), 'key': str(key),
+					'data': json.loads(row['data'] or '{}'), 'updated_at': row['updated_at']}
 		with _connect() as conn:
 			row = conn.execute(f'SELECT * FROM "{phys}" WHERE key = ?', (str(key),)).fetchone()
 		if row is None:
@@ -100,6 +214,17 @@ class DataTableCap:
 			return {'status': 'error', 'error': f'invalid table name {table!r}'}
 		_ensure(phys)
 		cap = int(clamp(limit, 1, 1000, default=100))
+		if _pg_mode():
+			from psycopg.rows import dict_row
+
+			with _pg_connect_dt() as conn, conn.cursor(row_factory=dict_row) as cur:
+				_exec_pg(cur, f'SELECT * FROM "{phys}" ORDER BY updated_at DESC LIMIT %s', (cap,))
+				rows = cur.fetchall()
+			items = [
+				{'key': r['key'], 'data': json.loads(r['data'] or '{}'), 'updated_at': r['updated_at']}
+				for r in rows
+			]
+			return {'status': 'success', 'table': str(table), 'items': items, 'count': len(items)}
 		with _connect() as conn:
 			rows = conn.execute(
 				f'SELECT * FROM "{phys}" ORDER BY updated_at DESC LIMIT ?', (cap,)
@@ -115,6 +240,12 @@ class DataTableCap:
 		if phys is None:
 			return {'status': 'error', 'error': f'invalid table name {table!r}'}
 		_ensure(phys)
+		if _pg_mode():
+			with _LOCK, _pg_connect_dt() as conn, conn.cursor() as cur:
+				_exec_pg(cur, f'DELETE FROM "{phys}" WHERE key = %s', (str(key),))
+				deleted = cur.rowcount > 0
+				conn.commit()
+			return {'status': 'success', 'deleted': deleted, 'table': str(table), 'key': str(key)}
 		with _LOCK, _connect() as conn:
 			cur = conn.execute(f'DELETE FROM "{phys}" WHERE key = ?', (str(key),))
 			deleted = cur.rowcount > 0
