@@ -94,17 +94,85 @@ def _parse_json_field(value: str | None, fallback: Any = None) -> Any:
 		return fallback if fallback is not None else []
 
 
-class CompetitorGraph:
+from core.pg_runtime import PgDualMixin
+
+
+class CompetitorGraph(PgDualMixin):
 	"""
 	Living graph of competitors, contract wins, RFP appearances, and inter-competitor
-	relationships. Backed by SQLite with WAL mode. All public methods are thread-safe.
+	relationships (embedded PG by default in production). Thread-safe.
 	"""
 
-	def __init__(self, db_path: Path | None = None) -> None:
-		self._path = db_path or _DB_PATH
+	_pg_schema = 'competitors'
+
+	def __init__(self, db_path: Path | None = None, pg_uri: str | None = None,
+				 runtime=None) -> None:
+		self._pg_setup(db_path_given=db_path is not None, pg_uri=pg_uri, runtime=runtime)
+		self._path = Path(db_path) if db_path else _DB_PATH
 		self._path.parent.mkdir(parents=True, exist_ok=True)
 		self._lock = threading.RLock()
-		self._db = self._open()
+		self._db: Any = None
+		if self._pg:
+			with self._pg_connect() as conn, conn.cursor() as cur:
+				cur.execute(
+					'CREATE TABLE IF NOT EXISTS competitors (id TEXT PRIMARY KEY, '
+					'name TEXT UNIQUE NOT NULL, website TEXT, description TEXT, '
+					"certifications TEXT DEFAULT '[]', naics_codes TEXT DEFAULT '[]', "
+					"notes TEXT DEFAULT '', updated_at DOUBLE PRECISION NOT NULL)")
+				cur.execute(
+					'CREATE TABLE IF NOT EXISTS contract_wins (id TEXT PRIMARY KEY, '
+					'competitor_id TEXT NOT NULL REFERENCES competitors(id) ON DELETE CASCADE, '
+					"issuer TEXT DEFAULT '', contract_title TEXT DEFAULT '', naics TEXT DEFAULT '', "
+					'contract_value_est DOUBLE PRECISION DEFAULT 0, '
+					"award_date TEXT DEFAULT '', period TEXT DEFAULT '', source TEXT DEFAULT '', "
+					'created_at DOUBLE PRECISION NOT NULL)')
+				cur.execute(
+					'CREATE TABLE IF NOT EXISTS rfp_appearances (id TEXT PRIMARY KEY, '
+					'competitor_id TEXT NOT NULL REFERENCES competitors(id) ON DELETE CASCADE, '
+					'rfp_id TEXT NOT NULL, '
+					"rfp_title TEXT DEFAULT '', issuer TEXT DEFAULT '', "
+					"role TEXT NOT NULL DEFAULT 'likely_bidder' "
+					"CHECK(role IN ('incumbent','likely_bidder','won','lost')), "
+					'created_at DOUBLE PRECISION NOT NULL)')
+				cur.execute(
+					'CREATE TABLE IF NOT EXISTS relationships (id TEXT PRIMARY KEY, '
+					'competitor_a TEXT NOT NULL REFERENCES competitors(id) ON DELETE CASCADE, '
+					'competitor_b TEXT NOT NULL REFERENCES competitors(id) ON DELETE CASCADE, '
+					"rel_type TEXT NOT NULL, notes TEXT DEFAULT '', "
+					'created_at DOUBLE PRECISION NOT NULL)')
+				for _idx in (
+					'CREATE INDEX IF NOT EXISTS cw_competitor ON contract_wins(competitor_id)',
+					'CREATE INDEX IF NOT EXISTS cw_issuer ON contract_wins(issuer)',
+					'CREATE INDEX IF NOT EXISTS cw_naics ON contract_wins(naics)',
+					'CREATE INDEX IF NOT EXISTS ra_competitor ON rfp_appearances(competitor_id)',
+					'CREATE INDEX IF NOT EXISTS ra_rfp ON rfp_appearances(rfp_id)',
+					'CREATE INDEX IF NOT EXISTS rel_a ON relationships(competitor_a)',
+					'CREATE INDEX IF NOT EXISTS rel_b ON relationships(competitor_b)',
+				):
+					cur.execute(_idx)
+				conn.commit()
+			for _t in ('competitors', 'contract_wins', 'rfp_appearances', 'relationships'):
+				self._import_legacy_tables([_t], _t, self._path)
+		else:
+			self._db = self._open()
+
+	def _connect(self):
+		return self._db
+
+	def _query_persists(self, sqlite_sql: str, pg_sql: str, params=()) -> list[dict]:
+		if self._pg:
+			from typing import Any, cast
+
+			from psycopg.rows import dict_row
+
+			with self._pg_connect() as conn, conn.cursor(row_factory=dict_row) as cur:
+				cur.execute(cast(Any, pg_sql), params)
+				return [dict(r) for r in cur.fetchall()]
+		return [dict(r) for r in self._db.execute(sqlite_sql, params).fetchall()]
+
+	def _query_one_persists(self, sqlite_sql: str, pg_sql: str, params=()) -> dict | None:
+		rows = self._query_persists(sqlite_sql, pg_sql, params)
+		return rows[0] if rows else None
 
 	# ── lifecycle ─────────────────────────────────────────────────────────────
 
@@ -117,15 +185,16 @@ class CompetitorGraph:
 
 	def close(self) -> None:
 		with self._lock:
-			self._db.close()
+			if self._db is not None:
+				self._db.close()
 
 	# ── internal helpers ──────────────────────────────────────────────────────
 
 	def _get_competitor_id(self, name: str) -> str | None:
 		"""Return the competitor id for *name*, or None if not found."""
-		row = self._db.execute(
-			'SELECT id FROM competitors WHERE name=?', (name,)
-		).fetchone()
+		row = self._query_one_persists(
+			'SELECT id FROM competitors WHERE name=?', 'SELECT id FROM competitors WHERE name=%s',
+			(name,))
 		return row['id'] if row else None
 
 	def _require_competitor_id(self, name: str) -> str:
@@ -160,47 +229,51 @@ class CompetitorGraph:
 		now = time.time()
 
 		with self._lock:
-			existing = self._db.execute(
+			existing = self._query_one_persists(
 				'SELECT id, certifications, naics_codes FROM competitors WHERE name=?',
-				(name,),
-			).fetchone()
+				'SELECT id, certifications, naics_codes FROM competitors WHERE name=%s',
+				(name,))
 
 			if existing is None:
 				cid = _gen_id()
-				self._db.execute(
-					"""INSERT INTO competitors
-					   (id, name, website, description, certifications, naics_codes, notes, updated_at)
-					   VALUES (?,?,?,?,?,?,?,?)""",
-					(cid, name, website, description, certs_json, naics_json, notes, now),
-				)
+				if self._pg:
+					with self._pg_connect() as conn, conn.cursor() as cur:
+						cur.execute(
+							'INSERT INTO competitors (id, name, website, description, certifications, naics_codes, notes, updated_at) VALUES (%s,%s,%s,%s,%s,%s,%s,%s)',
+							(cid, name, website, description, certs_json, naics_json, notes, now))
+						conn.commit()
+				else:
+					self._db.execute(
+						"INSERT INTO competitors (id, name, website, description, certifications, naics_codes, notes, updated_at) VALUES (?,?,?,?,?,?,?,?)",
+						(cid, name, website, description, certs_json, naics_json, notes, now))
+					self._db.commit()
 			else:
 				cid = existing['id']
-				# Merge list fields — union of existing and new values
 				existing_certs = _parse_json_field(existing['certifications'])
 				existing_naics = _parse_json_field(existing['naics_codes'])
 				merged_certs = list(dict.fromkeys(existing_certs + (certifications or [])))
 				merged_naics = list(dict.fromkeys(existing_naics + (naics_codes or [])))
-
-				self._db.execute(
-					"""UPDATE competitors SET
-					   website          = CASE WHEN ?!='' THEN ? ELSE website END,
-					   description      = CASE WHEN ?!='' THEN ? ELSE description END,
-					   certifications   = ?,
-					   naics_codes      = ?,
-					   notes            = CASE WHEN ?!='' THEN ? ELSE notes END,
-					   updated_at       = ?
-					   WHERE id=?""",
-					(
-						website, website,
-						description, description,
-						json.dumps(merged_certs),
-						json.dumps(merged_naics),
-						notes, notes,
-						now,
-						cid,
-					),
-				)
-			self._db.commit()
+				if self._pg:
+					with self._pg_connect() as conn, conn.cursor() as cur:
+						cur.execute(
+							"UPDATE competitors SET website = CASE WHEN %s!='' THEN %s ELSE website END, "
+							"description = CASE WHEN %s!='' THEN %s ELSE description END, "
+							'certifications = %s, naics_codes = %s, '
+							"notes = CASE WHEN %s!='' THEN %s ELSE notes END, updated_at = %s WHERE id = %s",
+							(website, website, description, description,
+							 json.dumps(merged_certs), json.dumps(merged_naics),
+							 notes, notes, now, cid))
+						conn.commit()
+				else:
+					self._db.execute(
+						"UPDATE competitors SET website = CASE WHEN ?!='' THEN ? ELSE website END, "
+						"description = CASE WHEN ?!='' THEN ? ELSE description END, "
+						'certifications = ?, naics_codes = ?, '
+						"notes = CASE WHEN ?!='' THEN ? ELSE notes END, updated_at = ? WHERE id = ?",
+						(website, website, description, description,
+						 json.dumps(merged_certs), json.dumps(merged_naics),
+						 notes, notes, now, cid))
+					self._db.commit()
 		return cid
 
 	# ── contract wins ─────────────────────────────────────────────────────────
@@ -229,24 +302,20 @@ class CompetitorGraph:
 		with self._lock:
 			cid = self._require_competitor_id(competitor_name.strip())
 			# Idempotency check
-			existing = self._db.execute(
-				"""SELECT id FROM contract_wins
-				   WHERE competitor_id=? AND issuer=? AND contract_title=? AND award_date=?""",
-				(cid, issuer, contract_title, award_date),
-			).fetchone()
+			existing = self._query_one_persists(
+				'SELECT id FROM contract_wins WHERE competitor_id=? AND issuer=? AND contract_title=? AND award_date=?',
+				'SELECT id FROM contract_wins WHERE competitor_id=%s AND issuer=%s AND contract_title=%s AND award_date=%s',
+				(cid, issuer, contract_title, award_date))
 			if existing:
 				return existing['id']
 
 			win_id = _gen_id()
-			self._db.execute(
-				"""INSERT INTO contract_wins
-				   (id, competitor_id, issuer, contract_title, naics, contract_value_est,
-				    award_date, period, source, created_at)
-				   VALUES (?,?,?,?,?,?,?,?,?,?)""",
+			self._modify(
+				'INSERT INTO contract_wins (id, competitor_id, issuer, contract_title, naics, contract_value_est, award_date, period, source, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
+				'INSERT INTO contract_wins (id, competitor_id, issuer, contract_title, naics, contract_value_est, award_date, period, source, created_at) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)',
 				(win_id, cid, issuer, contract_title, naics, value_est,
 				 award_date, period, source, time.time()),
 			)
-			self._db.commit()
 		return win_id
 
 	# ── rfp appearances ───────────────────────────────────────────────────────
@@ -274,28 +343,25 @@ class CompetitorGraph:
 
 		with self._lock:
 			cid = self._require_competitor_id(competitor_name.strip())
-			existing = self._db.execute(
+			existing = self._query_one_persists(
 				'SELECT id FROM rfp_appearances WHERE competitor_id=? AND rfp_id=?',
-				(cid, rfp_id),
-			).fetchone()
+				'SELECT id FROM rfp_appearances WHERE competitor_id=%s AND rfp_id=%s',
+				(cid, rfp_id))
 
 			if existing:
-				self._db.execute(
-					"""UPDATE rfp_appearances
-					   SET role=?, rfp_title=?, issuer=? WHERE id=?""",
+				self._modify(
+					'UPDATE rfp_appearances SET role=?, rfp_title=?, issuer=? WHERE id=?',
+					'UPDATE rfp_appearances SET role=%s, rfp_title=%s, issuer=%s WHERE id=%s',
 					(role, rfp_title, issuer, existing['id']),
 				)
-				self._db.commit()
 				return existing['id']
 
 			app_id = _gen_id()
-			self._db.execute(
-				"""INSERT INTO rfp_appearances
-				   (id, competitor_id, rfp_id, rfp_title, issuer, role, created_at)
-				   VALUES (?,?,?,?,?,?,?)""",
+			self._modify(
+				'INSERT INTO rfp_appearances (id, competitor_id, rfp_id, rfp_title, issuer, role, created_at) VALUES (?,?,?,?,?,?,?)',
+				'INSERT INTO rfp_appearances (id, competitor_id, rfp_id, rfp_title, issuer, role, created_at) VALUES (%s,%s,%s,%s,%s,%s,%s)',
 				(app_id, cid, rfp_id, rfp_title, issuer, role, time.time()),
 			)
-			self._db.commit()
 		return app_id
 
 	# ── relationships ─────────────────────────────────────────────────────────
@@ -325,28 +391,25 @@ class CompetitorGraph:
 			# Canonical ordering prevents (A,B) / (B,A) duplicates
 			ca, cb = (aid, bid) if aid < bid else (bid, aid)
 
-			existing = self._db.execute(
-				"""SELECT id FROM relationships
-				   WHERE competitor_a=? AND competitor_b=? AND rel_type=?""",
-				(ca, cb, rel_type),
-			).fetchone()
+			existing = self._query_one_persists(
+				'SELECT id FROM relationships WHERE competitor_a=? AND competitor_b=? AND rel_type=?',
+				'SELECT id FROM relationships WHERE competitor_a=%s AND competitor_b=%s AND rel_type=%s',
+				(ca, cb, rel_type))
 			if existing:
 				if notes:
-					self._db.execute(
+					self._modify(
 						'UPDATE relationships SET notes=? WHERE id=?',
+						'UPDATE relationships SET notes=%s WHERE id=%s',
 						(notes, existing['id']),
 					)
-					self._db.commit()
 				return existing['id']
 
 			rel_id = _gen_id()
-			self._db.execute(
-				"""INSERT INTO relationships
-				   (id, competitor_a, competitor_b, rel_type, notes, created_at)
-				   VALUES (?,?,?,?,?,?)""",
+			self._modify(
+				'INSERT INTO relationships (id, competitor_a, competitor_b, rel_type, notes, created_at) VALUES (?,?,?,?,?,?)',
+				'INSERT INTO relationships (id, competitor_a, competitor_b, rel_type, notes, created_at) VALUES (%s,%s,%s,%s,%s,%s)',
 				(rel_id, ca, cb, rel_type, notes, time.time()),
 			)
-			self._db.commit()
 		return rel_id
 
 	# ── reads ─────────────────────────────────────────────────────────────────
@@ -355,12 +418,11 @@ class CompetitorGraph:
 		"""Return the full competitor record or None if not found."""
 		if not name:
 			return None
-		row = self._db.execute(
-			'SELECT * FROM competitors WHERE name=?', (name.strip(),)
-		).fetchone()
-		if row is None:
+		d = self._query_one_persists(
+			'SELECT * FROM competitors WHERE name=?', 'SELECT * FROM competitors WHERE name=%s',
+			(name.strip(),))
+		if d is None:
 			return None
-		d = dict(row)
 		d['certifications'] = _parse_json_field(d.get('certifications'))
 		d['naics_codes'] = _parse_json_field(d.get('naics_codes'))
 		return d
@@ -379,32 +441,27 @@ class CompetitorGraph:
 		if limit < 1:
 			raise ValueError('limit must be >= 1')
 
+		ph = '%s' if self._pg else '?'
 		params: list[Any] = []
 		clauses: list[str] = []
 
 		if naics:
-			clauses.append("c.naics_codes LIKE ?")
+			clauses.append(f"c.naics_codes LIKE {ph}")
 			params.append(f'%{naics}%')
 
 		if issuer:
 			clauses.append(
-				"c.id IN (SELECT competitor_id FROM contract_wins WHERE issuer LIKE ?)"
+				f"c.id IN (SELECT competitor_id FROM contract_wins WHERE issuer LIKE {ph})"
 			)
 			params.append(f'%{issuer}%')
 
 		where = ('WHERE ' + ' AND '.join(clauses)) if clauses else ''
-		sql = f"""
-			SELECT c.* FROM competitors c
-			{where}
-			ORDER BY c.updated_at DESC
-			LIMIT ?
-		"""
+		sql = f'SELECT c.* FROM competitors c {where} ORDER BY c.updated_at DESC LIMIT {ph}'
 		params.append(limit)
 
-		rows = self._db.execute(sql, params).fetchall()
+		rows = self._query_persists(sql, sql, params)
 		results = []
-		for row in rows:
-			d = dict(row)
+		for d in rows:
 			d['certifications'] = _parse_json_field(d.get('certifications'))
 			d['naics_codes'] = _parse_json_field(d.get('naics_codes'))
 			results.append(d)
@@ -421,31 +478,28 @@ class CompetitorGraph:
 		if not rfp_id:
 			raise ValueError('rfp_id must be non-empty')
 
-		appearances = self._db.execute(
-			"""SELECT ra.role, c.id, c.name, c.website, c.certifications,
-			          c.naics_codes, c.description
-			   FROM rfp_appearances ra
-			   JOIN competitors c ON c.id = ra.competitor_id
-			   WHERE ra.rfp_id=?""",
-			(rfp_id,),
-		).fetchall()
+		appearances = self._query_persists(
+			'SELECT ra.role, c.id, c.name, c.website, c.certifications, c.naics_codes, c.description '
+			'FROM rfp_appearances ra JOIN competitors c ON c.id = ra.competitor_id WHERE ra.rfp_id=?',
+			'SELECT ra.role, c.id, c.name, c.website, c.certifications, c.naics_codes, c.description '
+			'FROM rfp_appearances ra JOIN competitors c ON c.id = ra.competitor_id WHERE ra.rfp_id=%s',
+			(rfp_id,))
 
 		incumbents: list[dict[str, Any]] = []
 		likely_bidders: list[dict[str, Any]] = []
 		differentiation_data: list[dict[str, Any]] = []
 
-		for row in appearances:
-			d = dict(row)
+		for d in appearances:
 			d['certifications'] = _parse_json_field(d.get('certifications'))
 			d['naics_codes'] = _parse_json_field(d.get('naics_codes'))
 
-			wins = self._db.execute(
-				"""SELECT issuer, contract_title, naics, contract_value_est, award_date
-				   FROM contract_wins WHERE competitor_id=?
-				   ORDER BY award_date DESC LIMIT 5""",
-				(d['id'],),
-			).fetchall()
-			d['recent_wins'] = [dict(w) for w in wins]
+			wins = self._query_persists(
+				'SELECT issuer, contract_title, naics, contract_value_est, award_date '
+				'FROM contract_wins WHERE competitor_id=? ORDER BY award_date DESC LIMIT 5',
+				'SELECT issuer, contract_title, naics, contract_value_est, award_date '
+				'FROM contract_wins WHERE competitor_id=%s ORDER BY award_date DESC LIMIT 5',
+				(d['id'],))
+			d['recent_wins'] = wins
 
 			role = d.pop('role')
 			if role == 'incumbent':
@@ -483,12 +537,10 @@ class CompetitorGraph:
 		if cid is None:
 			return []
 
-		rows = self._db.execute(
-			"""SELECT * FROM contract_wins WHERE competitor_id=?
-			   ORDER BY award_date DESC, created_at DESC LIMIT ?""",
-			(cid, limit),
-		).fetchall()
-		return [dict(r) for r in rows]
+		return self._query_persists(
+			'SELECT * FROM contract_wins WHERE competitor_id=? ORDER BY award_date DESC, created_at DESC LIMIT ?',
+			'SELECT * FROM contract_wins WHERE competitor_id=%s ORDER BY award_date DESC, created_at DESC LIMIT %s',
+			(cid, limit))
 
 
 # ── module-level singleton ─────────────────────────────────────────────────────

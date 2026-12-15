@@ -755,6 +755,25 @@ class TestLlmBudgetsPgMode:
 		assert hits and hits[0]['path'] == str(img_path)
 		assert img.count() >= 1
 
+	def test_competitor_pg_parity(self, pg_uri, tmp_path):
+		from core.competitor_graph import CompetitorGraph
+
+		def exercise(store):
+			store.upsert_competitor('Acme', certifications=['8a'])
+			assert store.get_competitor('Acme')['certifications'] == ['8a']
+			wid = store.add_contract_win('Acme', 'NASA', 'Rocket', value_est=1000)
+			assert store.add_contract_win('Acme', 'NASA', 'Rocket', value_est=1000) == wid
+			store.record_rfp_appearance('Acme', 'rfp1', 'Title', 'NASA', role='incumbent')
+			land = store.get_rfp_landscape('rfp1')
+			assert len(land['incumbents']) == 1
+			assert len(store.win_history('Acme')) == 1
+			assert store.query_competitors(naics='5415') == []
+
+		pg_store = CompetitorGraph(pg_uri=pg_uri)
+		assert pg_store._pg is True
+		exercise(pg_store)
+		exercise(CompetitorGraph(db_path=tmp_path / 'cg.db'))
+
 	def test_sqlite_mode_unchanged(self, tmp_path):
 		from core.llm_budgets import LlmBudgetStore
 
