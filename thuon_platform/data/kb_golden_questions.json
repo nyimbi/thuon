@@ -1,0 +1,175 @@
+{
+  "version": 1,
+  "questions": [
+    {
+      "id": "r1",
+      "kind": "retrieval",
+      "question": "What does the document titled \"Become a Front End Developer - Learn Interactively\" say?",
+      "expected_source": "bookmarks/become-a-front-end-developer---learn-interactive-dc59b3db.md",
+      "expected_evidence": "Front-end developers are in high demand as tech companies are always looking to improve the visuals and interactivity of"
+    },
+    {
+      "id": "r2",
+      "kind": "retrieval",
+      "question": "What does the document titled \"Free Online AWS Courses\" say?",
+      "expected_source": "bookmarks/free-online-aws-courses-dc607b38.md",
+      "expected_evidence": "\ud83c\udf84 15% off Gift Cards for the month of December!Ends in : : :\nClaim your Discount!Discover the best resources and courses"
+    },
+    {
+      "id": "r3",
+      "kind": "retrieval",
+      "question": "What does the document titled \"FSDL 2022 - The Full Stack\" say?",
+      "expected_source": "bookmarks/fsdl-2022---the-full-stack-8476c8ba.md",
+      "expected_evidence": "Just check out the links below."
+    },
+    {
+      "id": "r4",
+      "kind": "retrieval",
+      "question": "What does the document titled \"getlago/lago: Open Source Metering and Usage Based Billing\" say?",
+      "expected_source": "bookmarks/getlago-lago-open-source-metering-and-usage-base-49fbf86e.md",
+      "expected_evidence": "Turn usage into pricing, credits, entitlements, invoices, payments, and revenue."
+    },
+    {
+      "id": "r5",
+      "kind": "retrieval",
+      "question": "What does the document titled \"How To Develop A Payment Gateway: Your Hands-On Guide\" say?",
+      "expected_source": "bookmarks/how-to-develop-a-payment-gateway-your-hands-on-g-21498bfb.md",
+      "expected_evidence": "The product still needs careful architecture around payment state, idempotency, webhooks, fraud, refunds, reconciliation"
+    },
+    {
+      "id": "r6",
+      "kind": "retrieval",
+      "question": "What does the document titled \"Lago - The open-source Stripe Billing alternative\" say?",
+      "expected_source": "bookmarks/lago---the-open-source-stripe-billing-alternativ-2ce5fe56.md",
+      "expected_evidence": "Lago Cloud gives the team one managed place to meter requests, apply customer-specific prices, draw down credits, genera"
+    },
+    {
+      "id": "r7",
+      "kind": "retrieval",
+      "question": "What does the document titled \"mail.google.com\" say?",
+      "expected_source": "bookmarks/mail-google-com-b3e15181.md",
+      "expected_evidence": "Use a private browsing window to sign in."
+    },
+    {
+      "id": "r8",
+      "kind": "retrieval",
+      "question": "What does the document titled \"Payment Switch: The Base of a Payments Architecture - RPGC Group\" say?",
+      "expected_source": "bookmarks/payment-switch-the-base-of-a-payments-architectu-c3a15bd3.md",
+      "expected_evidence": "Rene Pelegero & Daniel Pelegero | @dangerpele |\nMerchants have a greater need for a vendor agnostic strategy than ever b"
+    },
+    {
+      "id": "r9",
+      "kind": "retrieval",
+      "question": "What does the document titled \"Welcome to Rosetta Stone!\" say?",
+      "expected_source": "bookmarks/welcome-to-rosetta-stone-a6d05617.md",
+      "expected_evidence": "Source: https://totale.rosettastone.com/plan\nFolder: bookmark_bar/Bookmarks bar/8583/Lrn\nAdded: 2023-05-21\n\nYou need to "
+    },
+    {
+      "id": "r10",
+      "kind": "retrieval",
+      "question": "What does the document titled \"Business/Deliverables for 25th August Meeting.txt\" say?",
+      "expected_source": "imports/icloud-notes/Business/Deliverables for 25th August Meeting.md",
+      "expected_evidence": "(Switch and port distribution, L3: IP addressing, firewall rules)\n24th August: Francois Visit\n- Deadline for sending KBC"
+    },
+    {
+      "id": "c1",
+      "kind": "context",
+      "question": "In the document about Cloning Mac Drive, what connects Mobile Documents and Mac?",
+      "expected_source": "imports/icloud-notes/Imported Notes/Cloning Mac Drive.md",
+      "expected_evidence": "Mobile Documents acquired Mac",
+      "subject": "Mobile Documents",
+      "predicate": "acquired",
+      "object": "Mac"
+    },
+    {
+      "id": "c2",
+      "kind": "context",
+      "question": "In the document about Installing Wifi Firmware in Linux, what connects Mobile Documents and Compile?",
+      "expected_source": "imports/icloud-notes/Imported Notes/Installing Wifi Firmware in Linux.md",
+      "expected_evidence": "Mobile Documents owns Compile",
+      "subject": "Mobile Documents",
+      "predicate": "owns",
+      "object": "Compile"
+    },
+    {
+      "id": "c3",
+      "kind": "context",
+      "question": "In the document about Mindsmith Contacts, what connects Company Locations We and FTP?",
+      "expected_source": "imports/icloud-notes/Imported Notes/Mindsmith Contacts.md",
+      "expected_evidence": "Company Locations We works_at FTP",
+      "subject": "Company Locations We",
+      "predicate": "works_at",
+      "object": "FTP"
+    },
+    {
+      "id": "c4",
+      "kind": "context",
+      "question": "In the document about National Counterterrorism Center  Groups, what connects Mobile Documents and Somali?",
+      "expected_source": "imports/icloud-notes/Imported Notes/National Counterterrorism Center  Groups.md",
+      "expected_evidence": "Mobile Documents acquired Somali",
+      "subject": "Mobile Documents",
+      "predicate": "acquired",
+      "object": "Somali"
+    },
+    {
+      "id": "c5",
+      "kind": "context",
+      "question": "In the document about Philosophy Behind the VR Software, what connects Source and National Effort?",
+      "expected_source": "imports/icloud-notes/Imported Notes/Philosophy Behind the VR Software.md",
+      "expected_evidence": "Source works_at National Effort",
+      "subject": "Source",
+      "predicate": "works_at",
+      "object": "National Effort"
+    },
+    {
+      "id": "c6",
+      "kind": "context",
+      "question": "In the document about PwC Interview, what connects Position and Delta Corner?",
+      "expected_source": "imports/icloud-notes/Imported Notes/PwC Interview.md",
+      "expected_evidence": "Position located_in Delta Corner",
+      "subject": "Position",
+      "predicate": "located_in",
+      "object": "Delta Corner"
+    },
+    {
+      "id": "c7",
+      "kind": "context",
+      "question": "In the document about Rolling your own VPS with multiple meteornodejs apps  Productiveme\u2026, what connects Mobile Documents and VPS?",
+      "expected_source": "imports/icloud-notes/Imported Notes/Rolling your own VPS with multiple meteornodejs apps  Productiveme\u2026.md",
+      "expected_evidence": "Mobile Documents owns VPS",
+      "subject": "Mobile Documents",
+      "predicate": "owns",
+      "object": "VPS"
+    },
+    {
+      "id": "c8",
+      "kind": "context",
+      "question": "In the document about Rolling your own VPS with multiple meteornodejs apps  Productiveme\u2026, what connects Posted and Mohamad Fakih?",
+      "expected_source": "imports/icloud-notes/Imported Notes/Rolling your own VPS with multiple meteornodejs apps  Productiveme\u2026.md",
+      "expected_evidence": "Posted owns Mohamad Fakih",
+      "subject": "Posted",
+      "predicate": "owns",
+      "object": "Mohamad Fakih"
+    },
+    {
+      "id": "c9",
+      "kind": "context",
+      "question": "In the document about Social Media andthe US Election, what connects Consuming the and Facebook?",
+      "expected_source": "imports/icloud-notes/Imported Notes/Social Media andthe US Election.md",
+      "expected_evidence": "Consuming the owns Facebook",
+      "subject": "Consuming the",
+      "predicate": "owns",
+      "object": "Facebook"
+    },
+    {
+      "id": "c10",
+      "kind": "context",
+      "question": "In the document about Wife Job Description, what connects Mobile Documents and Kenya?",
+      "expected_source": "imports/icloud-notes/Imported Notes/Wife Job Description.md",
+      "expected_evidence": "Mobile Documents located_in Kenya",
+      "subject": "Mobile Documents",
+      "predicate": "located_in",
+      "object": "Kenya"
+    }
+  ]
+}
