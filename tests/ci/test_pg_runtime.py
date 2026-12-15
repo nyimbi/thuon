@@ -1527,6 +1527,30 @@ class TestLlmBudgetsPgMode:
 		exercise(pg_store)
 		exercise(HostingPlannerStore(db_path=tmp_path / 'hosting.db'))
 
+	def test_inbox_triage_pg_parity(self, pg_uri, tmp_path):
+		from core.inbox_triage import InboxTriageStore
+
+		msgs = [
+			{'id': 'm1', 'subject': 'URGENT overdue invoice',
+			 'from': 'Billing <b@corp.example>', 'snippet': 'Pay now'},
+			{'id': 'm2', 'subject': '50% off sale unsubscribe',
+			 'from': 'Deals <d@shop.example>', 'snippet': 'Sale ends'},
+		]
+
+		def exercise(store):
+			out = store.ingest(msgs, vip_senders=['corp.example'])
+			assert out['added'] == 2
+			items = store.items(status='new')
+			assert items[0]['msg_key'] == 'm1' and items[0]['bucket'] == 'high'
+			assert store.ingest(msgs)['skipped_duplicates'] == 2
+			assert store.set_status(items[0]['id'], 'done')['status'] == 'done'
+			assert store.stats()['by_bucket']['newsletter'] == 1
+
+		pg_store = InboxTriageStore(pg_uri=pg_uri)
+		assert pg_store._pg is True
+		exercise(pg_store)
+		exercise(InboxTriageStore(db_path=tmp_path / 'inbox.db'))
+
 	def test_sqlite_mode_unchanged(self, tmp_path):
 		from core.llm_budgets import LlmBudgetStore
 
