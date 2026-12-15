@@ -1,8 +1,8 @@
 # Thuon Platform — Capability Catalog
 
-180 capabilities across 10 business categories (plus the skills meta-tools). This
+181 capabilities across 10 business categories (plus the skills meta-tools). This
 catalog gives every capability a full entry: the 36 core business capabilities
-are documented inline by category, and the remaining 144 appear under
+are documented inline by category, and the remaining 145 appear under
 [Additional capabilities](#additional-capabilities) at the end.
 `CAPABILITY_REGISTRY` in `thuon_platform/interfaces/web_app.py` is the source of
 truth for both the web UI and the pipeline runner.
@@ -37,7 +37,7 @@ All capabilities are accessible via:
 | [Analytics & Finance](#analytics--finance) | `analytics` | financial_forecasting_analyst, financial_accountant, process_optimization_analyst, sustainability_impact_simulator |
 | [Strategy & Operations](#strategy--operations) | `strategy` | negotiation_strategy_builder, supply_chain_resilience_planner, crisis_simulation_response_architect, cultural_transformation_designer, workflow_automator, social_media_manager, brand_sentiment_orchestrator, intellectual_property_strategist, niche_finder |
 | [HR & People](#hr--people) | `hr` | human_resource_manager, talent_analytics_succession_forecaster, project_task_manager, cultural_transformation_designer |
-| [Personal Life](#additional-capabilities) | `personal` | expiry_radar, spaced_repetition, price_watch, watch, personal_crm, household, agent_notes, meal_planner, habit_tracker |
+| [Personal Life](#additional-capabilities) | `personal` | expiry_radar, spaced_repetition, price_watch, watch, personal_crm, household, agent_notes, meal_planner, habit_tracker, recipe_vault |
 | [Risk & Compliance](#risk--compliance) | `risk` | ethical_ai_governance_engine, cybersecurity_guardian, legal_compliance_officer, accessibility_compliance_verifier, crisis_simulation_response_architect, regulatory_change_manager |
 | [Data](#data) | `data` | customer_relationship_manager, data_integrator |
 | [Dev](#dev) | `dev` | code_writer, deep_researcher, niche_finder |
@@ -5178,3 +5178,13 @@ Habit tracker: habits with weekly targets, dated check-ins (backfill allowed, fu
 **Parameters (summary):** `create_habit(name, target_per_week, unit)`, `check_in(habit, date, value, note)`, `list_habits()`, `habit_stats(habit, days)`, `due_today()`.
 
 **Output schema:** `{status, habits:[{name, target_per_week, current_streak, best_streak, checked_today, adherence_7d, adherence_28d}], due_today}`.
+
+### `recipe_vault`
+
+Recipe vault: save recipes from URLs (schema.org JSON-LD preferred; pages without JSON-LD are vaulted raw, never fabricated) or pasted Ingredients/Instructions text. Normalized recipes land in meal_planner with source provenance kept in the vault.
+
+**Dependencies:** none
+
+**Parameters (summary):** `save_url(url)`, `save_text(title, text)`, `list_saved(limit)`, `get_saved(saved_id)`.
+
+**Output schema:** `{status, saved_id, title, recipe_id, normalized}`.

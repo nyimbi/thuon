@@ -1074,6 +1074,27 @@ class TestLlmBudgetsPgMode:
 		exercise(pg_store)
 		exercise(HabitTrackerStore(db_path=tmp_path / 'habits.db'))
 
+	def test_recipe_vault_pg_parity(self, pg_uri, tmp_path):
+		from core.recipe_vault import RecipeVaultStore, extract_jsonld_recipe
+
+		html = ('<script type="application/ld+json">{"@type":"Recipe",'
+				'"name":"Pilau","recipeIngredient":["200 g rice"],'
+				'"recipeYield":"2 servings"}</script>')
+		parsed = extract_jsonld_recipe(html)
+		assert parsed and parsed['name'] == 'Pilau' and parsed['servings'] == 2
+
+		def exercise(store):
+			row = store.record('Pilau', 'https://x/pilau', 'web-jsonld', 'r1', html)
+			got = store.get_saved(row['id'])
+			assert got['title'] == 'Pilau' and got['recipe_id'] == 'r1'
+			assert len(store.list_saved()) == 1
+			assert store.get_saved('nope') is None
+
+		pg_store = RecipeVaultStore(pg_uri=pg_uri)
+		assert pg_store._pg is True
+		exercise(pg_store)
+		exercise(RecipeVaultStore(db_path=tmp_path / 'vault.db'))
+
 	def test_sqlite_mode_unchanged(self, tmp_path):
 		from core.llm_budgets import LlmBudgetStore
 
