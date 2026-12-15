@@ -1318,6 +1318,29 @@ class TestLlmBudgetsPgMode:
 		exercise(pg_store)
 		exercise(TeachBackStore(db_path=tmp_path / 'tb.db'))
 
+	def test_reading_queue_pg_parity(self, pg_uri, tmp_path):
+		from core.reading_queue import ReadingQueueStore
+
+		def exercise(store):
+			a = store.add_item('https://e.com/a', title='A', priority=5)
+			b = store.add_item('https://e.com/b', title='B', priority=1)
+			dup = store.add_item('https://e.com/a', title='A2')
+			assert dup['duplicate'] is True and dup['id'] == a['id']
+			top = store.next_up(limit=2)
+			assert [i['url'] for i in top] == ['https://e.com/b', 'https://e.com/a']
+			out = store.bulk_add([{'url': 'https://e.com/c', 'title': 'C'},
+								  {'url': 'https://e.com/b', 'title': 'B dup'}])
+			assert out == {'added': 1, 'skipped_duplicates': 1}
+			done = store.set_status(b['id'], 'done')
+			assert done['finished_at'] is not None
+			stats = store.stats()
+			assert stats['total'] == 3 and stats['done_last_7d'] == 1
+
+		pg_store = ReadingQueueStore(pg_uri=pg_uri)
+		assert pg_store._pg is True
+		exercise(pg_store)
+		exercise(ReadingQueueStore(db_path=tmp_path / 'reading.db'))
+
 	def test_sqlite_mode_unchanged(self, tmp_path):
 		from core.llm_budgets import LlmBudgetStore
 
