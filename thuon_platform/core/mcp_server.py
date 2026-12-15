@@ -187,6 +187,24 @@ class ThuonMCPServer:
 		if manifest is None:
 			raise ValueError(f'Unknown capability: {cap_name!r}')
 
+		# Effects policy at the MCP seam (same gate as HTTP/chat/pipeline
+		# dispatch): irreversible tools need a standing rule or approval.
+		from core.effects_policy import evaluate as _evaluate_effects
+		from core.registry import CAPABILITY_REGISTRY as _REG
+
+		_entry = _REG.get(cap_name) or {}
+		from core.approvals import get_approval_store as _get_store
+
+		_decision, _reason = _evaluate_effects(cap_name, manifest.method, _entry, _get_store())
+		if _decision == 'block':
+			return {'content': [{'type': 'text', 'text': json.dumps(
+				{'status': 'error', 'error': _reason, 'blocked_always_you': True}, default=str)}]}
+		if _decision == 'approve':
+			_pending = _get_store().create(
+				f'Irreversible MCP tool call pending approval: {cap_name}.{manifest.method} ({_reason})')
+			return {'content': [{'type': 'text', 'text': json.dumps(
+				{'status': 'pending_approval', 'approval_id': _pending.id, 'error': _reason}, default=str)}]}
+
 		instance = self._factory(cap_name)
 		method   = getattr(instance, manifest.method)
 		sig      = inspect.signature(method)

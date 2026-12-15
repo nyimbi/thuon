@@ -215,6 +215,23 @@ def test_tools_call_executes_capability(client):
 	assert 'AI is evolving' in content[0]['text']
 
 
+def test_tools_call_irreversible_gated_by_effects_policy(client, monkeypatch, tmp_path):
+	"""MCP dispatch enforces manifest effects like HTTP/pipeline seams:
+	email_sender (irreversible) must pend approval, never execute."""
+	monkeypatch.setenv('THUON_APPROVALS_DB', str(tmp_path / 'appr.db'))
+	reg = SkillRegistry.get_instance()
+	reg._manifests['email_sender'] = SkillManifest(
+		name='email_sender', description='Send mail', source='registry',
+		module='capabilities.email_sender', class_name='EmailSender', method='send',
+		params=[SkillParam(name='to', type='str', required=True)],
+	)
+	resp = client.post('/mcp', json=_rpc('tools/call', {
+		'name': 'thuon__email_sender', 'arguments': {'to': 'a@example.com'}}))
+	assert resp.status_code == 200
+	text = resp.get_json()['result']['content'][0]['text']
+	assert 'pending_approval' in text
+
+
 def test_tools_call_unknown_tool_returns_error(client):
 	resp = client.post('/mcp', json=_rpc('tools/call', {'name': 'unknown__tool'}))
 	assert resp.status_code in (200, 500)
