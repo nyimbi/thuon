@@ -388,7 +388,7 @@ class EntityStore:
 		def offer(a: str, b: str, score: float, reason: str) -> None:
 			if a == b or a not in by_id or b not in by_id:
 				return
-			key = tuple(sorted((a, b)))
+			key: tuple[str, str] = (a, b) if a < b else (b, a)
 			cur = scores.setdefault(key, cast(dict[str, Any], {'score': 0.0, 'reasons': []}))
 			cur['score'] += score
 			if reason not in cur['reasons']:
