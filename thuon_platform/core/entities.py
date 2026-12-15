@@ -85,7 +85,8 @@ def extract_entities(text: str) -> list[dict]:
 		offer(name, _entity_type(name, raw))
 	for m in _ACRONYM.finditer(raw):
 		word = m.group(1)
-		if word in ('I', 'AM', 'PM', 'OK', 'MD', 'PHD', 'USA', 'UK'):
+		if word in ('I', 'AM', 'PM', 'OK', 'MD', 'PHD', 'USA', 'UK',
+					'CEO', 'CFO', 'CTO', 'COO', 'VP', 'HR', 'IT', 'PR', 'TV', 'PC'):
 			continue
 		offer(word, 'entity')
 	return list(found.values())

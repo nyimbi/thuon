@@ -83,7 +83,7 @@ def extract_relations(text: str) -> list[dict]:
 	for sentence in _sentences(text):
 		# is-a classification: "X is a Y" (Y may be a lowercase concept)
 		m = _IS_A.match(sentence)
-		if m:
+		if m and not re.search(r'\bceo of\b', sentence, re.I):
 			subj = m.group(1).strip()
 			# subject must be capitalised (a named entity), not a pronoun fragment
 			if subj[:1].isupper() and len(subj.split()) <= 6:
@@ -92,17 +92,21 @@ def extract_relations(text: str) -> list[dict]:
 		if len(names) < 2:
 			continue
 		spans = _find_spans(sentence, names)
-		for (s1, e1, name1), (s2, e2, name2) in zip(spans, spans[1:]):
-			between = sentence[e1:s2].lower()
-			for predicate, pat in _PREDICATE_PATTERNS:
-				if pat.search(between):
-					if predicate in ('owns',) and 'owned by' in between:
-						offer(name2, predicate, name1, 0.7)
-					elif predicate == 'ceo_of' and 'ceo of' in between:
-						offer(name1, predicate, name2, 0.8)
-					else:
-						offer(name1, predicate, name2, 0.7)
-					break
+		# All ordered pairs, not just adjacent: role words between two
+		# entities ("Ada is the CEO of Acme") must not shadow the pair.
+		for i in range(len(spans)):
+			_s1, e1, name1 = spans[i]
+			for _s2, _e2, name2 in spans[i + 1:]:
+				between = sentence[e1:_s2].lower()
+				for predicate, pat in _PREDICATE_PATTERNS:
+					if pat.search(between):
+						if predicate == 'owns' and 'owned by' in between:
+							offer(name2, predicate, name1, 0.7)
+						elif predicate == 'ceo_of':
+							offer(name1, predicate, name2, 0.8)
+						else:
+							offer(name1, predicate, name2, 0.7)
+						break
 	return relations
 
 
