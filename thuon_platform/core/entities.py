@@ -72,12 +72,13 @@ def extract_entities(text: str) -> list[dict]:
 		first = name.split()[0]
 		if first in _STOP_START:
 			continue
-		# sentence-initial capitalised words are usually not entities:
-		# require the match not to start a sentence (preceded by '. ' or BOL)
+		# Sentence-initial single words are usually ordinary words
+		# capitalised by position — drop those unless they also occur
+		# mid-sentence. Multiword capitalised sequences at sentence
+		# start are almost always names ("Ada Example met ...").
 		prefix = raw[max(0, m.start() - 2):m.start()]
 		if m.start() == 0 or prefix.endswith('. ') or prefix.endswith('! ') or prefix.endswith('? '):
-			# keep only if the same phrase also occurs mid-sentence elsewhere
-			if raw.count(name) < 2:
+			if len(name.split()) == 1 and raw.count(name) < 2:
 				continue
 		if name.lower() in _STOP_START:
 			continue

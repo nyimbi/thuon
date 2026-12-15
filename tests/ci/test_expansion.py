@@ -2741,6 +2741,58 @@ class TestHealthStack:
 		assert coach['suggestions']  # deterministic guidance present
 
 
+class TestOntology:
+	def _cap(self, tmp_path, chunks):
+		from capabilities.ontology import OntologyCap
+		from core.entities import EntityStore
+		from core.ontology import OntologyStore
+
+		class _Profile:
+			def active_chunks(self):
+				return chunks
+
+		entity_store = EntityStore(tmp_path / 'ent.db')
+		entity_store.rebuild(chunks)
+		return OntologyCap(store=OntologyStore(tmp_path / 'ont.db'),
+						   profile=_Profile(), entity_store=entity_store)
+
+	def test_relation_extraction_and_conflicts(self, tmp_path):
+		from core.ontology import extract_relations
+
+		rels = extract_relations('Ada Example works at Acme Labs. Ada Example is a data engineer.')
+		preds = {(r['subject'].lower(), r['predicate']) for r in rels}
+		assert ('ada example', 'works_at') in preds
+		assert ('ada example', 'is_a') in preds
+		rels2 = extract_relations('Acme Labs is based in Nairobi. Acme Labs acquired Beta Corp.')
+		preds2 = {(r['subject'].lower(), r['predicate'], r['object'].lower()) for r in rels2}
+		assert ('acme labs', 'acquired', 'beta corp') in preds2
+
+		chunks = [
+			{'id': 'c1', 'source': 'a.md', 'text_sha': 't1',
+			 'text': 'Ada Example is the CEO of Acme Labs. Ada Example works at Acme Labs.'},
+			{'id': 'c2', 'source': 'b.md', 'text_sha': 't2',
+			 'text': 'Ada Example is the CEO of Beta Corp.'},
+		]
+		cap = self._cap(tmp_path, chunks)
+		built = cap.build_ontology()
+		assert built['status'] == 'success' and built['relations'] >= 2
+		relations = cap.entity_relations(name='Ada Example')
+		assert relations['count'] >= 2
+		conflicts = cap.conflicts()
+		assert any(c['predicate'] == 'ceo_of' for c in conflicts['conflicts'])
+
+	def test_packs(self, tmp_path):
+		chunks = [{'id': 'c1', 'source': 'a.md', 'text_sha': 't1',
+				   'text': 'Ada Example met the Central Bank of Kenya in Nairobi.'}]
+		cap = self._cap(tmp_path, chunks)
+		cap.build_ontology()
+		created = cap.create_pack(name='kenya-people', entities='Ada Example')
+		assert created['status'] == 'success'
+		packed = cap.pack_chunks(name='kenya-people')
+		assert packed['status'] == 'success' and 'c1' in packed['chunk_ids']
+		assert cap.list_packs()['count'] == 1
+
+
 class TestTrayCompanion:
 	def _load(self, name, path):
 		spec = importlib.util.spec_from_file_location(name, path)

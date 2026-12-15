@@ -1,8 +1,8 @@
 # Thuon Platform — Capability Catalog
 
-174 capabilities across 10 business categories (plus the skills meta-tools). This
+175 capabilities across 10 business categories (plus the skills meta-tools). This
 catalog gives every capability a full entry: the 36 core business capabilities
-are documented inline by category, and the remaining 138 appear under
+are documented inline by category, and the remaining 139 appear under
 [Additional capabilities](#additional-capabilities) at the end.
 `CAPABILITY_REGISTRY` in `thuon_platform/interfaces/web_app.py` is the source of
 truth for both the web UI and the pipeline runner.
@@ -5114,3 +5114,14 @@ Health stack: medication schedule + dose adherence, symptom diary/timeline, appo
 **Parameters (health_summary):** none
 
 **Output schema:** `{status, doses_due_today, medications_due, adherence_7d, symptoms_7d, workout_minutes_7d, next_appointments}`; other methods: `add_medication`, `list_medications`, `log_dose`, `adherence`, `log_symptom`, `symptom_timeline`, `add_appointment`, `appointment_prep`, `log_workout`, `log_meal`, `weekly_coach`.
+
+
+### `ontology`
+
+Ontology services over the KB: typed relation extraction (is-a, works-at, located-in, acquired, founded-by, ceo-of), conflict detection, and knowledge packs (named entity sets).
+
+**Dependencies:** none
+
+**Parameters (types):** none
+
+**Output schema:** `{status, entity_types, predicates, relations}`; other methods: `build_ontology`, `entity_relations`, `conflicts`, `create_pack`, `list_packs`, `pack_chunks`, `stats`.
