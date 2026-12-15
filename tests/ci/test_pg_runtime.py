@@ -1433,6 +1433,28 @@ class TestLlmBudgetsPgMode:
 		exercise(pg_store)
 		exercise(MeetingFollowthroughStore(db_path=tmp_path / 'ft.db'))
 
+	def test_scheduler_assistant_pg_parity(self, pg_uri, tmp_path):
+		from core.scheduler_assistant import (SchedulerAssistantStore,
+											  find_slots, parse_participants)
+
+		def exercise(store):
+			store.add_busy('2026-12-21T08:00:00Z', '2026-12-21T09:00:00Z',
+						   label='Hold')
+			busy = store.busy_blocks()
+			assert len(busy) == 1
+			parts = parse_participants('Ama:+03:00,Kofi:-05:00')
+			slots = find_slots(busy, parts, '2026-12-21', days=1,
+							   duration_minutes=60, limit=3)
+			assert slots and slots[0]['fairness_penalty'] == 0.0
+			assert all(not s['start_utc'].startswith('2026-12-21T08:')
+					   for s in slots)
+			assert len(store.list_busy()) == 1
+
+		pg_store = SchedulerAssistantStore(pg_uri=pg_uri)
+		assert pg_store._pg is True
+		exercise(pg_store)
+		exercise(SchedulerAssistantStore(db_path=tmp_path / 'sched.db'))
+
 	def test_sqlite_mode_unchanged(self, tmp_path):
 		from core.llm_budgets import LlmBudgetStore
 
