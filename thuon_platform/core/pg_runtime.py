@@ -97,6 +97,120 @@ class PgRuntime:
 		return self._uri is not None
 
 
+class PgDualMixin:
+	"""Shared dual-mode plumbing for store classes (native SQL stays
+	at each call site; this only owns connection + dispatch):
+
+	    self._pg_setup(db_path_given=..., pg_uri=..., runtime=...)
+	    self._query(sqlite_sql, pg_sql, params)
+	    self._query_one(...)
+	    self._modify(...) -> rowcount (commits on PG)
+	    self._import_legacy_tables(['t1', 't2'], count_table='t1')
+
+	Default-PG gating mirrors the migrated stores: explicit pg_uri/
+	runtime wins; otherwise PG only with no explicit db_path and no
+	THUON_DATA_DIR/THUON_CHAT_DATA_DIR override (test isolation).
+	"""
+
+	_pg: bool = False
+	_pg_uri: str | None = None
+	_runtime: PgRuntime | None = None
+	_is_default_pg: bool = False
+
+	def _pg_setup(self, db_path_given: bool, pg_uri: str | None = None,
+				  runtime=None) -> None:
+		self._pg_uri = pg_uri
+		self._runtime = runtime
+		if pg_uri is None and runtime is None and not db_path_given:
+			if (not os.environ.get('THUON_DATA_DIR')
+					and not os.environ.get('THUON_CHAT_DATA_DIR')):
+				if pg_enabled():
+					self._runtime = get_pg_runtime()
+		self._pg = self._pg_uri is not None or self._runtime is not None
+		self._is_default_pg = self._pg and pg_uri is None and not db_path_given
+
+	def _pg_connect(self):
+		import psycopg
+
+		if self._pg_uri:
+			uri = self._pg_uri
+		elif self._runtime is not None:
+			uri = self._runtime.uri()
+		else:
+			raise RuntimeError('PG mode without uri/runtime')
+		return psycopg.connect(uri)
+
+	def _query(self, sqlite_sql: str, pg_sql: str, params=()) -> list[dict]:
+		if self._pg:
+			from typing import Any, cast
+
+			from psycopg.rows import dict_row
+
+			with self._pg_connect() as conn, conn.cursor(row_factory=dict_row) as cur:
+				cur.execute(cast(Any, pg_sql), params)
+				return [dict(r) for r in cur.fetchall()]
+		with self._connect() as conn:  # type: ignore[attr-defined]
+			return [dict(r) for r in conn.execute(sqlite_sql, params).fetchall()]
+
+	def _query_one(self, sqlite_sql: str, pg_sql: str, params=()) -> dict | None:
+		rows = self._query(sqlite_sql, pg_sql, params)
+		return rows[0] if rows else None
+
+	def _modify(self, sqlite_sql: str, pg_sql: str, params=()) -> int:
+		if self._pg:
+			from typing import Any, cast
+
+			with self._pg_connect() as conn, conn.cursor() as cur:
+				cur.execute(cast(Any, pg_sql), params)
+				affected = cur.rowcount
+				conn.commit()
+			return affected
+		with self._connect() as conn:  # type: ignore[attr-defined]
+			cur = conn.execute(sqlite_sql, params)
+			return cur.rowcount
+
+	def _import_legacy_tables(self, tables: list[str], count_table: str,
+							  db_path: Path) -> int:
+		"""Copy rows from the legacy SQLite file into PG tables (same
+		names/columns) when the PG count_table is empty. Default-PG
+		stores only; never overwrites existing PG data."""
+		import sqlite3 as _sq
+
+		if not self._is_default_pg or not Path(db_path).exists():
+			return 0
+		from typing import Any, cast
+
+		with self._pg_connect() as conn, conn.cursor() as cur:
+			cur.execute(cast(Any, f'SELECT COUNT(*) FROM {count_table}'))
+			row = cur.fetchone()
+			if row and int(row[0]) > 0:
+				return 0
+		sconn = _sq.connect(str(db_path))
+		sconn.row_factory = _sq.Row
+		total = 0
+		try:
+			with self._pg_connect() as conn, conn.cursor() as cur:
+				for table in tables:
+					try:
+						rows = [dict(r) for r in sconn.execute(f'SELECT * FROM {table}').fetchall()]
+					except _sq.Error:
+						continue
+					for d in rows:
+						from typing import Any, cast
+
+						cols = list(d.keys())
+						ph = ', '.join(['%s'] * len(cols))
+						cur.execute(
+							cast(Any, f'INSERT INTO {table} ({", ".join(cols)}) VALUES ({ph}) '
+							'ON CONFLICT DO NOTHING'),
+							tuple(d[c] for c in cols))
+						total += 1
+				conn.commit()
+		finally:
+			sconn.close()
+		return total
+
+
 def get_pg_runtime(pgdata: Path | str | None = None) -> PgRuntime:
 	key = str(Path(pgdata).expanduser().resolve()) if pgdata else str(default_pgdata().resolve())
 	with _LOCK:

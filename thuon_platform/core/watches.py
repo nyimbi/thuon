@@ -20,28 +20,47 @@ from pathlib import Path
 _LOCK = threading.Lock()
 
 
-class WatchStore:
-	def __init__(self, db_path: Path | str | None = None):
+from core.pg_runtime import PgDualMixin
+
+
+class WatchStore(PgDualMixin):
+	def __init__(self, db_path: Path | str | None = None, pg_uri: str | None = None,
+				 runtime=None):
+		self._pg_setup(db_path_given=db_path is not None, pg_uri=pg_uri, runtime=runtime)
 		if db_path is None:
 			from core.bundle import writable_data_dir
 
 			db_path = writable_data_dir() / 'watches.db'
 		self.db_path = Path(db_path)
 		self.db_path.parent.mkdir(parents=True, exist_ok=True)
-		with _LOCK, self._connect() as conn:
-			conn.executescript(
-				"""
-				CREATE TABLE IF NOT EXISTS watches (
-					id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE,
-					mandate TEXT NOT NULL, collection TEXT NOT NULL DEFAULT '',
-					cadence_minutes INTEGER NOT NULL DEFAULT 60,
-					alert_threshold TEXT NOT NULL DEFAULT '',
-					prohibitions TEXT NOT NULL DEFAULT '',
-					last_run_at REAL, last_hash TEXT NOT NULL DEFAULT '',
-					last_summary TEXT NOT NULL DEFAULT '', created_at REAL NOT NULL
-				);
-				"""
-			)
+		if self._pg:
+			with self._pg_connect() as conn, conn.cursor() as cur:
+				cur.execute(
+					'CREATE TABLE IF NOT EXISTS watches (id TEXT PRIMARY KEY, '
+					'name TEXT NOT NULL UNIQUE, mandate TEXT NOT NULL, '
+					'collection TEXT NOT NULL DEFAULT \'\', '
+					'cadence_minutes INTEGER NOT NULL DEFAULT 60, '
+					'alert_threshold TEXT NOT NULL DEFAULT \'\', '
+					'prohibitions TEXT NOT NULL DEFAULT \'\', '
+					'last_run_at DOUBLE PRECISION, last_hash TEXT NOT NULL DEFAULT \'\', '
+					'last_summary TEXT NOT NULL DEFAULT \'\', created_at DOUBLE PRECISION NOT NULL)')
+				conn.commit()
+			self._import_legacy_tables(['watches'], 'watches', self.db_path)
+		else:
+			with _LOCK, self._connect() as conn:
+				conn.executescript(
+					"""
+					CREATE TABLE IF NOT EXISTS watches (
+						id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE,
+						mandate TEXT NOT NULL, collection TEXT NOT NULL DEFAULT '',
+						cadence_minutes INTEGER NOT NULL DEFAULT 60,
+						alert_threshold TEXT NOT NULL DEFAULT '',
+						prohibitions TEXT NOT NULL DEFAULT '',
+						last_run_at REAL, last_hash TEXT NOT NULL DEFAULT '',
+						last_summary TEXT NOT NULL DEFAULT '', created_at REAL NOT NULL
+					);
+					"""
+				)
 
 	def _connect(self) -> sqlite3.Connection:
 		conn = sqlite3.connect(str(self.db_path), timeout=30)
@@ -59,33 +78,37 @@ class WatchStore:
 		if self.get_by_name(name) is not None:
 			raise ValueError(f'watch already exists: {name}')
 		row_id = uuid.uuid4().hex[:12]
-		with _LOCK, self._connect() as conn:
-			conn.execute(
+		with _LOCK:
+			self._modify(
 				'INSERT INTO watches (id, name, mandate, collection, cadence_minutes, '
 				'alert_threshold, prohibitions, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+				'INSERT INTO watches (id, name, mandate, collection, cadence_minutes, '
+				'alert_threshold, prohibitions, created_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)',
 				(row_id, name[:120], str(mandate)[:4000], str(collection or '')[:500],
 				 max(1, int(cadence_minutes or 60)), str(alert_threshold or '')[:1000],
 				 str(prohibitions or '')[:1000], time.time()))
 		return self.get_by_name(name) or {}
 
 	def get_by_name(self, name: str) -> dict | None:
-		with self._connect() as conn:
-			row = conn.execute(
-				'SELECT * FROM watches WHERE lower(name) = lower(?)', (str(name or ''),)).fetchone()
-		return dict(row) if row else None
+		return self._query_one(
+			'SELECT * FROM watches WHERE lower(name) = lower(?)',
+			'SELECT * FROM watches WHERE lower(name) = lower(%s)', (str(name or ''),))
 
 	def list_all(self) -> list[dict]:
-		with self._connect() as conn:
-			return [dict(r) for r in conn.execute('SELECT * FROM watches ORDER BY created_at').fetchall()]
+		sql = 'SELECT * FROM watches ORDER BY created_at'
+		return self._query(sql, sql)
 
 	def record_run(self, name: str, state_hash: str, summary: str) -> dict | None:
-		with _LOCK, self._connect() as conn:
-			conn.execute(
+		with _LOCK:
+			self._modify(
 				'UPDATE watches SET last_run_at = ?, last_hash = ?, last_summary = ? WHERE lower(name) = lower(?)',
+				'UPDATE watches SET last_run_at = %s, last_hash = %s, last_summary = %s WHERE lower(name) = lower(%s)',
 				(time.time(), str(state_hash), str(summary)[:4000], str(name)))
 		return self.get_by_name(name)
 
 	def delete(self, name: str) -> bool:
-		with _LOCK, self._connect() as conn:
-			cur = conn.execute('DELETE FROM watches WHERE lower(name) = lower(?)', (str(name or ''),))
-			return cur.rowcount > 0
+		with _LOCK:
+			return self._modify(
+				'DELETE FROM watches WHERE lower(name) = lower(?)',
+				'DELETE FROM watches WHERE lower(name) = lower(%s)',
+				(str(name or ''),)) > 0

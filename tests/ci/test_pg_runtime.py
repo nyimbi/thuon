@@ -351,6 +351,42 @@ class TestLlmBudgetsPgMode:
 		got = pg_store.get(appr.id)
 		assert got['status'] == 'rejected' and got['decision'] is False
 
+	def test_tail_batch1_pg_parity(self, pg_uri, tmp_path):
+		from core.agent_notes import AgentNotesStore
+		from core.deadlines import DeadlineStore
+		from core.watches import WatchStore
+
+		def exercise_deadlines(store):
+			d = store.add('Passport', '2027-01-15', kind='expiry')
+			assert store.get(d['id'])['title'] == 'Passport'
+			assert store.list_all(status='open')
+			assert store.upcoming(400)
+			assert store.set_status(d['id'], 'done')['status'] == 'done'
+			assert store.delete(d['id']) is True
+
+		def exercise_watches(store):
+			store.create('alpha-watch', 'watch the alpha source')
+			assert store.get_by_name('ALPHA-WATCH')['mandate']
+			store.record_run('alpha-watch', 'hash1', 'summary')
+			assert store.get_by_name('alpha-watch')['last_hash'] == 'hash1'
+			assert store.delete('alpha-watch') is True
+
+		def exercise_notes(store):
+			n = store.add('watch-a', 'remember the thing')
+			assert store.search('remember')
+			assert store.list_notes(scope='watch-a')
+			assert store.delete(n['id']) is True
+
+		for exercise, pg_cls, lite_cls, lite_kw in (
+			(exercise_deadlines, DeadlineStore, DeadlineStore, {'db_path': tmp_path / 'dl.db'}),
+			(exercise_watches, WatchStore, WatchStore, {'db_path': tmp_path / 'w.db'}),
+			(exercise_notes, AgentNotesStore, AgentNotesStore, {'db_path': tmp_path / 'n.db'}),
+		):
+			pg_store = pg_cls(pg_uri=pg_uri)
+			assert pg_store._pg is True
+			exercise(pg_store)
+			exercise(lite_cls(**lite_kw))
+
 	def test_sqlite_mode_unchanged(self, tmp_path):
 		from core.llm_budgets import LlmBudgetStore
 
