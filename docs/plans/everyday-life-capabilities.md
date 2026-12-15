@@ -1,145 +1,232 @@
-# Everyday-life capability gaps
+# Everyday-life capability list (single planning list)
 
-Thinking exercise (2026-12-15): what would a person actually use Thuon
-for every week that it cannot do today? Grounded in the live registry
-(159 caps). Thuon's centre of gravity is work-shaped: RFPs, fleet SSH,
-content studios, connectors, research. Life-shaped jobs are mostly
-absent — and Thuon's substrates (local-first single-user store,
-notebook/KB, voice, vision, wearable events, schedulers, messaging
-caps) fit life jobs unusually well, especially privacy-sensitive ones
-(medical, family, money) where a cloud assistant is a hard sell.
+The one list to plan against. Merges (a) the 2026-12-15 gap analysis of
+what a person needs weekly that Thuon (159 caps) cannot do, with (b) the
+PersonalOS adoption review (`/Users/nyimbiodero/src/pjs/PersonalOS`:
+389 service files, 641 canonical files in `domains/`, ~85 capability
+groups — its own catalog is stale). Every item is annotated with its
+source: **[POS adopt]** = clean-room reimplementation of a tested
+PersonalOS design (round-1 pattern: Thuon idiom, Thuon stores, no
+runtime dependency; PersonalOS modules import their SQLAlchemy stack,
+so wholesale code import is never the right form — port deterministic
+algorithms only), **[POS adapt]** = merge the design into an existing
+Thuon cap, **[new]** = build fresh on Thuon substrate.
+
+Already adopted from PersonalOS in round 1 (no action): situation_picture,
+action_extract, decision_log, /inbox, news_radar, receipt_to_table
+pipeline, subscription_radar, hybrid_search, vault_export, usage_stats,
+rank_sessions, telegram approvals, clip-to-KB, hotkey capture,
+travel_brief. See `personalos-adopt-adapt.md`.
+
+Thuon's centre of gravity is work-shaped (RFPs, fleet SSH, content,
+connectors, research); life-shaped jobs are mostly absent — and
+Thuon's substrates (local-first single-user store, notebook/KB, voice,
+vision, wearable events, schedulers, messaging caps) fit them
+unusually well, especially privacy-sensitive ones (medical, family,
+money) where a cloud assistant is a hard sell.
 
 ## Per-domain gaps (exists → missing, capability-shaped)
 
-### Trips
+### Trips and documents
 Exists: `travel_brief` (destination brief only), `calendar_tool`.
 Missing:
-- `trip_planner` — day-by-day itinerary from dates/destination/interests:
-  routing, opening hours, pacing; writes calendar blocks + notebook.
-- `trip_wallet` — harvest bookings (flights/hotels/trains) from Gmail/
-  calendar into one itinerary document; disruption re-checks.
-- `packing_list` — weather/activity/duration-driven checklist (travel_brief
-  already fetches weather).
-- `flight_price_watch` — route+dates price polling with alert thresholds.
-- `trip_expenses` — receipt capture (extract_to_table substrate) split by
-  traveller, settled totals.
+- `trip_planner` + `trip_wallet` + `packing_list` — **[POS adopt]** expand
+  `travel_brief` using `domains/travel/compiler.py` (723 ln, tested):
+  day-by-day itinerary, bookings harvested from Gmail/calendar into one
+  wallet document with disruption re-checks, weather-driven packing list.
+- `flight_price_watch` — **[new]** route+date polling (shares the
+  price_watch substrate below).
+- `trip_expenses` — **[POS adapt]** receipt capture/pipeline design into
+  `extract_to_table`; split by traveller, settled totals.
+- `expiry_radar` — **[POS adopt]** `domains/documents/renewal_service.py`
+  (417 ln, tested) + `domains/deadlines`: passports, licences, insurance,
+  warranties, vehicle inspection — one deadline surface (Thuon's
+  `subscription_radar` is the template) surfacing in daily_brief /
+  situation_picture.
 
 ### Shopping & household money
 Exists: `finance_intelligence` (budget/portfolio over *supplied JSON* —
 no ingestion), `extract_to_table`, `subscription_radar`.
 Missing:
-- `price_watch` — product URL/name → price history + drop alerts
-  (web_fetcher + job_scheduler).
-- `bank_feed_import` — statement PDF/CSV → categorized transactions
-  feeding finance_intelligence (none exists; the JSON must be hand-made today).
-- `bill_calendar` — due dates harvested from email/docs, reminder ladder.
-- `receipt_vault` — warranties/returns: expiry + return-window alerts.
-- `grocery_list` / `pantry` — photo of fridge/pantry → stock list and
-  replenishment suggestions (vision captioning exists).
+- `price_watch` — **[POS adopt]** `domains/price/watch.py` (215 ln):
+  product URL/name → price history + drop alerts.
+- `finance_import` — **[POS adopt]** `domains/finance/import_service.py`
+  (448 ln) + ingestion spine: statement/CSV/M-Pesa/SMS → persisted
+  transactions with content-hash dedup — the ingestion finance_intelligence
+  lacks — then **[POS adapt]** `budget_service`, `budget_monitor`, `debt`,
+  `goal`, `forecast`, `coach`/`prevention` nudges into
+  `finance_intelligence` as persisted budgets + variance alerts.
+- `bill_calendar` — **[new]** due dates harvested from email/docs,
+  reminder ladder (deadlines domain supplies the entity).
+- `receipt_vault` — **[POS adapt]** `receipt_{capture,pipeline}_service`,
+  `email_receipt_parser` → photo/email receipts with warranty and
+  return-window alerts (pipeline template exists; capture leg missing).
+- `grocery_list` / `pantry` — **[new]** photo of fridge/pantry → stock
+  list (vision captioning exists).
+- NL transaction entry — **[POS adapt]** `domains/finance/nl_service`
+  into chat/`extract_to_table`.
 
 ### Food
 Nothing food-shaped. Missing:
-- `recipe_vault` — save/normalize recipes from web/bookmarks into KB.
-- `meal_planner` — week plan from dietary profile + recipes on hand →
-  grocery list (pipeline into shopping).
-- `fridge_expiry` — expiry tracking from receipt dates/photo labels.
+- `recipe_vault` — **[new]** save/normalize recipes from web/bookmarks.
+- `meal_planner` — **[POS adapt]** `plugins/meals` design (thin routes);
+  build native: week plan from dietary profile + recipes → grocery list.
+- `fridge_expiry` — **[new]** expiry tracking from receipt dates/labels.
 
 ### Meetings & communication rhythm
 Exists: `zoom_meetings`, `meeting_notes_extractor`, `pre_meeting_brief`,
 `email_reader/sender`, messaging caps.
 Missing:
-- `meeting_followthrough` — extracted action items chased automatically
-  (owner nudges via messaging caps, overdue escalation into situation_picture).
-- `scheduler_assistant` — propose times across calendars, timezone-fair.
-- `recording_to_notes` one-shot glue (Zoom recording → Cohere transcribe →
-  notes → tasks) — pieces exist, no single job.
+- `meeting_followthrough` — **[new]** chased action items (owner nudges
+  via messaging caps, overdue escalation into situation_picture).
+- `recording_to_notes` — **[new]** one-shot glue (Zoom recording → Cohere
+  transcribe → notes → tasks); pieces exist.
+- `scheduler_assistant` — **[new]** propose times across calendars,
+  timezone-fair.
+- Open-loop tracking — **[POS adapt]** `conversation_continuity_service`
+  (promises/commitments) + `communication_coach/digest` into `daily_brief`
+  and inbox triage below.
 
 ### Home & living
-Nothing home-shaped. Missing:
-- `home_maintenance` — appliances, service dates, filter/battery schedules,
-  contractor history; reminder ladder.
-- `insurance_vault` — policies, renewals, claim evidence pack from KB.
-- `local_services` — vetted tradespeople directory in KB (who fixed what,
-  cost, satisfaction) → "who do we call for X" shell/phone lookup.
-- `energy_dashboard` — utility bills parsed to usage/cost trend.
+Nothing home-shaped (PersonalOS `plugins/home`, `plugins/assets` are
+thin routes — design reference only). Missing, all **[new]**:
+- `home_maintenance` — appliances, service dates, contractor history.
+- `insurance_vault` — policies, renewals (feeds expiry_radar), claim packs.
+- `local_services` — vetted tradespeople directory in KB.
+- `energy_dashboard` — utility bills → usage/cost trend.
+- `assets_register` — **[POS adapt]** `plugins/assets` design: what you
+  own, warranty/service state (pairs with receipt_vault).
 
 ### Medical & health (local-first is the differentiator)
-Nothing. Missing:
-- `medication_schedule` — doses, refill dates, adherence log (wearable
-  check-off), interaction notes from KB.
-- `symptom_diary` — voice/wearable capture → dated timeline export for
-  appointments; photo of rashes/labels via vision.
-- `appointment_prep` — questions list from symptoms/history, records pack.
-- `screening_radar` — vaccinations/screenings/renewals due dates.
-- `lab_trends` — lab-result PDFs → longitudinal table (extract_to_table).
+Nothing. PersonalOS health/fitness/nutrition plugins are thin routes;
+take only the `coaching/` adherence-loop framework (plans + adherence
+review, 10 test files) as **[POS adapt]** design. Build **[new]**:
+- `medication_schedule` — doses, refills, adherence log (wearable check-off).
+- `symptom_diary` — voice/wearable capture → doctor-ready timeline; photos.
+- `appointment_prep` — questions list + records pack from KB.
+- `screening_radar` — vaccinations/screenings due dates (expiry_radar kin).
+- `lab_trends` — lab PDFs → longitudinal table (`extract_to_table`).
 
 ### People, relationships, social
 Exists: work CRM only. Missing:
-- `personal_crm` — people graph: birthdays, last contact, topics,
-  how-you-know; fed by iMessage/email history (read locally).
-- `occasion_radar` — birthdays/anniversaries + gift ideas per person
-  (gift journal: ideas captured year-round, given/received log).
-- `hosting_planner` — guest list, invites via existing messaging caps,
+- `personal_crm` — **[POS adopt]** `domains/social/crm.py` (345 ln) +
+  `counterparty/relationship`: people graph (birthdays, last contact,
+  topics, how-you-know) fed by iMessage/email read locally.
+- `occasion_radar` — **[POS adopt]** (same source): birthdays/anniversaries
+  + gift journal (ideas captured year-round, given/received log).
+- `hosting_planner` — **[new]** guest list, invites via messaging caps,
   RSVP tracking, menu from meal_planner.
 
 ### Exercise, habits, body
 Exists: `wearable_events` (micro-interaction bus), `voice`.
 Missing:
-- `workout_planner` — weekly plan by goal/equipment/time; calendar blocks.
-- `habit_tracker` — streaks/check-ins from wearable events + voice
-  ("log a run"), weekly review into daily_brief.
-- `nutrition_log` — meal photo → estimate + diary (vision exists).
+- `workout_planner` — **[new]** weekly plan by goal/equipment/time.
+- `habit_tracker` — **[POS adapt]** coaching adherence loop: streaks/
+  check-ins from wearable events + voice, reviewed in daily_brief.
+- `nutrition_log` — **[new]** meal photo → estimate + diary (vision exists).
 
 ### Study & learning
 Exists (strong): notebook chat/flashcards/quiz/podcast/video, course_creator.
 Missing:
-- `spaced_repetition` — SM-2-style scheduling over notebook flashcards:
-  due queue, grading (again/hard/good/easy), retention stats. Flashcards
-  exist; the *schedule* — the part that makes them work — does not.
-- `reading_queue` — read-later triage over bookmark_import (unread digest,
-  "worth 20 minutes?" scoring, weekly reading podcast via notebook).
-- `teach_back` — Feynman check: user explains a concept (voice/text),
-  notebook grades gaps against sources.
-- `language_tutor` — conversation practice with correction (voice cap).
+- `spaced_repetition` — **[POS adopt]** `domains/spaced_repetition`
+  (deterministic SM-2, CAP-064) + `domains/flashcard` over notebook
+  flashcards: SQLite schedule, due queue, again/hard/good/easy grading
+  in the player UI, retention stats. Port the SM-2 math clean-room.
+- `skill_tree` — **[POS adapt]** `skill_tree_service` into
+  `course_creator`/notebook (after spaced_repetition proves daily use).
+- `reading_queue` — **[new]** read-later triage over bookmark_import.
+- `teach_back` — **[new]** Feynman grading via notebook (voice/text).
+- `language_tutor` — **[new]** conversation practice with correction.
+- `journal` — **[POS adapt]** morning/evening journal into
+  `daily_brief`/`weekly_review_generator` (cheap; pairs decision_log).
 
-### Work rhythm (smaller gaps in a strong area)
-Exists: tasks, calendar, daily_brief, decision_log.
+### Work rhythm & platform (smaller gaps, from the POS review)
+Exists: tasks, calendar, daily_brief, decision_log, agent terminals,
+capability_builder, run store.
 Missing:
-- `inbox_triage` — priority sorting + draft replies over email_reader.
-- `focus_blocks` — calendar timeboxing from task estimates/deadlines.
-- `review_evidence` — performance-review pack from decision_log + runs.
+- `github` cap — **[POS adopt]** `services/github_service.py` (S A T C):
+  Thuon has *no* GitHub surface — issues/PRs/Actions → inbox/tasks digest.
+- `inbox_triage` — **[new]** priority sorting + draft replies (email_reader).
+- `focus_blocks` — **[new]** calendar timeboxing from task estimates.
+- `review_evidence` — **[new]** performance-review pack from decision_log.
+- Interruption policy — **[POS adopt]** `policy_service` quiet-window half
+  (round-1 residue): notifications respect quiet windows; pipeline
+  `active_window` already exists, extend the idea to nudges/alerts.
+- Supervisor critic role — **[POS adopt]** multi-agent critic pattern
+  (round-1 residue): adversarial pass before destructive-action approval
+  in `agent_terminal`.
+- AST safety gate — **[POS adapt]** `skills/safety.py` validator into
+  `capability_builder` (generated code is registered today with no AST gate).
+- Audit receipts — **[POS adapt]** `audit_chain`/`approval_receipt_ledger`
+  into the capability-run store: hash-chained, tamper-evident run history.
+- LLM budgets — **[POS adapt]** `usage_tracker` into `usage_stats`
+  (per-capability token/cost ceilings; health already tracks ollama_usage).
 
-### Family, kids, pets, identity
-Nothing. Missing:
-- `expiry_radar` — passports, licences, insurance, warranties, vehicle
-  inspection — one deadline surface (subscription_radar pattern).
+### Family, kids, pets
+Nothing. Missing, all **[new]** (expiry_radar above covers documents):
 - `pet_care` — feeding/meds/vet schedules.
-- `school_radar` — term dates, permission slips, activity kit lists
-  (from email/docs).
+- `school_radar` — term dates, permission slips, kit lists from email/docs.
 
 ## Cross-cutting enablers (build once, many caps consume)
 
 1. **Reminder/deadline entity** — pipelines can schedule, but there is
-   no first-class "remind me" object that surfaces in daily_brief /
-   situation_picture. Reminders are the substrate for half the above.
-2. **People graph** — shared by personal CRM, meetings, hosting, gifts,
-   medical contacts. Today CRM is customer-shaped only.
-3. **Location context** — current place/searched place feeds local
-   services, restaurants, weather, trip legs. travel_brief has place
-   APIs; nothing remembers *where the user is*.
-4. **Household entity** — who lives here, dietary/allergy profile,
-   vehicles, pets, policies: the static facts life caps key off.
+   no first-class "remind me" object surfacing in daily_brief /
+   situation_picture. **[POS adopt]** `domains/deadlines` supplies the
+   design; expiry_radar is its first consumer.
+2. **People graph** — **[POS adopt]** social CRM substrate: shared by
+   personal CRM, meetings, hosting, gifts, medical contacts.
+3. **Location context** — **[new]** current/searched place feeds local
+   services, restaurants, weather, trip legs (travel_brief has place APIs;
+   nothing remembers *where the user is*).
+4. **Household entity** — **[new]** residents, dietary/allergy profile,
+   vehicles, pets, policies: static facts life caps key off.
 
-## Build order (frequency × substrate readiness)
+## Build order (frequency × substrate readiness, POS source annotated)
 
-1. `expiry_radar` + reminder entity — pattern exists (subscription_radar),
-   immediate anxiety payoff, cheap.
-2. `spaced_repetition` — flashcards exist; small deterministic core,
-   daily-use for anyone learning anything.
-3. `personal_crm` + `occasion_radar` — iMessage/email already local.
-4. `trip_planner` (+ packing, wallet) — travel_brief APIs exist.
-5. `price_watch`, `bill_calendar`, `bank_feed_import` — money loop closure.
-6. `medication_schedule` + `symptom_diary` — privacy story no cloud rival matches.
-7. `meal_planner` → grocery list; `habit_tracker`/`workout_planner`.
-8. `home_maintenance`, `insurance_vault`, `pet_care`, `school_radar`.
-9. `language_tutor`, `teach_back`, `reading_queue`.
+1. `expiry_radar` + deadline entity **[POS adopt]** — pattern exists, cheap.
+2. `spaced_repetition` **[POS adopt]** — flashcards exist; SM-2 port is small.
+3. `price_watch` **[POS adopt]** + interruption policy **[POS adopt]** (S each).
+4. `personal_crm` + `occasion_radar` **[POS adopt]** — iMessage/email local.
+5. `trip_planner` expansion **[POS adopt]** (+ packing, wallet).
+6. Money loop: `finance_import` **[POS adopt]** → budgets/debt/goals
+   **[POS adapt]**; `bill_calendar` **[new]**.
+7. `github` cap **[POS adopt]** + supervisor critic **[POS adopt]**.
+8. `medication_schedule` + `symptom_diary` **[new**, coaching-loop design**]**.
+9. `meal_planner` → grocery list; `habit_tracker`/`workout_planner` **[new]**.
+10. `home_maintenance`, `insurance_vault`, `pet_care`, `school_radar` **[new]**.
+11. `language_tutor`, `teach_back`, `reading_queue` **[new]**; skill_tree
+    **[POS adapt]**; journal **[POS adapt]**; AST gate + audit receipts
+    **[POS adapt]** platform hardening alongside.
+
+## Appendix: PersonalOS items deliberately not adopted
+
+- Ambient screen capture, camera gesture/facial-distress, wake-word/
+  ambient listening — privacy class; deliberate-capture (demo_capture,
+  vision) already covers the job.
+- Tunnel service, Tailscale domain — defer until a real remote-access
+  need (polling + scoped tokens removed the blocker); fleet SSH covers
+  today's ground. VM/sandbox/k8s/daemon-supervisor/device-discovery —
+  platform, not capability.
+- NLU intent parser — superseded by model tool-calling dispatch.
+  8-stage research pipeline + Scopus/PubMed placeholders — Thuon's PFCT
+  protocol is the stronger variant.
+- Knowledge ontology/packs/conflict/versioning, bitemporal records, AGE
+  encryption, trust gates, theory-of-change — research programme;
+  revisit entity-extraction only if notebook mindmap needs real graph
+  structure. Governance pack, commerce/UCP, crypto, marketplaces —
+  PersonalOS-specific or speculative.
+- Alexa/Signal bots (no signal-cli plumbing; messaging gap not felt),
+  mobile/Tauri/TUI/Next.js shells (native mobile is a later phase).
+- Engine FFT diagnosis, pest triage, phenology, Swahili WER gate,
+  tender search — niche/personal projects; stay in PersonalOS.
+- Full double-entry bookkeeping + CFO agent + KRA tax + portfolio
+  rebalancing — a product of its own; adopt only import→ledger→
+  budget/debt/goals (above). Revisit if Thuon should become the
+  household book.
+- Health/fitness/nutrition/emergency plugins — thin routes/stub pages;
+  build the medical suite new (above). Emergency detection deferred.
+- Dead `*_bridge.py` (13) — nothing to import; functions already
+  inlined in PersonalOS's scheduler, covered by Thuon pipelines.
+- Profession packs dm001–dm020 — reference library for building
+  profession-shaped surfaces (doctor→medical suite, teacher→learning);
+  Thuon's profession caps are already native.
