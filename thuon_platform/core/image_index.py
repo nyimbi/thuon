@@ -155,6 +155,78 @@ def image_meta(path: str | Path) -> dict:
 	return meta
 
 
+def _img_pg_mode() -> bool:
+	import os as _os
+
+	if _os.environ.get('THUON_VECTOR_DB') or _os.environ.get('THUON_DATA_DIR') \
+			or _os.environ.get('THUON_CHAT_DATA_DIR'):
+		return False
+	from core.pg_runtime import pg_enabled
+
+	return pg_enabled()
+
+
+def _pg_connect_img():
+	import psycopg
+
+	from core.pg_runtime import get_pg_runtime
+
+	conn = psycopg.connect(get_pg_runtime().uri())
+	with conn.cursor() as cur:
+		cur.execute('CREATE EXTENSION IF NOT EXISTS vector')
+		cur.execute(
+			f'CREATE TABLE IF NOT EXISTS image_vectors (sha TEXT PRIMARY KEY, '
+			f'source TEXT, path TEXT, embedding vector({IMAGE_DIM}))')
+	conn.commit()
+	return conn
+
+
+def _import_legacy_images() -> None:
+	"""One-time copy of vec0 vectors_img rows (embeddings reused)."""
+	from core.vector_store import db_path
+
+	legacy = db_path()
+	if not legacy.exists():
+		return
+	conn = _pg_connect_img()
+	try:
+		with conn.cursor() as cur:
+			cur.execute('SELECT COUNT(*) FROM image_vectors')
+			row = cur.fetchone()
+			if row and int(row[0]) > 0:
+				return
+		import sqlite_vec
+
+		sconn = sqlite3.connect(str(legacy), check_same_thread=False)
+		sconn.enable_load_extension(True)
+		sqlite_vec.load(sconn)
+		sconn.enable_load_extension(False)
+		try:
+			rows = sconn.execute('SELECT sha, source, path, embedding FROM vectors_img').fetchall()
+		except sqlite3.Error:
+			return
+		finally:
+			sconn.close()
+		import numpy as np
+
+		migrated = []
+		for sha, source, path, blob in rows:
+			try:
+				vec = np.frombuffer(bytes(blob), dtype=np.float32)[:IMAGE_DIM].tolist()
+			except (TypeError, ValueError):
+				continue
+			if len(vec) == IMAGE_DIM:
+				migrated.append((sha, source, path, _vec_literal(_normalize(vec))))
+		with conn.cursor() as cur:
+			cur.executemany(
+				'INSERT INTO image_vectors (sha, source, path, embedding) VALUES (%s, %s, %s, %s::vector) '
+				'ON CONFLICT (sha) DO NOTHING',
+				migrated)
+		conn.commit()
+	finally:
+		conn.close()
+
+
 def _connect_img() -> sqlite3.Connection:
 	import sqlite_vec
 
@@ -185,6 +257,20 @@ def add_image_vector(path: str | Path, source: str = '') -> bool:
 	"""Embed + insert one image (sha-deduped). Returns True if newly added."""
 	p = Path(path)
 	sha = _file_sha(p)
+	if _img_pg_mode():
+		_import_legacy_images()
+		with _LOCK, _pg_connect_img() as conn, conn.cursor() as cur:
+			cur.execute('SELECT 1 FROM image_vectors WHERE sha = %s', (sha,))
+			if cur.fetchone():
+				return False
+			vec = embed_image_file(p)
+			if len(vec) != IMAGE_DIM:
+				raise ValueError(f'CLIP embedding dim {len(vec)} != store dim {IMAGE_DIM}')
+			cur.execute(
+				'INSERT INTO image_vectors (sha, source, path, embedding) VALUES (%s, %s, %s, %s::vector)',
+				(sha, str(source or p.name), str(p), _vec_literal(_normalize(vec))))
+			conn.commit()
+		return True
 	with _LOCK, _connect_img() as conn:
 		exists = conn.execute('SELECT 1 FROM vectors_img WHERE sha = ?', (sha,)).fetchone()
 		if exists:
@@ -199,6 +285,17 @@ def add_image_vector(path: str | Path, source: str = '') -> bool:
 
 def _search_vec(vec: list[float], top_k: int) -> list[dict]:
 	k = max(1, int(top_k or 10))
+	if _img_pg_mode():
+		_import_legacy_images()
+		with _pg_connect_img() as conn, conn.cursor() as cur:
+			cur.execute(
+				'SELECT sha, source, path, 1 - (embedding <=> %s::vector) AS score '
+				'FROM image_vectors ORDER BY embedding <=> %s::vector LIMIT %s',
+				(_vec_literal(_normalize(vec)), _vec_literal(_normalize(vec)), k))
+			rows = cur.fetchall()
+		return [{'path': path, 'source': source,
+				 'score': max(-1.0, min(1.0, float(score or 0.0))), 'sha': sha}
+				for sha, source, path, score in rows]
 	with _connect_img() as conn:
 		rows = conn.execute(
 			'SELECT sha, source, path, distance FROM vectors_img '
@@ -217,6 +314,12 @@ def search_by_image(path: str | Path, top_k: int = 10) -> list[dict]:
 
 
 def count() -> int:
+	if _img_pg_mode():
+		_import_legacy_images()
+		with _pg_connect_img() as conn, conn.cursor() as cur:
+			cur.execute('SELECT COUNT(*) FROM image_vectors')
+			row = cur.fetchone()
+			return int(row[0]) if row else 0
 	with _connect_img() as conn:
 		return int(conn.execute('SELECT COUNT(*) FROM vectors_img').fetchone()[0])
 

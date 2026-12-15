@@ -735,6 +735,26 @@ class TestLlmBudgetsPgMode:
 		assert pk.delete_credential('cred-1') is True
 		assert pk.get_credential('cred-1') is None
 
+	def test_image_index_pg_mode(self, tmp_path, monkeypatch):
+		import core.image_index as img
+
+		monkeypatch.setenv('THUON_PGDATA_DIR', str(tmp_path / 'pgdata'))
+		monkeypatch.delenv('THUON_VECTOR_DB', raising=False)
+		monkeypatch.delenv('THUON_DATA_DIR', raising=False)
+		monkeypatch.delenv('THUON_CHAT_DATA_DIR', raising=False)
+		monkeypatch.setattr(img, 'embed_image_file',
+							lambda p: [1.0] + [0.0] * (img.IMAGE_DIM - 1))
+		monkeypatch.setattr(img, 'embed_text_clip',
+							lambda t: [1.0] + [0.0] * (img.IMAGE_DIM - 1))
+		assert img._img_pg_mode() is True
+		img_path = tmp_path / 'x.png'
+		img_path.write_bytes(b'fake-png-bytes')
+		assert img.add_image_vector(img_path, source='test') is True
+		assert img.add_image_vector(img_path, source='test') is False  # dedupe
+		hits = img.search_by_text('anything', top_k=3)
+		assert hits and hits[0]['path'] == str(img_path)
+		assert img.count() >= 1
+
 	def test_sqlite_mode_unchanged(self, tmp_path):
 		from core.llm_budgets import LlmBudgetStore
 
