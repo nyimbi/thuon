@@ -1,8 +1,8 @@
 # Thuon Platform — Capability Catalog
 
-168 capabilities across 10 business categories (plus the skills meta-tools). This
+169 capabilities across 10 business categories (plus the skills meta-tools). This
 catalog gives every capability a full entry: the 36 core business capabilities
-are documented inline by category, and the remaining 132 appear under
+are documented inline by category, and the remaining 133 appear under
 [Additional capabilities](#additional-capabilities) at the end.
 `CAPABILITY_REGISTRY` in `thuon_platform/interfaces/web_app.py` is the source of
 truth for both the web UI and the pipeline runner.
@@ -5036,3 +5036,18 @@ Persisted finance ledger: import CSV/M-Pesa statements (deduped), manual + natur
 | `month` | str | no | `` | Month YYYY-MM (default current) |
 
 **Output schema:** `{status, month, totals, balance, budgets, goals, debt_total, forecast}`; other methods: `import_csv`, `import_mpesa`, `capture_receipt`, `add_transaction`, `natural_entry`, `list_transactions`, `set_budget`, `budget_status`, `add_debt`, `debt_plan`, `add_goal`, `contribute_goal`, `forecast`.
+
+
+### `github`
+
+GitHub via REST (env token THUON_GITHUB_TOKEN only): notifications, issues, pull requests, Actions workflow runs, and an activity digest for inbox triage.
+
+**Dependencies:** none (requests)
+
+**Parameters (activity_digest):**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `limit` | str | no | `20` | Max items per leg |
+
+**Output schema:** `{status, legs, errors, total_items}`; other methods: `notifications`, `list_issues`, `list_prs`, `workflow_runs`.

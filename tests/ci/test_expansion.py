@@ -2277,6 +2277,73 @@ class TestFinanceLedger:
 		assert receipt['transaction']['tx_date'] == '2026-12-02'
 
 
+class TestGitHubAndTrip:
+	def test_github_caps_mocked(self, monkeypatch):
+		import capabilities.github as gh
+
+		calls = []
+
+		class _Resp:
+			def __init__(self, payload, code=200):
+				self._payload, self.status_code = payload, code
+				self.text = str(payload)
+
+			def json(self):
+				return self._payload
+
+		def fake_get(url, params=None, headers=None, timeout=None):
+			calls.append(url)
+			if url.endswith('/notifications'):
+				return _Resp([{'reason': 'mention', 'repository': {'full_name': 'me/repo'},
+							   'subject': {'title': 'Hi', 'html_url': 'https://github.com/me/repo/issues/1',
+										   'state': 'open', 'updated_at': '2026-12-01T00:00:00Z', 'number': 1}}])
+			if '/actions/runs' in url:
+				return _Resp({'workflow_runs': [{'name': 'CI', 'status': 'completed', 'conclusion': 'success',
+												  'html_url': 'https://x/1', 'created_at': '2026-12-01T00:00:00Z',
+												  'head_branch': 'main'}]})
+			if '/search/issues' in url:
+				return _Resp({'items': []})
+			return _Resp([{'title': 'Bug', 'html_url': 'https://x/2', 'state': 'open',
+						   'updated_at': '2026-12-01T00:00:00Z', 'number': 2}])
+
+		monkeypatch.setattr(gh.requests, 'get', fake_get)
+		cap = gh.GitHubCap()
+		assert cap.notifications()['notifications'][0]['title'] == 'Hi'
+		assert cap.list_issues()['issues'][0]['number'] == 2
+		assert cap.list_issues(repo='not-a-repo')['status'] == 'error'
+		assert cap.list_prs(repo='me/repo')['pull_requests'][0]['title'] == 'Bug'
+		runs = cap.workflow_runs(repo='me/repo')
+		assert runs['workflow_runs'][0]['conclusion'] == 'success'
+		digest = cap.activity_digest()
+		assert digest['status'] == 'success' and digest['total_items'] >= 2
+
+	def test_trip_planner_methods(self, tmp_path, monkeypatch):
+		from capabilities.productivity import TravelBriefCap
+
+		cap = TravelBriefCap()
+		saved = {}
+		cap._save_trip_doc = lambda slug, md: saved.update({slug: md}) or {'status': 'success'}
+
+		def fake_brief(place='', days=3, passport=''):
+			return {'status': 'success', 'weather': [
+						{'date': '2026-12-20', 'min_c': 24, 'max_c': 31, 'rain_chance_pct': 60},
+						{'date': '2026-12-21', 'min_c': 23, 'max_c': 30, 'rain_chance_pct': 10}],
+					'sites': [{'name': f'Sight {i}', 'type': 'museum'} for i in range(7)],
+					'overview': 'A sunny place.', 'visa_note': ''}
+
+		monkeypatch.setattr(TravelBriefCap, 'brief', lambda self, place='', days=3, passport='': fake_brief())
+		itinerary = cap.plan_itinerary(place='Mombasa', days='2', interests='history')
+		assert itinerary['status'] == 'success' and 'Sight 0' in itinerary['markdown']
+		assert any(k.endswith('-itinerary') for k in saved)
+		packing = cap.packing_list(place='Mombasa', days='2', activities='beach hiking')
+		items = {i['item'] for i in packing['items']}
+		assert any('Rain' in i for i in items) and any('Swimwear' in i for i in items)
+		assert any('Hiking' in i for i in items)
+		wallet = cap.trip_wallet(place='Mombasa', bookings=(
+			'Flight KQ310 on 2026-12-20 at 08:30\nHotel check-in 2026-12-20 14:00'))
+		assert wallet['count'] == 2 and wallet['entries'][0]['code'] == 'KQ310'
+
+
 class TestTrayCompanion:
 	def _load(self, name, path):
 		spec = importlib.util.spec_from_file_location(name, path)

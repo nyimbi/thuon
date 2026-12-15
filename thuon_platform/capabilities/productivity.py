@@ -5,6 +5,8 @@ Hybrid search fuses the BM25 knowledge index (knowledge_ingestion) with
 vector search (tools.vector_search) via reciprocal rank fusion.
 """
 
+import json
+import re
 import time
 from pathlib import Path
 
@@ -466,6 +468,141 @@ class TravelBriefCap:
 			'visa_note': visa_note, 'overview': overview, 'markdown': markdown,
 			'sources_errors': errors}
 
+	def _save_trip_doc(self, slug: str, markdown: str) -> dict | None:
+		try:
+			from core.company_profile import get_company_profile
+
+			return get_company_profile().ingest_document(f'trips/{slug}.md', markdown)
+		except Exception:
+			return None
+
+	def plan_itinerary(self, place: str = '', days: str = '3', interests: str = '', passport: str = '') -> dict:
+		"""Day-by-day itinerary from the live brief: sights rotated across
+		days (morning/afternoon/evening), weather per day. Saved as a KB
+		trip document under trips/."""
+		from core.capability_support import clamp as _clamp, require_text as _req
+
+		_req(place=place)
+		ndays = int(_clamp(days, 1, 14, default=3))
+		data = self.brief(place=str(place), days=ndays, passport=str(passport or ''))
+		sites = [s for s in (data.get('sites') or []) if isinstance(s, dict) and s.get('name')]
+		weather = {str(w.get('date')): w for w in (data.get('weather') or []) if isinstance(w, dict)}
+		slots = ['Morning', 'Afternoon', 'Evening']
+		idx = 0
+		lines = [f"# Itinerary — {place} ({ndays} day{'s' if ndays != 1 else ''})", '']
+		if interests:
+			lines += [f'Interests: {interests}', '']
+		if data.get('overview'):
+			lines += [str(data['overview'])[:600], '']
+		day_dates = sorted(weather)[:ndays]
+		for d in range(ndays):
+			when = day_dates[d] if d < len(day_dates) else f'Day {d + 1}'
+			w = weather.get(when) or {}
+			lines.append(f'## {when}')
+			if w:
+				rain = f", rain {w.get('rain_chance_pct')}%" if w.get('rain_chance_pct') is not None else ''
+				lines.append(f"Weather: {w.get('min_c')}–{w.get('max_c')}°C{rain}")
+			for slot in slots:
+				if idx < len(sites):
+					s = sites[idx]
+					lines.append(f"- {slot}: {s['name']} ({s.get('type') or 'sight'})")
+					idx += 1
+				else:
+					lines.append(f'- {slot}: free / revisit favourites')
+			lines.append('')
+		if data.get('visa_note'):
+			lines += ['## Visa', str(data['visa_note']), '']
+		markdown = '\n'.join(lines)
+		slug = re.sub(r'[^a-z0-9]+', '-', str(place).lower()).strip('-') or 'trip'
+		saved = self._save_trip_doc(f'{slug}-itinerary', markdown)
+		return {'status': 'success', 'place': str(place), 'days': ndays,
+				'markdown': markdown, 'saved': saved}
+
+	def packing_list(self, place: str = '', days: str = '3', activities: str = '') -> dict:
+		"""Weather/activity-driven packing checklist for a trip."""
+		from core.capability_support import clamp as _clamp, require_text as _req
+
+		_req(place=place)
+		ndays = int(_clamp(days, 1, 30, default=3))
+		data = self.brief(place=str(place), days=min(7, ndays), passport='')
+		weather = [w for w in (data.get('weather') or []) if isinstance(w, dict)]
+		maxs = [float(w['max_c']) for w in weather if w.get('max_c') is not None]
+		mins = [float(w['min_c']) for w in weather if w.get('min_c') is not None]
+		rainy = any((w.get('rain_chance_pct') or 0) >= 50 for w in weather)
+		items: list[dict] = [{'item': 'Passport / travel documents', 'reason': 'essential'},
+							 {'item': 'Phone charger + adapter', 'reason': 'essential'},
+							 {'item': 'Payment cards + small cash', 'reason': 'essential'}]
+		acts = str(activities or '').lower()
+		if maxs and max(maxs) >= 28:
+			items.append({'item': 'Sun protection + breathable clothing', 'reason': f'hot: up to {max(maxs):.0f}°C'})
+		if mins and min(mins) <= 5:
+			items.append({'item': 'Warm layers + insulated jacket', 'reason': f'cold: down to {min(mins):.0f}°C'})
+		elif maxs and max(maxs) < 18:
+			items.append({'item': 'Mid-weight jacket', 'reason': 'cool temperatures'})
+		if rainy:
+			items.append({'item': 'Rain jacket / umbrella', 'reason': 'rain chance ≥50% some days'})
+		if 'beach' in acts or 'swim' in acts:
+			items.append({'item': 'Swimwear + sunscreen', 'reason': 'beach activities'})
+		if 'hik' in acts or 'trek' in acts or 'mountain' in acts:
+			items.append({'item': 'Hiking boots + daypack', 'reason': 'hiking activities'})
+		if 'business' in acts or 'meeting' in acts or 'conference' in acts:
+			items.append({'item': 'Smart outfit + laptop kit', 'reason': 'business activities'})
+		if 'gym' in acts or 'run' in acts:
+			items.append({'item': 'Workout kit + trainers', 'reason': 'exercise activities'})
+		items.append({'item': f'Clothing for {ndays} day(s) + sleepwear', 'reason': 'duration'})
+		markdown = '\n'.join([f'# Packing list — {place} ({ndays} days)', ''] +
+							 [f"- [ ] {i['item']} ({i['reason']})" for i in items])
+		return {'status': 'success', 'place': str(place), 'days': ndays,
+				'items': items, 'markdown': markdown}
+
+	def trip_wallet(self, bookings: str = '', place: str = '') -> dict:
+		"""Turn pasted booking confirmations (flights/hotels/trains) into a
+		structured wallet document saved to the KB under trips/."""
+		from core.capability_support import require_text as _req
+
+		_req(bookings=bookings)
+		raw = str(bookings)
+		entries: list[dict] = []
+		try:
+			parsed = json.loads(raw)
+			if isinstance(parsed, list):
+				for item in parsed:
+					if isinstance(item, dict):
+						entries.append({'title': str(item.get('title') or item.get('name') or 'Booking'),
+										'date': str(item.get('date') or '')[:10],
+										'time': str(item.get('time') or ''),
+										'code': str(item.get('code') or ''),
+										'kind': str(item.get('kind') or item.get('type') or '')})
+		except (ValueError, TypeError):
+			entries = []
+		if not entries:
+			for line in [ln.strip() for ln in raw.splitlines() if ln.strip()]:
+				dm = re.search(r'(\d{4}-\d{2}-\d{2})', line) or re.search(r'(\d{1,2})[/\-](\d{1,2})[/\-](\d{4})', line)
+				when = ''
+				if dm and len(dm.group(0)) == 10 and dm.group(0)[4] == '-':
+					when = dm.group(0)
+				elif dm:
+					when = f'{dm.group(3)}-{int(dm.group(2)):02d}-{int(dm.group(1)):02d}'
+				tm = re.search(r'\b([01]?\d|2[0-3]):([0-5]\d)\b', line)
+				code_m = re.search(r'\b([A-Z]{2}\d{3,4})\b', line)
+				low = line.lower()
+				kind = ('flight' if 'flight' in low or code_m else
+						'hotel' if 'hotel' in low or 'check-in' in low else
+						'train' if 'train' in low else '')
+				entries.append({'title': line[:160], 'date': when,
+								'time': tm.group(0) if tm else '',
+								'code': code_m.group(1) if code_m else '', 'kind': kind})
+		entries.sort(key=lambda e: (e.get('date') or '9999', e.get('time') or ''))
+		slug = re.sub(r'[^a-z0-9]+', '-', str(place or 'trip').lower()).strip('-') or 'trip'
+		lines = [f'# Trip wallet — {place or slug}', '']
+		for e in entries:
+			meta = ' · '.join(x for x in (e.get('date'), e.get('time'), e.get('code')) if x)
+			lines.append(f"- [{e.get('kind') or 'booking'}] {e['title']}" + (f' ({meta})' if meta else ''))
+		markdown = '\n'.join(lines) + '\n'
+		saved = self._save_trip_doc(f'{slug}-wallet', markdown)
+		return {'status': 'success', 'count': len(entries), 'entries': entries,
+				'markdown': markdown, 'saved': saved}
+
 
 
 # Capability manifest — merged by core.registry.load_registry().
@@ -560,5 +697,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'class': 'TravelBriefCap',
 	 'category': 'research',
 	 'builder': True,
-	 'effects': 'write'},
+	 'effects': 'write',
+	 'method_effects': {'plan_itinerary': 'write', 'packing_list': 'read', 'trip_wallet': 'write', 'compile': 'read'}},
 }
