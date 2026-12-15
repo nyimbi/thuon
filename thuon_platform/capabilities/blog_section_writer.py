@@ -114,5 +114,7 @@ CAPABILITIES: dict[str, dict] = {
 	            {'name': 'outline', 'type': 'str', 'required': False, 'default': ''}],
 	 'deps': ['ai_engine'],
 	 'module': 'capabilities.blog_section_writer',
-	 'class': 'BlogSectionWriter'},
+	 'class': 'BlogSectionWriter',
+	 'category': 'content',
+	 'builder': False},
 }

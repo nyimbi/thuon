@@ -269,5 +269,7 @@ CAPABILITIES: dict[str, dict] = {
 	 'deps': [],
 	 'module': 'capabilities.imessage',
 	 'class': 'IMessageCap',
-	 'connector': {'substrate': 'builtin', 'apps': ['imessage']}},
+	 'connector': {'substrate': 'builtin', 'apps': ['imessage']},
+	 'category': 'data',
+	 'builder': True},
 }

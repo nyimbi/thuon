@@ -92,5 +92,7 @@ CAPABILITIES: dict[str, dict] = {
 	             'default': ['homepage', 'about_us', 'contact_form', 'product_catalog']}],
 	 'deps': ['ai_engine'],
 	 'module': 'capabilities.website_creator',
-	 'class': 'WebsiteCreator'},
+	 'class': 'WebsiteCreator',
+	 'category': 'content',
+	 'builder': False},
 }

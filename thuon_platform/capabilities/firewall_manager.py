@@ -155,5 +155,7 @@ CAPABILITIES: dict[str, dict] = {
 	            {'name': 'dry_run', 'type': 'bool', 'required': False, 'default': True}],
 	 'deps': ['ai_engine'],
 	 'module': 'capabilities.firewall_manager',
-	 'class': 'FirewallManager'},
+	 'class': 'FirewallManager',
+	 'category': 'sysadmin',
+	 'builder': False},
 }

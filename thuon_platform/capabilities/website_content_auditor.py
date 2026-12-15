@@ -130,5 +130,7 @@ CAPABILITIES: dict[str, dict] = {
 	            {'name': 'page_path', 'type': 'str', 'required': False, 'default': '/'}],
 	 'deps': ['ai_engine'],
 	 'module': 'capabilities.website_content_auditor',
-	 'class': 'WebsiteContentAuditor'},
+	 'class': 'WebsiteContentAuditor',
+	 'category': 'content',
+	 'builder': False},
 }

@@ -330,5 +330,7 @@ CAPABILITIES: dict[str, dict] = {
 	             'description': 'Pagination offset'}],
 	 'deps': [],
 	 'module': 'capabilities.kb_query',
-	 'class': 'KbQueryCap'},
+	 'class': 'KbQueryCap',
+	 'category': 'research',
+	 'builder': True},
 }

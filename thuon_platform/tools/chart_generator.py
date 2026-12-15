@@ -191,5 +191,7 @@ CAPABILITIES: dict[str, dict] = {
 	             'description': 'Output file path. Defaults to /tmp/thuon_chart_{uuid}.png'}],
 	 'deps': [],
 	 'module': 'tools.chart_generator',
-	 'class': 'ChartGenerator'},
+	 'class': 'ChartGenerator',
+	 'category': 'analytics',
+	 'builder': False},
 }

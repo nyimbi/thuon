@@ -629,5 +629,7 @@ CAPABILITIES: dict[str, dict] = {
 	             'description': 'Record scenes concurrently (true|false)'}],
 	 'deps': ['ai_engine'],
 	 'module': 'capabilities.app_demo',
-	 'class': 'AppDemo'},
+	 'class': 'AppDemo',
+	 'category': 'dev',
+	 'builder': False},
 }

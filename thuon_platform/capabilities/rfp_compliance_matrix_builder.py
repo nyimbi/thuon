@@ -117,5 +117,7 @@ CAPABILITIES: dict[str, dict] = {
 	            {'name': 'rfp_title', 'type': 'str', 'required': False, 'default': ''}],
 	 'deps': ['ai_engine'],
 	 'module': 'capabilities.rfp_compliance_matrix_builder',
-	 'class': 'RFPComplianceMatrixBuilder'},
+	 'class': 'RFPComplianceMatrixBuilder',
+	 'category': 'strategy',
+	 'builder': False},
 }

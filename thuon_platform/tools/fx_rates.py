@@ -148,5 +148,7 @@ CAPABILITIES: dict[str, dict] = {
 	                            'an alternative source.'}],
 	 'deps': [],
 	 'module': 'tools.fx_rates',
-	 'class': 'FXRatesTool'},
+	 'class': 'FXRatesTool',
+	 'category': 'analytics',
+	 'builder': False},
 }

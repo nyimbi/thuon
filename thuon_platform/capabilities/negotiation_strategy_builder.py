@@ -124,5 +124,7 @@ CAPABILITIES: dict[str, dict] = {
 	            {'name': 'counterparty_profile', 'type': 'str', 'required': True}],
 	 'deps': ['ai_engine'],
 	 'module': 'capabilities.negotiation_strategy_builder',
-	 'class': 'NegotiationStrategyBuilder'},
+	 'class': 'NegotiationStrategyBuilder',
+	 'category': 'strategy',
+	 'builder': False},
 }

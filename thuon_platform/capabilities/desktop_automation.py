@@ -124,5 +124,7 @@ CAPABILITIES: dict[str, dict] = {
 	             'description': 'Per-call timeout seconds (5-600)'}],
 	 'deps': [],
 	 'module': 'capabilities.desktop_automation',
-	 'class': 'DesktopAutomationCap'},
+	 'class': 'DesktopAutomationCap',
+	 'category': 'dev',
+	 'builder': True},
 }

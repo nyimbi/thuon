@@ -102,5 +102,7 @@ CAPABILITIES: dict[str, dict] = {
 	             'default': ['social_media', 'news_articles', 'customer_reviews']}],
 	 'deps': ['ai_engine', 'search_engine'],
 	 'module': 'capabilities.brand_sentiment_orchestrator',
-	 'class': 'BrandSentimentOrchestrator'},
+	 'class': 'BrandSentimentOrchestrator',
+	 'category': 'strategy',
+	 'builder': False},
 }

@@ -129,5 +129,7 @@ CAPABILITIES: dict[str, dict] = {
 	            {'name': 'duration_hours', 'type': 'int', 'required': False, 'default': 10}],
 	 'deps': ['ai_engine'],
 	 'module': 'capabilities.course_creator',
-	 'class': 'CourseCreator'},
+	 'class': 'CourseCreator',
+	 'category': 'content',
+	 'builder': False},
 }

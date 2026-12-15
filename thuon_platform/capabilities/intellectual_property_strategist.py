@@ -127,5 +127,7 @@ CAPABILITIES: dict[str, dict] = {
 	             'default': ['US', 'EP', 'CN', 'JP']}],
 	 'deps': ['ai_engine', 'search_engine'],
 	 'module': 'capabilities.intellectual_property_strategist',
-	 'class': 'IntellectualPropertyStrategist'},
+	 'class': 'IntellectualPropertyStrategist',
+	 'category': 'strategy',
+	 'builder': False},
 }

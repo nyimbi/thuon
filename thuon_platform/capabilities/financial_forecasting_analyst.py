@@ -163,5 +163,7 @@ CAPABILITIES: dict[str, dict] = {
 	            {'name': 'forecast_period_years', 'type': 'int', 'required': False, 'default': 5}],
 	 'deps': ['ai_engine', 'db_handler'],
 	 'module': 'capabilities.financial_forecasting_analyst',
-	 'class': 'FinancialForecastingAnalyst'},
+	 'class': 'FinancialForecastingAnalyst',
+	 'category': 'analytics',
+	 'builder': False},
 }

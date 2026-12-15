@@ -325,5 +325,7 @@ CAPABILITIES: dict[str, dict] = {
 	             'description': 'Who is submitting this'}],
 	 'deps': ['ai_engine'],
 	 'module': 'capabilities.knowledge_reviewer',
-	 'class': 'KnowledgeReviewer'},
+	 'class': 'KnowledgeReviewer',
+	 'category': 'research',
+	 'builder': False},
 }

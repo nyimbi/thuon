@@ -128,5 +128,7 @@ CAPABILITIES: dict[str, dict] = {
 	            {'name': 'output_path', 'type': 'str', 'required': False, 'default': 'report.docx'}],
 	 'deps': ['ai_engine', 'template_manager'],
 	 'module': 'capabilities.ai_report_writer',
-	 'class': 'AIReportWriter'},
+	 'class': 'AIReportWriter',
+	 'category': 'content',
+	 'builder': False},
 }

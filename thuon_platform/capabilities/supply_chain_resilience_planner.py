@@ -141,5 +141,7 @@ CAPABILITIES: dict[str, dict] = {
 	                         'demand_volatility']}],
 	 'deps': ['ai_engine', 'search_engine'],
 	 'module': 'capabilities.supply_chain_resilience_planner',
-	 'class': 'SupplyChainResiliencePlanner'},
+	 'class': 'SupplyChainResiliencePlanner',
+	 'category': 'strategy',
+	 'builder': False},
 }

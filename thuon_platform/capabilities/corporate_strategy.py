@@ -150,5 +150,7 @@ CAPABILITIES: dict[str, dict] = {
 	             'description': 'Planning horizon in years (1-10)'}],
 	 'deps': ['ai_engine', 'search_engine'],
 	 'module': 'capabilities.corporate_strategy',
-	 'class': 'CorporateStrategyAnalyst'},
+	 'class': 'CorporateStrategyAnalyst',
+	 'category': 'strategy',
+	 'builder': False},
 }

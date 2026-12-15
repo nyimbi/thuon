@@ -136,5 +136,7 @@ CAPABILITIES: dict[str, dict] = {
 	            {'name': 'company_context', 'type': 'str', 'required': False, 'default': ''}],
 	 'deps': ['ai_engine', 'search_engine'],
 	 'module': 'capabilities.blog_topic_researcher',
-	 'class': 'BlogTopicResearcher'},
+	 'class': 'BlogTopicResearcher',
+	 'category': 'content',
+	 'builder': False},
 }

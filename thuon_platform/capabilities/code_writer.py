@@ -234,5 +234,7 @@ CAPABILITIES: dict[str, dict] = {
 	            {'name': 'auto_install', 'type': 'bool', 'required': False, 'default': True}],
 	 'deps': ['ai_engine'],
 	 'module': 'capabilities.code_writer',
-	 'class': 'CodeWriter'},
+	 'class': 'CodeWriter',
+	 'category': 'dev',
+	 'builder': False},
 }

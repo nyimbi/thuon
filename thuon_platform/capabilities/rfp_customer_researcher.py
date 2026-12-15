@@ -155,5 +155,7 @@ CAPABILITIES: dict[str, dict] = {
 	            {'name': 'naics', 'type': 'str', 'required': False, 'default': ''}],
 	 'deps': ['ai_engine', 'search_engine', 'market_signal_provider'],
 	 'module': 'capabilities.rfp_customer_researcher',
-	 'class': 'RFPCustomerResearcher'},
+	 'class': 'RFPCustomerResearcher',
+	 'category': 'strategy',
+	 'builder': False},
 }

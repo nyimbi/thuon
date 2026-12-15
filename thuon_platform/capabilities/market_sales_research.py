@@ -158,5 +158,7 @@ CAPABILITIES: dict[str, dict] = {
 	             'default': ['market_size', 'growth_rate', 'customer_segments']}],
 	 'deps': ['ai_engine', 'search_engine'],
 	 'module': 'capabilities.market_sales_research',
-	 'class': 'MarketSalesResearch'},
+	 'class': 'MarketSalesResearch',
+	 'category': 'research',
+	 'builder': False},
 }

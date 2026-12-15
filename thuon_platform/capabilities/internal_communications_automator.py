@@ -131,5 +131,7 @@ CAPABILITIES: dict[str, dict] = {
 	             'default': 'internal_communication.docx'}],
 	 'deps': ['ai_engine', 'template_manager'],
 	 'module': 'capabilities.internal_communications_automator',
-	 'class': 'InternalCommunicationsAutomator'},
+	 'class': 'InternalCommunicationsAutomator',
+	 'category': 'content',
+	 'builder': False},
 }

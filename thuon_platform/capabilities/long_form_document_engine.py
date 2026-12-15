@@ -1247,5 +1247,7 @@ CAPABILITIES: dict[str, dict] = {
 	            {'name': 'on_progress', 'type': 'str', 'required': False, 'default': None}],
 	 'deps': ['ai_engine'],
 	 'module': 'capabilities.long_form_document_engine',
-	 'class': 'LongFormDocumentEngine'},
+	 'class': 'LongFormDocumentEngine',
+	 'category': 'content',
+	 'builder': False},
 }

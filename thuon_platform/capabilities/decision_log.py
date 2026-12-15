@@ -179,5 +179,7 @@ CAPABILITIES: dict[str, dict] = {
 	             'description': 'Context notes'}],
 	 'deps': [],
 	 'module': 'capabilities.decision_log',
-	 'class': 'DecisionLogCap'},
+	 'class': 'DecisionLogCap',
+	 'category': 'analytics',
+	 'builder': True},
 }

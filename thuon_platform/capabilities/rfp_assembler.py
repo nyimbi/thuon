@@ -186,5 +186,7 @@ CAPABILITIES: dict[str, dict] = {
 	            {'name': 'style_guide', 'type': 'str', 'required': False, 'default': ''}],
 	 'deps': [],
 	 'module': 'capabilities.rfp_assembler',
-	 'class': 'RFPAssembler'},
+	 'class': 'RFPAssembler',
+	 'category': 'strategy',
+	 'builder': False},
 }

@@ -106,5 +106,7 @@ CAPABILITIES: dict[str, dict] = {
 	            {'name': 'site_name', 'type': 'str', 'required': False, 'default': ''}],
 	 'deps': ['ai_engine'],
 	 'module': 'capabilities.website_seo_optimizer',
-	 'class': 'WebsiteSEOOptimizer'},
+	 'class': 'WebsiteSEOOptimizer',
+	 'category': 'content',
+	 'builder': False},
 }

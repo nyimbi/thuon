@@ -749,5 +749,7 @@ CAPABILITIES: dict[str, dict] = {
 	                            'start_command/cwd to boot the dev server).'}],
 	 'deps': ['ai_engine'],
 	 'module': 'capabilities.demo_capture',
-	 'class': 'DemoCapture'},
+	 'class': 'DemoCapture',
+	 'category': 'dev',
+	 'builder': False},
 }

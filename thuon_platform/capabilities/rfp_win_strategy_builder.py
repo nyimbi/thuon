@@ -194,5 +194,7 @@ CAPABILITIES: dict[str, dict] = {
 	            {'name': 'naics', 'type': 'str', 'required': False, 'default': ''}],
 	 'deps': ['ai_engine'],
 	 'module': 'capabilities.rfp_win_strategy_builder',
-	 'class': 'RFPWinStrategyBuilder'},
+	 'class': 'RFPWinStrategyBuilder',
+	 'category': 'strategy',
+	 'builder': False},
 }

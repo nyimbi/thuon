@@ -222,5 +222,7 @@ CAPABILITIES: dict[str, dict] = {
 	             'description': 'wav | both (wav+mp3)'}],
 	 'deps': [],
 	 'module': 'capabilities.narration_edit',
-	 'class': 'NarrationEditCap'},
+	 'class': 'NarrationEditCap',
+	 'category': 'content',
+	 'builder': True},
 }

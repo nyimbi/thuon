@@ -159,5 +159,7 @@ CAPABILITIES: dict[str, dict] = {
 	             'description': 'Scratchpad carried in from an earlier agent node'}],
 	 'deps': ['ai_engine'],
 	 'module': 'capabilities.ai_agent',
-	 'class': 'AiAgentCap'},
+	 'class': 'AiAgentCap',
+	 'category': 'dev',
+	 'builder': True},
 }

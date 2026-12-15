@@ -169,5 +169,7 @@ CAPABILITIES: dict[str, dict] = {
 	             'description': 'Maximum number of filings to return'}],
 	 'deps': [],
 	 'module': 'tools.sec_edgar',
-	 'class': 'SECEdgarTool'},
+	 'class': 'SECEdgarTool',
+	 'category': 'research',
+	 'builder': False},
 }

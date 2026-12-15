@@ -215,5 +215,7 @@ CAPABILITIES: dict[str, dict] = {
 	             'description': 'true = count files/words/chunks without writing'}],
 	 'deps': [],
 	 'module': 'capabilities.directory_import',
-	 'class': 'DirectoryImportCap'},
+	 'class': 'DirectoryImportCap',
+	 'category': 'research',
+	 'builder': True},
 }

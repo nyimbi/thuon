@@ -89,5 +89,7 @@ CAPABILITIES: dict[str, dict] = {
 	             'description': 'Emoji icon for the bot message'}],
 	 'deps': [],
 	 'module': 'tools.slack_tool',
-	 'class': 'SlackTool'},
+	 'class': 'SlackTool',
+	 'category': 'data',
+	 'builder': False},
 }

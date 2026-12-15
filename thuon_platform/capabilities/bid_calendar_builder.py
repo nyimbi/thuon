@@ -289,5 +289,7 @@ CAPABILITIES: dict[str, dict] = {
 	             'description': 'How many months forward to look'}],
 	 'deps': ['ai_engine'],
 	 'module': 'capabilities.bid_calendar_builder',
-	 'class': 'BidCalendarBuilder'},
+	 'class': 'BidCalendarBuilder',
+	 'category': 'strategy',
+	 'builder': False},
 }

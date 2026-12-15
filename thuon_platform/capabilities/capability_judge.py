@@ -320,5 +320,7 @@ CAPABILITIES: dict[str, dict] = {
 	             'description': 'Output from variant B'}],
 	 'deps': ['ai_engine'],
 	 'module': 'capabilities.capability_judge',
-	 'class': 'CapabilityJudge'},
+	 'class': 'CapabilityJudge',
+	 'category': 'dev',
+	 'builder': False},
 }

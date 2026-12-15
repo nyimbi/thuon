@@ -52,15 +52,18 @@ class ExpiryRadarCap:
 
 
 CAPABILITIES: dict[str, dict] = {
-	'expiry_radar': {
-		'description': 'Expiry radar over the shared deadlines store: track passports, licences, insurance, warranties and other dated documents; radar surfaces overdue and due-soon items.',
-		'method': 'radar',
-		'params': [
-			{'name': 'days', 'type': 'str', 'required': False, 'default': '30',
-			 'description': 'Window in days (overdue always included)'},
-		],
-		'deps': [],
-		'module': 'capabilities.expiry_radar',
-		'class': 'ExpiryRadarCap',
-	},
+	'expiry_radar': {'description': 'Expiry radar over the shared deadlines store: track passports, licences, '
+	                'insurance, warranties and other dated documents; radar surfaces overdue and '
+	                'due-soon items.',
+	 'method': 'radar',
+	 'params': [{'name': 'days',
+	             'type': 'str',
+	             'required': False,
+	             'default': '30',
+	             'description': 'Window in days (overdue always included)'}],
+	 'deps': [],
+	 'module': 'capabilities.expiry_radar',
+	 'class': 'ExpiryRadarCap',
+	 'category': 'personal',
+	 'builder': True},
 }

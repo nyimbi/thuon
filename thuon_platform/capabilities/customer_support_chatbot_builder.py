@@ -95,5 +95,7 @@ CAPABILITIES: dict[str, dict] = {
 	            {'name': 'desired_chatbot_persona', 'type': 'str', 'required': True}],
 	 'deps': ['ai_engine'],
 	 'module': 'capabilities.customer_support_chatbot_builder',
-	 'class': 'CustomerSupportChatbotBuilder'},
+	 'class': 'CustomerSupportChatbotBuilder',
+	 'category': 'content',
+	 'builder': False},
 }

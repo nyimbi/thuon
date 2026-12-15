@@ -71,6 +71,21 @@ def test_manifest_matches_default_method_signature():
 				f'{name}.{p["name"]}: signature-required param not declared required'
 
 
+def test_manifests_declare_category_and_builder():
+	registry = _registry()
+	for name, entry in sorted(registry.items()):
+		assert isinstance(entry.get('category'), str) and entry['category'], \
+			f'{name}: manifest missing category'
+		assert isinstance(entry.get('builder'), bool), \
+			f'{name}: manifest missing builder flag'
+	# CATEGORY_MAP is derived from those fields (principle 1: hand lists deleted)
+	from core.registry import CATEGORY_MAP
+
+	expected = {n: str(e['category']) for n, e in registry.items()
+				if e.get('category') not in (None, 'other', 'general')}
+	assert CATEGORY_MAP == expected
+
+
 def test_no_interfaces_imports_below_web_layer():
 	pattern = re.compile(r'^\s*(from|import)\s+interfaces\.', re.M)
 	offenders = []

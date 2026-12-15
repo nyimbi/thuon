@@ -190,5 +190,7 @@ CAPABILITIES: dict[str, dict] = {
 	            {'name': 'depth', 'type': 'str', 'required': False, 'default': 'medium'}],
 	 'deps': ['ai_engine', 'search_engine', 'rag_engine'],
 	 'module': 'capabilities.research_assistant',
-	 'class': 'ResearchAssistant'},
+	 'class': 'ResearchAssistant',
+	 'category': 'research',
+	 'builder': False},
 }

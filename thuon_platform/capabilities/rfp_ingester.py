@@ -321,5 +321,7 @@ CAPABILITIES: dict[str, dict] = {
 	 'params': [{'name': 'rfp_source', 'type': 'str', 'required': True}],
 	 'deps': ['ai_engine'],
 	 'module': 'capabilities.rfp_ingester',
-	 'class': 'RFPIngester'},
+	 'class': 'RFPIngester',
+	 'category': 'strategy',
+	 'builder': False},
 }

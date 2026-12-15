@@ -204,5 +204,7 @@ CAPABILITIES: dict[str, dict] = {
 	            {'name': 'dry_run', 'type': 'bool', 'required': False, 'default': True}],
 	 'deps': ['ai_engine'],
 	 'module': 'capabilities.backup_operator',
-	 'class': 'BackupOperator'},
+	 'class': 'BackupOperator',
+	 'category': 'sysadmin',
+	 'builder': False},
 }

@@ -116,5 +116,7 @@ CAPABILITIES: dict[str, dict] = {
 	                         'resource_depletion']}],
 	 'deps': ['ai_engine'],
 	 'module': 'capabilities.sustainability_impact_simulator',
-	 'class': 'SustainabilityImpactSimulator'},
+	 'class': 'SustainabilityImpactSimulator',
+	 'category': 'analytics',
+	 'builder': False},
 }

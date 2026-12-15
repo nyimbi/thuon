@@ -162,5 +162,7 @@ CAPABILITIES: dict[str, dict] = {
 	            {'name': 'issuer', 'type': 'str', 'required': False, 'default': ''}],
 	 'deps': ['ai_engine', 'search_engine'],
 	 'module': 'capabilities.rfp_competitor_analyst',
-	 'class': 'RFPCompetitorAnalyst'},
+	 'class': 'RFPCompetitorAnalyst',
+	 'category': 'strategy',
+	 'builder': False},
 }

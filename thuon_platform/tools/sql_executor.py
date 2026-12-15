@@ -106,5 +106,7 @@ CAPABILITIES: dict[str, dict] = {
 	             'description': 'Maximum number of rows to return; excess rows set truncated=True'}],
 	 'deps': ['db_handler'],
 	 'module': 'tools.sql_executor',
-	 'class': 'SQLExecutor'},
+	 'class': 'SQLExecutor',
+	 'category': 'data',
+	 'builder': False},
 }

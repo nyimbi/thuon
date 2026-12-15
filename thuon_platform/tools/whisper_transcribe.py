@@ -117,5 +117,7 @@ CAPABILITIES: dict[str, dict] = {
 	             'description': 'Whisper model size: tiny, base, small, medium, large'}],
 	 'deps': [],
 	 'module': 'tools.whisper_transcribe',
-	 'class': 'WhisperTranscriber'},
+	 'class': 'WhisperTranscriber',
+	 'category': 'data',
+	 'builder': False},
 }

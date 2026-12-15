@@ -484,5 +484,7 @@ CAPABILITIES: dict[str, dict] = {
 	             'description': 'Estimated contract value'}],
 	 'deps': ['ai_engine'],
 	 'module': 'capabilities.proposal_win_probability',
-	 'class': 'ProposalWinProbability'},
+	 'class': 'ProposalWinProbability',
+	 'category': 'strategy',
+	 'builder': False},
 }

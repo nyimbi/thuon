@@ -425,5 +425,7 @@ CAPABILITIES: dict[str, dict] = {
 	             'description': 'Company KB context'}],
 	 'deps': ['ai_engine'],
 	 'module': 'capabilities.proposal_red_team',
-	 'class': 'ProposalRedTeam'},
+	 'class': 'ProposalRedTeam',
+	 'category': 'strategy',
+	 'builder': False},
 }

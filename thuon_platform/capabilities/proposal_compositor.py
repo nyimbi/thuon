@@ -108,5 +108,7 @@ CAPABILITIES: dict[str, dict] = {
 	             'default': 'ai_proposal.docx'}],
 	 'deps': ['ai_engine', 'template_manager'],
 	 'module': 'capabilities.proposal_compositor',
-	 'class': 'ProposalCompositor'},
+	 'class': 'ProposalCompositor',
+	 'category': 'content',
+	 'builder': False},
 }

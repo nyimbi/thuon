@@ -105,5 +105,7 @@ CAPABILITIES: dict[str, dict] = {
 	             'default': ['financials', 'market_position', 'technology_stack', 'culture_fit']}],
 	 'deps': ['ai_engine', 'search_engine'],
 	 'module': 'capabilities.ma_target_profiler',
-	 'class': 'MATargetProfiler'},
+	 'class': 'MATargetProfiler',
+	 'category': 'research',
+	 'builder': False},
 }

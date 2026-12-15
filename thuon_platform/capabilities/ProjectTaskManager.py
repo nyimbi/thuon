@@ -297,5 +297,7 @@ CAPABILITIES: dict[str, dict] = {
 	            {'name': 'deadline', 'type': 'str', 'required': True}],
 	 'deps': ['ai_engine', 'db_handler'],
 	 'module': 'capabilities.ProjectTaskManager',
-	 'class': 'ProjectTaskManager'},
+	 'class': 'ProjectTaskManager',
+	 'category': 'hr',
+	 'builder': False},
 }

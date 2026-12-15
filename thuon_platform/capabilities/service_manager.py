@@ -122,5 +122,7 @@ CAPABILITIES: dict[str, dict] = {
 	 'deps': [],
 	 'module': 'capabilities.service_manager',
 	 'class': 'ServiceManager',
-	 'model_tier': 'fast'},
+	 'model_tier': 'fast',
+	 'category': 'sysadmin',
+	 'builder': False},
 }

@@ -145,5 +145,7 @@ CAPABILITIES: dict[str, dict] = {
 	             'description': 'JSON value to store'}],
 	 'deps': [],
 	 'module': 'capabilities.data_table',
-	 'class': 'DataTableCap'},
+	 'class': 'DataTableCap',
+	 'category': 'dev',
+	 'builder': True},
 }

@@ -741,5 +741,7 @@ CAPABILITIES: dict[str, dict] = {
 	            {'name': 'include_sections', 'type': 'list', 'required': False, 'default': []}],
 	 'deps': ['ai_engine', 'search_engine', 'market_signal_provider'],
 	 'module': 'capabilities.daily_brief',
-	 'class': 'DailyBrief'},
+	 'class': 'DailyBrief',
+	 'category': 'research',
+	 'builder': False},
 }

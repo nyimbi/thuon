@@ -138,5 +138,7 @@ CAPABILITIES: dict[str, dict] = {
 	            {'name': 'hashtags', 'type': 'str', 'required': False, 'default': ''}],
 	 'deps': ['ai_engine'],
 	 'module': 'capabilities.social_post_writer',
-	 'class': 'SocialPostWriter'},
+	 'class': 'SocialPostWriter',
+	 'category': 'content',
+	 'builder': False},
 }

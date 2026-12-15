@@ -203,5 +203,7 @@ CAPABILITIES: dict[str, dict] = {
 	 'deps': ['ai_engine'],
 	 'module': 'capabilities.incident_analyst',
 	 'class': 'IncidentAnalyst',
-	 'model_tier': 'frontier'},
+	 'model_tier': 'frontier',
+	 'category': 'sysadmin',
+	 'builder': False},
 }

@@ -188,7 +188,9 @@ CAPABILITIES: dict[str, dict] = {
 	             'description': 'Max digest items'}],
 	 'deps': [],
 	 'module': 'capabilities.radars',
-	 'class': 'NewsRadarCap'},
+	 'class': 'NewsRadarCap',
+	 'category': 'research',
+	 'builder': True},
 	'subscription_radar': {'description': 'Detect subscriptions/renewals/price changes from Gmail and report vendor, amount '
 	                'and date cues.',
 	 'method': 'scan',
@@ -199,5 +201,7 @@ CAPABILITIES: dict[str, dict] = {
 	             'description': 'Max messages to scan (1-25)'}],
 	 'deps': [],
 	 'module': 'capabilities.radars',
-	 'class': 'SubscriptionRadarCap'},
+	 'class': 'SubscriptionRadarCap',
+	 'category': 'data',
+	 'builder': True},
 }

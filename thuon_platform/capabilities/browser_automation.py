@@ -101,5 +101,7 @@ CAPABILITIES: dict[str, dict] = {
 	             'description': 'Timeout seconds (5-600)'}],
 	 'deps': [],
 	 'module': 'capabilities.browser_automation',
-	 'class': 'BrowserAutomationCap'},
+	 'class': 'BrowserAutomationCap',
+	 'category': 'dev',
+	 'builder': True},
 }

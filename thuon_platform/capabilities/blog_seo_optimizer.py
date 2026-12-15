@@ -155,5 +155,7 @@ CAPABILITIES: dict[str, dict] = {
 	            {'name': 'slug', 'type': 'str', 'required': False, 'default': ''}],
 	 'deps': ['ai_engine'],
 	 'module': 'capabilities.blog_seo_optimizer',
-	 'class': 'BlogSEOOptimizer'},
+	 'class': 'BlogSEOOptimizer',
+	 'category': 'content',
+	 'builder': False},
 }

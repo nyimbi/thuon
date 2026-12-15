@@ -110,5 +110,7 @@ CAPABILITIES: dict[str, dict] = {
 	 'deps': [],
 	 'module': 'capabilities.service_status_checker',
 	 'class': 'ServiceStatusChecker',
-	 'model_tier': 'fast'},
+	 'model_tier': 'fast',
+	 'category': 'sysadmin',
+	 'builder': False},
 }

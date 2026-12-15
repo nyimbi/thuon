@@ -407,5 +407,7 @@ CAPABILITIES: dict[str, dict] = {
 	            {'name': 'focus_area', 'type': 'str', 'required': False, 'default': ''}],
 	 'deps': ['ai_engine', 'search_engine'],
 	 'module': 'capabilities.niche_finder',
-	 'class': 'NicheFinder'},
+	 'class': 'NicheFinder',
+	 'category': 'strategy',
+	 'builder': False},
 }

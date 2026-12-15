@@ -95,5 +95,7 @@ CAPABILITIES: dict[str, dict] = {
 	                         'marketing_tactics']}],
 	 'deps': ['ai_engine', 'search_engine'],
 	 'module': 'capabilities.competitive_intelligence_operative',
-	 'class': 'CompetitiveIntelligenceOperative'},
+	 'class': 'CompetitiveIntelligenceOperative',
+	 'category': 'research',
+	 'builder': False},
 }

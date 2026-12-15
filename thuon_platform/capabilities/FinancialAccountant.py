@@ -246,5 +246,7 @@ CAPABILITIES: dict[str, dict] = {
 	            {'name': 'due_date', 'type': 'str', 'required': True}],
 	 'deps': ['ai_engine', 'db_handler'],
 	 'module': 'capabilities.FinancialAccountant',
-	 'class': 'FinancialAccountant'},
+	 'class': 'FinancialAccountant',
+	 'category': 'analytics',
+	 'builder': False},
 }

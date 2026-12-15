@@ -131,5 +131,7 @@ CAPABILITIES: dict[str, dict] = {
 	             'description': 'Page load timeout in seconds'}],
 	 'deps': [],
 	 'module': 'tools.browser_agent',
-	 'class': 'BrowserAgent'},
+	 'class': 'BrowserAgent',
+	 'category': 'dev',
+	 'builder': False},
 }

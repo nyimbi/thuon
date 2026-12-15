@@ -69,5 +69,7 @@ CAPABILITIES: dict[str, dict] = {
 	 'deps': [],
 	 'module': 'capabilities.discord_bot',
 	 'class': 'DiscordBotCap',
-	 'connector': {'substrate': 'vendor-api', 'apps': ['discord']}},
+	 'connector': {'substrate': 'vendor-api', 'apps': ['discord']},
+	 'category': 'data',
+	 'builder': True},
 }

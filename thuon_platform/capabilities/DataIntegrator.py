@@ -233,5 +233,7 @@ CAPABILITIES: dict[str, dict] = {
 	            {'name': 'connection_parameters', 'type': 'dict', 'required': True}],
 	 'deps': ['ai_engine'],
 	 'module': 'capabilities.DataIntegrator',
-	 'class': 'DataIntegrator'},
+	 'class': 'DataIntegrator',
+	 'category': 'data',
+	 'builder': False},
 }

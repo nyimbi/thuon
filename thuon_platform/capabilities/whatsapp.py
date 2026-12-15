@@ -95,5 +95,7 @@ CAPABILITIES: dict[str, dict] = {
 	 'deps': [],
 	 'module': 'capabilities.whatsapp',
 	 'class': 'WhatsAppCap',
-	 'connector': {'substrate': 'vendor-api', 'apps': ['whatsapp']}},
+	 'connector': {'substrate': 'vendor-api', 'apps': ['whatsapp']},
+	 'category': 'data',
+	 'builder': True},
 }

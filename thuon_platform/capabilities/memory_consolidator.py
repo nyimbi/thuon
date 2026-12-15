@@ -199,5 +199,7 @@ CAPABILITIES: dict[str, dict] = {
 	            {'name': 'force_full_scan', 'type': 'bool', 'required': False, 'default': False}],
 	 'deps': ['ai_engine'],
 	 'module': 'capabilities.memory_consolidator',
-	 'class': 'MemoryConsolidator'},
+	 'class': 'MemoryConsolidator',
+	 'category': 'research',
+	 'builder': False},
 }

@@ -274,5 +274,7 @@ CAPABILITIES: dict[str, dict] = {
 	            {'name': 'pipeline_name', 'type': 'str', 'required': False, 'default': ''}],
 	 'deps': ['ai_engine'],
 	 'module': 'capabilities.pipeline_planner',
-	 'class': 'PipelinePlanner'},
+	 'class': 'PipelinePlanner',
+	 'category': 'dev',
+	 'builder': False},
 }

@@ -137,5 +137,7 @@ CAPABILITIES: dict[str, dict] = {
 	             'description': 'Optional HTML version of the email body'}],
 	 'deps': [],
 	 'module': 'tools.email_sender',
-	 'class': 'EmailSender'},
+	 'class': 'EmailSender',
+	 'category': 'data',
+	 'builder': False},
 }

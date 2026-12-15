@@ -329,5 +329,7 @@ CAPABILITIES: dict[str, dict] = {
 	             'description': 'Spreadsheet basename (timestamp appended)'}],
 	 'deps': [],
 	 'module': 'capabilities.extract_to_table',
-	 'class': 'ExtractToTableCap'},
+	 'class': 'ExtractToTableCap',
+	 'category': 'analytics',
+	 'builder': True},
 }

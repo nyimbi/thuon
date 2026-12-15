@@ -1235,5 +1235,7 @@ CAPABILITIES: dict[str, dict] = {
 	             'options': ['both', 'executive', 'full']}],
 	 'deps': ['ai_engine', 'search_engine'],
 	 'module': 'capabilities.consulting_research_engine',
-	 'class': 'ConsultingResearchEngine'},
+	 'class': 'ConsultingResearchEngine',
+	 'category': 'research',
+	 'builder': False},
 }

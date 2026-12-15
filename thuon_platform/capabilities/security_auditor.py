@@ -177,5 +177,7 @@ CAPABILITIES: dict[str, dict] = {
 	            {'name': 'include_ai_analysis', 'type': 'bool', 'required': False, 'default': True}],
 	 'deps': ['ai_engine'],
 	 'module': 'capabilities.security_auditor',
-	 'class': 'SecurityAuditor'},
+	 'class': 'SecurityAuditor',
+	 'category': 'sysadmin',
+	 'builder': False},
 }

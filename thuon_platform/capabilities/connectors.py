@@ -192,7 +192,9 @@ CAPABILITIES: dict[str, dict] = {
 	 'deps': [],
 	 'connector': {'substrate': 'vendor-api', 'apps': ['zoom-meetings']},
 	 'module': 'capabilities.connectors',
-	 'class': 'ZoomCap'},
+	 'class': 'ZoomCap',
+	 'category': 'data',
+	 'builder': True},
 	'google_workspace': {'description': 'Two-way Google Workspace connector: Gmail list/get/send/modify/trash and Google '
 	                'Calendar list/create/update/delete via env OAuth '
 	                '(THUON_GOOGLE_CLIENT_ID/SECRET/REFRESH_TOKEN). Quota-aware (429 + Retry-After '
@@ -212,7 +214,9 @@ CAPABILITIES: dict[str, dict] = {
 	 'deps': [],
 	 'connector': {'substrate': 'vendor-api', 'apps': ['gmail', 'google-calendar', 'google-meet']},
 	 'module': 'capabilities.connectors',
-	 'class': 'GoogleWorkspaceCap'},
+	 'class': 'GoogleWorkspaceCap',
+	 'category': 'data',
+	 'builder': True},
 	'microsoft_graph': {'description': 'Two-way Microsoft Graph connector: Outlook mail list/get/send/mark-read, calendar '
 	                'list/create/delete, Teams list. App-only (client credentials) or preset user '
 	                'token via THUON_MS_* env; 429 throttling surfaced with Retry-After.',
@@ -239,7 +243,9 @@ CAPABILITIES: dict[str, dict] = {
 	                        'microsoft-teams',
 	                        'microsoft-teams-meetings']},
 	 'module': 'capabilities.connectors',
-	 'class': 'MicrosoftGraphCap'},
+	 'class': 'MicrosoftGraphCap',
+	 'category': 'data',
+	 'builder': True},
 	'slack_api': {'description': 'Slack API read connector (bot token THUON_SLACK_BOT_TOKEN): list channels and '
 	                'read channel history. Sending remains the builtin webhook tool.',
 	 'method': 'channels_list',
@@ -256,5 +262,7 @@ CAPABILITIES: dict[str, dict] = {
 	 'deps': [],
 	 'connector': {'substrate': 'vendor-api', 'apps': ['slack-api']},
 	 'module': 'capabilities.connectors',
-	 'class': 'SlackApiCap'},
+	 'class': 'SlackApiCap',
+	 'category': 'data',
+	 'builder': True},
 }

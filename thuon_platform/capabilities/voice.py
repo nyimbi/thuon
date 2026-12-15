@@ -75,5 +75,7 @@ CAPABILITIES: dict[str, dict] = {
 	             'description': 'Speech rate offset (engine-dependent)'}],
 	 'deps': [],
 	 'module': 'capabilities.voice',
-	 'class': 'VoiceCap'},
+	 'class': 'VoiceCap',
+	 'category': 'data',
+	 'builder': True},
 }

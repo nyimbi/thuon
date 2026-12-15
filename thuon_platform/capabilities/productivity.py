@@ -492,7 +492,9 @@ CAPABILITIES: dict[str, dict] = {
 	             'description': 'Max decisions exported'}],
 	 'deps': [],
 	 'module': 'capabilities.productivity',
-	 'class': 'VaultExportCap'},
+	 'class': 'VaultExportCap',
+	 'category': 'content',
+	 'builder': True},
 	'usage_stats': {'description': 'Per-capability usage rollups (count, errors, avg elapsed) over persisted '
 	                'capability runs.',
 	 'method': 'summary',
@@ -503,7 +505,9 @@ CAPABILITIES: dict[str, dict] = {
 	             'description': 'Lookback window in days'}],
 	 'deps': [],
 	 'module': 'capabilities.productivity',
-	 'class': 'UsageStatsCap'},
+	 'class': 'UsageStatsCap',
+	 'category': 'analytics',
+	 'builder': True},
 	'hybrid_search': {'description': 'Hybrid KB search: fuses the BM25 knowledge index with vector search via '
 	                'reciprocal rank fusion.',
 	 'method': 'search',
@@ -524,7 +528,9 @@ CAPABILITIES: dict[str, dict] = {
 	             'description': 'Vector collection name'}],
 	 'deps': [],
 	 'module': 'capabilities.productivity',
-	 'class': 'HybridSearchCap'},
+	 'class': 'HybridSearchCap',
+	 'category': 'research',
+	 'builder': True},
 	'travel_brief': {'description': 'Gather a live travel brief for a destination (weather forecast, '
 	                'currency/capital/population, sights, Wikipedia overview, passport visa note) from '
 	                'keyless public APIs; the compile method formats caller-supplied calendar events '
@@ -548,5 +554,7 @@ CAPABILITIES: dict[str, dict] = {
 	                            'note'}],
 	 'deps': ['open-meteo', 'countriesnow', 'nominatim', 'wikipedia'],
 	 'module': 'capabilities.productivity',
-	 'class': 'TravelBriefCap'},
+	 'class': 'TravelBriefCap',
+	 'category': 'research',
+	 'builder': True},
 }

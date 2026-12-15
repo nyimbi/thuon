@@ -161,5 +161,7 @@ CAPABILITIES: dict[str, dict] = {
 	             'description': 'Maximum rows to return per sheet.'}],
 	 'deps': [],
 	 'module': 'tools.excel_reader',
-	 'class': 'ExcelReader'},
+	 'class': 'ExcelReader',
+	 'category': 'data',
+	 'builder': False},
 }

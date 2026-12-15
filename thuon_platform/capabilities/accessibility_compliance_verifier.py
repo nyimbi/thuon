@@ -137,5 +137,7 @@ CAPABILITIES: dict[str, dict] = {
 	             'default': ['WCAG', 'Section508', 'ADA']}],
 	 'deps': ['ai_engine', 'search_engine'],
 	 'module': 'capabilities.accessibility_compliance_verifier',
-	 'class': 'AccessibilityComplianceVerifier'},
+	 'class': 'AccessibilityComplianceVerifier',
+	 'category': 'risk',
+	 'builder': False},
 }

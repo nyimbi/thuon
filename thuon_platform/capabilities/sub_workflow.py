@@ -117,5 +117,7 @@ CAPABILITIES: dict[str, dict] = {
 	             'description': 'JSON object of workflow inputs for the sub-pipeline'}],
 	 'deps': [],
 	 'module': 'capabilities.sub_workflow',
-	 'class': 'SubWorkflowCap'},
+	 'class': 'SubWorkflowCap',
+	 'category': 'dev',
+	 'builder': True},
 }

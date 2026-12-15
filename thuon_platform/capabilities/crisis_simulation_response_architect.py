@@ -84,5 +84,7 @@ CAPABILITIES: dict[str, dict] = {
 	             'default': ['economic_downturn', 'natural_disaster', 'reputational_damage']}],
 	 'deps': ['ai_engine'],
 	 'module': 'capabilities.crisis_simulation_response_architect',
-	 'class': 'CrisisSimulationResponseArchitect'},
+	 'class': 'CrisisSimulationResponseArchitect',
+	 'category': 'risk',
+	 'builder': False},
 }

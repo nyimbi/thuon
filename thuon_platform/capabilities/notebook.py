@@ -1320,5 +1320,7 @@ CAPABILITIES: dict[str, dict] = {
 	             'description': 'Prior Q&A context (optional, for follow-up grounding)'}],
 	 'deps': ['ai_engine', 'search_engine'],
 	 'module': 'capabilities.notebook',
-	 'class': 'NotebookCap'},
+	 'class': 'NotebookCap',
+	 'category': 'research',
+	 'builder': True},
 }

@@ -111,5 +111,7 @@ CAPABILITIES: dict[str, dict] = {
 	             'default': ['regulation', 'compliance']}],
 	 'deps': ['ai_engine', 'search_engine'],
 	 'module': 'capabilities.regulatory_change_manager',
-	 'class': 'RegulatoryChangeManager'},
+	 'class': 'RegulatoryChangeManager',
+	 'category': 'risk',
+	 'builder': False},
 }

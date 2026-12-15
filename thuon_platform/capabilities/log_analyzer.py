@@ -159,5 +159,7 @@ CAPABILITIES: dict[str, dict] = {
 	             'default': 'Are there any errors or anomalies?'}],
 	 'deps': ['ai_engine'],
 	 'module': 'capabilities.log_analyzer',
-	 'class': 'LogAnalyzer'},
+	 'class': 'LogAnalyzer',
+	 'category': 'sysadmin',
+	 'builder': False},
 }

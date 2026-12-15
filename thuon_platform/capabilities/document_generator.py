@@ -178,5 +178,7 @@ CAPABILITIES: dict[str, dict] = {
 	            {'name': 'slides', 'type': 'str', 'required': False, 'default': None}],
 	 'deps': ['ai_engine'],
 	 'module': 'capabilities.document_generator',
-	 'class': 'DocumentGenerator'},
+	 'class': 'DocumentGenerator',
+	 'category': 'content',
+	 'builder': False},
 }

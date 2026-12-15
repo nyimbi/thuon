@@ -79,5 +79,7 @@ CAPABILITIES: dict[str, dict] = {
 	             'default': ['improved_collaboration', 'increased_innovation']}],
 	 'deps': ['ai_engine'],
 	 'module': 'capabilities.cultural_transformation_designer',
-	 'class': 'CulturalTransformationDesigner'},
+	 'class': 'CulturalTransformationDesigner',
+	 'category': 'hr',
+	 'builder': False},
 }

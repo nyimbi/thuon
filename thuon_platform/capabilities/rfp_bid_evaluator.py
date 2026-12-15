@@ -224,5 +224,7 @@ CAPABILITIES: dict[str, dict] = {
 	            {'name': 'issuer', 'type': 'str', 'required': False, 'default': ''}],
 	 'deps': ['ai_engine'],
 	 'module': 'capabilities.rfp_bid_evaluator',
-	 'class': 'RFPBidEvaluator'},
+	 'class': 'RFPBidEvaluator',
+	 'category': 'strategy',
+	 'builder': False},
 }

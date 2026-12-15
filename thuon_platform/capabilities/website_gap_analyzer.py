@@ -113,5 +113,7 @@ CAPABILITIES: dict[str, dict] = {
 	            {'name': 'competitor_urls', 'type': 'str', 'required': False, 'default': ''}],
 	 'deps': ['ai_engine', 'search_engine'],
 	 'module': 'capabilities.website_gap_analyzer',
-	 'class': 'WebsiteGapAnalyzer'},
+	 'class': 'WebsiteGapAnalyzer',
+	 'category': 'content',
+	 'builder': False},
 }

@@ -229,5 +229,7 @@ CAPABILITIES: dict[str, dict] = {
 	 'deps': ['ai_engine'],
 	 'module': 'capabilities.linux_admin_assistant',
 	 'class': 'LinuxAdminAssistant',
-	 'model_tier': 'frontier'},
+	 'model_tier': 'frontier',
+	 'category': 'sysadmin',
+	 'builder': False},
 }

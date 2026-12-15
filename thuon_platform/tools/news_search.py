@@ -105,5 +105,7 @@ CAPABILITIES: dict[str, dict] = {
 	             'description': 'Only return articles published within this many days'}],
 	 'deps': [],
 	 'module': 'tools.news_search',
-	 'class': 'NewsSearcher'},
+	 'class': 'NewsSearcher',
+	 'category': 'research',
+	 'builder': False},
 }

@@ -203,17 +203,26 @@ class PriceWatchCap:
 
 
 CAPABILITIES: dict[str, dict] = {
-	'price_watch': {
-		'description': 'Price watch: watch product pages by URL with an optional target price; scheduled checks record price history and alert on target reached or >=10% drops. Fetches go through the SSRF-checked requester.',
-		'method': 'watch_product',
-		'params': [
-			{'name': 'name', 'type': 'str', 'required': True, 'description': 'Product/display name'},
-			{'name': 'url', 'type': 'str', 'required': True, 'description': 'Product page URL (http/https)'},
-			{'name': 'target_price', 'type': 'str', 'required': False, 'default': '',
-			 'description': 'Optional alert threshold price'},
-		],
-		'deps': [],
-		'module': 'capabilities.price_watch',
-		'class': 'PriceWatchCap',
-	},
+	'price_watch': {'description': 'Price watch: watch product pages by URL with an optional target price; scheduled '
+	                'checks record price history and alert on target reached or >=10% drops. Fetches '
+	                'go through the SSRF-checked requester.',
+	 'method': 'watch_product',
+	 'params': [{'name': 'name',
+	             'type': 'str',
+	             'required': True,
+	             'description': 'Product/display name'},
+	            {'name': 'url',
+	             'type': 'str',
+	             'required': True,
+	             'description': 'Product page URL (http/https)'},
+	            {'name': 'target_price',
+	             'type': 'str',
+	             'required': False,
+	             'default': '',
+	             'description': 'Optional alert threshold price'}],
+	 'deps': [],
+	 'module': 'capabilities.price_watch',
+	 'class': 'PriceWatchCap',
+	 'category': 'personal',
+	 'builder': True},
 }

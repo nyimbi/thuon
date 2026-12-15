@@ -256,5 +256,7 @@ CAPABILITIES: dict[str, dict] = {
 	            {'name': 'actions', 'type': 'list', 'required': True}],
 	 'deps': ['ai_engine'],
 	 'module': 'capabilities.WorkflowAutomator',
-	 'class': 'WorkflowAutomator'},
+	 'class': 'WorkflowAutomator',
+	 'category': 'strategy',
+	 'builder': False},
 }

@@ -110,12 +110,14 @@ class WatchCap:
 
 
 CAPABILITIES: dict[str, dict] = {
-	'watch': {
-		'description': 'Standing watch responsibilities: a mandate over KB sources checked on demand/cadence, alerting only when source state changes (diff vs last run). Read-only discovery; alerts publish to the notification bus.',
-		'method': 'list_watches',
-		'params': [],
-		'deps': ['ai_engine'],
-		'module': 'capabilities.watch',
-		'class': 'WatchCap',
-	},
+	'watch': {'description': 'Standing watch responsibilities: a mandate over KB sources checked on '
+	                'demand/cadence, alerting only when source state changes (diff vs last run). '
+	                'Read-only discovery; alerts publish to the notification bus.',
+	 'method': 'list_watches',
+	 'params': [],
+	 'deps': ['ai_engine'],
+	 'module': 'capabilities.watch',
+	 'class': 'WatchCap',
+	 'category': 'personal',
+	 'builder': True},
 }

@@ -129,5 +129,7 @@ CAPABILITIES: dict[str, dict] = {
 	            {'name': 'source_substring', 'type': 'str', 'required': False, 'default': ''}],
 	 'deps': ['rag_engine'],
 	 'module': 'tools.vector_search',
-	 'class': 'VectorSearchTool'},
+	 'class': 'VectorSearchTool',
+	 'category': 'research',
+	 'builder': True},
 }

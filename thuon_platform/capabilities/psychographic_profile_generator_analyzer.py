@@ -93,5 +93,7 @@ CAPABILITIES: dict[str, dict] = {
 	             'default': ['values', 'interests', 'lifestyle', 'personality']}],
 	 'deps': ['ai_engine', 'search_engine'],
 	 'module': 'capabilities.psychographic_profile_generator_analyzer',
-	 'class': 'PsychographicProfileGeneratorAnalyzer'},
+	 'class': 'PsychographicProfileGeneratorAnalyzer',
+	 'category': 'research',
+	 'builder': False},
 }

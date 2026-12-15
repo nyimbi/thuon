@@ -182,5 +182,7 @@ CAPABILITIES: dict[str, dict] = {
 	             'description': 'Mark fetched messages as read (\\Seen flag)'}],
 	 'deps': [],
 	 'module': 'tools.email_reader',
-	 'class': 'EmailReader'},
+	 'class': 'EmailReader',
+	 'category': 'data',
+	 'builder': False},
 }

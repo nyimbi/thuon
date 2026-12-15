@@ -218,5 +218,7 @@ CAPABILITIES: dict[str, dict] = {
 	            {'name': 'page_limit', 'type': 'str', 'required': False, 'default': None}],
 	 'deps': ['ai_engine'],
 	 'module': 'capabilities.rfp_section_writer',
-	 'class': 'RFPSectionWriter'},
+	 'class': 'RFPSectionWriter',
+	 'category': 'strategy',
+	 'builder': False},
 }

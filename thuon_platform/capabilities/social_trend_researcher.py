@@ -141,5 +141,7 @@ CAPABILITIES: dict[str, dict] = {
 	             'default': ['linkedin', 'twitter']}],
 	 'deps': ['ai_engine', 'search_engine'],
 	 'module': 'capabilities.social_trend_researcher',
-	 'class': 'SocialTrendResearcher'},
+	 'class': 'SocialTrendResearcher',
+	 'category': 'content',
+	 'builder': False},
 }

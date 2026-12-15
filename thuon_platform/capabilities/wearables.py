@@ -50,5 +50,7 @@ CAPABILITIES: dict[str, dict] = {
 	             'description': 'Max events to return (1-200)'}],
 	 'deps': [],
 	 'module': 'capabilities.wearables',
-	 'class': 'WearableEventsCap'},
+	 'class': 'WearableEventsCap',
+	 'category': 'data',
+	 'builder': True},
 }

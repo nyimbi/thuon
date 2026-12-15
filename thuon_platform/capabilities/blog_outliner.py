@@ -113,5 +113,7 @@ CAPABILITIES: dict[str, dict] = {
 	             'default': 'authoritative-friendly'}],
 	 'deps': ['ai_engine'],
 	 'module': 'capabilities.blog_outliner',
-	 'class': 'BlogOutliner'},
+	 'class': 'BlogOutliner',
+	 'category': 'content',
+	 'builder': False},
 }

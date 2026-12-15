@@ -130,5 +130,7 @@ CAPABILITIES: dict[str, dict] = {
 	                            '~20s/image); false = OCR+CLIP only'}],
 	 'deps': [],
 	 'module': 'capabilities.image_index',
-	 'class': 'ImageIndexCap'},
+	 'class': 'ImageIndexCap',
+	 'category': 'data',
+	 'builder': True},
 }

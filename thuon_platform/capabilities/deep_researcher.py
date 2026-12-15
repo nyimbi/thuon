@@ -609,5 +609,7 @@ CAPABILITIES: dict[str, dict] = {
 	                         'phd']}],
 	 'deps': ['ai_engine', 'search_engine'],
 	 'module': 'capabilities.deep_researcher',
-	 'class': 'DeepResearcher'},
+	 'class': 'DeepResearcher',
+	 'category': 'research',
+	 'builder': False},
 }

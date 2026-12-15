@@ -123,5 +123,7 @@ CAPABILITIES: dict[str, dict] = {
 	             'default': ['performance_ratings', 'skill_scores', 'leadership_potential']}],
 	 'deps': ['ai_engine', 'db_handler'],
 	 'module': 'capabilities.talent_analytics_succession_forecaster',
-	 'class': 'TalentAnalyticsSuccessionForecaster'},
+	 'class': 'TalentAnalyticsSuccessionForecaster',
+	 'category': 'hr',
+	 'builder': False},
 }

@@ -110,5 +110,7 @@ CAPABILITIES: dict[str, dict] = {
 	             'default': 'professional-conversational'}],
 	 'deps': ['ai_engine'],
 	 'module': 'capabilities.website_section_writer',
-	 'class': 'WebsiteSectionWriter'},
+	 'class': 'WebsiteSectionWriter',
+	 'category': 'content',
+	 'builder': False},
 }

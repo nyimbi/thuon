@@ -168,5 +168,7 @@ CAPABILITIES: dict[str, dict] = {
 	            {'name': 'duration_minutes', 'type': 'int', 'required': False, 'default': 60}],
 	 'deps': ['ai_engine', 'search_engine', 'company_profile'],
 	 'module': 'capabilities.pre_meeting_brief',
-	 'class': 'PreMeetingBrief'},
+	 'class': 'PreMeetingBrief',
+	 'category': 'research',
+	 'builder': False},
 }

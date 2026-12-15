@@ -279,5 +279,7 @@ CAPABILITIES: dict[str, dict] = {
 	            {'name': 'preview', 'type': 'bool', 'required': False, 'default': False}],
 	 'deps': ['ai_engine', 'company_profile'],
 	 'module': 'capabilities.company_profile_generator',
-	 'class': 'CompanyProfileGenerator'},
+	 'class': 'CompanyProfileGenerator',
+	 'category': 'strategy',
+	 'builder': False},
 }

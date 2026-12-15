@@ -392,5 +392,7 @@ CAPABILITIES: dict[str, dict] = {
 	            {'name': 'spec_first', 'type': 'bool', 'required': False, 'default': False}],
 	 'deps': ['ai_engine', 'search_engine'],
 	 'module': 'capabilities.agent_terminal',
-	 'class': 'AgentTerminal'},
+	 'class': 'AgentTerminal',
+	 'category': 'dev',
+	 'builder': True},
 }

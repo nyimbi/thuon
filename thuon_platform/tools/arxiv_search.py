@@ -141,5 +141,7 @@ CAPABILITIES: dict[str, dict] = {
 	             'description': "arXiv category filters, e.g. ['cs.LG', 'stat.ML']"}],
 	 'deps': [],
 	 'module': 'tools.arxiv_search',
-	 'class': 'ArxivSearcher'},
+	 'class': 'ArxivSearcher',
+	 'category': 'research',
+	 'builder': False},
 }

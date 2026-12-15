@@ -140,5 +140,7 @@ CAPABILITIES: dict[str, dict] = {
 	             'description': 'Pre-agreed objectives to cascade'}],
 	 'deps': ['ai_engine'],
 	 'module': 'capabilities.strategic_planning',
-	 'class': 'StrategicPlanner'},
+	 'class': 'StrategicPlanner',
+	 'category': 'strategy',
+	 'builder': False},
 }

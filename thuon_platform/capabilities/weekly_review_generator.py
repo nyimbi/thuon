@@ -267,5 +267,7 @@ CAPABILITIES: dict[str, dict] = {
 	 'params': [{'name': 'week_ending', 'type': 'string', 'required': False, 'default': ''}],
 	 'deps': ['ai_engine', 'company_profile'],
 	 'module': 'capabilities.weekly_review_generator',
-	 'class': 'WeeklyReviewGenerator'},
+	 'class': 'WeeklyReviewGenerator',
+	 'category': 'research',
+	 'builder': False},
 }

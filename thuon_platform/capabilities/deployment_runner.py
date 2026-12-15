@@ -162,5 +162,7 @@ CAPABILITIES: dict[str, dict] = {
 	            {'name': 'dry_run', 'type': 'bool', 'required': False, 'default': True}],
 	 'deps': ['ai_engine'],
 	 'module': 'capabilities.deployment_runner',
-	 'class': 'DeploymentRunner'},
+	 'class': 'DeploymentRunner',
+	 'category': 'sysadmin',
+	 'builder': False},
 }

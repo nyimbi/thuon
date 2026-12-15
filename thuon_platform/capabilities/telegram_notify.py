@@ -63,5 +63,7 @@ CAPABILITIES: dict[str, dict] = {
 	             'description': 'Target chat id (defaults to THUON_TELEGRAM_CHAT_ID)'}],
 	 'deps': [],
 	 'module': 'capabilities.telegram_notify',
-	 'class': 'TelegramNotifyCap'},
+	 'class': 'TelegramNotifyCap',
+	 'category': 'data',
+	 'builder': True},
 }

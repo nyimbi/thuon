@@ -204,5 +204,7 @@ CAPABILITIES: dict[str, dict] = {
 	 'deps': ['ai_engine'],
 	 'module': 'capabilities.fleet_health_monitor',
 	 'class': 'FleetHealthMonitor',
-	 'model_tier': 'fast'},
+	 'model_tier': 'fast',
+	 'category': 'sysadmin',
+	 'builder': False},
 }

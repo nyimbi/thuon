@@ -300,5 +300,7 @@ CAPABILITIES: dict[str, dict] = {
 	                            'just preview the design.'}],
 	 'deps': ['ai_engine', 'search_engine'],
 	 'module': 'capabilities.capability_builder',
-	 'class': 'CapabilityBuilder'},
+	 'class': 'CapabilityBuilder',
+	 'category': 'dev',
+	 'builder': False},
 }

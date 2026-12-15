@@ -173,5 +173,7 @@ CAPABILITIES: dict[str, dict] = {
 	             'default': ['privacy', 'fairness', 'transparency', 'accountability']}],
 	 'deps': ['ai_engine'],
 	 'module': 'capabilities.ethical_ai_governance_engine',
-	 'class': 'EthicalAIGovernanceEngine'},
+	 'class': 'EthicalAIGovernanceEngine',
+	 'category': 'risk',
+	 'builder': False},
 }

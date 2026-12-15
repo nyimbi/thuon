@@ -152,5 +152,7 @@ CAPABILITIES: dict[str, dict] = {
 	                            '"y": 7}'}],
 	 'deps': [],
 	 'module': 'tools.calculator',
-	 'class': 'Calculator'},
+	 'class': 'Calculator',
+	 'category': 'analytics',
+	 'builder': False},
 }

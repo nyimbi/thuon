@@ -192,5 +192,7 @@ CAPABILITIES: dict[str, dict] = {
 	            {'name': 'timeout_s', 'type': 'int', 'required': False, 'default': 600}],
 	 'deps': [],
 	 'module': 'capabilities.singer_tap',
-	 'class': 'SingerTap'},
+	 'class': 'SingerTap',
+	 'category': 'data',
+	 'builder': True},
 }

@@ -149,5 +149,7 @@ CAPABILITIES: dict[str, dict] = {
 	             'description': 'Markets already served'}],
 	 'deps': ['ai_engine', 'search_engine'],
 	 'module': 'capabilities.market_entry',
-	 'class': 'MarketEntryAnalyst'},
+	 'class': 'MarketEntryAnalyst',
+	 'category': 'strategy',
+	 'builder': False},
 }

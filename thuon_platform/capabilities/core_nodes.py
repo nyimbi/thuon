@@ -530,7 +530,9 @@ CAPABILITIES: dict[str, dict] = {
 	            {'name': 'allow_private', 'type': 'bool', 'required': False, 'default': False}],
 	 'deps': [],
 	 'module': 'capabilities.core_nodes',
-	 'class': 'HttpRequestCap'},
+	 'class': 'HttpRequestCap',
+	 'category': 'dev',
+	 'builder': True},
 	'code_node': {'description': 'Python code node: runs trusted code in a subprocess (restricted builtins, '
 	                'timeout). Code reads `input` and sets `output`; returns output + captured stdout.',
 	 'method': 'run',
@@ -556,7 +558,9 @@ CAPABILITIES: dict[str, dict] = {
 	             'description': 'python only'}],
 	 'deps': [],
 	 'module': 'capabilities.core_nodes',
-	 'class': 'CodeNodeCap'},
+	 'class': 'CodeNodeCap',
+	 'category': 'dev',
+	 'builder': True},
 	'loop_items': {'description': 'Loop split node: slice a list into batches (items accepts a list or '
 	                'JSON/Python-literal string, e.g. {steps.source.items}). For per-item repetition '
 	                'use the step for_each field.',
@@ -578,7 +582,9 @@ CAPABILITIES: dict[str, dict] = {
 	             'description': 'Start index for paging batches'}],
 	 'deps': [],
 	 'module': 'capabilities.core_nodes',
-	 'class': 'LoopItemsCap'},
+	 'class': 'LoopItemsCap',
+	 'category': 'dev',
+	 'builder': True},
 	'merge_items': {'description': 'Merge two item lists: append, combine-by-position (dict merge), or dedupe (by key '
 	                'field or whole item).',
 	 'method': 'combine',
@@ -604,7 +610,9 @@ CAPABILITIES: dict[str, dict] = {
 	             'description': 'Field for dedupe identity'}],
 	 'deps': [],
 	 'module': 'capabilities.core_nodes',
-	 'class': 'MergeItemsCap'},
+	 'class': 'MergeItemsCap',
+	 'category': 'dev',
+	 'builder': True},
 	'wait_node': {'description': 'Timed wait step: pauses the pipeline for the given seconds (0-86400), then '
 	                'continues.',
 	 'method': 'pause',
@@ -615,7 +623,9 @@ CAPABILITIES: dict[str, dict] = {
 	             'description': 'Seconds to wait'}],
 	 'deps': [],
 	 'module': 'capabilities.core_nodes',
-	 'class': 'WaitNodeCap'},
+	 'class': 'WaitNodeCap',
+	 'category': 'dev',
+	 'builder': True},
 	'poll_source': {'description': 'Polling source node: GET a URL and report whether the payload changed (sha256 vs '
 	                'last_hash). Pair with a schedule; prefer webhook triggers where the source offers '
 	                'push.',
@@ -643,7 +653,9 @@ CAPABILITIES: dict[str, dict] = {
 	            {'name': 'allow_private', 'type': 'bool', 'required': False, 'default': False}],
 	 'deps': [],
 	 'module': 'capabilities.core_nodes',
-	 'class': 'PollSourceCap'},
+	 'class': 'PollSourceCap',
+	 'category': 'dev',
+	 'builder': True},
 	'transform': {'description': 'Utility transforms (Zapier Formatter-style): text ops '
 	                '(trim/upper/lower/split/join/replace/extract), date ops '
 	                '(format/add_days/weekday/epoch), list ops '
@@ -677,5 +689,7 @@ CAPABILITIES: dict[str, dict] = {
 	             'description': 'Separator for split/join'}],
 	 'deps': [],
 	 'module': 'capabilities.core_nodes',
-	 'class': 'TransformCap'},
+	 'class': 'TransformCap',
+	 'category': 'dev',
+	 'builder': True},
 }

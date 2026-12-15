@@ -121,5 +121,7 @@ CAPABILITIES: dict[str, dict] = {
 	             'description': 'Known assignee names (comma-separated)'}],
 	 'deps': ['ai_engine'],
 	 'module': 'capabilities.action_extract',
-	 'class': 'ActionExtractCap'},
+	 'class': 'ActionExtractCap',
+	 'category': 'content',
+	 'builder': True},
 }

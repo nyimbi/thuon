@@ -315,5 +315,7 @@ CAPABILITIES: dict[str, dict] = {
 	             'description': 'Schedule lookahead window in hours'}],
 	 'deps': [],
 	 'module': 'capabilities.situation_picture',
-	 'class': 'SituationPictureCap'},
+	 'class': 'SituationPictureCap',
+	 'category': 'research',
+	 'builder': True},
 }

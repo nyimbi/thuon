@@ -124,5 +124,7 @@ CAPABILITIES: dict[str, dict] = {
 	             'description': 'Create parent directories if they do not exist.'}],
 	 'deps': [],
 	 'module': 'tools.file_writer',
-	 'class': 'FileWriter'},
+	 'class': 'FileWriter',
+	 'category': 'data',
+	 'builder': False},
 }

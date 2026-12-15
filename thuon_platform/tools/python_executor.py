@@ -91,5 +91,7 @@ CAPABILITIES: dict[str, dict] = {
 	             'description': 'Max execution time in seconds before killing the subprocess'}],
 	 'deps': [],
 	 'module': 'tools.python_executor',
-	 'class': 'PythonExecutor'},
+	 'class': 'PythonExecutor',
+	 'category': 'dev',
+	 'builder': False},
 }

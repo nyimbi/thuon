@@ -200,5 +200,7 @@ CAPABILITIES: dict[str, dict] = {
 	            {'name': 'start_date', 'type': 'str', 'required': True}],
 	 'deps': ['ai_engine', 'db_handler'],
 	 'module': 'capabilities.HumanResourceManager',
-	 'class': 'HumanResourceManager'},
+	 'class': 'HumanResourceManager',
+	 'category': 'hr',
+	 'builder': False},
 }

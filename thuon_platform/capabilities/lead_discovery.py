@@ -453,5 +453,7 @@ CAPABILITIES: dict[str, dict] = {
 	             'description': 'Max ranked candidates (1-25)'}],
 	 'deps': ['ai_engine', 'search_engine'],
 	 'module': 'capabilities.lead_discovery',
-	 'class': 'LeadDiscovery'},
+	 'class': 'LeadDiscovery',
+	 'category': 'strategy',
+	 'builder': False},
 }

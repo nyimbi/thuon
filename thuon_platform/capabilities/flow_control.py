@@ -113,7 +113,9 @@ CAPABILITIES: dict[str, dict] = {
 	                            'background'}],
 	 'deps': [],
 	 'module': 'capabilities.flow_control',
-	 'class': 'WebhookTriggerCap'},
+	 'class': 'WebhookTriggerCap',
+	 'category': 'dev',
+	 'builder': True},
 	'human_approval': {'description': 'Human-in-the-loop approval node: pauses the flow until a person approves/rejects '
 	                'at /api/approvals (timeout_s=0 waits indefinitely; on_timeout decides after a '
 	                'timeout).',
@@ -145,7 +147,9 @@ CAPABILITIES: dict[str, dict] = {
 	             'description': 'single|sequential|parallel|first_response'}],
 	 'deps': [],
 	 'module': 'capabilities.flow_control',
-	 'class': 'HumanApprovalCap'},
+	 'class': 'HumanApprovalCap',
+	 'category': 'dev',
+	 'builder': True},
 	'chat_trigger': {'description': 'Chat trigger node: payload injected by the runner from workflow inputs; in '
 	                'production POST /api/chat-triggers/<pipeline> with {message} starts the flow.',
 	 'method': 'receive',
@@ -156,7 +160,9 @@ CAPABILITIES: dict[str, dict] = {
 	             'description': 'Seed message (usually overridden by the POST body)'}],
 	 'deps': [],
 	 'module': 'capabilities.flow_control',
-	 'class': 'ChatTriggerCap'},
+	 'class': 'ChatTriggerCap',
+	 'category': 'dev',
+	 'builder': True},
 	'form_trigger': {'description': 'Form trigger node: payload injected by the runner from workflow inputs; a '
 	                'generated form at /api/forms/<pipeline> collects {input.*} fields and submits '
 	                'them.',
@@ -168,5 +174,7 @@ CAPABILITIES: dict[str, dict] = {
 	             'description': 'Optional form identifier label'}],
 	 'deps': [],
 	 'module': 'capabilities.flow_control',
-	 'class': 'FormTriggerCap'},
+	 'class': 'FormTriggerCap',
+	 'category': 'dev',
+	 'builder': True},
 }

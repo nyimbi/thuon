@@ -153,5 +153,7 @@ CAPABILITIES: dict[str, dict] = {
 	                            'max_pages'}],
 	 'deps': [],
 	 'module': 'tools.pdf_extractor',
-	 'class': 'PDFExtractor'},
+	 'class': 'PDFExtractor',
+	 'category': 'data',
+	 'builder': False},
 }

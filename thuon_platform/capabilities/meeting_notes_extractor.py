@@ -216,5 +216,7 @@ CAPABILITIES: dict[str, dict] = {
 	            {'name': 'auto_create_tasks', 'type': 'bool', 'required': False, 'default': True}],
 	 'deps': ['ai_engine', 'company_profile'],
 	 'module': 'capabilities.meeting_notes_extractor',
-	 'class': 'MeetingNotesExtractor'},
+	 'class': 'MeetingNotesExtractor',
+	 'category': 'research',
+	 'builder': False},
 }

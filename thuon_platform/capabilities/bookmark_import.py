@@ -228,5 +228,7 @@ CAPABILITIES: dict[str, dict] = {
 	             'description': 'true = list matches without fetching or writing'}],
 	 'deps': [],
 	 'module': 'capabilities.bookmark_import',
-	 'class': 'BookmarkImportCap'},
+	 'class': 'BookmarkImportCap',
+	 'category': 'research',
+	 'builder': True},
 }

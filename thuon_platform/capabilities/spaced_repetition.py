@@ -211,15 +211,18 @@ class SpacedRepetitionCap:
 
 
 CAPABILITIES: dict[str, dict] = {
-	'spaced_repetition': {
-		'description': 'SM-2 spaced repetition over notebook flashcards: import cards (CSV from notebook.flashcards or JSON), due queue, again/hard/good/easy grading with easiness/interval adaptation, retention stats.',
-		'method': 'due',
-		'params': [
-			{'name': 'limit', 'type': 'str', 'required': False, 'default': '20',
-			 'description': 'Max due cards to return'},
-		],
-		'deps': [],
-		'module': 'capabilities.spaced_repetition',
-		'class': 'SpacedRepetitionCap',
-	},
+	'spaced_repetition': {'description': 'SM-2 spaced repetition over notebook flashcards: import cards (CSV from '
+	                'notebook.flashcards or JSON), due queue, again/hard/good/easy grading with '
+	                'easiness/interval adaptation, retention stats.',
+	 'method': 'due',
+	 'params': [{'name': 'limit',
+	             'type': 'str',
+	             'required': False,
+	             'default': '20',
+	             'description': 'Max due cards to return'}],
+	 'deps': [],
+	 'module': 'capabilities.spaced_repetition',
+	 'class': 'SpacedRepetitionCap',
+	 'category': 'personal',
+	 'builder': True},
 }

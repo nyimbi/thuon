@@ -222,5 +222,7 @@ CAPABILITIES: dict[str, dict] = {
 	 'params': [],
 	 'deps': [],
 	 'module': 'capabilities.system_optimize',
-	 'class': 'SystemOptimizeCap'},
+	 'class': 'SystemOptimizeCap',
+	 'category': 'data',
+	 'builder': True},
 }

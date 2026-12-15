@@ -147,5 +147,7 @@ CAPABILITIES: dict[str, dict] = {
 	            {'name': 'additional_pages', 'type': 'str', 'required': False, 'default': ''}],
 	 'deps': ['ai_engine'],
 	 'module': 'capabilities.website_change_assembler',
-	 'class': 'WebsiteChangeAssembler'},
+	 'class': 'WebsiteChangeAssembler',
+	 'category': 'content',
+	 'builder': False},
 }

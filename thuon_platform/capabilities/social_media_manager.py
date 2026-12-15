@@ -118,5 +118,7 @@ CAPABILITIES: dict[str, dict] = {
 	             'default': ['Twitter', 'Facebook', 'Instagram', 'LinkedIn']}],
 	 'deps': ['ai_engine', 'search_engine'],
 	 'module': 'capabilities.social_media_manager',
-	 'class': 'SocialMediaManager'},
+	 'class': 'SocialMediaManager',
+	 'category': 'strategy',
+	 'builder': False},
 }

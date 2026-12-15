@@ -127,5 +127,7 @@ CAPABILITIES: dict[str, dict] = {
 	             'description': 'Restrict crawl to the same domain as seed_url'}],
 	 'deps': [],
 	 'module': 'tools.web_crawler',
-	 'class': 'WebCrawler'},
+	 'class': 'WebCrawler',
+	 'category': 'research',
+	 'builder': False},
 }

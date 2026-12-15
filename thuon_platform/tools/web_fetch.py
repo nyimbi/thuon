@@ -136,5 +136,7 @@ CAPABILITIES: dict[str, dict] = {
 	                            'full-page text'}],
 	 'deps': [],
 	 'module': 'tools.web_fetch',
-	 'class': 'WebFetcher'},
+	 'class': 'WebFetcher',
+	 'category': 'research',
+	 'builder': False},
 }

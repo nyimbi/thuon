@@ -128,5 +128,7 @@ CAPABILITIES: dict[str, dict] = {
 	             'description': 'Optional current balance for runway calculation'}],
 	 'deps': [],
 	 'module': 'capabilities.finance_intelligence',
-	 'class': 'FinanceIntelligenceCap'},
+	 'class': 'FinanceIntelligenceCap',
+	 'category': 'analytics',
+	 'builder': True},
 }

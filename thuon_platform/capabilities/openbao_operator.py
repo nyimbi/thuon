@@ -169,5 +169,7 @@ CAPABILITIES: dict[str, dict] = {
 	 'deps': [],
 	 'module': 'capabilities.openbao_operator',
 	 'class': 'OpenBaoOperator',
-	 'model_tier': 'fast'},
+	 'model_tier': 'fast',
+	 'category': 'sysadmin',
+	 'builder': False},
 }

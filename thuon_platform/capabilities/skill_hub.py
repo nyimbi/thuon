@@ -215,7 +215,9 @@ CAPABILITIES: dict[str, dict] = {
 	            {'name': 'query', 'type': 'str', 'required': False, 'default': ''}],
 	 'deps': [],
 	 'module': 'capabilities.skill_hub',
-	 'class': 'SkillHub'},
+	 'class': 'SkillHub',
+	 'category': 'other',
+	 'builder': False},
 	'skills_run': {'description': 'Run an installed markdown skill by name: dispatches Python-backed skills to their '
 	                'class, pipelines to the runner, prompt skills to the model.',
 	 'method': 'run_skill',
@@ -229,5 +231,7 @@ CAPABILITIES: dict[str, dict] = {
 	             'description': 'Optional JSON object of skill arguments'}],
 	 'deps': ['ai_engine'],
 	 'module': 'capabilities.skill_hub',
-	 'class': 'SkillHub'},
+	 'class': 'SkillHub',
+	 'category': 'other',
+	 'builder': False},
 }

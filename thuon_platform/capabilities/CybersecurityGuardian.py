@@ -148,5 +148,7 @@ CAPABILITIES: dict[str, dict] = {
 	            {'name': 'scan_type', 'type': 'str', 'required': False, 'default': 'quick'}],
 	 'deps': ['ai_engine', 'search_engine'],
 	 'module': 'capabilities.CybersecurityGuardian',
-	 'class': 'CybersecurityGuardian'},
+	 'class': 'CybersecurityGuardian',
+	 'category': 'risk',
+	 'builder': False},
 }

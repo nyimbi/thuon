@@ -178,5 +178,7 @@ CAPABILITIES: dict[str, dict] = {
 	                            'setting'}],
 	 'deps': [],
 	 'module': 'tools.calendar_tool',
-	 'class': 'CalendarTool'},
+	 'class': 'CalendarTool',
+	 'category': 'data',
+	 'builder': False},
 }

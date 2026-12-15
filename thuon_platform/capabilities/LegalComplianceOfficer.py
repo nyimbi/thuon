@@ -133,5 +133,7 @@ CAPABILITIES: dict[str, dict] = {
 	             'default': ['GDPR', 'CCPA', 'HIPAA']}],
 	 'deps': ['ai_engine', 'search_engine'],
 	 'module': 'capabilities.LegalComplianceOfficer',
-	 'class': 'LegalComplianceOfficer'},
+	 'class': 'LegalComplianceOfficer',
+	 'category': 'risk',
+	 'builder': False},
 }
