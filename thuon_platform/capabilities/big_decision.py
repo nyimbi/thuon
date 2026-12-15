@@ -40,7 +40,7 @@ class BigDecisionCap:
 	def frame(self, decision: str = '', deadline: str = '', reversibility: str = 'reversible',
 			  decision_type: str = '', options: str = '', inputs: str = '',
 			  forecast_pct: str = '50', expected_outcome: str = '',
-			  obligations: str = '') -> dict:
+			  obligations: str = '', kill_criteria: str = '') -> dict:
 		require_text(decision=decision)
 		try:
 			options_list = json.loads(options) if str(options or '').strip() else []
@@ -136,10 +136,55 @@ class BigDecisionCap:
 				acceptance_criteria=item.get('acceptance_criteria', ''),
 				due_date=item.get('due_date', '')))
 
+		# Execution wiring (step 5): calendar review block, one task per
+		# obligation, and a standing watch on kill criteria. Each spawn
+		# is best-effort and reported, never fatal to the recording.
+		spawned: dict[str, object] = {}
+		spawn_errors: list[str] = []
+		try:
+			from core.calendar_store import get_calendar_store
+
+			if str(deadline or '')[:10]:
+				ev = get_calendar_store().create(
+					f"Decision review: {str(decision)[:120]}",
+					str(deadline)[:10], event_type='review',
+					notes=f"decision {recorded['id']}")
+				spawned['calendar_event_id'] = ev['id'] if ev else None
+		except Exception as exc:
+			spawn_errors.append(f'calendar: {exc}')
+		try:
+			from core.task_store import get_task_store
+
+			task_store = get_task_store()
+			task_ids = []
+			for ob in created:
+				t = task_store.create(
+					title=ob['title'], due_date=ob.get('due_date') or None,
+					project='decisions',
+					notes=f"obligation {ob['id']} for decision {recorded['id']}")
+				if t:
+					task_ids.append(t['id'])
+			spawned['task_ids'] = task_ids
+		except Exception as exc:
+			spawn_errors.append(f'tasks: {exc}')
+		if str(kill_criteria or '').strip():
+			try:
+				from core.watches import WatchStore
+
+				watch = WatchStore().create(
+					f"decision-{recorded['id']}",
+					f"Watch for kill criteria breach on decision {recorded['id']}: "
+					f"{str(kill_criteria)[:1000]}",
+					cadence_minutes=1440)
+				spawned['watch_id'] = watch.get('id')
+			except Exception as exc:
+				spawn_errors.append(f'watch: {exc}')
+
 		return {'status': 'success', 'decision_id': recorded['id'],
 				'decision': recorded, 'recommendations': recommendations,
 				'framework_runs': runs, 'narrative': narrative,
 				'obligations_created': created,
+				'spawned': spawned, 'spawn_errors': spawn_errors,
 				'missing_inputs': sorted(set(missing_all)),
 				'review_at': str(deadline or '')[:10]}
 
@@ -167,6 +212,8 @@ CAPABILITIES: dict[str, dict] = {
 			 'description': 'What success looks like (recorded for later grading)'},
 			{'name': 'obligations', 'type': 'str', 'required': False, 'default': '',
 			 'description': 'JSON list of {title, acceptance_criteria, due_date} or ;-separated titles'},
+			{'name': 'kill_criteria', 'type': 'str', 'required': False, 'default': '',
+			 'description': 'Conditions that would reverse the decision; creates a standing watch when set'},
 		],
 		'deps': [],
 		'module': 'capabilities.big_decision',

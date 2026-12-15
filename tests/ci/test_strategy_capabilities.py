@@ -158,6 +158,35 @@ class TestBigDecision:
 		assert out['obligations_created'][0]['title'] == 'Sign distributor'
 		assert out['obligations_created'][0]['decision_id'] == out['decision_id']
 
+	def test_frame_spawns_execution(self, tmp_path, monkeypatch):
+		import core.calendar_store as cal_mod
+		import core.task_store as task_mod
+
+		monkeypatch.setenv('THUON_DATA_DIR', str(tmp_path))
+		monkeypatch.setattr(cal_mod, '_DB_PATH', tmp_path / 'cal.db')
+		monkeypatch.setattr(cal_mod, '_store', None)
+		monkeypatch.setattr(task_mod, '_DB_PATH', tmp_path / 'tasks.db')
+		monkeypatch.setattr(task_mod, '_store', None)
+		cap = self._cap(tmp_path)
+		out = cap.frame(decision='Enter market?', deadline='2027-06-01',
+						kill_criteria='churn above 10% for 2 months',
+						obligations='[{"title": "Sign distributor"}]')
+		assert out['status'] == 'success', out
+		spawned = out['spawned']
+		assert spawned.get('calendar_event_id')
+		assert spawned.get('task_ids')
+		assert spawned.get('watch_id')
+		assert out['spawn_errors'] == []
+		# calendar/task/watch really persisted in the isolated stores
+		assert cal_mod.CalendarStore(db_path=tmp_path / 'cal.db').get(
+			spawned['calendar_event_id']) is not None
+		assert task_mod.TaskStore(db_path=tmp_path / 'tasks.db').get(
+			spawned['task_ids'][0]) is not None
+		from core.watches import WatchStore
+
+		assert WatchStore(db_path=tmp_path / 'watches.db').get_by_name(
+			f"decision-{out['decision_id']}") is not None
+
 	def test_frame_pg_roundtrip(self, pg_uri, tmp_path):
 		cap = self._cap(tmp_path, pg_uri=pg_uri)
 		out = cap.frame(decision='Launch pricing experiment?', deadline='2027-03-01',
