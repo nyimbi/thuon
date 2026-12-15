@@ -1,1 +1,0 @@
-/Users/nyimbiodero/src/pjs/Thuon/.venv/lib/python3.11/site-packages/embedded_postgres/pginstall/bin/postgres "-D" "/Users/nyimbiodero/src/pjs/Thuon/thuon_platform/data/pgdata" "-h" "" "-k" "/Users/nyimbiodero/src/pjs/Thuon/thuon_platform/data/pgdata"

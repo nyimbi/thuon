@@ -86,3 +86,5 @@ thuon_platform/data/vectors.sqlite3
 thuon_platform/data/company/bookmarks/
 thuon_platform/data/company/imports/
 thuon_platform/data/models/
+
+thuon_platform/data/pgdata/
