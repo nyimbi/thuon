@@ -2214,6 +2214,69 @@ class TestSkillBundlesAndDiscovery:
 		assert catalog['linkset'][0]['anchor'].endswith('/api/capabilities')
 
 
+class TestFinanceLedger:
+	def _cap(self, tmp_path):
+		from capabilities.finance_ledger import FinanceLedgerCap
+		from core.finance_ledger import FinanceLedgerStore
+
+		return FinanceLedgerCap(store=FinanceLedgerStore(tmp_path / 'fin.db'))
+
+	def test_csv_import_dedup_and_signs(self, tmp_path):
+		cap = self._cap(tmp_path)
+		csv_text = ('Date,Description,Debit,Credit\n'
+					'01/12/2026,Salary Dec,,90000\n'
+					'02/12/2026,Naivas groceries,3500,\n')
+		first = cap.import_csv(csv_text=csv_text)
+		assert first['added'] == 2
+		second = cap.import_csv(csv_text=csv_text)
+		assert second['added'] == 0 and second['skipped_duplicates'] == 2
+		summary = cap.summary(month='2026-12')
+		assert summary['totals']['income'] == 90000
+		assert summary['totals']['expenses'] == 3500
+
+	def test_mpesa_import_signed_and_deduped(self, tmp_path):
+		cap = self._cap(tmp_path)
+		msg = ('QK12ABC34D Confirmed. You have received KSh1,500.00 from JOHN DOE '
+			   '254712345678. New M-PESA balance is KSh23,400.00.')
+		out = cap.import_mpesa(messages=msg)
+		assert out['parsed'] == 1 and out['added'] == 1
+		again = cap.import_mpesa(messages=msg)
+		assert again['added'] == 0
+		rows = cap.list_transactions(month='2026-12')['transactions']
+		assert rows and rows[0]['amount'] == 1500.0
+
+	def test_budgets_debts_goals_forecast(self, tmp_path):
+		cap = self._cap(tmp_path)
+		cap.import_csv(csv_text='Date,Description,Amount\n2026-12-01,Salary,90000\n2026-12-02,Naivas,-9500\n')
+		cap.set_budget(category='groceries', limit_amount='10000')
+		# Naivas row categorised groceries by keyword heuristic
+		status = cap.budget_status(month='2026-12')
+		grocery = next((b for b in status['budgets'] if b['category'] == 'groceries'), None)
+		assert grocery is not None and grocery['spent'] == 9500
+		assert grocery['state'] == 'warning'  # >=80% of limit
+		debt = cap.add_debt(name='Card', balance='120000', apr_percent='24', min_payment='6000')
+		plan = cap.debt_plan()
+		entry = next(p for p in plan['plans'] if p['name'] == 'Card')
+		assert entry['payable'] is True and entry['months_to_payoff'] >= 20
+		goal = cap.add_goal(name='Holiday', target_amount='50000')
+		assert goal['goal']['pct_complete'] == 0.0
+		grown = cap.contribute_goal(id=goal['goal']['id'], amount='12500')
+		assert grown['goal']['pct_complete'] == 25.0
+		fc = cap.forecast(months='2')
+		assert len(fc['projected']) == 2
+
+	def test_natural_entry_and_receipt(self, tmp_path):
+		cap = self._cap(tmp_path)
+		one = cap.natural_entry(text='spent 2500 on groceries at Naivas')
+		assert one['status'] == 'success' and one['transaction']['amount'] == -2500
+		assert one['transaction']['category'] == 'groceries'
+		two = cap.natural_entry(text='received salary 90000')
+		assert two['transaction']['amount'] == 90000
+		receipt = cap.capture_receipt(text='NAIVAS SUPERMARKET\n02/12/2026\nBread 250.00\nTotal KSh 1,250.00\n')
+		assert receipt['status'] == 'success' and receipt['transaction']['amount'] == -1250
+		assert receipt['transaction']['tx_date'] == '2026-12-02'
+
+
 class TestTrayCompanion:
 	def _load(self, name, path):
 		spec = importlib.util.spec_from_file_location(name, path)
