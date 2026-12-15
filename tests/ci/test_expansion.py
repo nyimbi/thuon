@@ -1917,6 +1917,28 @@ class TestCoreEntities:
 			assert marker in page.data, marker
 		self._reset()
 
+	def test_kb_store_sqlite_migration(self, tmp_path):
+		import json as _json
+
+		from core.knowledge_ingestion import KnowledgeIngestionPipeline
+
+		store_path = tmp_path / 'kb.json'
+		legacy = [{'id': 'legacy1', 'source': 'imports/old.md',
+				   'text': 'legacy migrated chunk text with enough words to matter here',
+				   'sha256': 'abc', 'text_sha': 'def', 'start_line': 3, 'end_line': 5}]
+		store_path.write_text(_json.dumps(legacy), encoding='utf-8')
+		pipe = KnowledgeIngestionPipeline(store_path=str(store_path))
+		assert pipe.chunk_count == 1
+		db_path = tmp_path / 'kb.db'
+		assert db_path.is_file()
+		store_path.unlink()  # DB is now authoritative; JSON no longer needed
+		pipe2 = KnowledgeIngestionPipeline(store_path=str(store_path))
+		assert pipe2.chunk_count == 1
+		assert pipe2.all_chunks()[0]['source'] == 'imports/old.md'
+		assert pipe2.all_chunks()[0]['start_line'] == 3
+		pipe2.clear()
+		assert KnowledgeIngestionPipeline(store_path=str(store_path)).chunk_count == 0
+
 	def test_entity_caps_registered(self):
 		from core.registry import CAPABILITY_REGISTRY
 

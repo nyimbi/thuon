@@ -201,7 +201,7 @@ class CompanyProfile:
 
 	@property
 	def kb_store_path(self) -> str:
-		return str(self._kb.store_path or '')
+		return str(self._kb.db_path or self._kb.store_path or '')
 
 	def all_chunks(self) -> list[dict]:
 		"""Public KB chunk access (copies; safe to filter/sort)."""

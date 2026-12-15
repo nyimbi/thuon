@@ -157,9 +157,21 @@ class KnowledgeIngestionPipeline:
 		self._lock = threading.RLock()
 		self._chunk_keys: set[tuple[str, str]] = set()
 		self._batch_depth = 0
-		if store_path and os.path.exists(store_path):
+		if store_path and (os.path.exists(store_path) or os.path.exists(self._db_path())):
 			self._load()
 			self._rebuild_chunk_keys()
+
+	def _db_path(self) -> str:
+		"""SQLite sibling of the legacy JSON store path (.json -> .db,
+		anything else gets .db appended). The caller-visible
+		store_path stays the historical path; persistence is SQLite
+		(architecture principle 4: one store pattern)."""
+		sp = str(self.store_path or '')
+		return sp[:-5] + '.db' if sp.endswith('.json') else sp + '.db'
+
+	@property
+	def db_path(self) -> str:
+		return self._db_path() if self.store_path else ''
 
 	# ── Ingest ───────────────────────────────────────────────────────────────
 
@@ -299,8 +311,12 @@ class KnowledgeIngestionPipeline:
 			self._chunks = []
 			self._chunk_keys = set()
 			self._index = None
-			if self.store_path and os.path.exists(self.store_path):
-				os.remove(self.store_path)
+			if self.store_path:
+				if os.path.exists(self._db_path()):
+					with self._connect_db() as conn:
+						conn.execute('DELETE FROM chunks')
+				if os.path.exists(self.store_path):
+					os.remove(self.store_path)
 
 	# ── Internal ─────────────────────────────────────────────────────────────
 
@@ -310,19 +326,46 @@ class KnowledgeIngestionPipeline:
 			tokenized = [c['text'].lower().split() for c in self._chunks]
 			self._index = BM25Okapi(tokenized)
 
+	def _connect_db(self):
+		import sqlite3
+
+		conn = sqlite3.connect(self._db_path())
+		conn.row_factory = sqlite3.Row
+		conn.execute('PRAGMA journal_mode=WAL')
+		conn.execute(
+			'CREATE TABLE IF NOT EXISTS chunks ('
+			'seq INTEGER PRIMARY KEY, id TEXT, source TEXT, text TEXT, '
+			'sha256 TEXT, text_sha TEXT, start_line INTEGER, end_line INTEGER)')
+		return conn
+
 	def _save(self) -> None:
 		if not self.store_path:
 			return
-		# Atomic replace: a crash mid-write can never leave a truncated
-		# store that the next load would silently discard as empty.
-		tmp = f'{self.store_path}.tmp{os.getpid()}-{threading.get_ident()}'
-		with open(tmp, 'w') as f:
-			json.dump(self._chunks, f)
-		os.replace(tmp, self.store_path)
+		# Transactional rewrite (same all-or-nothing guarantee the old
+		# atomic JSON replace provided; batch() suppresses per-file
+		# saves so this runs once per bulk ingest, not per document).
+		rows = [(i, str(c.get('id') or ''), str(c.get('source') or ''), str(c.get('text') or ''),
+				 str(c.get('sha256') or ''), str(c.get('text_sha') or ''),
+				 c.get('start_line'), c.get('end_line'))
+				for i, c in enumerate(self._chunks)]
+		with self._lock, self._connect_db() as conn:
+			conn.execute('DELETE FROM chunks')
+			conn.executemany(
+				'INSERT INTO chunks (seq, id, source, text, sha256, text_sha, start_line, end_line) '
+				'VALUES (?, ?, ?, ?, ?, ?, ?, ?)', rows)
 
 	def _load(self) -> None:
 		if not self.store_path:
 			return
+		db_path = self._db_path()
+		if os.path.exists(db_path):
+			with self._connect_db() as conn:
+				rows = conn.execute(
+					'SELECT id, source, text, sha256, text_sha, start_line, end_line '
+					'FROM chunks ORDER BY seq').fetchall()
+			self._chunks = [dict(r) for r in rows]
+			return
+		# Legacy JSON store: migrate in place on first SQLite-era load.
 		with open(self.store_path) as f:
 			content = f.read().strip()
 		if content:
@@ -334,3 +377,5 @@ class KnowledgeIngestionPipeline:
 			except json.JSONDecodeError as exc:
 				self._chunks = []
 				_log_.warning('Unreadable chunk store %s, starting empty: %s', self.store_path, exc)
+				return
+			self._save()
