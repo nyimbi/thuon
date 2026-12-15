@@ -104,3 +104,42 @@ bundled `ltree` extension covers hierarchy paths. At OPC scale
 planner costs and dual data model (labels/edges beside triples
 tables) add drift risk. Revisit only if variable-length path queries
 become the dominant KB workload *and* profiling shows CTE pain.
+
+### Fork feasibility: AGE + PostGIS as first-class citizens (measured 2026-12-15)
+
+The Datacraft-CloudOps fork of kainpl is the natural vehicle
+(Apache-2.0; already carries Windows/armv7l/trusted-publishing
+fixes). Its `pgbuild/Makefile` builds extensions PGXS-style against
+the install tree (pgvector pattern) — both extensions slot in there.
+
+**AGE — easy, tiny.** Built `PG18/v1.8.0-rc0` against the embedded
+PG 18.6 tree on macOS arm64 (needed: Homebrew bison, `PERL=/usr/bin/perl`,
+full-path `SDKROOT` to the installed MacOSX SDK — all CI-runner
+standard). Installed footprint: **860 KB uncompressed, 276 KB
+gzipped** (659 KB `age.dylib` + 190 KB SQL/control). Loaded and
+queried successfully in the embedded server (`CREATE EXTENSION age`,
+Cypher MATCH returned the seeded node). Wheel delta ≈ **+0.3 MB →
+~12.3 MB**. Caveats: AGE 1.8 for PG18 is still rc; bison version
+flags need care per-OS in CI.
+
+**PostGIS — feasible, but the cost is build complexity, not just
+size.** Measured from this machine's Homebrew PostGIS 3.7:
+`postgis-3.dylib` 1.2 MB, topology 0.5 MB, raster 0.7 MB, sfcgal
+0.4 MB; **libgeos 3.5 MB, libproj 3.8 MB, proj.db 10 MB** (minimal
+data; the full PROJ grid share is 775 MB and must stay out), GDAL
+27 MB (raster only), SFCGAL 19 MB (optional 3D). GEOS+PROJ have no
+PGXS shortcut — they must be built per-OS (6 targets incl. armv7l)
+and linked (static .a builds measured locally make this viable),
+with rpath/`@loader_path` fixes on macOS and DLL shipping on Windows.
+
+| Configuration | Wheel delta (compressed est.) | New wheel size |
+|---|---|---|
+| AGE only | +0.3 MB (measured) | **~12.3 MB** |
+| AGE + PostGIS vector-core (no raster/SFCGAL, minimal proj.db) | +10–12 MB | **~23 MB** |
+| AGE + full PostGIS (raster/GDAL/topology/SFCGAL) | +35 MB | **~47 MB** |
+
+Recommendation: add AGE to the Datacraft fork now (same Makefile
+pattern as pgvector, `make install` into the tree, `CREATE EXTENSION
+age` smoke test in CI). Treat PostGIS as a follow-up decision: build
+time per release roughly doubles-to-triples, and Thuon's geospatial
+need (places/trips) is unproven — ship vector-core only if adopted.
