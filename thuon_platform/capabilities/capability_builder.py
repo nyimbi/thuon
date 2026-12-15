@@ -281,16 +281,16 @@ CAPABILITIES: dict[str, dict] = {
 	                'existing analog first, otherwise designs the new capability (Python code, '
 	                'SKILL.md, tests, registry snippets) and can write the files.',
 	 'method': 'build',
-	 'params': [{'name': 'description',
-	             'type': 'str',
-	             'required': True,
-	             'description': 'What the new capability should do, in plain words (multiple lines '
-	                            'welcome)'},
-	            {'name': 'capability_name',
+	 'params': [{'name': 'capability_name',
 	             'type': 'str',
 	             'required': False,
 	             'default': '',
 	             'description': 'Optional snake_case name; otherwise proposed by the builder'},
+	            {'name': 'description',
+	             'type': 'textarea',
+	             'required': True,
+	             'description': 'What the new capability should do, in plain words (multiple lines '
+	                            'welcome)'},
 	            {'name': 'write_files',
 	             'type': 'bool',
 	             'required': False,

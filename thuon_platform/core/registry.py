@@ -187,6 +187,10 @@ CATEGORY_MAP = {
 	'firewall_manager':         'sysadmin',
 	'incident_analyst':         'sysadmin',
 	'linux_admin_assistant':    'sysadmin',
+	'expiry_radar':             'personal',
+	'spaced_repetition':        'personal',
+	'price_watch':              'personal',
+	'watch':                    'personal',
 }
 
 

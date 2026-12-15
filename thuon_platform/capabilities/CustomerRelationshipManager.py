@@ -179,7 +179,7 @@ CAPABILITIES: dict[str, dict] = {
 	'customer_relationship_manager': {'description': 'Creates and manages customer profiles with CRM intelligence.',
 	 'method': 'create_customer_profile',
 	 'params': [{'name': 'customer_name', 'type': 'str', 'required': True},
-	            {'name': 'contact_details', 'type': 'str', 'required': False, 'default': '{}'},
+	            {'name': 'contact_details', 'type': 'dict', 'required': True},
 	            {'name': 'industry', 'type': 'str', 'required': True}],
 	 'deps': ['ai_engine', 'db_handler'],
 	 'module': 'capabilities.CustomerRelationshipManager',

@@ -230,7 +230,7 @@ CAPABILITIES: dict[str, dict] = {
 	 'method': 'connect_to_data_source',
 	 'params': [{'name': 'source_name', 'type': 'str', 'required': True},
 	            {'name': 'source_type', 'type': 'str', 'required': True},
-	            {'name': 'connection_parameters', 'type': 'str', 'required': False, 'default': '{}'}],
+	            {'name': 'connection_parameters', 'type': 'dict', 'required': True}],
 	 'deps': ['ai_engine'],
 	 'module': 'capabilities.DataIntegrator',
 	 'class': 'DataIntegrator'},

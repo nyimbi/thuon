@@ -1665,6 +1665,130 @@ class TestCloseGaps:
 		self._reset()
 
 
+class TestNewCaps:
+	"""Caps tranche on the migrated architecture: expiry_radar,
+	spaced_repetition, price_watch, watch (shared deadlines/watch
+	stores in core/)."""
+
+	def _reset(self):
+		from core.company_profile import reset_company_profile
+
+		reset_company_profile()
+
+	def test_expiry_radar_lifecycle(self, tmp_path):
+		from datetime import date, timedelta
+
+		from capabilities.expiry_radar import ExpiryRadarCap
+		from core.deadlines import DeadlineStore
+
+		cap = ExpiryRadarCap(store=DeadlineStore(tmp_path / 'd.db'))
+		today = date.today()
+		soon = (today + timedelta(days=10)).isoformat()
+		past = (today - timedelta(days=3)).isoformat()
+		ok = cap.add_expiry(title='Passport', expires_on=soon, kind='document')
+		assert ok['status'] == 'success' and ok['item']['days_until'] == 10
+		assert cap.add_expiry(title='Bad', expires_on='not-a-date')['status'] == 'error'
+		cap.add_expiry(title='Gym card', expires_on=past, kind='membership')
+		radar = cap.radar(days='30')
+		assert radar['count'] == 2 and radar['overdue_count'] == 1
+		assert radar['items'][0]['title'] == 'Gym card'
+		done = cap.mark_done(id=ok['item']['id'])
+		assert done['item']['status'] == 'done'
+		assert cap.radar(days='30')['count'] == 1
+		assert cap.delete_expiry(id=ok['item']['id'])['status'] == 'success'
+		assert cap.mark_done(id='missing')['status'] == 'error'
+
+	def test_spaced_repetition_sm2(self, tmp_path):
+		from capabilities.spaced_repetition import SpacedRepetitionCap, _Store
+
+		cap = SpacedRepetitionCap(store=_Store(tmp_path / 'sr.db'))
+		out = cap.import_cards(cards_json=json.dumps([
+			{'front': 'What is alpha?', 'back': 'The first letter'},
+			{'front': 'What is beta?', 'back': 'The second letter'}]))
+		assert out['imported'] == 2
+		due = cap.due()
+		assert due['count'] == 2
+		card = due['cards'][0]
+		# good: reps 0->1 interval 1d (not due today anymore)
+		r1 = cap.review(card_id=card['id'], grade='good')
+		assert r1['card']['reps'] == 1 and r1['card']['interval_days'] == 1
+		assert cap.due()['count'] == 1
+		# import same card again dedupes
+		assert cap.import_cards(cards_json=json.dumps(
+			[{'front': 'What is alpha?', 'back': 'dup'}]))['imported'] == 0
+		# again: reset, due today
+		r2 = cap.review(card_id=card['id'], grade='again')
+		assert r2['card']['reps'] == 0 and r2['card']['interval_days'] == 0
+		assert any(c['id'] == card['id'] for c in cap.due()['cards'])
+		# good twice: interval 1 then 6
+		cap.review(card_id=card['id'], grade='good')
+		r3 = cap.review(card_id=card['id'], grade='good')
+		assert r3['card']['interval_days'] == 6
+		stats = cap.stats()
+		assert stats['total_cards'] == 2 and stats['due_now'] >= 1
+
+	def test_spaced_repetition_csv_import(self, tmp_path):
+		from capabilities.spaced_repetition import SpacedRepetitionCap, _Store
+
+		csv_path = tmp_path / 'flashcards.csv'
+		csv_path.write_text('front,back\nQ1,A1\nQ2,A2\n', encoding='utf-8')
+		cap = SpacedRepetitionCap(store=_Store(tmp_path / 'sr.db'))
+		out = cap.import_cards(csv_path=str(csv_path))
+		assert out['imported'] == 2
+
+	def test_price_watch_alerts(self, tmp_path, monkeypatch):
+		from capabilities.price_watch import PriceWatchCap, _Store, _extract_price
+
+		assert _extract_price('Price: $1,299.99 today') == 1299.99
+		assert _extract_price('just 42.50 dollars') == 42.50
+		assert _extract_price('no numbers here') is None
+		cap = PriceWatchCap(store=_Store(tmp_path / 'pw.db'))
+		w = cap.watch_product(name='Widget', url='https://example.com/widget', target_price='90')
+		assert w['status'] == 'success'
+		blocked = cap.watch_product(name='Meta', url='http://169.254.169.254/x')
+		assert blocked['status'] == 'error'
+		prices = iter([100.0, 85.0])
+		monkeypatch.setattr('capabilities.price_watch._fetch_price',
+							lambda url: (next(prices), ''))
+		first = cap.check_prices()
+		assert first['checked'] == 1 and first['alerts'] == []
+		second = cap.check_prices()
+		assert len(second['alerts']) == 1 and 'target' in second['alerts'][0]['reason']
+		hist = cap.price_history(watch_id=w['watch']['id'])
+		assert hist['count'] == 2
+
+	def test_watch_baseline_then_change_alert(self, tmp_path, monkeypatch):
+		TestKbQuery()._profile(tmp_path, monkeypatch)
+		from capabilities.watch import WatchCap
+		from core.company_profile import get_company_profile
+		from core.watches import WatchStore
+
+		cap = WatchCap(store=WatchStore(tmp_path / 'w.db'))
+		created = cap.create_watch(name='alpha-notes', mandate='alpha handbook',
+								   collection='imports/')
+		assert created['status'] == 'success'
+		first = cap.run_watch(name='alpha-notes')
+		assert first['status'] == 'success' and first['first_run'] is True and first['alert'] is False
+		again = cap.run_watch(name='alpha-notes')
+		assert again['changed'] is False and again['alert'] is False
+		get_company_profile().ingest_document(
+			'notes/alpha-update.md',
+			'# Update\n\nalpha handbook brand new section about zephyr rollout procedures\n')
+		changed_run = cap.run_watch(name='alpha-notes')
+		assert changed_run['changed'] is True and changed_run['alert'] is True
+		assert changed_run['summary']
+		assert cap.delete_watch(name='alpha-notes')['status'] == 'success'
+		assert cap.run_watch(name='alpha-notes')['status'] == 'error'
+		self._reset()
+
+	def test_new_caps_registered(self):
+		from core.registry import CAPABILITY_REGISTRY
+
+		for name in ('expiry_radar', 'spaced_repetition', 'price_watch', 'watch'):
+			assert name in CAPABILITY_REGISTRY
+		assert len(CAPABILITY_REGISTRY) == 163
+
+
 class TestTrayCompanion:
 	def _load(self, name, path):
 		spec = importlib.util.spec_from_file_location(name, path)

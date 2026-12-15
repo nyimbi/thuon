@@ -62,8 +62,7 @@ class TestCompanyProfileGenerator:
 		profile = _Profile()
 		gen = CompanyProfileGenerator(_AI('   '), company_profile=profile)
 		# point the generator at a temp dir through the profile object
-		import pathlib
-		profile._dir = tmp_path  # type: ignore[attr-defined]
+		profile.profile_dir = tmp_path
 		out = gen.generate({'company_name': 'Acme'})
 		assert out['files_written'] == []
 		assert len(out['skipped']) == 9
@@ -72,7 +71,7 @@ class TestCompanyProfileGenerator:
 
 	def test_content_written_and_reload_reported(self, tmp_path):
 		profile = _Profile()
-		profile._dir = tmp_path  # type: ignore[attr-defined]
+		profile.profile_dir = tmp_path
 		out = CompanyProfileGenerator(_AI('```markdown\n# Profile\nbody\n```'), company_profile=profile).generate(
 			{'company_name': 'Acme'},
 		)
@@ -85,7 +84,7 @@ class TestCompanyProfileGenerator:
 
 	def test_reload_failure_is_warned(self, tmp_path):
 		profile = _Profile(fail=True)
-		profile._dir = tmp_path  # type: ignore[attr-defined]
+		profile.profile_dir = tmp_path
 		out = CompanyProfileGenerator(_AI('# X'), company_profile=profile).generate({'company': 'A'})
 		assert any('reload failed' in w for w in out['warnings'])
 

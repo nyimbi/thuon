@@ -52,12 +52,23 @@ def test_manifest_matches_default_method_signature():
 		cls = getattr(mod, entry['class'])
 		meth = getattr(cls, entry['method'], None)
 		assert meth is not None, f'{name}: missing method {entry["method"]}'
-		sig = [p for p in inspect.signature(meth).parameters
-			   if p not in ('self',)]
-		sig = [p for p in sig if inspect.signature(meth).parameters[p].kind
-			   not in (inspect.Parameter.VAR_KEYWORD, inspect.Parameter.VAR_POSITIONAL)]
-		declared = [p['name'] for p in entry.get('params') or []]
-		assert sig == declared, f'{name}: signature {sig} != manifest {declared}'
+		params = inspect.signature(meth).parameters
+		sig = [p for p in params if p != 'self'
+			   and params[p].kind not in (inspect.Parameter.VAR_KEYWORD,
+										  inspect.Parameter.VAR_POSITIONAL)]
+		# Order may differ (manifest order drives the UI form; e.g.
+		# capability_builder puts capability_name first) — names and
+		# required flags must match the signature exactly.
+		declared = entry.get('params') or []
+		assert {p['name'] for p in declared} == set(sig), \
+			f'{name}: signature {sig} != manifest {[p["name"] for p in declared]}'
+		for p in declared:
+			# Signature-required (no default) must be declared required.
+			# Declared-required with a default is the house convention for
+			# ''-defaulted params enforced via require_text in the body.
+			sig_required = params[p['name']].default is inspect.Parameter.empty
+			assert not sig_required or bool(p.get('required')), \
+				f'{name}.{p["name"]}: signature-required param not declared required'
 
 
 def test_no_interfaces_imports_below_web_layer():

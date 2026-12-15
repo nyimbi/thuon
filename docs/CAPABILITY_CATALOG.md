@@ -1,8 +1,8 @@
 # Thuon Platform — Capability Catalog
 
-159 capabilities across 9 business categories (plus the skills meta-tools). This
+163 capabilities across 10 business categories (plus the skills meta-tools). This
 catalog gives every capability a full entry: the 36 core business capabilities
-are documented inline by category, and the remaining 123 appear under
+are documented inline by category, and the remaining 127 appear under
 [Additional capabilities](#additional-capabilities) at the end.
 `CAPABILITY_REGISTRY` in `thuon_platform/interfaces/web_app.py` is the source of
 truth for both the web UI and the pipeline runner.
@@ -37,6 +37,7 @@ All capabilities are accessible via:
 | [Analytics & Finance](#analytics--finance) | `analytics` | financial_forecasting_analyst, financial_accountant, process_optimization_analyst, sustainability_impact_simulator |
 | [Strategy & Operations](#strategy--operations) | `strategy` | negotiation_strategy_builder, supply_chain_resilience_planner, crisis_simulation_response_architect, cultural_transformation_designer, workflow_automator, social_media_manager, brand_sentiment_orchestrator, intellectual_property_strategist, niche_finder |
 | [HR & People](#hr--people) | `hr` | human_resource_manager, talent_analytics_succession_forecaster, project_task_manager, cultural_transformation_designer |
+| [Personal Life](#additional-capabilities) | `personal` | expiry_radar, spaced_repetition, price_watch, watch |
 | [Risk & Compliance](#risk--compliance) | `risk` | ethical_ai_governance_engine, cybersecurity_guardian, legal_compliance_officer, accessibility_compliance_verifier, crisis_simulation_response_architect, regulatory_change_manager |
 | [Data](#data) | `data` | customer_relationship_manager, data_integrator |
 | [Dev](#dev) | `dev` | code_writer, deep_researcher, niche_finder |
@@ -4910,3 +4911,58 @@ conferenceData); Teams online meetings on `microsoft_graph`
 | `page_size` | int | no | `30` | 1-300, clamped |
 
 **Output schema:** pass-through Zoom payloads on success (`meetings`, `join_url`, `id`); `{status: error, error, retry_after?}` on failure.
+
+
+### `expiry_radar`
+
+Expiry radar over the shared deadlines store: track passports, licences, insurance, warranties and other dated documents; `radar` surfaces overdue and due-soon items.
+
+**Dependencies:** none
+
+**Parameters (radar):**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `days` | str | no | `30` | Window in days (overdue always included) |
+
+**Output schema:** `{status, days, count, overdue_count, items}`; other methods: `add_expiry`, `list_expiries`, `mark_done`, `delete_expiry` (Workflow Builder method picker).
+
+### `spaced_repetition`
+
+SM-2 spaced repetition over notebook flashcards: import cards (CSV from notebook.flashcards or JSON), due queue, again/hard/good/easy grading with easiness/interval adaptation, retention stats.
+
+**Dependencies:** none
+
+**Parameters (due):**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `limit` | str | no | `20` | Max due cards to return |
+
+**Output schema:** `{status, count, cards}`; other methods: `import_cards`, `review`, `list_cards`, `stats`.
+
+### `price_watch`
+
+Price watch: watch product pages by URL with an optional target price; checks record price history and alert on target reached or >=10% drops. Fetches go through the SSRF-checked requester.
+
+**Dependencies:** none
+
+**Parameters (watch_product):**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `name` | str | yes | `` | Product/display name |
+| `url` | str | yes | `` | Product page URL (http/https) |
+| `target_price` | str | no | `` | Optional alert threshold price |
+
+**Output schema:** watched row on create; `check_prices` returns `{checked, results, alerts}`; also `list_watches`, `price_history`, `delete_watch`.
+
+### `watch`
+
+Standing watch responsibilities: a mandate over KB sources, checked on demand, alerting only when source state changes (diff vs last run, hash-compared). Read-only discovery; alerts publish to the notification bus.
+
+**Dependencies:** ai_engine (optional; extractive fallback)
+
+**Parameters (list_watches):** none
+
+**Output schema:** `{status, count, watches}`; other methods: `create_watch`, `run_watch`, `delete_watch`.
