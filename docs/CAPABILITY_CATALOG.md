@@ -1,8 +1,8 @@
 # Thuon Platform — Capability Catalog
 
-198 capabilities across 10 business categories (plus the skills meta-tools). This
+199 capabilities across 10 business categories (plus the skills meta-tools). This
 catalog gives every capability a full entry: the 36 core business capabilities
-are documented inline by category, and the remaining 162 appear under
+are documented inline by category, and the remaining 163 appear under
 [Additional capabilities](#additional-capabilities) at the end.
 `CAPABILITY_REGISTRY` in `thuon_platform/interfaces/web_app.py` is the source of
 truth for both the web UI and the pipeline runner.
@@ -37,7 +37,7 @@ All capabilities are accessible via:
 | [Analytics & Finance](#analytics--finance) | `analytics` | financial_forecasting_analyst, financial_accountant, process_optimization_analyst, sustainability_impact_simulator |
 | [Strategy & Operations](#strategy--operations) | `strategy` | negotiation_strategy_builder, supply_chain_resilience_planner, crisis_simulation_response_architect, cultural_transformation_designer, workflow_automator, social_media_manager, brand_sentiment_orchestrator, intellectual_property_strategist, niche_finder |
 | [HR & People](#hr--people) | `hr` | human_resource_manager, talent_analytics_succession_forecaster, project_task_manager, cultural_transformation_designer |
-| [Personal Life](#additional-capabilities) | `personal` | expiry_radar, spaced_repetition, price_watch, watch, personal_crm, household, agent_notes, meal_planner, habit_tracker, recipe_vault, fridge_expiry, workout_planner, nutrition_log, home_maintenance, insurance_vault, pet_care, school_radar, language_tutor, teach_back, reading_queue, bill_calendar, receipt_vault, pantry_scan, meeting_followthrough, scheduler_assistant, flight_price_watch, recording_to_notes |
+| [Personal Life](#additional-capabilities) | `personal` | expiry_radar, spaced_repetition, price_watch, watch, personal_crm, household, agent_notes, meal_planner, habit_tracker, recipe_vault, fridge_expiry, workout_planner, nutrition_log, home_maintenance, insurance_vault, pet_care, school_radar, language_tutor, teach_back, reading_queue, bill_calendar, receipt_vault, pantry_scan, meeting_followthrough, scheduler_assistant, flight_price_watch, recording_to_notes, hosting_planner |
 | [Risk & Compliance](#risk--compliance) | `risk` | ethical_ai_governance_engine, cybersecurity_guardian, legal_compliance_officer, accessibility_compliance_verifier, crisis_simulation_response_architect, regulatory_change_manager |
 | [Data](#data) | `data` | customer_relationship_manager, data_integrator |
 | [Dev](#dev) | `dev` | code_writer, deep_researcher, niche_finder |
@@ -5358,3 +5358,13 @@ Recording to notes: one-shot glue — local Cohere Transcribe 2 Nano transcripti
 **Parameters (summary):** `process_recording(audio_path, title, create_tasks)`, `process_text(transcript, title, create_tasks)`, `list_recordings(limit)`, `get_recording(recording_id)`.
 
 **Output schema:** `{status, recording_id, meeting_id, actions, decisions, commitments, tasks_filed}`.
+
+### `hosting_planner`
+
+Hosting planner: gatherings with guest lists and RSVP tracking (invited/accepted/declined/maybe, plus-ones, confirmed headcount), deterministic invite-text composition, and menu items linkable to `meal_planner` recipes.
+
+**Dependencies:** none
+
+**Parameters (summary):** `create_event(title, date, location, expected_guests, notes)`, `add_guest(event_id, name, contact, plus_ones)`, `set_rsvp(guest_id, status, plus_ones)`, `guest_list(event_id)`, `invite_text(guest_id)`, `add_menu_item(event_id, text, kind, recipe_id)`, `menu(event_id)`, `list_events(limit)`.
+
+**Output schema:** `{status, guest_count, by_status, confirmed_headcount, expected_guests, menu}` for `guest_list`.

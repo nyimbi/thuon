@@ -1504,6 +1504,29 @@ class TestLlmBudgetsPgMode:
 		exercise(pg_store)
 		exercise(RecordingNotesStore(db_path=tmp_path / 'recordings.db'))
 
+	def test_hosting_planner_pg_parity(self, pg_uri, tmp_path):
+		from core.hosting_planner import HostingPlannerStore
+
+		def exercise(store):
+			ev = store.create_event('Dinner party', event_date='2026-12-24',
+									location='Home', expected_guests=6)
+			g1 = store.add_guest(ev['id'], 'Ama', contact='a@x.com')
+			g2 = store.add_guest(ev['id'], 'Kofi')
+			store.set_rsvp(g1['id'], 'accepted', plus_ones=1)
+			store.set_rsvp(g2['id'], 'declined')
+			store.add_menu_item(ev['id'], 'Pilau', kind='food', recipe_id='r1')
+			summary = store.summary(ev['id'])
+			assert summary['confirmed_headcount'] == 2
+			assert summary['by_status']['accepted'] == 1
+			assert summary['menu'][0]['recipe_id'] == 'r1'
+			invite = store.invite_text(g1['id'])
+			assert 'Ama' in invite['invite_text'] and '2026-12-24' in invite['invite_text']
+
+		pg_store = HostingPlannerStore(pg_uri=pg_uri)
+		assert pg_store._pg is True
+		exercise(pg_store)
+		exercise(HostingPlannerStore(db_path=tmp_path / 'hosting.db'))
+
 	def test_sqlite_mode_unchanged(self, tmp_path):
 		from core.llm_budgets import LlmBudgetStore
 
