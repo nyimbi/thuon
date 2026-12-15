@@ -615,6 +615,37 @@ class TestLlmBudgetsPgMode:
 		exercise(pg_store)
 		exercise(CRMStore(db_path=tmp_path / 'crm.db'))
 
+	def test_finance_accounting_pg_parity(self, pg_uri, tmp_path):
+		from core.accounting import AccountingStore
+		from core.finance_ledger import FinanceLedgerStore
+
+		def exercise(ledger, accounting):
+			ledger.add_transaction('2026-12-01', 'Salary', 90000,
+								   category='salary', source='manual')
+			ledger.add_transaction('2026-12-02', 'Naivas', -3000,
+								   category='groceries', source='manual')
+			txs = ledger.list_transactions(limit=10)
+			out = accounting.post_ledger_transactions(txs)
+			assert out['posted'] == 2
+			assert accounting.post_ledger_transactions(txs)['posted'] == 0
+			bs = accounting.balance_sheet()
+			assert bs['balanced'] is True and bs['total_assets'] == 87000.0
+			assert accounting.income_statement(month='2026-12')['net_income'] == 87000.0
+			assert accounting.trial_balance()['balanced'] is True
+			# Atomicity: one bad row aborts the whole PG bridge batch.
+			bad = [{'id': 'bad1', 'tx_date': 'not-a-date', 'description': 'x',
+					'amount': 100.0, 'category': 'salary'}]
+			before = accounting.stats()['entries']
+			res = accounting.post_ledger_transactions(bad)
+			assert res['posted'] == 0 and res['errors']
+			assert accounting.stats()['entries'] == before
+
+		pg_ledger = FinanceLedgerStore(pg_uri=pg_uri)
+		assert pg_ledger._pg is True
+		exercise(pg_ledger, AccountingStore(pg_uri=pg_uri))
+		exercise(FinanceLedgerStore(db_path=tmp_path / 'fin.db'),
+				 AccountingStore(db_path=tmp_path / 'acc.db'))
+
 	def test_sqlite_mode_unchanged(self, tmp_path):
 		from core.llm_budgets import LlmBudgetStore
 

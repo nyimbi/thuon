@@ -86,56 +86,99 @@ def _amt(value: object) -> float:
 	return round(float(str(value)), 2)
 
 
-class AccountingStore:
-	def __init__(self, db_path: Path | str | None = None):
+from core.pg_runtime import PgDualMixin
+
+
+class AccountingStore(PgDualMixin):
+	_pg_schema = 'accounting'  # vs journal.journal_entries -- same table name
+	def __init__(self, db_path: Path | str | None = None, pg_uri: str | None = None,
+				 runtime=None):
+		self._pg_setup(db_path_given=db_path is not None, pg_uri=pg_uri, runtime=runtime)
 		if db_path is None:
 			from core.bundle import writable_data_dir
 
 			db_path = writable_data_dir() / 'accounting.db'
 		self.db_path = Path(db_path)
 		self.db_path.parent.mkdir(parents=True, exist_ok=True)
-		with _LOCK, self._connect() as conn:
-			conn.executescript(
-				"""
-				CREATE TABLE IF NOT EXISTS accounts (
-					code TEXT PRIMARY KEY, name TEXT NOT NULL, type TEXT NOT NULL,
-					currency TEXT NOT NULL DEFAULT '', created_at REAL NOT NULL
-				);
-				CREATE TABLE IF NOT EXISTS journal_entries (
-					id TEXT PRIMARY KEY, entry_date TEXT NOT NULL, memo TEXT NOT NULL DEFAULT '',
-					currency TEXT NOT NULL DEFAULT '',
-					source TEXT NOT NULL DEFAULT 'manual', source_ref TEXT NOT NULL DEFAULT '',
-					created_at REAL NOT NULL
-				);
-				CREATE UNIQUE INDEX IF NOT EXISTS ux_journal_source_ref
-					ON journal_entries(source, source_ref) WHERE source_ref != '';
-				CREATE TABLE IF NOT EXISTS journal_lines (
-					id TEXT PRIMARY KEY, entry_id TEXT NOT NULL,
-					account_code TEXT NOT NULL,
-					debit REAL NOT NULL DEFAULT 0, credit REAL NOT NULL DEFAULT 0,
-					memo TEXT NOT NULL DEFAULT ''
-				);
-				CREATE INDEX IF NOT EXISTS idx_lines_entry ON journal_lines(entry_id);
-				CREATE INDEX IF NOT EXISTS idx_lines_account ON journal_lines(account_code);
-				CREATE INDEX IF NOT EXISTS idx_entries_date ON journal_entries(entry_date);
-				"""
-			)
+		if self._pg:
+			with self._pg_connect() as conn, conn.cursor() as cur:
+				cur.execute(
+					"CREATE TABLE IF NOT EXISTS accounts (code TEXT PRIMARY KEY, "
+					"name TEXT NOT NULL, type TEXT NOT NULL, "
+					"currency TEXT NOT NULL DEFAULT '', created_at DOUBLE PRECISION NOT NULL)")
+				cur.execute(
+					"CREATE TABLE IF NOT EXISTS journal_entries (id TEXT PRIMARY KEY, "
+					"entry_date TEXT NOT NULL, memo TEXT NOT NULL DEFAULT '', "
+					"currency TEXT NOT NULL DEFAULT '', "
+					"source TEXT NOT NULL DEFAULT 'manual', source_ref TEXT NOT NULL DEFAULT '', "
+					'created_at DOUBLE PRECISION NOT NULL)')
+				cur.execute(
+					"CREATE UNIQUE INDEX IF NOT EXISTS ux_journal_source_ref "
+					"ON journal_entries(source, source_ref) WHERE source_ref != ''")
+				cur.execute(
+					'CREATE TABLE IF NOT EXISTS journal_lines ('
+					'id TEXT PRIMARY KEY, entry_id TEXT NOT NULL, account_code TEXT NOT NULL, '
+					'debit DOUBLE PRECISION NOT NULL DEFAULT 0, credit DOUBLE PRECISION NOT NULL DEFAULT 0, '
+					"memo TEXT NOT NULL DEFAULT '', seq BIGINT GENERATED ALWAYS AS IDENTITY)")
+				cur.execute('CREATE INDEX IF NOT EXISTS idx_lines_entry ON journal_lines(entry_id)')
+				cur.execute('CREATE INDEX IF NOT EXISTS idx_lines_account ON journal_lines(account_code)')
+				cur.execute('CREATE INDEX IF NOT EXISTS idx_entries_date ON journal_entries(entry_date)')
+				conn.commit()
+			self._import_legacy_tables(['accounts'], 'accounts', self.db_path)
+			self._import_legacy_tables(['journal_entries'], 'journal_entries', self.db_path)
+			self._import_legacy_tables(['journal_lines'], 'journal_lines', self.db_path)
+		else:
+			with _LOCK, self._connect() as conn:
+				conn.executescript(
+					"""
+					CREATE TABLE IF NOT EXISTS accounts (
+						code TEXT PRIMARY KEY, name TEXT NOT NULL, type TEXT NOT NULL,
+						currency TEXT NOT NULL DEFAULT '', created_at REAL NOT NULL
+					);
+					CREATE TABLE IF NOT EXISTS journal_entries (
+						id TEXT PRIMARY KEY, entry_date TEXT NOT NULL, memo TEXT NOT NULL DEFAULT '',
+						currency TEXT NOT NULL DEFAULT '',
+						source TEXT NOT NULL DEFAULT 'manual', source_ref TEXT NOT NULL DEFAULT '',
+						created_at REAL NOT NULL
+					);
+					CREATE UNIQUE INDEX IF NOT EXISTS ux_journal_source_ref
+						ON journal_entries(source, source_ref) WHERE source_ref != '';
+					CREATE TABLE IF NOT EXISTS journal_lines (
+						id TEXT PRIMARY KEY, entry_id TEXT NOT NULL,
+						account_code TEXT NOT NULL,
+						debit REAL NOT NULL DEFAULT 0, credit REAL NOT NULL DEFAULT 0,
+						memo TEXT NOT NULL DEFAULT ''
+					);
+					CREATE INDEX IF NOT EXISTS idx_lines_entry ON journal_lines(entry_id);
+					CREATE INDEX IF NOT EXISTS idx_lines_account ON journal_lines(account_code);
+					CREATE INDEX IF NOT EXISTS idx_entries_date ON journal_entries(entry_date);
+					"""
+				)
 		self.seed_chart()
 
 	def _connect(self) -> sqlite3.Connection:
 		conn = sqlite3.connect(str(self.db_path), timeout=30)
 		conn.row_factory = sqlite3.Row
 		conn.execute('PRAGMA busy_timeout=5000')
+		conn.execute('PRAGMA journal_mode=WAL')
 		return conn
 
 	# -- chart of accounts --------------------------------------------------
 
 	def seed_chart(self) -> dict:
 		now = time.time()
-		with _LOCK, self._connect() as conn:
-			conn.executemany(
-				'INSERT OR IGNORE INTO accounts (code, name, type, created_at) VALUES (?, ?, ?, ?)',
-				[(c, n, t, now) for c, n, t in SEED_CHART])
+		if self._pg:
+			with _LOCK, self._pg_connect() as conn, conn.cursor() as cur:
+				cur.executemany(
+					'INSERT INTO accounts (code, name, type, created_at) VALUES (%s, %s, %s, %s) '
+					'ON CONFLICT (code) DO NOTHING',
+					[(c, n, t, now) for c, n, t in SEED_CHART])
+				conn.commit()
+		else:
+			with _LOCK, self._connect() as conn:
+				conn.executemany(
+					'INSERT OR IGNORE INTO accounts (code, name, type, created_at) VALUES (?, ?, ?, ?)',
+					[(c, n, t, now) for c, n, t in SEED_CHART])
 		return {'accounts': len(self.list_accounts())}
 
 	def add_account(self, code: str, name: str, account_type: str, currency: str = '') -> dict:
@@ -146,24 +189,24 @@ class AccountingStore:
 			raise ValueError('code and name must be non-empty')
 		if account_type not in _ACCOUNT_TYPES:
 			raise ValueError(f'account type must be one of {_ACCOUNT_TYPES}')
-		with _LOCK, self._connect() as conn:
-			if conn.execute('SELECT 1 FROM accounts WHERE code = ?', (code,)).fetchone():
-				raise ValueError(f'account already exists: {code}')
-			conn.execute(
+		if self.get_account(code) is not None:
+			raise ValueError(f'account already exists: {code}')
+		with _LOCK:
+			self._modify(
 				'INSERT INTO accounts (code, name, type, currency, created_at) VALUES (?, ?, ?, ?, ?)',
+				'INSERT INTO accounts (code, name, type, currency, created_at) VALUES (%s, %s, %s, %s, %s)',
 				(code[:40], name[:200], account_type, str(currency or '')[:20], time.time()))
 		row = self.get_account(code)
 		return row or {}
 
 	def get_account(self, code: str) -> dict | None:
-		with self._connect() as conn:
-			row = conn.execute('SELECT * FROM accounts WHERE code = ?', (str(code),)).fetchone()
-		return dict(row) if row else None
+		return self._query_one(
+			'SELECT * FROM accounts WHERE code = ?', 'SELECT * FROM accounts WHERE code = %s',
+			(str(code),))
 
 	def list_accounts(self) -> list[dict]:
-		with self._connect() as conn:
-			return [dict(r) for r in conn.execute(
-				'SELECT * FROM accounts ORDER BY code').fetchall()]
+		sql = 'SELECT * FROM accounts ORDER BY code'
+		return self._query(sql, sql)
 
 	# -- journal ------------------------------------------------------------
 
@@ -194,6 +237,32 @@ class AccountingStore:
 		if abs(total_debit - total_credit) > _TOL:
 			raise ValueError(f'unbalanced entry: debits {total_debit:.2f} != credits {total_credit:.2f}')
 		eid = uuid.uuid4().hex[:12]
+		if self._pg:
+			import psycopg
+
+			with _LOCK, self._pg_connect() as conn, conn.cursor() as cur:
+				if source_ref:
+					cur.execute(
+						'SELECT id FROM journal_entries WHERE source = %s AND source_ref = %s',
+						(str(source), str(source_ref)))
+					if cur.fetchone():
+						raise ValueError(f'already posted: {source}:{source_ref}')
+				try:
+					cur.execute(
+						'INSERT INTO journal_entries (id, entry_date, memo, currency, source, source_ref, created_at) '
+						'VALUES (%s, %s, %s, %s, %s, %s, %s)',
+						(eid, dt, str(memo or '')[:500], str(currency or '')[:20],
+						 str(source or 'manual')[:80], str(source_ref or '')[:200], time.time()))
+				except psycopg.errors.UniqueViolation as exc:
+					raise ValueError(f'already posted: {source}:{source_ref}') from exc
+				cur.executemany(
+					'INSERT INTO journal_lines (id, entry_id, account_code, debit, credit, memo) '
+					'VALUES (%s, %s, %s, %s, %s, %s)',
+					[(uuid.uuid4().hex[:12], eid, c, d, cr, m) for c, d, cr, m in clean])
+				conn.commit()
+			row = self.get_entry(eid)
+			assert row is not None
+			return row
 		with _LOCK, self._connect() as conn:
 			if source_ref:
 				dup = conn.execute(
@@ -218,54 +287,64 @@ class AccountingStore:
 		return row
 
 	def get_entry(self, entry_id: str) -> dict | None:
-		with self._connect() as conn:
-			row = conn.execute('SELECT * FROM journal_entries WHERE id = ?', (str(entry_id),)).fetchone()
-			if not row:
-				return None
-			out = dict(row)
-			out['lines'] = [dict(r) for r in conn.execute(
-				'SELECT * FROM journal_lines WHERE entry_id = ? ORDER BY rowid', (str(entry_id),)).fetchall()]
+		out = self._query_one(
+			'SELECT * FROM journal_entries WHERE id = ?', 'SELECT * FROM journal_entries WHERE id = %s',
+			(str(entry_id),))
+		if out is None:
+			return None
+		lines = self._query(
+			'SELECT * FROM journal_lines WHERE entry_id = ? ORDER BY rowid',
+			'SELECT * FROM journal_lines WHERE entry_id = %s ORDER BY seq',
+			(str(entry_id),))
+		for ln in lines:
+			ln.pop('seq', None)
+		out['lines'] = lines
 		return out
 
 	def list_entries(self, limit: int = 100, month: str = '') -> list[dict]:
+		ph = '%s' if self._pg else '?'
 		sql = 'SELECT * FROM journal_entries WHERE 1=1'
 		params: list = []
 		if month:
-			sql += ' AND substr(entry_date, 1, 7) = ?'
+			sql += f' AND substr(entry_date, 1, 7) = {ph}'
 			params.append(str(month)[:7])
-		sql += ' ORDER BY entry_date DESC, created_at DESC LIMIT ?'
+		sql += f' ORDER BY entry_date DESC, created_at DESC LIMIT {ph}'
 		params.append(int(limit))
-		with self._connect() as conn:
-			rows = [dict(r) for r in conn.execute(sql, params).fetchall()]
-			for r in rows:
-				r['lines'] = [dict(x) for x in conn.execute(
-					'SELECT * FROM journal_lines WHERE entry_id = ? ORDER BY rowid', (r['id'],)).fetchall()]
+		rows = self._query(sql, sql, params)
+		for r in rows:
+			lines = self._query(
+				'SELECT * FROM journal_lines WHERE entry_id = ? ORDER BY rowid',
+				'SELECT * FROM journal_lines WHERE entry_id = %s ORDER BY seq',
+				(r['id'],))
+			for ln in lines:
+				ln.pop('seq', None)
+			r['lines'] = lines
 		return rows
 
 	def entry_exists(self, source: str, source_ref: str) -> bool:
-		with self._connect() as conn:
-			return conn.execute(
-				'SELECT 1 FROM journal_entries WHERE source = ? AND source_ref = ?',
-				(str(source), str(source_ref))).fetchone() is not None
+		return self._query_one(
+			'SELECT 1 AS one FROM journal_entries WHERE source = ? AND source_ref = ?',
+			'SELECT 1 AS one FROM journal_entries WHERE source = %s AND source_ref = %s',
+			(str(source), str(source_ref))) is not None
 
 	# -- balances & statements ---------------------------------------------
 
 	def _raw_balances(self, start: str = '', end: str = '') -> dict[str, tuple[float, float]]:
 		"""account_code -> (total_debit, total_credit) within [start, end]."""
+		ph = '%s' if self._pg else '?'
 		sql = ('SELECT l.account_code AS code, COALESCE(SUM(l.debit), 0) AS d, '
 			   'COALESCE(SUM(l.credit), 0) AS c FROM journal_lines l '
 			   'JOIN journal_entries e ON e.id = l.entry_id WHERE 1=1')
 		params: list = []
 		if start:
-			sql += ' AND e.entry_date >= ?'
+			sql += f' AND e.entry_date >= {ph}'
 			params.append(str(start)[:10])
 		if end:
-			sql += ' AND e.entry_date <= ?'
+			sql += f' AND e.entry_date <= {ph}'
 			params.append(str(end)[:10])
 		sql += ' GROUP BY l.account_code'
-		with self._connect() as conn:
-			return {str(r['code']): (float(r['d']), float(r['c']))
-					for r in conn.execute(sql, params).fetchall()}
+		return {str(r['code']): (float(r['d']), float(r['c']))
+				for r in self._query(sql, sql, params)}
 
 	@staticmethod
 	def _normal_balance(account_type: str, debit: float, credit: float) -> float:
@@ -357,11 +436,11 @@ class AccountingStore:
 		start_s, end_s = str(start or '0000-01-01')[:10], str(end or _today())[:10]
 		accounts = {a['code']: a for a in self.list_accounts()}
 		flows = {'operating': 0.0, 'investing': 0.0, 'financing': 0.0}
-		with self._connect() as conn:
-			entries = conn.execute(
-				'SELECT * FROM journal_entries WHERE entry_date >= ? AND entry_date <= ? ORDER BY entry_date',
-				(start_s, end_s)).fetchall()
-			all_lines = [dict(r) for r in conn.execute('SELECT * FROM journal_lines').fetchall()]
+		entries = self._query(
+			'SELECT * FROM journal_entries WHERE entry_date >= ? AND entry_date <= ? ORDER BY entry_date',
+			'SELECT * FROM journal_entries WHERE entry_date >= %s AND entry_date <= %s ORDER BY entry_date',
+			(start_s, end_s))
+		all_lines = self._query('SELECT * FROM journal_lines', 'SELECT * FROM journal_lines')
 		lines_by_entry: dict[str, list[dict]] = {}
 		for ln in all_lines:
 			lines_by_entry.setdefault(str(ln['entry_id']), []).append(ln)
@@ -398,6 +477,56 @@ class AccountingStore:
 
 	# -- finance_ledger bridge ----------------------------------------------
 
+	def _post_ledger_pg(self, transactions: list[dict]) -> dict:
+		"""PG bridge: validate everything first, then insert all entries
+		in ONE transaction — the bridge is atomic (all-or-nothing),
+		which the two-file SQLite layout could never promise."""
+		planned: list[tuple] = []
+		skipped = 0
+		errors: list[str] = []
+		with self._pg_connect() as conn, conn.cursor() as cur:
+			cur.execute(
+				"SELECT source_ref FROM journal_entries WHERE source = 'finance_ledger'")
+			existing = {str(r[0]) for r in cur.fetchall()}
+		for tx in transactions or []:
+			amount = _amt(tx.get('amount'))
+			if amount == 0:
+				skipped += 1
+				continue
+			ref = f"finance_ledger:{tx.get('id') or ''}"
+			if not str(tx.get('id') or '') or ref in existing:
+				skipped += 1
+				continue
+			category = str(tx.get('category') or '').lower()
+			memo = str(tx.get('description') or 'finance ledger transaction')[:500]
+			if amount > 0:
+				code = _INCOME_BY_CATEGORY.get(category, '4110')
+				lines = [(BANK_ACCOUNT, amount, 0.0), (code, 0.0, amount)]
+			else:
+				code = _EXPENSE_BY_CATEGORY.get(category, '5090')
+				lines = [(code, abs(amount), 0.0), (BANK_ACCOUNT, 0.0, abs(amount))]
+			try:
+				dt = _check_date(str(tx.get('tx_date') or '')[:10] or _today())
+			except ValueError as exc:
+				errors.append(str(exc)[:160])
+				continue
+			planned.append((uuid.uuid4().hex[:12], dt, memo,
+							str(tx.get('currency') or '')[:20], ref, lines))
+		if errors:
+			return {'posted': 0, 'skipped': skipped, 'errors': errors[:5]}
+		with _LOCK, self._pg_connect() as conn, conn.cursor() as cur:
+			for eid, dt, memo, currency, ref, lines in planned:
+				cur.execute(
+					'INSERT INTO journal_entries (id, entry_date, memo, currency, source, source_ref, created_at) '
+					'VALUES (%s, %s, %s, %s, %s, %s, %s)',
+					(eid, dt, memo, currency, 'finance_ledger', ref, time.time()))
+				cur.executemany(
+					'INSERT INTO journal_lines (id, entry_id, account_code, debit, credit, memo) '
+					'VALUES (%s, %s, %s, %s, %s, %s)',
+					[(uuid.uuid4().hex[:12], eid, c, d, cr, '') for c, d, cr in lines])
+			conn.commit()
+		return {'posted': len(planned), 'skipped': skipped, 'errors': []}
+
 	def post_ledger_transactions(self, transactions: list[dict]) -> dict:
 		"""Post finance_ledger transactions into the journal, idempotently.
 
@@ -406,6 +535,8 @@ class AccountingStore:
 		Zero-amount rows are skipped. Already-posted refs are skipped.
 		"""
 		self.seed_chart()
+		if self._pg:
+			return self._post_ledger_pg(transactions)
 		posted = skipped = 0
 		errors: list[str] = []
 		for tx in transactions or []:
@@ -440,11 +571,13 @@ class AccountingStore:
 		return {'posted': posted, 'skipped': skipped, 'errors': errors[:5]}
 
 	def stats(self) -> dict:
-		with self._connect() as conn:
-			entries = conn.execute('SELECT COUNT(*) AS n FROM journal_entries').fetchone()['n']
-			lines = conn.execute('SELECT COUNT(*) AS n FROM journal_lines').fetchone()['n']
-			accounts = conn.execute('SELECT COUNT(*) AS n FROM accounts').fetchone()['n']
-		return {'accounts': int(accounts), 'entries': int(entries), 'lines': int(lines)}
+		def _count(sql):
+			row = self._query_one(sql, sql)
+			return int(row['n']) if row else 0
+
+		return {'accounts': _count('SELECT COUNT(*) AS n FROM accounts'),
+				'entries': _count('SELECT COUNT(*) AS n FROM journal_entries'),
+				'lines': _count('SELECT COUNT(*) AS n FROM journal_lines')}
 
 
 def _day_before(iso: str) -> str:
