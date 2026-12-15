@@ -76,6 +76,12 @@ class PeopleStore:
 					summary TEXT NOT NULL DEFAULT '', at_date TEXT NOT NULL,
 					FOREIGN KEY (person_id) REFERENCES people(id)
 				);
+				CREATE TABLE IF NOT EXISTS commitments (
+					id TEXT PRIMARY KEY, person_id TEXT NOT NULL, text TEXT NOT NULL,
+					due_date TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'open',
+					created_at REAL NOT NULL,
+					FOREIGN KEY (person_id) REFERENCES people(id)
+				);
 				"""
 			)
 
@@ -179,6 +185,72 @@ class PeopleStore:
 							'turning_year': when.year - yy if yy else None})
 		out.sort(key=lambda p: p['days_until'])
 		return out
+
+	# -- commitments (conversation continuity: open loops) ----------------
+
+	def add_commitment(self, name: str, text: str, due_date: str = '') -> dict:
+		person = self.get_by_name(name)
+		if not person:
+			raise ValueError(f'no such person: {name}')
+		if not str(text or '').strip():
+			raise ValueError('text must be non-empty')
+		if due_date:
+			try:
+				date.fromisoformat(str(due_date)[:10])
+			except ValueError as exc:
+				raise ValueError('due_date must be YYYY-MM-DD') from exc
+		cid = uuid.uuid4().hex[:12]
+		with _LOCK, self._connect() as conn:
+			conn.execute(
+				'INSERT INTO commitments (id, person_id, text, due_date, status, created_at) '
+				'VALUES (?, ?, ?, ?, ?, ?)',
+				(cid, person['id'], str(text)[:1000], str(due_date or '')[:10], 'open', time.time()))
+		return self._commitment(cid) or {}
+
+	def _commitment(self, cid: str) -> dict | None:
+		with self._connect() as conn:
+			row = conn.execute(
+				'SELECT c.*, p.name AS person_name FROM commitments c '
+				'JOIN people p ON p.id = c.person_id WHERE c.id = ?', (str(cid),)).fetchone()
+		return dict(row) if row else None
+
+	def list_commitments(self, status: str = 'open', person_name: str = '') -> list[dict]:
+		sql = ('SELECT c.*, p.name AS person_name FROM commitments c '
+			   'JOIN people p ON p.id = c.person_id WHERE 1=1')
+		params: list = []
+		if status:
+			sql += ' AND c.status = ?'
+			params.append(str(status))
+		if person_name:
+			sql += ' AND lower(p.name) = lower(?)'
+			params.append(str(person_name))
+		sql += ' ORDER BY (c.due_date = ""), c.due_date, c.created_at'
+		with self._connect() as conn:
+			return [dict(r) for r in conn.execute(sql, params).fetchall()]
+
+	def complete_commitment(self, cid: str) -> dict:
+		with _LOCK, self._connect() as conn:
+			cur = conn.execute("UPDATE commitments SET status = 'done' WHERE id = ?", (str(cid),))
+			if cur.rowcount == 0:
+				raise ValueError(f'no such commitment: {cid}')
+		return self._commitment(str(cid)) or {}
+
+	def recent_interactions(self, days: int = 7, limit: int = 20) -> list[dict]:
+		from datetime import timedelta
+
+		since = (_today() - timedelta(days=int(days))).isoformat()
+		with self._connect() as conn:
+			rows = conn.execute(
+				'SELECT i.*, p.name AS person_name FROM interactions i '
+				'JOIN people p ON p.id = i.person_id WHERE i.at_date >= ? '
+				'ORDER BY i.at_date DESC LIMIT ?',
+				(since, int(limit))).fetchall()
+		return [dict(r) for r in rows]
+
+	def overdue_commitments(self) -> list[dict]:
+		today = _today().isoformat()
+		return [c for c in self.list_commitments(status='open')
+				if c.get('due_date') and str(c['due_date']) < today]
 
 	def overdue_contacts(self, days: int = 90) -> list[dict]:
 		today = _today()

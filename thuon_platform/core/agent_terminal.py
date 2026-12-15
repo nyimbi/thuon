@@ -105,6 +105,7 @@ class AgentTerminalManager:
 		self._supervising: set[str] = set()
 		self.interviewer_fn = None  # injectable interviewer for tests: fn(context)->dict
 		self.supervisor_fn = None  # injectable decision fn for tests: fn(context)->dict
+		self.critic_fn = None  # injectable critic fn for tests: fn(context+proposed)->dict
 		self.plan_reviewer_fn = None  # injectable plan reviewer for tests: fn(context)->dict
 		self._plan_reviewing: set[str] = set()
 		self.spec_reviewer_fn = None  # injectable PRD reviewer for tests: fn(context)->dict
@@ -2943,7 +2944,7 @@ class AgentTerminalManager:
 			decision = self._validate_supervisor_decision(raw, rec, options_info)
 			decision['model'] = model or 'injected-fn'
 			decision['_options'] = options_info['options']
-			return decision
+			return self._apply_critic(decision, context, llm=None)
 		# Selection is racy across supervisor threads without a lock (two
 		# threads with different models could swap each other's LLM).
 		# Capture a local reference under the lock, then call it unlocked.
@@ -3019,6 +3020,40 @@ class AgentTerminalManager:
 		decision = self._validate_supervisor_decision(self._parse_supervisor_json(raw_text), rec, options_info)
 		decision['_options'] = options_info['options']
 		decision['model'] = model or getattr(supervisor_llm, 'model_name', '')
+		return self._apply_critic(decision, context, llm=supervisor_llm)
+
+	def _apply_critic(self, decision: dict, context: dict, llm=None) -> dict:
+		"""Adversarial second pass over a proposed supervisor action.
+
+		The critic reviews the exact input the supervisor wants to send
+		against the screen + intent; a 'reject' verdict downgrades the
+		decision to action 'none' (escalate to human) with the critic's
+		reason preserved. No-op when the action is already 'none' or no
+		critic is available (injected fn or LLM)."""
+		if not isinstance(decision, dict) or decision.get('action') in (None, 'none'):
+			return decision
+		parsed = None
+		try:
+			if self.critic_fn is not None:
+				raw = self.critic_fn({**context, 'proposed': decision})
+				parsed = raw if isinstance(raw, dict) else self._parse_supervisor_json(raw)
+			elif llm is not None:
+				prompt = (
+					'You are an adversarial critic reviewing a proposed input to another '
+					"agent's terminal. Default to reject if anything about the action looks "
+					'destructive, irreversible, out of scope for the intent, or not clearly '
+					'safe from the screen. Routine test/read/edit approvals are fine.\n'
+					f"Intent: {context.get('intent')}\n"
+					f"Screen:\n---\n{str(context.get('screen') or '')[-3000:]}\n---\n"
+					f"Proposed decision: {decision}\n"
+					'Reply with ONLY JSON: {"verdict":"ok"|"reject","reason":"short"}')
+				parsed = self._parse_supervisor_json(llm.generate_text(prompt))
+		except Exception:
+			return decision  # critic unavailable: keep the supervisor decision
+		if isinstance(parsed, dict) and str(parsed.get('verdict') or '').lower() == 'reject':
+			reason = str(parsed.get('reason') or decision.get('reason') or '')
+			return {**decision, 'action': 'none',
+					'reason': f'critic rejected: {reason}', 'critic': parsed}
 		return decision
 
 	def _supervise(self, full: dict, tail_lines: list[str], now: float,

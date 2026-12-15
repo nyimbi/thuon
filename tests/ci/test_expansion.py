@@ -1786,7 +1786,7 @@ class TestNewCaps:
 
 		for name in ('expiry_radar', 'spaced_repetition', 'price_watch', 'watch'):
 			assert name in CAPABILITY_REGISTRY
-		assert len(CAPABILITY_REGISTRY) == 167
+		assert len(CAPABILITY_REGISTRY) == 169
 
 
 class TestEffectsPolicy:
@@ -1944,7 +1944,7 @@ class TestCoreEntities:
 
 		for name in ('personal_crm', 'household', 'agent_notes'):
 			assert name in CAPABILITY_REGISTRY
-		assert len(CAPABILITY_REGISTRY) == 167
+		assert len(CAPABILITY_REGISTRY) == 169
 
 
 class TestNotificationBusTelegram:
@@ -2254,7 +2254,7 @@ class TestFinanceLedger:
 		grocery = next((b for b in status['budgets'] if b['category'] == 'groceries'), None)
 		assert grocery is not None and grocery['spent'] == 9500
 		assert grocery['state'] == 'warning'  # >=80% of limit
-		debt = cap.add_debt(name='Card', balance='120000', apr_percent='24', min_payment='6000')
+		cap.add_debt(name='Card', balance='120000', apr_percent='24', min_payment='6000')
 		plan = cap.debt_plan()
 		entry = next(p for p in plan['plans'] if p['name'] == 'Card')
 		assert entry['payable'] is True and entry['months_to_payoff'] >= 20
@@ -2342,6 +2342,72 @@ class TestGitHubAndTrip:
 		wallet = cap.trip_wallet(place='Mombasa', bookings=(
 			'Flight KQ310 on 2026-12-20 at 08:30\nHotel check-in 2026-12-20 14:00'))
 		assert wallet['count'] == 2 and wallet['entries'][0]['code'] == 'KQ310'
+
+
+class TestContinuityQuietCritic:
+	def test_commitments_lifecycle_and_digest(self, tmp_path):
+		from capabilities.personal_crm import PersonalCrmCap
+		from core.people import PeopleStore
+
+		cap = PersonalCrmCap(store=PeopleStore(tmp_path / 'p.db'))
+		cap.add_person(name='Ada Example')
+		cap.log_interaction(name='Ada Example', summary='Agreed to send the files')
+		added = cap.add_commitment(name='Ada Example', text='Send the files', due='2020-01-01')
+		assert added['status'] == 'success'
+		listed = cap.list_commitments()
+		assert listed['count'] == 1 and listed['overdue_count'] == 1
+		digest = cap.communication_digest(days='7')
+		assert digest['status'] == 'success' and 'overdue' in digest['summary'].lower()
+		done = cap.complete_commitment(id=added['commitment']['id'])
+		assert done['commitment']['status'] == 'done'
+		assert cap.list_commitments()['count'] == 0
+
+	def test_quiet_windows_suppress_nonurgent_handlers(self):
+		import time as _time
+		from datetime import datetime
+
+		from core.notification_bus import NotificationBus, in_quiet_window, parse_quiet_windows
+
+		now = datetime.now()
+		start = (now.hour * 60 + now.minute - 30) % (24 * 60)
+		end = (now.hour * 60 + now.minute + 30) % (24 * 60)
+		fmt = lambda mins: f'{mins // 60:02d}:{mins % 60:02d}'
+		windows = parse_quiet_windows([f'{fmt(start)}-{fmt(end)}'])
+		assert in_quiet_window(windows, now.hour * 60 + now.minute)
+		bus = NotificationBus(quiet_windows=[f'{fmt(start)}-{fmt(end)}'])
+		seen: list[str] = []
+		bus.subscribe_handler(lambda n: seen.append(n.event))
+		bus.publish('blog_ready', 'quiet one')
+		_time.sleep(0.3)
+		assert seen == []
+		bus.publish('approval_requested', 'urgent', data={'approval_id': 'appr-q1'})
+		for _ in range(50):
+			if seen:
+				break
+			_time.sleep(0.02)
+		assert seen == ['approval_requested']
+
+	def test_supervisor_critic_downgrades_rejected_action(self):
+		from core.agent_terminal import AgentTerminalManager
+
+		mgr = object.__new__(AgentTerminalManager)
+		calls = {'n': 0}
+
+		def _critic(ctx):
+			calls['n'] += 1
+			return {'verdict': 'reject', 'reason': 'deletes production data'}
+
+		mgr.critic_fn = _critic
+		decision = {'action': 'send_text', 'text': 'rm -rf build', 'confidence': 0.9, 'reason': 'cleanup'}
+		out = mgr._apply_critic(decision, {'screen': 'prompt$', 'intent': None}, llm=None)
+		assert out['action'] == 'none' and 'critic rejected' in out['reason']
+		# 'none' decisions never reach the critic
+		calls['n'] = 0
+		mgr._apply_critic({'action': 'none'}, {'screen': ''}, llm=None)
+		assert calls['n'] == 0
+		# ok verdict keeps the action
+		mgr.critic_fn = lambda ctx: {'verdict': 'ok'}
+		assert mgr._apply_critic(decision, {'screen': ''}, llm=None)['action'] == 'send_text'
 
 
 class TestTrayCompanion:

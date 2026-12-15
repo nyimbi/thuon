@@ -43,14 +43,51 @@ class Notification:
 		return f"event: {self.event}\ndata: {json.dumps(self.to_dict())}\n\n"
 
 
+URGENT_EVENTS = {'approval_requested'}
+
+
+def parse_quiet_windows(raw) -> list[tuple[int, int]]:
+	"""Parse settings quiet windows into (start_min, end_min) pairs.
+
+	Accepts "HH:MM-HH:MM" strings or {"start": "HH:MM", "end": "HH:MM"}
+	dicts. Malformed entries are skipped."""
+	out: list[tuple[int, int]] = []
+	items = raw if isinstance(raw, (list, tuple)) else ([raw] if raw else [])
+	for item in items:
+		try:
+			if isinstance(item, dict):
+				start_s, end_s = str(item.get('start') or ''), str(item.get('end') or '')
+			else:
+				start_s, _, end_s = str(item).partition('-')
+			sh, sm = (int(x) for x in start_s.strip().split(':'))
+			eh, em = (int(x) for x in end_s.strip().split(':'))
+			if 0 <= sh < 24 and 0 <= eh < 24 and 0 <= sm < 60 and 0 <= em < 60:
+				out.append((sh * 60 + sm, eh * 60 + em))
+		except (ValueError, AttributeError):
+			continue
+	return out
+
+
+def in_quiet_window(windows: list[tuple[int, int]], now_min: int) -> bool:
+	for start, end in windows:
+		if start <= end and start <= now_min < end:
+			return True
+		if start > end and (now_min >= start or now_min < end):  # wraps midnight
+			return True
+	return False
+
+
 class NotificationBus:
-	def __init__(self):
+	def __init__(self, quiet_windows=None):
 		settings = get_settings()
 		retention = settings.get_setting('notifications.retention_count', 50)
 		self._history: deque[Notification] = deque(maxlen=retention)
 		self._subscribers: list[queue.Queue] = []
 		self._handlers: list = []
 		self._lock = threading.Lock()
+		self._quiet_windows = (parse_quiet_windows(quiet_windows) if quiet_windows is not None
+							   else parse_quiet_windows(
+								   settings.get_setting('notifications.quiet_windows', [])))
 
 	def subscribe_handler(self, fn) -> None:
 		"""Register a delivery handler called (off-thread) per publish.
@@ -87,7 +124,13 @@ class NotificationBus:
 						dead.append(q)
 			for q in dead:
 				self._subscribers.remove(q)
-		if self._handlers:
+		# Interrupt policy: during quiet windows, non-urgent events are
+		# recorded (history/SSE) but handlers (e.g. Telegram) stay silent.
+		from datetime import datetime as _dt
+
+		_now = _dt.now()
+		_quiet = in_quiet_window(self._quiet_windows, _now.hour * 60 + _now.minute)
+		if self._handlers and not (_quiet and event not in URGENT_EVENTS):
 			threading.Thread(target=self._dispatch_handlers, args=(n,),
 								daemon=True, name='notification-handlers').start()
 
