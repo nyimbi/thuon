@@ -62,7 +62,8 @@ def _import_legacy_passkeys() -> None:
 	try:
 		with conn.cursor() as cur:
 			cur.execute('SELECT COUNT(*) FROM passkey_credentials')
-			if int(cur.fetchone()[0]) > 0:
+			count_row = cur.fetchone()
+			if count_row and int(count_row[0]) > 0:
 				return
 		sconn = sqlite3.connect(str(path))
 		sconn.row_factory = sqlite3.Row
