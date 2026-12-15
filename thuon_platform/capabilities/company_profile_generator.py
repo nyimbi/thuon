@@ -241,7 +241,7 @@ Write the complete {doc_type} markdown document now. Start directly with the mar
 
 	def _resolve_dir(self) -> Path:
 		if self._profile is not None and hasattr(self._profile, '_dir'):
-			return Path(self._profile._dir)
+			return Path(self._profile.profile_dir)
 		# fallback: relative to this file
 		from core.bundle import writable_data_dir
 		return writable_data_dir() / 'company'

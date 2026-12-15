@@ -13,7 +13,7 @@ _ORDERS = ('relevance', 'source', 'newest', 'oldest')
 
 def _source_mtime(profile, source: str) -> float:
 	"""Best-effort mtime for a chunk source (filename or imports/... path)."""
-	candidates = [profile._dir / str(source), profile._dir / 'imports' / str(source)]
+	candidates = [profile.profile_dir / str(source), profile.profile_dir / 'imports' / str(source)]
 	for cand in candidates:
 		try:
 			return cand.stat().st_mtime
@@ -232,7 +232,7 @@ class KbQueryCap:
 		off = max(0, int(offset or 0))
 		profile = self._profile()
 		by_source: dict[str, dict] = {}
-		for chunk in profile._kb.all_chunks():
+		for chunk in profile.all_chunks():
 			src = str(chunk.get('source') or 'unknown')
 			entry = by_source.setdefault(src, {'source': src, 'chunks': 0, 'chars': 0})
 			entry['chunks'] += 1
@@ -257,7 +257,7 @@ class KbQueryCap:
 
 	def stats(self) -> dict:
 		profile = self._profile()
-		chunks = profile._kb.all_chunks()
+		chunks = profile.all_chunks()
 		by_area: dict[str, int] = {}
 		for c in chunks:
 			src = str(c.get('source') or '')
@@ -272,7 +272,7 @@ class KbQueryCap:
 			vectors = None
 		return {'status': 'success', 'chunks': len(chunks), 'documents': len({str(c.get('source')) for c in chunks}),
 				'by_area': by_area, 'vectors_indexed': vectors,
-				'kb_dir': str(profile._dir), 'store_path': str(profile._kb.store_path or '')}
+				'kb_dir': str(profile.profile_dir), 'store_path': profile.kb_store_path}
 
 	def status(self) -> dict:
 		try:

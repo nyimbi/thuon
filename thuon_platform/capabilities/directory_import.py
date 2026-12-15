@@ -138,7 +138,7 @@ class DirectoryImportCap:
 			for f in files:
 				rel = f.relative_to(root)
 				target_rel = f'{label_slug}/{rel.with_suffix(".md")}'
-				target = profile._dir / 'imports' / target_rel
+				target = profile.profile_dir / 'imports' / target_rel
 				if target.exists():
 					skipped_existing += 1
 					continue

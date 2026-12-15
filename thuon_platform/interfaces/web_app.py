@@ -4137,7 +4137,7 @@ def create_app() -> Flask:
 		mtimes = {}
 		for f in files:
 			try:
-				mtimes[f] = (profile._dir / f).stat().st_mtime
+				mtimes[f] = (profile.profile_dir / f).stat().st_mtime
 			except Exception:
 				pass
 		kb_usage_top = sorted(profile.kb_usage_counts(days=7).items(), key=lambda kv: -kv[1])[:5]
@@ -4160,7 +4160,7 @@ def create_app() -> Flask:
 		buf = io.BytesIO()
 		with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as zf:
 			for f in profile.list_files():
-				p = profile._dir / f
+				p = profile.profile_dir / f
 				if p.is_file():
 					zf.writestr(f, p.read_text(encoding='utf-8', errors='replace'))
 		buf.seek(0)
@@ -4196,7 +4196,7 @@ def create_app() -> Flask:
 		body    = request.get_json(force=True, silent=True) or {}
 		content = body.get('content', '')
 		profile = get_company_profile()
-		out     = profile._dir / filename
+		out     = profile.profile_dir / filename
 		out.write_text(content, encoding='utf-8')
 		profile.reload()
 		return jsonify({'saved': filename})

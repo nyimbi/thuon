@@ -52,7 +52,7 @@ class ImageIndexCap:
 		chunks = 0
 		failures: list[dict] = []
 		for f in files:
-			target = profile._dir / 'imports' / label_slug / 'images' / f'{slug_for(f)}.md'
+			target = profile.profile_dir / 'imports' / label_slug / 'images' / f'{slug_for(f)}.md'
 			if target.exists():
 				continue
 			try:

@@ -107,7 +107,7 @@ class NotebookCap:
 		if selected_needles:
 			from core.company_profile import get_company_profile
 
-			chunks = [c for c in get_company_profile()._kb.all_chunks()
+			chunks = [c for c in get_company_profile().all_chunks()
 					  if any(n in str(c.get('source') or '').lower() for n in selected_needles)]
 			terms = [t for t in re.findall(r'[a-z0-9]+', str(topic or '').lower()) if len(t) > 2]
 			if terms:
@@ -134,7 +134,7 @@ class NotebookCap:
 			from core.company_profile import get_company_profile
 
 			needles = self._collection_needles(str(collection or ''))
-			chunks = get_company_profile()._kb.all_chunks()
+			chunks = get_company_profile().all_chunks()
 			picked = [c for c in chunks if any(n in str(c.get('source') or '').lower() for n in needles)] if needles else chunks
 			results = [{'text': str(c.get('text') or ''), 'source': str(c.get('source') or ''),
 						'chunk_id': c.get('id'), 'text_sha': c.get('text_sha'),
@@ -350,7 +350,7 @@ class NotebookCap:
 
 		try:
 			current = {str(c.get('id')): (str(c.get('text_sha') or '') or _chunk_sha(c.get('text') or ''))
-					   for c in self._profile()._kb.all_chunks()}
+					   for c in self._profile().all_chunks()}
 		except Exception:
 			return []
 		stale: list[dict] = []
@@ -411,7 +411,7 @@ class NotebookCap:
 		from core.company_profile import get_company_profile
 
 		profile = get_company_profile()
-		chunks = [c for c in profile._kb.all_chunks() if str(source) in str(c.get('source') or '')]
+		chunks = [c for c in profile.all_chunks() if str(source) in str(c.get('source') or '')]
 		if not chunks:
 			return {'status': 'error', 'error': f'no KB chunks match source: {source}'}
 		text = '\n\n'.join(str(c.get('text') or '') for c in chunks)[:8000]
@@ -1260,7 +1260,7 @@ class NotebookCap:
 		from core.company_profile import get_company_profile
 
 		try:
-			chunks = get_company_profile()._kb.chunk_count
+			chunks = get_company_profile().chunk_count
 		except Exception:
 			chunks = None
 		return {'status': 'success', 'configured': True, 'kb_chunks': chunks,

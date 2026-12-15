@@ -193,6 +193,28 @@ class CompanyProfile:
 	def chunk_count(self) -> int:
 		return self._kb.chunk_count
 
+	@property
+	def profile_dir(self) -> Path:
+		"""Public profile directory (capabilities must not reach for
+		the private _dir — see tests/ci/test_architecture_fitness.py)."""
+		return self._dir
+
+	@property
+	def kb_store_path(self) -> str:
+		return str(self._kb.store_path or '')
+
+	def all_chunks(self) -> list[dict]:
+		"""Public KB chunk access (copies; safe to filter/sort)."""
+		with self._lock:
+			return self._kb.all_chunks()
+
+	def chunks_by_source(self, needle: str) -> list[dict]:
+		"""Chunks whose source path contains needle (case-insensitive)."""
+		n = str(needle or '').lower()
+		if not n:
+			return self.all_chunks()
+		return [c for c in self.all_chunks() if n in str(c.get('source') or '').lower()]
+
 	def batch(self):
 		"""Bulk-ingest context: one store save + one vector-index pass
 		for everything ingested inside (directory imports, reloads)."""

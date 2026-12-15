@@ -125,7 +125,7 @@ class BookmarkImportCap:
 		from core.company_profile import get_company_profile
 
 		profile = get_company_profile()
-		bookmarks_dir = profile._dir / 'bookmarks'
+		bookmarks_dir = profile.profile_dir / 'bookmarks'
 		bookmarks_dir.mkdir(parents=True, exist_ok=True)
 
 		started = time.time()
