@@ -1,5 +1,10 @@
 # Strategic thinking as Thuon's decision core
 
+Framing: the user is a **One Person Company** (`one-person-company.md`) —
+one decision-maker wearing every executive hat, so decision ceremony
+must scale with reversibility, and every framework obligation must
+collapse to artifacts one person can triage in a glance.
+
 Goal: every consequential business/life decision Thuon touches —
 evaluated, recommended, analysed, suggested, implemented, tracked,
 executed — passes through three Thuon-native mechanisms:
