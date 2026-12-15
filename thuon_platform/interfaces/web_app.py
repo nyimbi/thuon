@@ -653,6 +653,26 @@ def create_app() -> Flask:
 		}
 		return cls(**kwargs)
 
+	def _effects_gate(cap_name: str, method_name: str, cfg: dict, params: dict) -> dict | None:
+		"""Effects policy at every dispatch seam (HTTP, chat tools,
+		pipelines). Returns a result dict to short-circuit with
+		(pending_approval / error), or None to proceed."""
+		from core.approvals import get_approval_store
+		from core.effects_policy import evaluate as _evaluate_effects
+
+		decision, reason = _evaluate_effects(cap_name, method_name, cfg, get_approval_store())
+		if decision == 'allow':
+			return None
+		if decision == 'block':
+			return {'status': 'error', 'error': reason, 'blocked_always_you': True,
+					'capability': cap_name, 'method': method_name}
+		summary = ', '.join(f'{k}={str(v)[:80]!r}' for k, v in sorted((params or {}).items()))
+		pending = get_approval_store().create(
+			f'Irreversible action pending approval: {cap_name}.{method_name} '
+			f'({reason}) params: {summary[:400]}')
+		return {'status': 'pending_approval', 'approval_id': pending.id,
+				'capability': cap_name, 'method': method_name, 'error': reason}
+
 	def _execute_tool(cap_name: str, args: dict):
 		"""Execute one capability by name with the same semantics as POST /api/<cap>."""
 		cfg = CAPABILITY_REGISTRY[cap_name]
@@ -660,6 +680,9 @@ def create_app() -> Flask:
 		for p in cfg['params']:
 			if params.get(p['name']) is None and not p.get('required') and 'default' in p:
 				params[p['name']] = p['default']
+		gate = _effects_gate(cap_name, str(cfg['method']), cfg, params)
+		if gate is not None:
+			return gate
 		instance = _build_instance(cap_name)
 		method = getattr(instance, cfg['method'])
 		import inspect as _inspect
@@ -677,11 +700,13 @@ def create_app() -> Flask:
 		A plain closure has no ``.brief``/``.approval`` attributes, so
 		non-default builder methods previously validated then failed.
 		"""
-		def __init__(self, instance, default_method_name: str):
+		def __init__(self, instance, default_method_name: str, cap_name: str = '', cfg: dict | None = None):
 			self._instance = instance
 			self._default = default_method_name
+			self._cap_name = cap_name
+			self._cfg = cfg or {}
 
-		def _filtered(self, method):
+		def _filtered(self, method, method_name: str):
 			import inspect
 
 			try:
@@ -691,6 +716,10 @@ def create_app() -> Flask:
 				allowed = None
 
 			def _call(**kwargs):
+				if self._cap_name:
+					gate = _effects_gate(self._cap_name, method_name, self._cfg, kwargs)
+					if gate is not None:
+						return gate
 				if allowed is None:
 					return method(**kwargs)
 				return method(**{k: v for k, v in kwargs.items() if k in allowed})
@@ -698,7 +727,7 @@ def create_app() -> Flask:
 			return _call
 
 		def __call__(self, **kwargs):
-			return self._filtered(getattr(self._instance, self._default))(**kwargs)
+			return self._filtered(getattr(self._instance, self._default), self._default)(**kwargs)
 
 		def __getattr__(self, name):
 			if name.startswith('_'):
@@ -706,7 +735,7 @@ def create_app() -> Flask:
 			method = getattr(self._instance, name, None)
 			if not callable(method):
 				raise AttributeError(name)
-			return self._filtered(method)
+			return self._filtered(method, name)
 
 	class _PlatformShim:
 		"""
@@ -721,7 +750,7 @@ def create_app() -> Flask:
 			if name in CAPABILITY_REGISTRY:
 				cfg = CAPABILITY_REGISTRY[name]
 				instance = _build_instance(name)
-				return _CapProxy(instance, str(cfg['method']))
+				return _CapProxy(instance, str(cfg['method']), cap_name=name, cfg=cfg)
 			raise AttributeError(name)
 
 	def _make_pipeline_runner():
@@ -902,25 +931,12 @@ def create_app() -> Flask:
 					raise CapabilityInputError(f'capability {cap_name!r} has no method {method_name!r}')
 			else:
 				method_name = cfg['method']
-			# Effects policy (principle 6): irreversible executions need a
-			# standing approval rule or a fresh approval; always-you
-			# classes are blocked outright. Pipelines (user-authored
-			# graphs) are not gated here — HTTP dispatch is the seam.
-			from core.approvals import get_approval_store
-			from core.effects_policy import evaluate as _evaluate_effects
-
-			_decision, _reason = _evaluate_effects(cap_name, method_name, cfg, get_approval_store())
-			if _decision == 'block':
-				return jsonify({'status': 'error', 'error': _reason,
-								'capability': cap_name, 'method': method_name}), 403
-			if _decision == 'approve':
-				_param_summary = ', '.join(f'{k}={str(v)[:80]!r}' for k, v in sorted(body.items()))
-				_pending = get_approval_store().create(
-					f'Irreversible action pending approval: {cap_name}.{method_name} '
-					f'({_reason}) params: {_param_summary[:400]}')
-				return jsonify({'status': 'pending_approval', 'approval_id': _pending.id,
-								'capability': cap_name, 'method': method_name,
-								'error': _reason}), 202
+			# Effects policy at every dispatch seam (HTTP here; chat tools
+			# and pipeline proxies share _effects_gate).
+			_gate = _effects_gate(cap_name, method_name, cfg, body)
+			if _gate is not None:
+				_code = 403 if _gate.get('blocked_always_you') else 202
+				return jsonify(_gate), _code
 			method = getattr(instance, method_name)
 			import inspect
 			sig = inspect.signature(method)

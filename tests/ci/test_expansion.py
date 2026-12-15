@@ -2000,6 +2000,38 @@ class TestNotificationBusTelegram:
 		assert published[0]['data'] == {'approval_id': approval.id}
 
 
+class TestPipelineEffectsEnforcement:
+	"""Pipeline dispatch seam (_CapProxy) enforces the same policy."""
+
+	def test_irreversible_pipeline_step_pending_then_rule_allows(self, tmp_path, monkeypatch):
+		monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
+		monkeypatch.setenv('THUON_APPROVALS_DB', str(tmp_path / 'appr.db'))
+		from tests.ci.test_core_nodes import _create_test_app
+
+		client = _create_test_app().test_client()
+		body = {
+			'name': 'mail_probe',
+			'steps': [{'id': 'mail', 'label': 'Send mail', 'capability': 'email_sender',
+					   'params': {'to': 'a@example.com', 'subject': 'x', 'body': 'y'}}],
+			'edges': [],
+		}
+		resp = client.post('/api/workflow/run', json=body)
+		assert resp.status_code == 200, resp.get_data(as_text=True)
+		steps_blob = json.dumps(resp.get_json(), default=str)
+		assert 'pending_approval' in steps_blob
+		from core.approvals import get_approval_store
+
+		store = get_approval_store()
+		assert any('email_sender.send' in p['message'] for p in store.pending())
+		# standing rule lets the same pipeline execute
+		store.create_rule('email_sender', 'send', scope='pipeline effects test')
+		monkeypatch.setattr('tools.email_sender.EmailSender.send',
+							lambda self, **kw: {'status': 'success', 'sent': True})
+		resp2 = client.post('/api/workflow/run', json=body)
+		assert resp2.status_code == 200, resp2.get_data(as_text=True)
+		assert 'pending_approval' not in json.dumps(resp2.get_json(), default=str)
+
+
 class TestTrayCompanion:
 	def _load(self, name, path):
 		spec = importlib.util.spec_from_file_location(name, path)
