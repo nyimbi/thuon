@@ -717,6 +717,24 @@ class TestLlmBudgetsPgMode:
 		exercise(pg_store)
 		exercise(SituationStore(db_path=tmp_path / 'sit.db'))
 
+	def test_passkey_pg_mode(self, tmp_path, monkeypatch):
+		import core.passkey_auth as pk
+
+		monkeypatch.delenv('THUON_PASSKEY_DB_PATH', raising=False)
+		monkeypatch.setenv('THUON_PGDATA_DIR', str(tmp_path / 'pgdata'))
+		monkeypatch.delenv('THUON_DATA_DIR', raising=False)
+		monkeypatch.delenv('THUON_CHAT_DATA_DIR', raising=False)
+		pk.reset_for_tests()
+		assert pk._pg_mode() is True
+		added = pk.add_credential('cred-1', 'user-1', 'pubkey-1', sign_count=3, name='laptop')
+		assert added['name'] == 'laptop'
+		assert pk.get_credential('cred-1')['sign_count'] == 3
+		pk.update_sign_count('cred-1', 7)
+		assert pk.get_credential('cred-1')['sign_count'] == 7
+		assert pk.list_credentials('user-1')
+		assert pk.delete_credential('cred-1') is True
+		assert pk.get_credential('cred-1') is None
+
 	def test_sqlite_mode_unchanged(self, tmp_path):
 		from core.llm_budgets import LlmBudgetStore
 
