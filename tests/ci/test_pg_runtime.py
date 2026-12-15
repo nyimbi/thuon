@@ -1095,6 +1095,31 @@ class TestLlmBudgetsPgMode:
 		exercise(pg_store)
 		exercise(RecipeVaultStore(db_path=tmp_path / 'vault.db'))
 
+	def test_fridge_expiry_pg_parity(self, pg_uri, tmp_path):
+		import datetime as _dt
+
+		from core.fridge_expiry import FridgeExpiryStore
+
+		today = _dt.date.today()
+		soon = (today + _dt.timedelta(days=2)).isoformat()
+		past = (today - _dt.timedelta(days=1)).isoformat()
+
+		def exercise(store):
+			store.add_item('Old milk', expires_on=past, location='fridge')
+			y = store.add_item('Yogurt', expires_on=soon, location='fridge', qty=2)
+			gone = store.add_item('Gone', expires_on=soon)
+			store.dispose(gone['id'])
+			r = store.radar(days=7, today=today)
+			assert r['expired_count'] == 1 and r['expiring_count'] == 1
+			assert r['count'] == 2  # disposed excluded
+			out = store.use_item(y['id'], qty=0.5)
+			assert out['qty'] == 1.5
+
+		pg_store = FridgeExpiryStore(pg_uri=pg_uri)
+		assert pg_store._pg is True
+		exercise(pg_store)
+		exercise(FridgeExpiryStore(db_path=tmp_path / 'fridge.db'))
+
 	def test_sqlite_mode_unchanged(self, tmp_path):
 		from core.llm_budgets import LlmBudgetStore
 
