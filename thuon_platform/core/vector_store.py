@@ -384,8 +384,12 @@ _store_lock = threading.Lock()
 def get_vector_store() -> VectorStore:
 	global _store
 	# THUON_VECTOR_DB override (tests/dev) pins the SQLite path; otherwise
-	# production runs on pgvector when embedded PG is available.
-	if not os.environ.get('THUON_VECTOR_DB', ''):
+	# production runs on pgvector when embedded PG is available. A
+	# data-dir env override also pins SQLite: env-isolated runs (tests)
+	# must never write into the shared default pgdata.
+	if (not os.environ.get('THUON_VECTOR_DB', '')
+			and not os.environ.get('THUON_DATA_DIR', '')
+			and not os.environ.get('THUON_CHAT_DATA_DIR', '')):
 		from core.pg_runtime import get_pg_runtime, pg_enabled
 
 		if pg_enabled():

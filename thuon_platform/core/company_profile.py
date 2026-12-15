@@ -40,11 +40,16 @@ class CompanyProfile:
 	def __init__(self, profile_dir: Path | str | None = None):
 		self._dir = _resolve_company_dir(profile_dir)
 		store_path = str(self._dir.parent / '_company_kb.json')
-		# Embedded-PG cutover: only the real default profile dir runs on
-		# PG (tmp/env-isolated test profiles stay on fast local SQLite).
+		# Embedded-PG cutover: only the real default profile (no explicit
+		# dir, no data-dir env override) runs on PG. Tmp/env-isolated
+		# test profiles stay on fast local SQLite -- note the resolved
+		# dir alone is NOT a safe check: under THUON_DATA_DIR=<tmp> the
+		# "default" dir moves with the override and would falsely match.
 		runtime = None
 		try:
-			if self._dir == _default_company_dir():
+			env_override = (os.environ.get('THUON_DATA_DIR')
+							or os.environ.get('THUON_CHAT_DATA_DIR'))
+			if profile_dir is None and not env_override and self._dir == _default_company_dir():
 				from core.pg_runtime import get_pg_runtime, pg_enabled
 
 				if pg_enabled():
