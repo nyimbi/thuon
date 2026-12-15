@@ -81,7 +81,9 @@ def _check_date(value: str) -> str:
 
 
 def _amt(value: object) -> float:
-	return round(float(value or 0), 2)
+	if value is None or value == '':
+		return 0.0
+	return round(float(str(value)), 2)
 
 
 class AccountingStore:
