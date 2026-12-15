@@ -66,8 +66,8 @@ class CalendarStore(PgDualMixin):
 		self._path = Path(db_path) if db_path else _DB_PATH
 		self._path.parent.mkdir(parents=True, exist_ok=True)
 		self._lock = threading.Lock()
+		self._db: Any = None
 		if self._pg:
-			self._db = None
 			with self._pg_connect() as conn, conn.cursor() as cur:
 				for stmt in (
 					'CREATE TABLE IF NOT EXISTS events (id TEXT PRIMARY KEY, '
