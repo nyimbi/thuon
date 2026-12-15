@@ -67,10 +67,12 @@ def _normalize_speaker(raw: object, idx: int) -> str:
 
 
 class NotebookCap:
-	def __init__(self, ai_engine=None, search_engine=None, ontology_store=None):
+	def __init__(self, ai_engine=None, search_engine=None, ontology_store=None,
+				 glossary_store=None):
 		self.ai_engine = ai_engine
 		self.search_engine = search_engine
 		self._ontology_store = ontology_store
+		self._glossary_store = glossary_store
 
 	# -- retrieval helpers -------------------------------------------------
 
@@ -149,6 +151,15 @@ class NotebookCap:
 		neighbourhood = self._neighbourhood_block(results)
 		if neighbourhood:
 			blocks.append(neighbourhood)
+		try:
+			from core.glossary import GlossaryStore
+
+			gloss = (self._glossary_store or GlossaryStore()).prompt_block(
+				' '.join(str(r.get('text') or '') for r in results))
+			if gloss:
+				blocks.append(gloss)
+		except Exception:
+			pass
 		return '\n\n'.join(blocks)
 
 	def _neighbourhood_block(self, results: list[dict]) -> str:

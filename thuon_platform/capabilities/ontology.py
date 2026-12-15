@@ -65,6 +65,27 @@ class OntologyCap:
 			certified=str(certified or '').strip().lower() in ('true', '1', 'yes'))
 		return {'status': 'success', 'updated': updated}
 
+	def define_term(self, term: str = '', definition: str = '', source: str = '') -> dict:
+		"""Set the canonical definition for a term (upsert)."""
+		require_text(term=term, definition=definition)
+		from core.glossary import GlossaryStore
+
+		row = GlossaryStore().define(term, definition, source)
+		return {'status': 'success', 'term': row}
+
+	def lookup_term(self, term: str = '') -> dict:
+		require_text(term=term)
+		from core.glossary import GlossaryStore
+
+		row = GlossaryStore().lookup(term)
+		return {'status': 'success', 'found': row is not None, 'term': row}
+
+	def list_terms(self, limit: str = '100') -> dict:
+		from core.glossary import GlossaryStore
+
+		items = GlossaryStore().list_terms(limit=int(clamp(limit, 1, 1000, default=100)))
+		return {'status': 'success', 'count': len(items), 'terms': items}
+
 	def certified_relations(self, name: str = '') -> dict:
 		require_text(name=name)
 		items = self._store.certified_relations_for(name)
@@ -132,6 +153,6 @@ CAPABILITIES: dict[str, dict] = {
 		'builder': True,
 		'effects': 'read',
 		'method_effects': {'build_ontology': 'write', 'create_pack': 'write',
-						   'certify_relation': 'write'},
+						   'certify_relation': 'write', 'define_term': 'write'},
 	},
 }

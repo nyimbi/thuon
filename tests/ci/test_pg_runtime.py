@@ -1001,6 +1001,33 @@ class TestLlmBudgetsPgMode:
 		assert 'Certified relations' in ctx
 		assert 'Ada Example ceo_of Acme Labs' in ctx
 
+	def test_glossary_pg_parity_and_injection(self, pg_uri, tmp_path):
+		from capabilities.notebook import NotebookCap
+		from core.glossary import GlossaryStore
+
+		def exercise(store):
+			row = store.define('Runway', 'Months of cash at current burn.', 'finance')
+			assert row['term_key'] == 'runway'
+			assert store.lookup('RUNWAY')['definition'].startswith('Months')
+			# Upsert: one canonical definition wins.
+			store.define('runway', 'Cash / monthly burn rate.')
+			assert len(store.list_terms()) == 1
+			block = store.prompt_block('How is our runway looking?')
+			assert 'Cash / monthly burn rate.' in block
+			assert store.prompt_block('unrelated text') == ''
+
+		pg_store = GlossaryStore(pg_uri=pg_uri)
+		assert pg_store._pg is True
+		exercise(pg_store)
+		exercise(GlossaryStore(db_path=tmp_path / 'gloss.db'))
+
+		# Notebook context injection with an isolated store.
+		cap = NotebookCap(glossary_store=GlossaryStore(db_path=tmp_path / 'g2.db'))
+		cap._glossary_store.define('Burn rate', 'Spend per month.')
+		ctx = cap._context([{'source': 'a.md',
+							 'text': 'Our burn rate rose sharply this quarter.'}])
+		assert 'canonical definitions' in ctx and 'Spend per month.' in ctx
+
 	def test_sqlite_mode_unchanged(self, tmp_path):
 		from core.llm_budgets import LlmBudgetStore
 
