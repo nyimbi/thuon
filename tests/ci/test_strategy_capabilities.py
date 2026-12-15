@@ -177,6 +177,69 @@ class TestBigDecision:
 		assert cap.frame(decision='x', inputs='[1]')['status'] == 'error'
 
 
+class TestStrategySurfacing:
+	def test_strategy_page_and_apis(self, tmp_path, monkeypatch):
+		monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
+		from tests.ci.test_core_nodes import _create_test_app
+
+		client = _create_test_app().test_client()
+		page = client.get('/strategy')
+		assert page.status_code == 200
+		body = page.get_data(as_text=True)
+		assert 'Boston Consulting Group' in body or 'BCG' in body
+		assert 'Decisions board' in body
+
+		board = client.get('/api/strategy/board')
+		assert board.status_code == 200
+		data = board.get_json()
+		assert 'compliance' in data and 'decisions' in data
+
+		run = client.post('/api/strategy/run', json={
+			'framework': 'bcg', 'subject': 'portfolio',
+			'inputs': {'units': [{'name': 'Core', 'market_growth_pct': 4,
+								  'relative_share': 2.0}]}})
+		assert run.status_code == 200
+		out = run.get_json()
+		assert out['status'] == 'success' and out['result']['counts']['cash_cows'] == 1
+
+		rec = client.post('/api/strategy/recommend', json={
+			'context': 'enter a new market', 'decision_type': 'market_entry'})
+		assert rec.status_code == 200
+		assert rec.get_json()['frameworks']
+
+	def test_situation_signals_include_decisions(self, tmp_path, monkeypatch):
+		monkeypatch.setenv('THUON_PGDATA_DIR', str(tmp_path / 'pgdata'))
+		monkeypatch.delenv('THUON_DATA_DIR', raising=False)
+		monkeypatch.delenv('THUON_CHAT_DATA_DIR', raising=False)
+		monkeypatch.delenv('THUON_DECISIONS_DB', raising=False)
+		from capabilities.decision_log import DecisionStore
+		from capabilities.situation_picture import _signals
+		from core.obligations import ObligationStore
+
+		DecisionStore().log('Launch pricing test', forecast_pct=60,
+							review_at='2020-01-01')
+		obl = ObligationStore()
+		obl.create('Ship report', due_date='2020-01-01', grace_until='2020-01-05')
+		candidates, _wm = _signals(24)
+		kinds = {c['kind'] for c in candidates}
+		assert 'decision_review_due' in kinds
+		assert 'obligation_lapsed' in kinds
+
+	def test_weekly_review_decisions_context(self, tmp_path, monkeypatch):
+		monkeypatch.setenv('THUON_PGDATA_DIR', str(tmp_path / 'pgdata2'))
+		monkeypatch.delenv('THUON_DATA_DIR', raising=False)
+		monkeypatch.delenv('THUON_CHAT_DATA_DIR', raising=False)
+		monkeypatch.delenv('THUON_DECISIONS_DB', raising=False)
+		from capabilities.weekly_review_generator import WeeklyReviewGenerator
+		from core.obligations import ObligationStore
+
+		ObligationStore().create('Finish audit', due_date='2020-01-01',
+								 grace_until='2020-01-02')
+		gen = WeeklyReviewGenerator(ai_engine=None)
+		ctx = gen._gather_decisions_context()
+		assert 'compliance' in ctx.lower() or 'lapsed' in ctx.lower()
+
+
 # ── corporate_strategy ──────────────────────────────────────────────────
 
 class TestCorporateStrategy:

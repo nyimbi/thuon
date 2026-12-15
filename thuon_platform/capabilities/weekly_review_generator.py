@@ -56,6 +56,11 @@ class WeeklyReviewGenerator:
 		if memory_summary:
 			context_parts.append(f'## RECENT ACTIVITY / CONTEXT\n{memory_summary}')
 
+		# Decisions & obligations follow-through
+		decisions_summary = self._gather_decisions_context()
+		if decisions_summary:
+			context_parts.append(f'## DECISIONS & OBLIGATIONS\n{decisions_summary}')
+
 		# Company context
 		company_context = ''
 		if self._profile:
@@ -231,6 +236,31 @@ Return only the JSON object."""
 			return '\n'.join(lines)
 		except Exception as exc:
 			self._unavailable.append('calendar_store: ' + str(exc))
+			return ''
+
+	def _gather_decisions_context(self) -> str:
+		try:
+			from capabilities.decision_log import DecisionStore
+			from core.obligations import ObligationStore
+
+			today = date.today().isoformat()
+			obl = ObligationStore()
+			obl.sweep_lapsed(today)
+			comp = obl.compliance()
+			lines = [
+				f"Obligation compliance: {comp['compliance_pct']}% "
+				f"({comp['done']}/{comp['total']} done, {comp['lapsed']} lapsed, {comp['open']} open)"
+			]
+			for d in DecisionStore().list(status='open', limit=50):
+				if d.get('review_at'):
+					lines.append(
+						f"- decision review {d['review_at']}: {str(d.get('decision') or '')[:80]}")
+			for ob in obl.open_obligations()[:10]:
+				lines.append(
+					f"- open obligation (due {ob.get('due_date') or 'no date'}): {ob.get('title')}")
+			return '\n'.join(lines)
+		except Exception as exc:
+			self._unavailable.append('decisions_context: ' + str(exc))
 			return ''
 
 	def _gather_memory_context(self) -> str:

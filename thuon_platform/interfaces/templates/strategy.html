@@ -1,0 +1,147 @@
+{% extends "base.html" %}
+{% block title %}Strategy — Thuon{% endblock %}
+
+{% block breadcrumb %}
+  <a href="/" class="tb-bc-link">Workspace</a>
+  <span class="tb-bc-sep">/</span>
+  <span class="tb-bc-current">Strategy</span>
+{% endblock %}
+
+{% block extra_styles %}
+.s-wrap { max-width: 1100px; margin: 0 auto; padding: 26px 28px 48px; }
+.s-wrap h1 { font-family: var(--heading-font); font-size: 22px; font-weight: 700; margin-bottom: 4px; }
+.s-sub { color: var(--text-secondary); font-size: 13.5px; margin-bottom: 20px; }
+.s-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items: start; }
+@media (max-width: 900px) { .s-grid { grid-template-columns: 1fr; } }
+.s-card { border: 1px solid var(--border); background: var(--surface); border-radius: 10px; padding: 16px; margin-bottom: 14px; }
+.s-card h2 { font-size: 14px; margin: 0 0 10px; }
+.s-card label { display: block; font-size: 12px; color: var(--text-muted); margin: 10px 0 4px; }
+.s-card input, .s-card select, .s-card textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 13px; background: var(--bg-surface); color: var(--text); box-sizing: border-box; }
+.s-btn { background: var(--accent); color: #fff; border: none; border-radius: 6px; padding: 7px 13px; font-size: 12.5px; cursor: pointer; font-weight: 600; margin-top: 12px; }
+.s-btn:hover { opacity: .88; }
+.s-item { border: 1px solid var(--border); border-radius: 8px; padding: 9px 12px; margin-bottom: 8px; font-size: 12.5px; }
+.s-meta { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+.s-alert { color: #dc2626; font-weight: 700; }
+.s-out { font-size: 12.5px; white-space: pre-wrap; word-break: break-word; background: var(--bg-surface); border: 1px solid var(--border); border-radius: 8px; padding: 10px; margin-top: 10px; min-height: 40px; }
+.s-reqs { font-size: 12.5px; margin: 8px 0 0 18px; color: var(--text-secondary); }
+{% endblock %}
+
+{% block content %}
+<div class="s-wrap">
+  <h1>Strategy</h1>
+  <p class="s-sub">110-framework catalog, run-a-framework, and the decisions board — every consequential decision passes through a named framework, a recorded forecast, and tracked obligations.</p>
+
+  <div class="s-grid">
+    <div>
+      <div class="s-card">
+        <h2>Recommend a framework</h2>
+        <label for="recContext">Decision in your words</label>
+        <input id="recContext" type="text" placeholder="Should we enter the Kenyan market?">
+        <label for="recType">Decision type</label>
+        <select id="recType">
+          <option value="">auto</option><option>market_entry</option><option>portfolio</option>
+          <option>competitive</option><option>execution</option><option>innovation</option>
+          <option>people</option><option>foresight</option><option>resources</option>
+          <option>governance</option><option>goals</option>
+        </select>
+        <button class="s-btn" id="recBtn" type="button">Recommend</button>
+        <div class="s-out" id="recOut">Ranked frameworks with reasons will appear here.</div>
+      </div>
+
+      <div class="s-card">
+        <h2>Run a framework</h2>
+        <label for="fwSelect">Framework</label>
+        <select id="fwSelect">
+          {% for fw in frameworks %}
+          <option value="{{ fw.id }}">{{ fw.name }} ({{ fw.category }})</option>
+          {% endfor %}
+        </select>
+        <div id="fwReqsWrap"><div class="s-meta" style="margin-top:8px">Required inputs for the selected framework:</div><ul class="s-reqs" id="fwReqs"></ul></div>
+        <label for="runSubject">Subject</label>
+        <input id="runSubject" type="text" placeholder="e.g. Our portfolio">
+        <label for="runInputs">Inputs (JSON object)</label>
+        <textarea id="runInputs" rows="4" placeholder='{"units": [{"name": "Core", "market_growth_pct": 4, "relative_share": 2.0}]}'></textarea>
+        <button class="s-btn" id="runBtn" type="button">Run framework</button>
+        <div class="s-out" id="runOut">Deterministic results (BCG/Porter/Ansoff/VRIO/SWOT/matrices) or a structured missing-inputs report.</div>
+      </div>
+    </div>
+
+    <div>
+      <div class="s-card">
+        <h2>Decisions board</h2>
+        <p class="s-meta">Obligation compliance:
+          {% if board.compliance.compliance_pct is not none %}{{ board.compliance.compliance_pct }}%{% else %}—{% endif %}
+          ({{ board.compliance.done }}/{{ board.compliance.total }} done, {{ board.compliance.lapsed }} lapsed, {{ board.compliance.open }} open)</p>
+        {% for d in board.decisions %}
+        <div class="s-item">
+          <strong>{{ d.decision }}</strong>
+          <div class="s-meta">forecast {{ d.forecast_pct }}% · review {{ d.review_at or '—' }} · frameworks: {{ (d.framework_ids if d.framework_ids is string else d.framework_ids | join(', ')) or '—' }}</div>
+          {% if d.expected_outcome %}<div class="s-meta">expected: {{ d.expected_outcome }}</div>{% endif %}
+        </div>
+        {% else %}
+        <p class="s-meta">No open decisions. Frame one via the <code>big_decision</code> capability.</p>
+        {% endfor %}
+      </div>
+
+      <div class="s-card">
+        <h2>Open obligations</h2>
+        {% for o in board.obligations_overdue %}
+        <div class="s-item"><span class="s-alert">Overdue</span> {{ o.title }} <span class="s-meta">due {{ o.due_date }}</span></div>
+        {% endfor %}
+        {% for o in board.obligations_open %}
+        <div class="s-item">{{ o.title }} <span class="s-meta">due {{ o.due_date or 'no date' }} · {{ o.status }}</span></div>
+        {% else %}
+        <p class="s-meta">No open obligations.</p>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<script id="fw-data" type="application/json">{{ frameworks | tojson }}</script>
+<script>
+(function () {
+  var data = JSON.parse(document.getElementById('fw-data').textContent);
+  var byId = {};
+  data.forEach(function (f) { byId[f.id] = f; });
+  var sel = document.getElementById('fwSelect');
+  var reqs = document.getElementById('fwReqs');
+  function showReqs() {
+    var fw = byId[sel.value];
+    reqs.innerHTML = '';
+    (fw && fw.data_requirements ? fw.data_requirements : []).forEach(function (r) {
+      var li = document.createElement('li'); li.textContent = r; reqs.appendChild(li);
+    });
+    if (!reqs.children.length) reqs.innerHTML = '<li>(none listed)</li>';
+  }
+  sel.addEventListener('change', showReqs); showReqs();
+
+  async function postJson(url, body) {
+    var r = await fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+    return r.json();
+  }
+  document.getElementById('recBtn').addEventListener('click', async function () {
+    var out = document.getElementById('recOut');
+    out.textContent = '…';
+    var res = await postJson('/api/strategy/recommend', {
+      context: document.getElementById('recContext').value,
+      decision_type: document.getElementById('recType').value});
+    out.textContent = (res.frameworks || []).map(function (f) {
+      return f.framework_id + ' (' + f.score + ') — ' + (f.reasons || []).join('; ');
+    }).join('\n') || res.error || 'no matches';
+  });
+  document.getElementById('runBtn').addEventListener('click', async function () {
+    var out = document.getElementById('runOut');
+    out.textContent = '…';
+    var inputs = {};
+    try { inputs = JSON.parse(document.getElementById('runInputs').value || '{}'); }
+    catch (e) { out.textContent = 'inputs must be a JSON object: ' + e.message; return; }
+    var res = await postJson('/api/strategy/run', {
+      framework: sel.value,
+      subject: document.getElementById('runSubject').value,
+      inputs: inputs});
+    out.textContent = JSON.stringify(res, null, 2);
+  });
+})();
+</script>
+{% endblock %}

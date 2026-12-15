@@ -507,6 +507,9 @@ def create_app() -> Flask:
 	from interfaces.route_modules.discovery_routes import discovery_bp
 
 	app.register_blueprint(discovery_bp)
+	from interfaces.route_modules.strategy_routes import strategy_bp
+
+	app.register_blueprint(strategy_bp)
 	# Expose factory so the stdio MCP transport (main.py mcp) can reuse it
 	app.instance_factory = _build_instance  # type: ignore[attr-defined]
 

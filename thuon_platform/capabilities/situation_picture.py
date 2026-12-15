@@ -318,6 +318,43 @@ def _signals(window_hours: float) -> tuple[list[dict], dict]:
 		pass
 
 	try:
+		from datetime import date as _date
+
+		from capabilities.decision_log import DecisionStore
+		from core.obligations import ObligationStore
+
+		today_iso = _date.today().isoformat()
+		horizon_iso = _date.fromordinal(_date.today().toordinal()
+										+ int(float(window_hours or 24) // 24) + 1).isoformat()
+		obl_store = ObligationStore()
+		for ob in obl_store.sweep_lapsed(today_iso):
+			candidates.append({
+				'kind': 'obligation_lapsed', 'fingerprint': f"obligation:{ob.get('id')}",
+				'message': f"Obligation lapsed: {ob.get('title')} (due {ob.get('due_date') or ob.get('grace_until')})",
+				'priority': 90, 'action': {'type': 'open', 'url': '/strategy'}})
+			_note('obligations', ob.get('created_at'))
+		for ob in obl_store.open_obligations():
+			due = str(ob.get('due_date') or '')
+			if due and due < today_iso:
+				candidates.append({
+					'kind': 'obligation_overdue', 'fingerprint': f"obligation:{ob.get('id')}",
+					'message': f"Obligation overdue: {ob.get('title')} (due {due})",
+					'priority': 70, 'action': {'type': 'open', 'url': '/strategy'}})
+			_note('obligations', ob.get('created_at'))
+		for dec in DecisionStore().list(status='open', limit=200):
+			review_at = str(dec.get('review_at') or '')[:10]
+			if review_at and review_at <= horizon_iso:
+				candidates.append({
+					'kind': 'decision_review_due',
+					'fingerprint': f"decision:{dec.get('id')}",
+					'message': f"Decision review {'due' if review_at <= today_iso else 'coming'} {review_at}: {str(dec.get('decision') or '')[:80]}",
+					'priority': 85 if review_at <= today_iso else 60,
+					'action': {'type': 'open', 'url': '/strategy'}})
+			_note('decisions', dec.get('created_at'))
+	except Exception:
+		pass
+
+	try:
 		from core.agent_terminal import get_agent_terminal_manager
 
 		manager = get_agent_terminal_manager()
