@@ -171,12 +171,14 @@ def _pg_connect_img():
 
 	from core.pg_runtime import get_pg_runtime
 
+	from typing import Any, cast
+
 	conn = psycopg.connect(get_pg_runtime().uri())
 	with conn.cursor() as cur:
 		cur.execute('CREATE EXTENSION IF NOT EXISTS vector')
-		cur.execute(
+		cur.execute(cast(Any,
 			f'CREATE TABLE IF NOT EXISTS image_vectors (sha TEXT PRIMARY KEY, '
-			f'source TEXT, path TEXT, embedding vector({IMAGE_DIM}))')
+			f'source TEXT, path TEXT, embedding vector({IMAGE_DIM}))'))
 	conn.commit()
 	return conn
 
