@@ -44,11 +44,11 @@ class WearableStore(PgDualMixin):
 		if self._pg:
 			with self._pg_connect() as conn, conn.cursor() as cur:
 				cur.execute(
-					'CREATE TABLE IF NOT EXISTS wearable_events (id TEXT PRIMARY KEY, '
-					'created_at DOUBLE PRECISION NOT NULL, type TEXT NOT NULL, '
-					'source TEXT NOT NULL DEFAULT '', text TEXT NOT NULL DEFAULT '', '
-					'approval_id TEXT NOT NULL DEFAULT '', '
-					'result_status TEXT NOT NULL DEFAULT '', result_detail TEXT NOT NULL DEFAULT '')')
+					"CREATE TABLE IF NOT EXISTS wearable_events (id TEXT PRIMARY KEY, "
+					"created_at DOUBLE PRECISION NOT NULL, type TEXT NOT NULL, "
+					"source TEXT NOT NULL DEFAULT '', text TEXT NOT NULL DEFAULT '', "
+					"approval_id TEXT NOT NULL DEFAULT '', "
+					"result_status TEXT NOT NULL DEFAULT '', result_detail TEXT NOT NULL DEFAULT '')")
 				cur.execute('CREATE INDEX IF NOT EXISTS idx_wearables_created ON wearable_events(created_at DESC)')
 				conn.commit()
 			self._import_legacy_tables(['wearable_events'], 'wearable_events', self.db_path)
