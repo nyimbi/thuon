@@ -264,11 +264,19 @@ class KnowledgeIngestionPipeline:
 					existing['superseded_at'] = now
 					superseded += 1
 			added_chunks: list[dict] = []
+			backfilled = 0
 			for span in spans:
 				chunk_text = span['text']
 				text_sha = _chunk_sha(chunk_text)
 				key = (str(source), text_sha)
 				if key in self._chunk_keys:
+					# Backfill valid_from on deduped chunks that predate
+					# bi-temporal threading (e.g. file reloads passing mtime).
+					for existing in self._chunks:
+						if ((str(existing.get('source') or ''), str(existing.get('text_sha') or '')) == key
+								and not existing.get('valid_from')):
+							existing['valid_from'] = vf
+							backfilled += 1
 					continue
 				cid = hashlib.sha1(f"{source}\n{chunk_text}".encode()).hexdigest()[:12]
 				chunk = {
@@ -288,11 +296,11 @@ class KnowledgeIngestionPipeline:
 				added_chunks.append(dict(chunk))
 			if added_chunks or superseded:
 				self._index = None
-			if self._persists() and not self._batch_depth:
+			if self._persists() and not self._batch_depth and (added_chunks or superseded or backfilled):
 				self._save()
 			status = 'ok' if added_chunks else 'duplicate'
 			return {'status': status, 'source': source, 'chunks_added': len(added_chunks),
-					'superseded': superseded,
+					'superseded': superseded, 'valid_from_backfilled': backfilled,
 					'sha256': sha, 'added_chunks': added_chunks}
 
 	def ingest_file(self, path: str) -> dict:

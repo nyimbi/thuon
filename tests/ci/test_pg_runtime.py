@@ -902,6 +902,19 @@ class TestLlmBudgetsPgMode:
 
 		exercise(KnowledgeIngestionPipeline(pg_uri=pg_uri))
 		exercise(KnowledgeIngestionPipeline(store_path=str(tmp_path / 'kb.json')))
+		# Backfill: deduped re-ingest with a date stamps older chunks.
+		bf = KnowledgeIngestionPipeline(pg_uri=pg_uri)
+		out = bf.ingest_text(v2, source='contract.md', valid_from='')
+		assert out['valid_from_backfilled'] >= 0  # v2 chunks already dated
+		bf2 = KnowledgeIngestionPipeline(store_path=str(tmp_path / 'kb2.json'))
+		bf2.ingest_text(v1, source='old.md')
+		assert bf2.active_chunks(as_of='2020-01-01') == []
+		# Simulate a pre-bi-temporal chunk (no valid_from key at all).
+		for _c in bf2._chunks:
+			_c.pop('valid_from', None)
+		out2 = bf2.ingest_text(v1, source='old.md', valid_from='2019-05-01')
+		assert out2['valid_from_backfilled'] >= 1
+		assert bf2.active_chunks(as_of='2020-01-01')
 
 	def test_sqlite_mode_unchanged(self, tmp_path):
 		from core.llm_budgets import LlmBudgetStore
