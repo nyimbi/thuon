@@ -56,40 +56,63 @@ class DecisionStore(PgDualMixin):
 					"rationale TEXT NOT NULL DEFAULT '', context TEXT NOT NULL DEFAULT '', "
 					"status TEXT NOT NULL DEFAULT 'open', outcome TEXT NOT NULL DEFAULT '', "
 					"actual TEXT NOT NULL DEFAULT '', brier DOUBLE PRECISION, "
-					'created_at DOUBLE PRECISION NOT NULL, resolved_at DOUBLE PRECISION)')
+					'created_at DOUBLE PRECISION NOT NULL, resolved_at DOUBLE PRECISION, '
+					"expected_outcome TEXT NOT NULL DEFAULT '', review_at TEXT NOT NULL DEFAULT '', "
+					"framework_ids TEXT NOT NULL DEFAULT '[]')")
+				cur.execute("ALTER TABLE decisions ADD COLUMN IF NOT EXISTS expected_outcome TEXT NOT NULL DEFAULT ''")
+				cur.execute("ALTER TABLE decisions ADD COLUMN IF NOT EXISTS review_at TEXT NOT NULL DEFAULT ''")
+				cur.execute("ALTER TABLE decisions ADD COLUMN IF NOT EXISTS framework_ids TEXT NOT NULL DEFAULT '[]'")
 				conn.commit()
 			self._import_legacy_tables(['decisions'], 'decisions', self.db_path)
 		else:
-			self._connect().executescript(
+			conn = self._connect()
+			conn.executescript(
 				"""
 				CREATE TABLE IF NOT EXISTS decisions (
 					id TEXT PRIMARY KEY, decision TEXT NOT NULL, forecast_pct REAL NOT NULL,
 					rationale TEXT NOT NULL DEFAULT '', context TEXT NOT NULL DEFAULT '',
 					status TEXT NOT NULL DEFAULT 'open', outcome TEXT NOT NULL DEFAULT '',
 					actual TEXT NOT NULL DEFAULT '', brier REAL, created_at REAL NOT NULL,
-					resolved_at REAL
+					resolved_at REAL, expected_outcome TEXT NOT NULL DEFAULT '',
+					review_at TEXT NOT NULL DEFAULT '', framework_ids TEXT NOT NULL DEFAULT '[]'
 				);
 				"""
 			)
+			conn.commit()
+			cols = {r[1] for r in conn.execute('PRAGMA table_info(decisions)').fetchall()}
+			for _col, _ddl in (('expected_outcome', "TEXT NOT NULL DEFAULT ''"),
+							   ('review_at', "TEXT NOT NULL DEFAULT ''"),
+							   ('framework_ids', "TEXT NOT NULL DEFAULT '[]'")):
+				if _col not in cols:
+					conn.execute(f'ALTER TABLE decisions ADD COLUMN {_col} {_ddl}')
+					conn.commit()
 
 	def _connect(self) -> sqlite3.Connection:
 		conn = sqlite3.connect(str(self.db_path), check_same_thread=False)
 		conn.row_factory = sqlite3.Row
 		return conn
 
-	def log(self, decision: str, forecast_pct: float = 50, rationale: str = '', context: str = '') -> dict:
+	def log(self, decision: str, forecast_pct: float = 50, rationale: str = '', context: str = '',
+			expected_outcome: str = '', review_at: str = '', framework_ids=None) -> dict:
+		import json as _json
+
 		did = 'dec-' + uuid.uuid4().hex[:12]
 		pct = max(0.0, min(100.0, float(forecast_pct or 50)))
 		now = time.time()
+		fw_list = [str(x) for x in (framework_ids or [])]
 		with self._lock:
 			self._modify(
-				'INSERT INTO decisions (id, decision, forecast_pct, rationale, context, status, created_at) VALUES (?,?,?,?,?,?,?)',
-				'INSERT INTO decisions (id, decision, forecast_pct, rationale, context, status, created_at) VALUES (%s,%s,%s,%s,%s,%s,%s)',
-				(did, str(decision), pct, str(rationale or ''), str(context or ''), 'open', now),
+				'INSERT INTO decisions (id, decision, forecast_pct, rationale, context, status, created_at, expected_outcome, review_at, framework_ids) VALUES (?,?,?,?,?,?,?,?,?,?)',
+				'INSERT INTO decisions (id, decision, forecast_pct, rationale, context, status, created_at, expected_outcome, review_at, framework_ids) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)',
+				(did, str(decision), pct, str(rationale or ''), str(context or ''), 'open', now,
+				 str(expected_outcome or '')[:500], str(review_at or '')[:20],
+				 _json.dumps(fw_list)),
 			)
 		return {'id': did, 'decision': str(decision), 'forecast_pct': pct,
 				'rationale': str(rationale or ''), 'context': str(context or ''),
-				'status': 'open', 'created_at': now}
+				'status': 'open', 'created_at': now,
+				'expected_outcome': str(expected_outcome or ''),
+				'review_at': str(review_at or ''), 'framework_ids': fw_list}
 
 	def resolve(self, decision_id: str, outcome: str, actual: str = '') -> dict | None:
 		outcome_key = str(outcome or '').strip().lower()
@@ -118,17 +141,32 @@ class DecisionStore(PgDualMixin):
 				(str(decision_id),))
 		d = dict(updated) if updated else {}
 		d['status'] = 'resolved'
+		try:
+			import json as _json
+
+			d['framework_ids'] = _json.loads(d.get('framework_ids') or '[]')
+		except Exception:
+			pass
 		return d
 
 	def list(self, status: str = 'open', limit: int = 50) -> builtins.list[dict]:
+		import json as _json
+
 		if status == 'all':
-			return self._query(
+			rows = self._query(
 				'SELECT * FROM decisions ORDER BY created_at DESC LIMIT ?',
 				'SELECT * FROM decisions ORDER BY created_at DESC LIMIT %s', (int(limit),))
-		return self._query(
-			'SELECT * FROM decisions WHERE status = ? ORDER BY created_at DESC LIMIT ?',
-			'SELECT * FROM decisions WHERE status = %s ORDER BY created_at DESC LIMIT %s',
-			(str(status or 'open'), int(limit)))
+		else:
+			rows = self._query(
+				'SELECT * FROM decisions WHERE status = ? ORDER BY created_at DESC LIMIT ?',
+				'SELECT * FROM decisions WHERE status = %s ORDER BY created_at DESC LIMIT %s',
+				(str(status or 'open'), int(limit)))
+		for d in rows:
+			try:
+				d['framework_ids'] = _json.loads(d.get('framework_ids') or '[]')
+			except Exception:
+				pass
+		return rows
 
 	def stats(self) -> dict:
 		rows = self._query(

@@ -1,8 +1,8 @@
 # Thuon Platform — Capability Catalog
 
-177 capabilities across 10 business categories (plus the skills meta-tools). This
+178 capabilities across 10 business categories (plus the skills meta-tools). This
 catalog gives every capability a full entry: the 36 core business capabilities
-are documented inline by category, and the remaining 141 appear under
+are documented inline by category, and the remaining 142 appear under
 [Additional capabilities](#additional-capabilities) at the end.
 `CAPABILITY_REGISTRY` in `thuon_platform/interfaces/web_app.py` is the source of
 truth for both the web UI and the pipeline runner.
@@ -5147,3 +5147,14 @@ Recommend strategic frameworks for a decision (deterministic scoring over the 11
 **Parameters (types):** context/decision_type/reversibility/limit for `recommend`
 
 **Output schema:** `{status, count, frameworks}`; `run` returns `{status, framework_id, mode, result|text, missing_inputs}`.
+
+
+### `big_decision`
+
+Frame a consequential decision: recommend frameworks, run deterministic ones (BCG/Porter/Ansoff/VRIO/SWOT/weighted matrices) from typed inputs, optionally add an AI pre-mortem, record the decision with forecast + review date + framework ids, and spawn tracked obligations.
+
+**Dependencies:** none
+
+**Parameters (types):** decision/deadline/reversibility/decision_type/options/inputs/forecast_pct/expected_outcome/obligations for `frame`
+
+**Output schema:** `{status, decision_id, decision, recommendations, framework_runs, narrative, obligations_created, missing_inputs, review_at}`.

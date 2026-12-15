@@ -127,6 +127,56 @@ class TestStrategyEngine:
 		assert 'recommend_framework' in CAPABILITY_REGISTRY
 
 
+class TestBigDecision:
+	def _cap(self, tmp_path, pg_uri=None):
+		from capabilities.big_decision import BigDecisionCap
+		from capabilities.decision_log import DecisionStore
+		from core.obligations import ObligationStore
+
+		if pg_uri:
+			return BigDecisionCap(decision_store=DecisionStore(pg_uri=pg_uri),
+								  obligation_store=ObligationStore(pg_uri=pg_uri))
+		return BigDecisionCap(
+			decision_store=DecisionStore(db_path=tmp_path / 'dec.db'),
+			obligation_store=ObligationStore(db_path=tmp_path / 'obl.db'))
+
+	def test_frame_records_decision_and_obligations(self, tmp_path):
+		cap = self._cap(tmp_path)
+		out = cap.frame(
+			decision='Enter the Kenyan market?',
+			deadline='2027-06-01', reversibility='irreversible',
+			decision_type='market_entry',
+			options='["enter now", "wait"]',
+			inputs='{"units": [{"name": "Core", "market_growth_pct": 4, "relative_share": 2.0}]}',
+			forecast_pct='65', expected_outcome='First revenue within 6 months',
+			obligations='[{"title": "Sign distributor", "due_date": "2027-01-15"}]')
+		assert out['status'] == 'success'
+		assert out['decision_id']
+		assert out['decision']['review_at'] == '2027-06-01'
+		assert out['decision']['expected_outcome'] == 'First revenue within 6 months'
+		assert 'bcg' in out['decision']['framework_ids'] or out['framework_runs']
+		assert out['obligations_created'][0]['title'] == 'Sign distributor'
+		assert out['obligations_created'][0]['decision_id'] == out['decision_id']
+
+	def test_frame_pg_roundtrip(self, pg_uri, tmp_path):
+		cap = self._cap(tmp_path, pg_uri=pg_uri)
+		out = cap.frame(decision='Launch pricing experiment?', deadline='2027-03-01',
+						inputs='{}', forecast_pct='70')
+		assert out['status'] == 'success'
+		assert out['obligations_created']
+		# Decision persisted with review date + frameworks in PG
+		listed = cap._get_decisions().list(status='open')
+		assert any(d['id'] == out['decision_id'] for d in listed)
+		found = [d for d in listed if d['id'] == out['decision_id']][0]
+		assert found['review_at'] == '2027-03-01'
+		assert found['framework_ids'] == out['decision']['framework_ids']
+
+	def test_frame_rejects_bad_json(self, tmp_path):
+		cap = self._cap(tmp_path)
+		assert cap.frame(decision='x', options='not json')['status'] == 'error'
+		assert cap.frame(decision='x', inputs='[1]')['status'] == 'error'
+
+
 # ── corporate_strategy ──────────────────────────────────────────────────
 
 class TestCorporateStrategy:
