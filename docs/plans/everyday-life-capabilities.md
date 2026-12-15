@@ -286,6 +286,7 @@ step 1 as the enabler the other watchers consume.
 13. Big decisions **[SEP]**: deepen framework catalog with application
     data → `recommend_framework` → `big_decision` workflow → decision
     follow-through obligations in decision_log/situation_picture.
+    Full design: `docs/plans/strategic-thinking-core.md`.
 
 ## Appendix: PersonalOS items deliberately not adopted
 
