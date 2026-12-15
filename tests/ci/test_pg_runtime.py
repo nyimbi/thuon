@@ -590,6 +590,31 @@ class TestLlmBudgetsPgMode:
 		exercise(pg_store)
 		exercise(LineageStore(db_path=tmp_path / 'lineage.db'))
 
+	def test_crm_pg_parity(self, pg_uri, tmp_path):
+		from core.crm_store import CRMStore
+
+		def exercise(store):
+			cid = store.upsert_contact('Ada Lovelace', 'CTO', 'Acme',
+									   email='ada@acme.test', tags=['vip'])
+			assert store.get_contact(cid)['tags'] == ['vip']
+			cid2 = store.upsert_contact('Ada Lovelace', 'CTO', 'Acme',
+										phone='123')
+			assert cid2 == cid
+			assert store.search_contacts(query='Ada')
+			iid = store.log_interaction(cid, 'call', 'intro')
+			assert store.get_contact_history(cid)[0]['id'] == iid
+			oid = store.upsert_org('Acme', 'partner', certifications=['8a'])
+			assert store.get_org('Acme')['certifications'] == ['8a']
+			assert store.certified_partners('8a')
+			pid = store.add_partnership('Acme', 'teaming')
+			assert store.get_partners(partner_type='teaming')
+			assert pid
+
+		pg_store = CRMStore(pg_uri=pg_uri)
+		assert pg_store._pg is True
+		exercise(pg_store)
+		exercise(CRMStore(db_path=tmp_path / 'crm.db'))
+
 	def test_sqlite_mode_unchanged(self, tmp_path):
 		from core.llm_budgets import LlmBudgetStore
 

@@ -121,23 +121,71 @@ CREATE INDEX IF NOT EXISTS idx_partnerships_type     ON partnerships(partner_typ
 
 # ── CRMStore ──────────────────────────────────────────────────────────────────
 
-class CRMStore:
-	"""
-	Thread-safe CRM backed by SQLite.
+from core.pg_runtime import PgDualMixin
 
-	One connection per thread via threading.local; WAL mode allows concurrent
-	reads while writes are serialised through _write_lock.
+
+class CRMStore(PgDualMixin):
+	"""
+	Thread-safe CRM (embedded PG by default in production; SQLite for
+	explicit paths). SQLite mode: one connection per thread via
+	threading.local; WAL allows concurrent reads, writes serialised
+	through _write_lock.
 	"""
 
-	def __init__(self, db_path: Path | None = None) -> None:
-		self._db_path: Path = db_path or (_wdd() / 'crm.db')
+	def __init__(self, db_path: Path | None = None, pg_uri: str | None = None,
+				 runtime=None) -> None:
+		self._pg_setup(db_path_given=db_path is not None, pg_uri=pg_uri, runtime=runtime)
+		self._db_path: Path = Path(db_path) if db_path else (_wdd() / 'crm.db')
 		self._db_path.parent.mkdir(parents=True, exist_ok=True)
 		self._local = threading.local()
 		self._write_lock = threading.Lock()
-		# initialise schema on the calling thread
-		conn = self._conn()
-		conn.executescript(_DDL)
-		conn.commit()
+		if self._pg:
+			with self._pg_connect() as conn, conn.cursor() as cur:
+				cur.execute(
+					"CREATE TABLE IF NOT EXISTS contacts (id TEXT PRIMARY KEY, "
+					"name TEXT NOT NULL, role TEXT NOT NULL DEFAULT '', "
+					"organization TEXT NOT NULL DEFAULT '', email TEXT NOT NULL DEFAULT '', "
+					"phone TEXT NOT NULL DEFAULT '', linkedin TEXT NOT NULL DEFAULT '', "
+					"notes TEXT NOT NULL DEFAULT '', preferences TEXT NOT NULL DEFAULT '{}', "
+					"tags TEXT NOT NULL DEFAULT '[]', created_at DOUBLE PRECISION NOT NULL, "
+					"updated_at DOUBLE PRECISION NOT NULL)")
+				cur.execute(
+					'CREATE TABLE IF NOT EXISTS interactions (id TEXT PRIMARY KEY, '
+					'contact_id TEXT NOT NULL REFERENCES contacts(id) ON DELETE CASCADE, '
+					"interaction_type TEXT NOT NULL DEFAULT '', subject TEXT NOT NULL DEFAULT '', "
+					"notes TEXT NOT NULL DEFAULT '', rfp_id TEXT NOT NULL DEFAULT '', "
+					"outcome TEXT NOT NULL DEFAULT '', created_at DOUBLE PRECISION NOT NULL)")
+				cur.execute(
+					'CREATE TABLE IF NOT EXISTS organizations (id TEXT PRIMARY KEY, '
+					'name TEXT UNIQUE NOT NULL, '
+					"org_type TEXT NOT NULL CHECK(org_type IN ('agency','partner','competitor','subcontractor','prime')), "
+					"certifications TEXT NOT NULL DEFAULT '[]', "
+					"naics_codes TEXT NOT NULL DEFAULT '[]', sam_uei TEXT NOT NULL DEFAULT '', "
+					"website TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '', "
+					'updated_at DOUBLE PRECISION NOT NULL)')
+				cur.execute(
+					'CREATE TABLE IF NOT EXISTS partnerships (id TEXT PRIMARY KEY, '
+					'org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE, '
+					"partner_type TEXT NOT NULL DEFAULT '', active INTEGER NOT NULL DEFAULT 1, "
+					"capabilities TEXT NOT NULL DEFAULT '[]', notes TEXT NOT NULL DEFAULT '', "
+					'created_at DOUBLE PRECISION NOT NULL)')
+				for _idx in (
+					'CREATE INDEX IF NOT EXISTS idx_contacts_email ON contacts(email)',
+					'CREATE INDEX IF NOT EXISTS idx_contacts_organization ON contacts(organization)',
+					'CREATE INDEX IF NOT EXISTS idx_contacts_role ON contacts(role)',
+					'CREATE INDEX IF NOT EXISTS idx_interactions_contact ON interactions(contact_id)',
+					'CREATE INDEX IF NOT EXISTS idx_interactions_rfp ON interactions(rfp_id)',
+					'CREATE INDEX IF NOT EXISTS idx_partnerships_org ON partnerships(org_id)',
+					'CREATE INDEX IF NOT EXISTS idx_partnerships_type ON partnerships(partner_type)',
+				):
+					cur.execute(_idx)
+				conn.commit()
+			for _t in ('contacts', 'interactions', 'organizations', 'partnerships'):
+				self._import_legacy_tables([_t], _t, self._db_path)
+		else:
+			conn = self._conn()
+			conn.executescript(_DDL)
+			conn.commit()
 
 	# ── connection management ─────────────────────────────────────────────────
 
@@ -152,22 +200,48 @@ class CRMStore:
 			self._local.conn = conn
 		return conn
 
-	def _execute(self, sql: str, params: tuple = ()) -> sqlite3.Cursor:
-		return self._conn().execute(sql, params)
+	def _rows(self, sqlite_sql: str, pg_sql: str, params: tuple = ()) -> list[dict[str, Any]]:
+		if self._pg:
+			from typing import Any, cast
 
-	def _write(self, sql: str, params: tuple = ()) -> sqlite3.Cursor:
-		with self._write_lock:
-			conn = self._conn()
-			cur = conn.execute(sql, params)
-			conn.commit()
-			return cur
+			from psycopg.rows import dict_row
 
-	def _write_many(self, ops: list[tuple[str, tuple]]) -> None:
+			with self._pg_connect() as conn, conn.cursor(row_factory=dict_row) as cur:
+				cur.execute(cast(Any, pg_sql), params)
+				return [dict(r) for r in cur.fetchall()]
+		return [dict(r) for r in self._conn().execute(sqlite_sql, params).fetchall()]
+
+	def _row(self, sqlite_sql: str, pg_sql: str, params: tuple = ()) -> dict[str, Any] | None:
+		rows = self._rows(sqlite_sql, pg_sql, params)
+		return rows[0] if rows else None
+
+	def _write(self, sqlite_sql: str, pg_sql: str, params: tuple = ()) -> None:
 		with self._write_lock:
-			conn = self._conn()
-			for sql, params in ops:
-				conn.execute(sql, params)
-			conn.commit()
+			if self._pg:
+				from typing import Any, cast
+
+				with self._pg_connect() as conn, conn.cursor() as cur:
+					cur.execute(cast(Any, pg_sql), params)
+					conn.commit()
+			else:
+				conn = self._conn()
+				conn.execute(sqlite_sql, params)
+				conn.commit()
+
+	def _write_many(self, ops: list[tuple[str, str, tuple]]) -> None:
+		with self._write_lock:
+			if self._pg:
+				from typing import Any, cast
+
+				with self._pg_connect() as conn, conn.cursor() as cur:
+					for _s, pg_sql, params in ops:
+						cur.execute(cast(Any, pg_sql), params)
+					conn.commit()
+			else:
+				conn = self._conn()
+				for sqlite_sql, _p, params in ops:
+					conn.execute(sqlite_sql, params)
+				conn.commit()
 
 	# ── contacts ──────────────────────────────────────────────────────────────
 
@@ -193,18 +267,17 @@ class CRMStore:
 		tags = tags or []
 		now = _now()
 
-		existing = self._execute(
+		existing = self._row(
 			"SELECT id FROM contacts WHERE name = ? AND organization = ?",
+			"SELECT id FROM contacts WHERE name = %s AND organization = %s",
 			(name, organization),
-		).fetchone()
+		)
 
 		if existing:
-			contact_id: str = existing[0]
+			contact_id = existing['id']
 			self._write(
-				"""UPDATE contacts
-				   SET role=?, email=?, phone=?, linkedin=?, notes=?,
-				       preferences=?, tags=?, updated_at=?
-				   WHERE id=?""",
+				"UPDATE contacts SET role=?, email=?, phone=?, linkedin=?, notes=?, preferences=?, tags=?, updated_at=? WHERE id=?",
+				"UPDATE contacts SET role=%s, email=%s, phone=%s, linkedin=%s, notes=%s, preferences=%s, tags=%s, updated_at=%s WHERE id=%s",
 				(role, email, phone, linkedin, notes,
 				 _dumps(preferences), _dumps(tags), now, contact_id),
 			)
@@ -212,10 +285,8 @@ class CRMStore:
 
 		contact_id = _uuid7str()
 		self._write(
-			"""INSERT INTO contacts
-			   (id, name, role, organization, email, phone, linkedin, notes,
-			    preferences, tags, created_at, updated_at)
-			   VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
+			"INSERT INTO contacts (id, name, role, organization, email, phone, linkedin, notes, preferences, tags, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+			"INSERT INTO contacts (id, name, role, organization, email, phone, linkedin, notes, preferences, tags, created_at, updated_at) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
 			(contact_id, name, role, organization, email, phone, linkedin, notes,
 			 _dumps(preferences), _dumps(tags), now, now),
 		)
@@ -230,20 +301,18 @@ class CRMStore:
 		if self.get_contact(contact_id) is None:
 			return None
 		if updates:
-			cols = ', '.join(f'{k}=?' for k in updates)
-			self._write(
-				f'UPDATE contacts SET {cols}, updated_at=? WHERE id=?',
-				(*updates.values(), _now(), contact_id),
-			)
+			ph = '%s' if self._pg else '?'
+			cols = ', '.join(f'{k}={ph}' for k in updates)
+			sql = f'UPDATE contacts SET {cols}, updated_at={ph} WHERE id={ph}'
+			self._write(sql, sql, (*updates.values(), _now(), contact_id))
 		return self.get_contact(contact_id)
 
 	def get_contact(self, contact_id: str) -> dict[str, Any] | None:
-		row = self._execute(
-			"SELECT * FROM contacts WHERE id = ?", (contact_id,)
-		).fetchone()
-		if row is None:
+		d = self._row(
+			"SELECT * FROM contacts WHERE id = ?", "SELECT * FROM contacts WHERE id = %s",
+			(contact_id,))
+		if d is None:
 			return None
-		d = dict(row)
 		return _hydrate(d, ['preferences', 'tags'])
 
 	def search_contacts(
@@ -257,27 +326,28 @@ class CRMStore:
 
 		All filters are ANDed. Empty strings mean "no filter".
 		"""
+		ph = '%s' if self._pg else '?'
 		clauses: list[str] = []
 		params: list[Any] = []
 
 		if query:
 			pattern = f'%{query}%'
 			clauses.append(
-				"(name LIKE ? OR email LIKE ? OR notes LIKE ? OR linkedin LIKE ?)"
+				f"(name LIKE {ph} OR email LIKE {ph} OR notes LIKE {ph} OR linkedin LIKE {ph})"
 			)
 			params.extend([pattern, pattern, pattern, pattern])
 
 		if organization:
-			clauses.append("organization = ?")
+			clauses.append(f"organization = {ph}")
 			params.append(organization)
 
 		if role:
-			clauses.append("role LIKE ?")
+			clauses.append(f"role LIKE {ph}")
 			params.append(f'%{role}%')
 
 		where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
 		sql = f"SELECT * FROM contacts {where} ORDER BY updated_at DESC"
-		rows = self._execute(sql, tuple(params)).fetchall()
+		rows = self._rows(sql, sql, tuple(params))
 		return [_hydrate(dict(r), ['preferences', 'tags']) for r in rows]
 
 	# ── interactions ─────────────────────────────────────────────────────────
@@ -297,9 +367,8 @@ class CRMStore:
 
 		interaction_id = _uuid7str()
 		self._write(
-			"""INSERT INTO interactions
-			   (id, contact_id, interaction_type, subject, notes, rfp_id, outcome, created_at)
-			   VALUES (?,?,?,?,?,?,?,?)""",
+			"INSERT INTO interactions (id, contact_id, interaction_type, subject, notes, rfp_id, outcome, created_at) VALUES (?,?,?,?,?,?,?,?)",
+			"INSERT INTO interactions (id, contact_id, interaction_type, subject, notes, rfp_id, outcome, created_at) VALUES (%s,%s,%s,%s,%s,%s,%s,%s)",
 			(interaction_id, contact_id, interaction_type, subject,
 			 notes, rfp_id, outcome, _now()),
 		)
@@ -311,30 +380,20 @@ class CRMStore:
 		limit: int = 20,
 	) -> list[dict[str, Any]]:
 		"""Return the most recent interactions for a contact, newest first."""
-		rows = self._execute(
-			"""SELECT * FROM interactions
-			   WHERE contact_id = ?
-			   ORDER BY created_at DESC
-			   LIMIT ?""",
-			(contact_id, limit),
-		).fetchall()
-		return [dict(r) for r in rows]
+		return self._rows(
+			"SELECT * FROM interactions WHERE contact_id = ? ORDER BY created_at DESC LIMIT ?",
+			"SELECT * FROM interactions WHERE contact_id = %s ORDER BY created_at DESC LIMIT %s",
+			(contact_id, limit))
 
 	def get_rfp_contacts(self, rfp_id: str) -> list[dict[str, Any]]:
 		"""
 		Return all interactions (with joined contact details) related to an RFP.
 		"""
 		assert rfp_id, "rfp_id required"
-		rows = self._execute(
-			"""SELECT i.*, c.name AS contact_name, c.role AS contact_role,
-			          c.organization AS contact_organization, c.email AS contact_email
-			   FROM interactions i
-			   JOIN contacts c ON c.id = i.contact_id
-			   WHERE i.rfp_id = ?
-			   ORDER BY i.created_at DESC""",
-			(rfp_id,),
-		).fetchall()
-		return [dict(r) for r in rows]
+		return self._rows(
+			"SELECT i.*, c.name AS contact_name, c.role AS contact_role, c.organization AS contact_organization, c.email AS contact_email FROM interactions i JOIN contacts c ON c.id = i.contact_id WHERE i.rfp_id = ? ORDER BY i.created_at DESC",
+			"SELECT i.*, c.name AS contact_name, c.role AS contact_role, c.organization AS contact_organization, c.email AS contact_email FROM interactions i JOIN contacts c ON c.id = i.contact_id WHERE i.rfp_id = %s ORDER BY i.created_at DESC",
+			(rfp_id,))
 
 	# ── organizations ─────────────────────────────────────────────────────────
 
@@ -361,17 +420,15 @@ class CRMStore:
 		naics_codes = naics_codes or []
 		now = _now()
 
-		existing = self._execute(
-			"SELECT id FROM organizations WHERE name = ?", (name,)
-		).fetchone()
+		existing = self._row(
+			"SELECT id FROM organizations WHERE name = ?",
+			"SELECT id FROM organizations WHERE name = %s", (name,))
 
 		if existing:
-			org_id: str = existing[0]
+			org_id = existing['id']
 			self._write(
-				"""UPDATE organizations
-				   SET org_type=?, certifications=?, naics_codes=?,
-				       sam_uei=?, website=?, notes=?, updated_at=?
-				   WHERE id=?""",
+				"UPDATE organizations SET org_type=?, certifications=?, naics_codes=?, sam_uei=?, website=?, notes=?, updated_at=? WHERE id=?",
+				"UPDATE organizations SET org_type=%s, certifications=%s, naics_codes=%s, sam_uei=%s, website=%s, notes=%s, updated_at=%s WHERE id=%s",
 				(org_type, _dumps(certifications), _dumps(naics_codes),
 				 sam_uei, website, notes, now, org_id),
 			)
@@ -379,22 +436,19 @@ class CRMStore:
 
 		org_id = _uuid7str()
 		self._write(
-			"""INSERT INTO organizations
-			   (id, name, org_type, certifications, naics_codes,
-			    sam_uei, website, notes, updated_at)
-			   VALUES (?,?,?,?,?,?,?,?,?)""",
+			"INSERT INTO organizations (id, name, org_type, certifications, naics_codes, sam_uei, website, notes, updated_at) VALUES (?,?,?,?,?,?,?,?,?)",
+			"INSERT INTO organizations (id, name, org_type, certifications, naics_codes, sam_uei, website, notes, updated_at) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)",
 			(org_id, name, org_type, _dumps(certifications), _dumps(naics_codes),
 			 sam_uei, website, notes, now),
 		)
 		return org_id
 
 	def get_org(self, name: str) -> dict[str, Any] | None:
-		row = self._execute(
-			"SELECT * FROM organizations WHERE name = ?", (name,)
-		).fetchone()
-		if row is None:
+		d = self._row(
+			"SELECT * FROM organizations WHERE name = ?",
+			"SELECT * FROM organizations WHERE name = %s", (name,))
+		if d is None:
 			return None
-		d = dict(row)
 		return _hydrate(d, ['certifications', 'naics_codes'])
 
 	def certified_partners(self, cert: str) -> list[dict[str, Any]]:
@@ -407,10 +461,10 @@ class CRMStore:
 		assert cert, "cert must not be empty"
 		# JSON stored as a serialised list; use LIKE for a portable substring match.
 		pattern = f'%{cert}%'
-		rows = self._execute(
+		rows = self._rows(
 			"SELECT * FROM organizations WHERE certifications LIKE ?",
-			(pattern,),
-		).fetchall()
+			"SELECT * FROM organizations WHERE certifications LIKE %s",
+			(pattern,))
 		results = []
 		for row in rows:
 			d = _hydrate(dict(row), ['certifications', 'naics_codes'])
@@ -438,18 +492,17 @@ class CRMStore:
 		assert partner_type, "partner_type required"
 		capabilities = capabilities or []
 
-		org = self._execute(
-			"SELECT id FROM organizations WHERE name = ?", (org_name,)
-		).fetchone()
+		org = self._row(
+			"SELECT id FROM organizations WHERE name = ?",
+			"SELECT id FROM organizations WHERE name = %s", (org_name,))
 		if org is None:
 			raise ValueError(f"organization '{org_name}' not found — call upsert_org first")
 
 		partnership_id = _uuid7str()
 		self._write(
-			"""INSERT INTO partnerships
-			   (id, org_id, partner_type, active, capabilities, notes, created_at)
-			   VALUES (?,?,?,1,?,?,?)""",
-			(partnership_id, org[0], partner_type, _dumps(capabilities), notes, _now()),
+			"INSERT INTO partnerships (id, org_id, partner_type, active, capabilities, notes, created_at) VALUES (?,?,?,1,?,?,?)",
+			"INSERT INTO partnerships (id, org_id, partner_type, active, capabilities, notes, created_at) VALUES (%s,%s,%s,1,%s,%s,%s)",
+			(partnership_id, org['id'], partner_type, _dumps(capabilities), notes, _now()),
 		)
 		return partnership_id
 
@@ -463,6 +516,7 @@ class CRMStore:
 
 		Filters: partner_type (exact), active_only (default True).
 		"""
+		ph = '%s' if self._pg else '?'
 		clauses: list[str] = []
 		params: list[Any] = []
 
@@ -470,19 +524,16 @@ class CRMStore:
 			clauses.append("p.active = 1")
 
 		if partner_type:
-			clauses.append("p.partner_type = ?")
+			clauses.append(f"p.partner_type = {ph}")
 			params.append(partner_type)
 
 		where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
-		sql = f"""
-			SELECT p.*, o.name AS org_name, o.org_type, o.certifications,
-			       o.naics_codes, o.sam_uei, o.website
-			FROM partnerships p
-			JOIN organizations o ON o.id = p.org_id
-			{where}
-			ORDER BY p.created_at DESC
-		"""
-		rows = self._execute(sql, tuple(params)).fetchall()
+		sql = (
+			"SELECT p.*, o.name AS org_name, o.org_type, o.certifications, o.naics_codes, "
+			f"o.sam_uei, o.website FROM partnerships p JOIN organizations o ON o.id = p.org_id {where} "
+			"ORDER BY p.created_at DESC"
+		)
+		rows = self._rows(sql, sql, tuple(params))
 		results = []
 		for row in rows:
 			d = dict(row)
