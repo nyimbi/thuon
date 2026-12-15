@@ -108,5 +108,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'tools.sql_executor',
 	 'class': 'SQLExecutor',
 	 'category': 'data',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'irreversible'},
 }

@@ -327,5 +327,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.knowledge_reviewer',
 	 'class': 'KnowledgeReviewer',
 	 'category': 'research',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'read'},
 }

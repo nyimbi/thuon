@@ -127,5 +127,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.rfp_consistency_checker',
 	 'class': 'RFPConsistencyChecker',
 	 'category': 'strategy',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

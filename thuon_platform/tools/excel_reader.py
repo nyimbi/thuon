@@ -163,5 +163,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'tools.excel_reader',
 	 'class': 'ExcelReader',
 	 'category': 'data',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

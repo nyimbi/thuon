@@ -160,5 +160,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.market_sales_research',
 	 'class': 'MarketSalesResearch',
 	 'category': 'research',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'read'},
 }

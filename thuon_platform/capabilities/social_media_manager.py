@@ -120,5 +120,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.social_media_manager',
 	 'class': 'SocialMediaManager',
 	 'category': 'strategy',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

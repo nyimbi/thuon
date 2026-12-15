@@ -91,5 +91,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'tools.slack_tool',
 	 'class': 'SlackTool',
 	 'category': 'data',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'irreversible'},
 }

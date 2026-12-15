@@ -427,5 +427,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.proposal_red_team',
 	 'class': 'ProposalRedTeam',
 	 'category': 'strategy',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

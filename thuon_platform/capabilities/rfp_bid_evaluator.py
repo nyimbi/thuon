@@ -226,5 +226,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.rfp_bid_evaluator',
 	 'class': 'RFPBidEvaluator',
 	 'category': 'strategy',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

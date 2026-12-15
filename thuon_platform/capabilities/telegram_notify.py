@@ -65,5 +65,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.telegram_notify',
 	 'class': 'TelegramNotifyCap',
 	 'category': 'data',
-	 'builder': True},
+	 'builder': True,
+	 'effects': 'irreversible'},
 }

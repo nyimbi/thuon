@@ -152,5 +152,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.corporate_strategy',
 	 'class': 'CorporateStrategyAnalyst',
 	 'category': 'strategy',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

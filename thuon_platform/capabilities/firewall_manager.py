@@ -157,5 +157,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.firewall_manager',
 	 'class': 'FirewallManager',
 	 'category': 'sysadmin',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'irreversible'},
 }

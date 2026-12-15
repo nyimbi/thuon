@@ -131,5 +131,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.course_creator',
 	 'class': 'CourseCreator',
 	 'category': 'content',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

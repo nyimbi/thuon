@@ -129,5 +129,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.intellectual_property_strategist',
 	 'class': 'IntellectualPropertyStrategist',
 	 'category': 'strategy',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

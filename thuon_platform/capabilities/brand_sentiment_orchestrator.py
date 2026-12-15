@@ -104,5 +104,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.brand_sentiment_orchestrator',
 	 'class': 'BrandSentimentOrchestrator',
 	 'category': 'strategy',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

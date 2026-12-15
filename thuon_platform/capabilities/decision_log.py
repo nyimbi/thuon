@@ -181,5 +181,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.decision_log',
 	 'class': 'DecisionLogCap',
 	 'category': 'analytics',
-	 'builder': True},
+	 'builder': True,
+	 'effects': 'write'},
 }

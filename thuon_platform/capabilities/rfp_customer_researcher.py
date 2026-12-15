@@ -157,5 +157,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.rfp_customer_researcher',
 	 'class': 'RFPCustomerResearcher',
 	 'category': 'strategy',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

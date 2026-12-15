@@ -532,7 +532,8 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.core_nodes',
 	 'class': 'HttpRequestCap',
 	 'category': 'dev',
-	 'builder': True},
+	 'builder': True,
+	 'effects': 'write'},
 	'code_node': {'description': 'Python code node: runs trusted code in a subprocess (restricted builtins, '
 	                'timeout). Code reads `input` and sets `output`; returns output + captured stdout.',
 	 'method': 'run',
@@ -560,7 +561,8 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.core_nodes',
 	 'class': 'CodeNodeCap',
 	 'category': 'dev',
-	 'builder': True},
+	 'builder': True,
+	 'effects': 'irreversible'},
 	'loop_items': {'description': 'Loop split node: slice a list into batches (items accepts a list or '
 	                'JSON/Python-literal string, e.g. {steps.source.items}). For per-item repetition '
 	                'use the step for_each field.',
@@ -584,7 +586,8 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.core_nodes',
 	 'class': 'LoopItemsCap',
 	 'category': 'dev',
-	 'builder': True},
+	 'builder': True,
+	 'effects': 'write'},
 	'merge_items': {'description': 'Merge two item lists: append, combine-by-position (dict merge), or dedupe (by key '
 	                'field or whole item).',
 	 'method': 'combine',
@@ -612,7 +615,8 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.core_nodes',
 	 'class': 'MergeItemsCap',
 	 'category': 'dev',
-	 'builder': True},
+	 'builder': True,
+	 'effects': 'write'},
 	'wait_node': {'description': 'Timed wait step: pauses the pipeline for the given seconds (0-86400), then '
 	                'continues.',
 	 'method': 'pause',
@@ -625,7 +629,8 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.core_nodes',
 	 'class': 'WaitNodeCap',
 	 'category': 'dev',
-	 'builder': True},
+	 'builder': True,
+	 'effects': 'write'},
 	'poll_source': {'description': 'Polling source node: GET a URL and report whether the payload changed (sha256 vs '
 	                'last_hash). Pair with a schedule; prefer webhook triggers where the source offers '
 	                'push.',
@@ -655,7 +660,8 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.core_nodes',
 	 'class': 'PollSourceCap',
 	 'category': 'dev',
-	 'builder': True},
+	 'builder': True,
+	 'effects': 'write'},
 	'transform': {'description': 'Utility transforms (Zapier Formatter-style): text ops '
 	                '(trim/upper/lower/split/join/replace/extract), date ops '
 	                '(format/add_days/weekday/epoch), list ops '
@@ -691,5 +697,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.core_nodes',
 	 'class': 'TransformCap',
 	 'category': 'dev',
-	 'builder': True},
+	 'builder': True,
+	 'effects': 'write'},
 }

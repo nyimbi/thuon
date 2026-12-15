@@ -751,5 +751,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.demo_capture',
 	 'class': 'DemoCapture',
 	 'category': 'dev',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'irreversible'},
 }

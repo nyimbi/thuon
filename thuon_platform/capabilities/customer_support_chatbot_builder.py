@@ -97,5 +97,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.customer_support_chatbot_builder',
 	 'class': 'CustomerSupportChatbotBuilder',
 	 'category': 'content',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

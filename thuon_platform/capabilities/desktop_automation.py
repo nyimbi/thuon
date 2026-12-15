@@ -126,5 +126,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.desktop_automation',
 	 'class': 'DesktopAutomationCap',
 	 'category': 'dev',
-	 'builder': True},
+	 'builder': True,
+	 'effects': 'irreversible'},
 }

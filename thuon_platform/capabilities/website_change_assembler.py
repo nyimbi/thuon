@@ -149,5 +149,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.website_change_assembler',
 	 'class': 'WebsiteChangeAssembler',
 	 'category': 'content',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

@@ -302,5 +302,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.capability_builder',
 	 'class': 'CapabilityBuilder',
 	 'category': 'dev',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

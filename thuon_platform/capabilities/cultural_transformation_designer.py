@@ -81,5 +81,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.cultural_transformation_designer',
 	 'class': 'CulturalTransformationDesigner',
 	 'category': 'hr',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

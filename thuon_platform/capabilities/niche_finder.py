@@ -409,5 +409,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.niche_finder',
 	 'class': 'NicheFinder',
 	 'category': 'strategy',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

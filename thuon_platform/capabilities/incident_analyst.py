@@ -205,5 +205,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'class': 'IncidentAnalyst',
 	 'model_tier': 'frontier',
 	 'category': 'sysadmin',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

@@ -180,5 +180,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.document_generator',
 	 'class': 'DocumentGenerator',
 	 'category': 'content',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

@@ -185,5 +185,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.CustomerRelationshipManager',
 	 'class': 'CustomerRelationshipManager',
 	 'category': 'data',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

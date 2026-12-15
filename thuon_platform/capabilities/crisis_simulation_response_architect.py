@@ -86,5 +86,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.crisis_simulation_response_architect',
 	 'class': 'CrisisSimulationResponseArchitect',
 	 'category': 'risk',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

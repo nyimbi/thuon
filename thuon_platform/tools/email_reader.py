@@ -184,5 +184,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'tools.email_reader',
 	 'class': 'EmailReader',
 	 'category': 'data',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'read'},
 }

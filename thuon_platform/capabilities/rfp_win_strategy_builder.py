@@ -196,5 +196,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.rfp_win_strategy_builder',
 	 'class': 'RFPWinStrategyBuilder',
 	 'category': 'strategy',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

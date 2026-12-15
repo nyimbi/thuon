@@ -202,5 +202,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.HumanResourceManager',
 	 'class': 'HumanResourceManager',
 	 'category': 'hr',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

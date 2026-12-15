@@ -154,5 +154,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'tools.calculator',
 	 'class': 'Calculator',
 	 'category': 'analytics',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'read'},
 }

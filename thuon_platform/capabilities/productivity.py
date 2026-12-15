@@ -494,7 +494,8 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.productivity',
 	 'class': 'VaultExportCap',
 	 'category': 'content',
-	 'builder': True},
+	 'builder': True,
+	 'effects': 'write'},
 	'usage_stats': {'description': 'Per-capability usage rollups (count, errors, avg elapsed) over persisted '
 	                'capability runs.',
 	 'method': 'summary',
@@ -507,7 +508,8 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.productivity',
 	 'class': 'UsageStatsCap',
 	 'category': 'analytics',
-	 'builder': True},
+	 'builder': True,
+	 'effects': 'read'},
 	'hybrid_search': {'description': 'Hybrid KB search: fuses the BM25 knowledge index with vector search via '
 	                'reciprocal rank fusion.',
 	 'method': 'search',
@@ -530,7 +532,8 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.productivity',
 	 'class': 'HybridSearchCap',
 	 'category': 'research',
-	 'builder': True},
+	 'builder': True,
+	 'effects': 'read'},
 	'travel_brief': {'description': 'Gather a live travel brief for a destination (weather forecast, '
 	                'currency/capital/population, sights, Wikipedia overview, passport visa note) from '
 	                'keyless public APIs; the compile method formats caller-supplied calendar events '
@@ -556,5 +559,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.productivity',
 	 'class': 'TravelBriefCap',
 	 'category': 'research',
-	 'builder': True},
+	 'builder': True,
+	 'effects': 'write'},
 }

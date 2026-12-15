@@ -71,5 +71,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'class': 'DiscordBotCap',
 	 'connector': {'substrate': 'vendor-api', 'apps': ['discord']},
 	 'category': 'data',
-	 'builder': True},
+	 'builder': True,
+	 'effects': 'irreversible'},
 }

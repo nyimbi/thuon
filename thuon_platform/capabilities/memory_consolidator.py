@@ -201,5 +201,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.memory_consolidator',
 	 'class': 'MemoryConsolidator',
 	 'category': 'research',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

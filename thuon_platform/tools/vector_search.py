@@ -131,5 +131,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'tools.vector_search',
 	 'class': 'VectorSearchTool',
 	 'category': 'research',
-	 'builder': True},
+	 'builder': True,
+	 'effects': 'read'},
 }

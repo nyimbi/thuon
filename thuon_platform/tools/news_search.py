@@ -107,5 +107,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'tools.news_search',
 	 'class': 'NewsSearcher',
 	 'category': 'research',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'read'},
 }

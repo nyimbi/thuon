@@ -164,5 +164,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.deployment_runner',
 	 'class': 'DeploymentRunner',
 	 'category': 'sysadmin',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'irreversible'},
 }

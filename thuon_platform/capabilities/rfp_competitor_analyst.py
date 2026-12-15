@@ -164,5 +164,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.rfp_competitor_analyst',
 	 'class': 'RFPCompetitorAnalyst',
 	 'category': 'strategy',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

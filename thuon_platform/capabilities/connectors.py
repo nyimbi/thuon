@@ -194,7 +194,9 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.connectors',
 	 'class': 'ZoomCap',
 	 'category': 'data',
-	 'builder': True},
+	 'builder': True,
+	 'effects': 'read',
+	 'method_effects': {'delete_meeting': 'irreversible', 'create_meeting': 'write'}},
 	'google_workspace': {'description': 'Two-way Google Workspace connector: Gmail list/get/send/modify/trash and Google '
 	                'Calendar list/create/update/delete via env OAuth '
 	                '(THUON_GOOGLE_CLIENT_ID/SECRET/REFRESH_TOKEN). Quota-aware (429 + Retry-After '
@@ -216,7 +218,15 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.connectors',
 	 'class': 'GoogleWorkspaceCap',
 	 'category': 'data',
-	 'builder': True},
+	 'builder': True,
+	 'effects': 'read',
+	 'method_effects': {'gmail_send': 'irreversible',
+	                    'gmail_trash': 'irreversible',
+	                    'calendar_delete': 'irreversible',
+	                    'gmail_modify': 'write',
+	                    'calendar_create': 'write',
+	                    'calendar_update': 'write',
+	                    'calendar_create_meeting': 'write'}},
 	'microsoft_graph': {'description': 'Two-way Microsoft Graph connector: Outlook mail list/get/send/mark-read, calendar '
 	                'list/create/delete, Teams list. App-only (client credentials) or preset user '
 	                'token via THUON_MS_* env; 429 throttling surfaced with Retry-After.',
@@ -245,7 +255,13 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.connectors',
 	 'class': 'MicrosoftGraphCap',
 	 'category': 'data',
-	 'builder': True},
+	 'builder': True,
+	 'effects': 'read',
+	 'method_effects': {'mail_send': 'irreversible',
+	                    'calendar_delete': 'irreversible',
+	                    'mail_mark_read': 'write',
+	                    'calendar_create': 'write',
+	                    'online_meeting_create': 'write'}},
 	'slack_api': {'description': 'Slack API read connector (bot token THUON_SLACK_BOT_TOKEN): list channels and '
 	                'read channel history. Sending remains the builtin webhook tool.',
 	 'method': 'channels_list',
@@ -264,5 +280,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.connectors',
 	 'class': 'SlackApiCap',
 	 'category': 'data',
-	 'builder': True},
+	 'builder': True,
+	 'effects': 'read'},
 }

@@ -206,5 +206,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.backup_operator',
 	 'class': 'BackupOperator',
 	 'category': 'sysadmin',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'irreversible'},
 }

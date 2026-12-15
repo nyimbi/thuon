@@ -150,5 +150,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'tools.fx_rates',
 	 'class': 'FXRatesTool',
 	 'category': 'analytics',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'read'},
 }

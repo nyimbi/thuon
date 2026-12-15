@@ -119,5 +119,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.watch',
 	 'class': 'WatchCap',
 	 'category': 'personal',
-	 'builder': True},
+	 'builder': True,
+	 'effects': 'read'},
 }

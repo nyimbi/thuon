@@ -110,5 +110,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.proposal_compositor',
 	 'class': 'ProposalCompositor',
 	 'category': 'content',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

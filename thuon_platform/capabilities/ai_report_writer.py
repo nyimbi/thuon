@@ -130,5 +130,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.ai_report_writer',
 	 'class': 'AIReportWriter',
 	 'category': 'content',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

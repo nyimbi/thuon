@@ -317,5 +317,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.situation_picture',
 	 'class': 'SituationPictureCap',
 	 'category': 'research',
-	 'builder': True},
+	 'builder': True,
+	 'effects': 'write'},
 }

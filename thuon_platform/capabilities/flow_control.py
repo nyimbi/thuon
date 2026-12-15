@@ -115,7 +115,8 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.flow_control',
 	 'class': 'WebhookTriggerCap',
 	 'category': 'dev',
-	 'builder': True},
+	 'builder': True,
+	 'effects': 'write'},
 	'human_approval': {'description': 'Human-in-the-loop approval node: pauses the flow until a person approves/rejects '
 	                'at /api/approvals (timeout_s=0 waits indefinitely; on_timeout decides after a '
 	                'timeout).',
@@ -149,7 +150,8 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.flow_control',
 	 'class': 'HumanApprovalCap',
 	 'category': 'dev',
-	 'builder': True},
+	 'builder': True,
+	 'effects': 'write'},
 	'chat_trigger': {'description': 'Chat trigger node: payload injected by the runner from workflow inputs; in '
 	                'production POST /api/chat-triggers/<pipeline> with {message} starts the flow.',
 	 'method': 'receive',
@@ -162,7 +164,8 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.flow_control',
 	 'class': 'ChatTriggerCap',
 	 'category': 'dev',
-	 'builder': True},
+	 'builder': True,
+	 'effects': 'write'},
 	'form_trigger': {'description': 'Form trigger node: payload injected by the runner from workflow inputs; a '
 	                'generated form at /api/forms/<pipeline> collects {input.*} fields and submits '
 	                'them.',
@@ -176,5 +179,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.flow_control',
 	 'class': 'FormTriggerCap',
 	 'category': 'dev',
-	 'builder': True},
+	 'builder': True,
+	 'effects': 'write'},
 }

@@ -112,5 +112,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'class': 'ServiceStatusChecker',
 	 'model_tier': 'fast',
 	 'category': 'sysadmin',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

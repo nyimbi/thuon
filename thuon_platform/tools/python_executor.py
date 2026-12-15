@@ -93,5 +93,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'tools.python_executor',
 	 'class': 'PythonExecutor',
 	 'category': 'dev',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'irreversible'},
 }

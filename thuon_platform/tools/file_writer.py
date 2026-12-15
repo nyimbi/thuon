@@ -126,5 +126,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'tools.file_writer',
 	 'class': 'FileWriter',
 	 'category': 'data',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

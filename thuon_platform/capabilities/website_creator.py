@@ -94,5 +94,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.website_creator',
 	 'class': 'WebsiteCreator',
 	 'category': 'content',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

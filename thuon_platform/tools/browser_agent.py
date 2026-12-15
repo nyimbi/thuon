@@ -133,5 +133,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'tools.browser_agent',
 	 'class': 'BrowserAgent',
 	 'category': 'dev',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'irreversible'},
 }

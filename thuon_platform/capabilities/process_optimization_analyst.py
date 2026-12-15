@@ -171,5 +171,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.process_optimization_analyst',
 	 'class': 'ProcessOptimizationAnalyst',
 	 'category': 'analytics',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

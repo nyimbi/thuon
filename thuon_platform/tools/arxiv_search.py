@@ -143,5 +143,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'tools.arxiv_search',
 	 'class': 'ArxivSearcher',
 	 'category': 'research',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'read'},
 }

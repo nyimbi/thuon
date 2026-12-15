@@ -248,5 +248,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.FinancialAccountant',
 	 'class': 'FinancialAccountant',
 	 'category': 'analytics',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

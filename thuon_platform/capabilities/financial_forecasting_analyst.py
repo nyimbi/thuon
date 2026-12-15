@@ -165,5 +165,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.financial_forecasting_analyst',
 	 'class': 'FinancialForecastingAnalyst',
 	 'category': 'analytics',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

@@ -112,5 +112,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.website_section_writer',
 	 'class': 'WebsiteSectionWriter',
 	 'category': 'content',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

@@ -235,5 +235,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.DataIntegrator',
 	 'class': 'DataIntegrator',
 	 'category': 'data',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

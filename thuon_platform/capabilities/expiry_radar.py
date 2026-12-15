@@ -65,5 +65,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.expiry_radar',
 	 'class': 'ExpiryRadarCap',
 	 'category': 'personal',
-	 'builder': True},
+	 'builder': True,
+	 'effects': 'read'},
 }

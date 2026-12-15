@@ -231,5 +231,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'class': 'LinuxAdminAssistant',
 	 'model_tier': 'frontier',
 	 'category': 'sysadmin',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'irreversible'},
 }

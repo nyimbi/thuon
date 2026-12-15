@@ -138,5 +138,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'tools.web_fetch',
 	 'class': 'WebFetcher',
 	 'category': 'research',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'read'},
 }

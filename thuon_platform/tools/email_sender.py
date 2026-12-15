@@ -139,5 +139,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'tools.email_sender',
 	 'class': 'EmailSender',
 	 'category': 'data',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'irreversible'},
 }

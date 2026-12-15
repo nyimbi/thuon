@@ -140,5 +140,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.social_post_writer',
 	 'class': 'SocialPostWriter',
 	 'category': 'content',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

@@ -147,5 +147,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.data_table',
 	 'class': 'DataTableCap',
 	 'category': 'dev',
-	 'builder': True},
+	 'builder': True,
+	 'effects': 'write'},
 }

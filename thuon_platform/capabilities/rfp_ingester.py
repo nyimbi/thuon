@@ -323,5 +323,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.rfp_ingester',
 	 'class': 'RFPIngester',
 	 'category': 'strategy',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

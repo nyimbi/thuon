@@ -126,5 +126,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.negotiation_strategy_builder',
 	 'class': 'NegotiationStrategyBuilder',
 	 'category': 'strategy',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

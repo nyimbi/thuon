@@ -171,5 +171,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'class': 'OpenBaoOperator',
 	 'model_tier': 'fast',
 	 'category': 'sysadmin',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'irreversible'},
 }

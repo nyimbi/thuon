@@ -217,5 +217,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.directory_import',
 	 'class': 'DirectoryImportCap',
 	 'category': 'research',
-	 'builder': True},
+	 'builder': True,
+	 'effects': 'write'},
 }

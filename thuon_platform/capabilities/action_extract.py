@@ -123,5 +123,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.action_extract',
 	 'class': 'ActionExtractCap',
 	 'category': 'content',
-	 'builder': True},
+	 'builder': True,
+	 'effects': 'write'},
 }

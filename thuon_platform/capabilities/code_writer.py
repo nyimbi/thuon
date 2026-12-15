@@ -236,5 +236,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.code_writer',
 	 'class': 'CodeWriter',
 	 'category': 'dev',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

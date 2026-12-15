@@ -224,5 +224,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.price_watch',
 	 'class': 'PriceWatchCap',
 	 'category': 'personal',
-	 'builder': True},
+	 'builder': True,
+	 'effects': 'write'},
 }

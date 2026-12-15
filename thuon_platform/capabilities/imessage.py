@@ -271,5 +271,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'class': 'IMessageCap',
 	 'connector': {'substrate': 'builtin', 'apps': ['imessage']},
 	 'category': 'data',
-	 'builder': True},
+	 'builder': True,
+	 'effects': 'read'},
 }

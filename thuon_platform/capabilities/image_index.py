@@ -132,5 +132,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.image_index',
 	 'class': 'ImageIndexCap',
 	 'category': 'data',
-	 'builder': True},
+	 'builder': True,
+	 'effects': 'write'},
 }

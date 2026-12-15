@@ -394,5 +394,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.agent_terminal',
 	 'class': 'AgentTerminal',
 	 'category': 'dev',
-	 'builder': True},
+	 'builder': True,
+	 'effects': 'irreversible'},
 }

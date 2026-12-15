@@ -95,5 +95,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.psychographic_profile_generator_analyzer',
 	 'class': 'PsychographicProfileGeneratorAnalyzer',
 	 'category': 'research',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

@@ -86,6 +86,14 @@ def test_manifests_declare_category_and_builder():
 	assert CATEGORY_MAP == expected
 
 
+def test_every_manifest_declares_effects():
+	for name, entry in sorted(_registry().items()):
+		assert entry.get('effects') in ('read', 'write', 'irreversible'), \
+			f'{name}: effects must be read|write|irreversible, got {entry.get("effects")!r}'
+		for m, eff in (entry.get('method_effects') or {}).items():
+			assert eff in ('read', 'write', 'irreversible'), f'{name}.{m}: bad method effect {eff!r}'
+
+
 def test_no_interfaces_imports_below_web_layer():
 	pattern = re.compile(r'^\s*(from|import)\s+interfaces\.', re.M)
 	offenders = []

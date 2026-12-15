@@ -150,5 +150,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.CybersecurityGuardian',
 	 'class': 'CybersecurityGuardian',
 	 'category': 'risk',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

@@ -224,5 +224,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.narration_edit',
 	 'class': 'NarrationEditCap',
 	 'category': 'content',
-	 'builder': True},
+	 'builder': True,
+	 'effects': 'write'},
 }

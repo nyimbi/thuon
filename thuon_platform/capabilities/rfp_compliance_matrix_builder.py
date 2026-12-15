@@ -119,5 +119,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.rfp_compliance_matrix_builder',
 	 'class': 'RFPComplianceMatrixBuilder',
 	 'category': 'strategy',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

@@ -118,5 +118,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.sustainability_impact_simulator',
 	 'class': 'SustainabilityImpactSimulator',
 	 'category': 'analytics',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

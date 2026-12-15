@@ -276,5 +276,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.pipeline_planner',
 	 'class': 'PipelinePlanner',
 	 'category': 'dev',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

@@ -171,5 +171,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'tools.sec_edgar',
 	 'class': 'SECEdgarTool',
 	 'category': 'research',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'read'},
 }

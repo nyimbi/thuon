@@ -331,5 +331,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.extract_to_table',
 	 'class': 'ExtractToTableCap',
 	 'category': 'analytics',
-	 'builder': True},
+	 'builder': True,
+	 'effects': 'write'},
 }

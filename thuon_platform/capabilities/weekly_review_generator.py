@@ -269,5 +269,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.weekly_review_generator',
 	 'class': 'WeeklyReviewGenerator',
 	 'category': 'research',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

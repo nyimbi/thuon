@@ -107,5 +107,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.ma_target_profiler',
 	 'class': 'MATargetProfiler',
 	 'category': 'research',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

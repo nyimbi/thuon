@@ -129,5 +129,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'tools.web_crawler',
 	 'class': 'WebCrawler',
 	 'category': 'research',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

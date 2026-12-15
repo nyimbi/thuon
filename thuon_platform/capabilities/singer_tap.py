@@ -194,5 +194,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.singer_tap',
 	 'class': 'SingerTap',
 	 'category': 'data',
-	 'builder': True},
+	 'builder': True,
+	 'effects': 'write'},
 }

@@ -77,5 +77,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.voice',
 	 'class': 'VoiceCap',
 	 'category': 'data',
-	 'builder': True},
+	 'builder': True,
+	 'effects': 'write'},
 }

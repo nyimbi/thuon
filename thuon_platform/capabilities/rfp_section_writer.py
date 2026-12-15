@@ -220,5 +220,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.rfp_section_writer',
 	 'class': 'RFPSectionWriter',
 	 'category': 'strategy',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

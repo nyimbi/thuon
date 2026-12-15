@@ -116,5 +116,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.blog_section_writer',
 	 'class': 'BlogSectionWriter',
 	 'category': 'content',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

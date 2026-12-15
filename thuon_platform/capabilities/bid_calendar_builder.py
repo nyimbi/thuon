@@ -291,5 +291,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.bid_calendar_builder',
 	 'class': 'BidCalendarBuilder',
 	 'category': 'strategy',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

@@ -119,5 +119,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.sub_workflow',
 	 'class': 'SubWorkflowCap',
 	 'category': 'dev',
-	 'builder': True},
+	 'builder': True,
+	 'effects': 'write'},
 }

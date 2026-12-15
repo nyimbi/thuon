@@ -230,5 +230,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.bookmark_import',
 	 'class': 'BookmarkImportCap',
 	 'category': 'research',
-	 'builder': True},
+	 'builder': True,
+	 'effects': 'write'},
 }

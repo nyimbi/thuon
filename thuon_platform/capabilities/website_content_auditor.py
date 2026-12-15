@@ -132,5 +132,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.website_content_auditor',
 	 'class': 'WebsiteContentAuditor',
 	 'category': 'content',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'read'},
 }

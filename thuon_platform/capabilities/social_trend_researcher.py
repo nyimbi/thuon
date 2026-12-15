@@ -143,5 +143,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.social_trend_researcher',
 	 'class': 'SocialTrendResearcher',
 	 'category': 'content',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

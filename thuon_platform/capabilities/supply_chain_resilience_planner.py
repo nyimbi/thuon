@@ -143,5 +143,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.supply_chain_resilience_planner',
 	 'class': 'SupplyChainResiliencePlanner',
 	 'category': 'strategy',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

@@ -65,6 +65,11 @@ class ApprovalStore:
 				status TEXT NOT NULL DEFAULT 'pending'
 			);
 			CREATE INDEX IF NOT EXISTS idx_appr_pending ON approvals(status, created_at);
+			CREATE TABLE IF NOT EXISTS approval_rules (
+				id TEXT PRIMARY KEY, capability TEXT NOT NULL, method TEXT NOT NULL DEFAULT '',
+				scope TEXT NOT NULL DEFAULT '', expires_at REAL NOT NULL DEFAULT 0,
+				created_at REAL NOT NULL
+			);
 			"""
 		)
 
@@ -131,6 +136,56 @@ class ApprovalStore:
 				)
 		self._notify(approval)
 		return approval
+
+	# -- Standing approval rules (effects policy) -------------------------
+
+	def create_rule(self, capability: str, method: str = '', scope: str = '',
+					days: float = 0) -> dict:
+		"""Pre-approve irreversible executions of (capability, method).
+
+		method='' covers every method of the capability. Scope is a
+		free-text narrowing note (e.g. the one channel/recipient the
+		approval was granted for); expiry is days from now (0=never)."""
+		rule_id = 'rule-' + uuid.uuid4().hex[:12]
+		expires = time.time() + float(days) * 86400 if days else 0.0
+		with self._lock:
+			with self._connect() as conn:
+				conn.execute(
+					'INSERT INTO approval_rules (id, capability, method, scope, expires_at, created_at) '
+					'VALUES (?, ?, ?, ?, ?, ?)',
+					(rule_id, str(capability), str(method or ''), str(scope or ''), expires, time.time()))
+		return self._rule_row(rule_id) or {}
+
+	def _rule_row(self, rule_id: str) -> dict | None:
+		with self._connect() as conn:
+			row = conn.execute('SELECT * FROM approval_rules WHERE id = ?', (str(rule_id),)).fetchone()
+		return dict(row) if row else None
+
+	def find_rule(self, capability: str, method: str = '') -> dict | None:
+		"""Exact-method rule wins over the capability wildcard; expired
+		rules are ignored (and pruned lazily on read)."""
+		now = time.time()
+		with self._connect() as conn:
+			conn.execute('DELETE FROM approval_rules WHERE expires_at > 0 AND expires_at <= ?', (now,))
+			row = conn.execute(
+				'SELECT * FROM approval_rules WHERE capability = ? AND method = ? '
+				'ORDER BY created_at DESC LIMIT 1', (str(capability), str(method or ''))).fetchone()
+			if row is None and method:
+				row = conn.execute(
+					'SELECT * FROM approval_rules WHERE capability = ? AND method = ? '
+					'ORDER BY created_at DESC LIMIT 1', (str(capability), '')).fetchone()
+		return dict(row) if row else None
+
+	def list_rules(self) -> list[dict]:
+		with self._connect() as conn:
+			return [dict(r) for r in conn.execute(
+				'SELECT * FROM approval_rules ORDER BY created_at').fetchall()]
+
+	def delete_rule(self, rule_id: str) -> bool:
+		with self._lock:
+			with self._connect() as conn:
+				cur = conn.execute('DELETE FROM approval_rules WHERE id = ?', (str(rule_id),))
+				return cur.rowcount > 0
 
 	def _refresh(self, approval: Approval) -> Approval:
 		with self._connect() as conn:

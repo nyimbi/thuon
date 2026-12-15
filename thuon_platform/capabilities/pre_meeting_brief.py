@@ -170,5 +170,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.pre_meeting_brief',
 	 'class': 'PreMeetingBrief',
 	 'category': 'research',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

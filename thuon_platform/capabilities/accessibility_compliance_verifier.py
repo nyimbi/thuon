@@ -139,5 +139,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.accessibility_compliance_verifier',
 	 'class': 'AccessibilityComplianceVerifier',
 	 'category': 'risk',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

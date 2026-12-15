@@ -133,5 +133,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.internal_communications_automator',
 	 'class': 'InternalCommunicationsAutomator',
 	 'category': 'content',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

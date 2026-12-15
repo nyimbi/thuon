@@ -161,5 +161,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.ai_agent',
 	 'class': 'AiAgentCap',
 	 'category': 'dev',
-	 'builder': True},
+	 'builder': True,
+	 'effects': 'write'},
 }

@@ -179,5 +179,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.security_auditor',
 	 'class': 'SecurityAuditor',
 	 'category': 'sysadmin',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

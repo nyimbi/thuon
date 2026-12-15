@@ -217,7 +217,8 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.skill_hub',
 	 'class': 'SkillHub',
 	 'category': 'other',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'read'},
 	'skills_run': {'description': 'Run an installed markdown skill by name: dispatches Python-backed skills to their '
 	                'class, pipelines to the runner, prompt skills to the model.',
 	 'method': 'run_skill',
@@ -233,5 +234,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.skill_hub',
 	 'class': 'SkillHub',
 	 'category': 'other',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'irreversible'},
 }

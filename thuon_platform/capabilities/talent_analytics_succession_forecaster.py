@@ -125,5 +125,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.talent_analytics_succession_forecaster',
 	 'class': 'TalentAnalyticsSuccessionForecaster',
 	 'category': 'hr',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

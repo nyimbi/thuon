@@ -299,5 +299,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.ProjectTaskManager',
 	 'class': 'ProjectTaskManager',
 	 'category': 'hr',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

@@ -52,5 +52,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.wearables',
 	 'class': 'WearableEventsCap',
 	 'category': 'data',
-	 'builder': True},
+	 'builder': True,
+	 'effects': 'write'},
 }

@@ -138,5 +138,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.blog_topic_researcher',
 	 'class': 'BlogTopicResearcher',
 	 'category': 'content',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

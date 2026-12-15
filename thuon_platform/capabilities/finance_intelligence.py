@@ -130,5 +130,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.finance_intelligence',
 	 'class': 'FinanceIntelligenceCap',
 	 'category': 'analytics',
-	 'builder': True},
+	 'builder': True,
+	 'effects': 'write'},
 }

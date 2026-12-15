@@ -119,5 +119,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'tools.whisper_transcribe',
 	 'class': 'WhisperTranscriber',
 	 'category': 'data',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

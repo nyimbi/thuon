@@ -68,5 +68,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'class': 'GoogleChatCap',
 	 'connector': {'substrate': 'vendor-api', 'apps': ['google-chat']},
 	 'category': 'data',
-	 'builder': True},
+	 'builder': True,
+	 'effects': 'irreversible'},
 }

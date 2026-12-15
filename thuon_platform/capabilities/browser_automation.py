@@ -103,5 +103,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.browser_automation',
 	 'class': 'BrowserAutomationCap',
 	 'category': 'dev',
-	 'builder': True},
+	 'builder': True,
+	 'effects': 'irreversible'},
 }

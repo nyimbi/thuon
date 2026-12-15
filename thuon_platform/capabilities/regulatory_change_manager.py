@@ -113,5 +113,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.regulatory_change_manager',
 	 'class': 'RegulatoryChangeManager',
 	 'category': 'risk',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

@@ -743,5 +743,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.daily_brief',
 	 'class': 'DailyBrief',
 	 'category': 'research',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

@@ -224,5 +224,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.spaced_repetition',
 	 'class': 'SpacedRepetitionCap',
 	 'category': 'personal',
-	 'builder': True},
+	 'builder': True,
+	 'effects': 'read'},
 }

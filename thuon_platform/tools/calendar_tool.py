@@ -180,5 +180,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'tools.calendar_tool',
 	 'class': 'CalendarTool',
 	 'category': 'data',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'read'},
 }

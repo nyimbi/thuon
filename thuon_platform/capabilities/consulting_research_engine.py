@@ -1237,5 +1237,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.consulting_research_engine',
 	 'class': 'ConsultingResearchEngine',
 	 'category': 'research',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

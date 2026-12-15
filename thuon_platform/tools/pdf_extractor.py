@@ -155,5 +155,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'tools.pdf_extractor',
 	 'class': 'PDFExtractor',
 	 'category': 'data',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

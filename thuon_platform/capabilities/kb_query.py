@@ -332,5 +332,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.kb_query',
 	 'class': 'KbQueryCap',
 	 'category': 'research',
-	 'builder': True},
+	 'builder': True,
+	 'effects': 'read'},
 }

@@ -281,5 +281,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.company_profile_generator',
 	 'class': 'CompanyProfileGenerator',
 	 'category': 'strategy',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

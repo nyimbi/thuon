@@ -183,5 +183,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.postgres_operator',
 	 'class': 'PostgresOperator',
 	 'category': 'sysadmin',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'irreversible'},
 }

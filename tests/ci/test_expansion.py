@@ -1789,6 +1789,59 @@ class TestNewCaps:
 		assert len(CAPABILITY_REGISTRY) == 163
 
 
+class TestEffectsPolicy:
+	"""Principle 6: manifest effects + dispatch enforcement."""
+
+	def test_policy_allow_approve_block(self, tmp_path, monkeypatch):
+		from core.approvals import ApprovalStore
+		from core.effects_policy import evaluate
+
+		store = ApprovalStore(tmp_path / 'appr.db')
+		read_entry = {'effects': 'read'}
+		write_entry = {'effects': 'write'}
+		irr_entry = {'effects': 'irreversible'}
+		assert evaluate('kb_query', 'search', read_entry, store)[0] == 'allow'
+		assert evaluate('notebook', 'chat', write_entry, store)[0] == 'allow'
+		decision, _ = evaluate('email_sender', 'send', irr_entry, store)
+		assert decision == 'approve'
+		store.create_rule('email_sender', 'send', scope='probe tests')
+		assert evaluate('email_sender', 'send', irr_entry, store)[0] == 'allow'
+		# wildcard rule covers other methods of the same cap
+		store.create_rule('whatsapp', '', scope='wild')
+		assert evaluate('whatsapp', 'send_text', irr_entry, store)[0] == 'allow'
+		# always-you classes blocked outright, rule or not
+		decision, reason = evaluate('account_admin', 'reset_password', irr_entry, store)
+		assert decision == 'block' and 'always-you' in reason
+		# kill switch
+		monkeypatch.setenv('THUON_EFFECTS_ENFORCEMENT', 'off')
+		assert evaluate('account_admin', 'reset_password', irr_entry, store)[0] == 'allow'
+
+	def test_rule_expiry_pruned(self, tmp_path):
+		from core.approvals import ApprovalStore
+
+		store = ApprovalStore(tmp_path / 'appr.db')
+		store.create_rule('email_sender', 'send', days=-1)
+		assert store.find_rule('email_sender', 'send') is None
+		assert store.list_rules() == []
+
+	def test_http_dispatch_pending_then_standing_rule(self, tmp_path, monkeypatch):
+		monkeypatch.setenv('THUON_APPROVALS_DB', str(tmp_path / 'appr.db'))
+		monkeypatch.setenv('THUON_DATA_DIR', str(tmp_path))
+		from interfaces.web_app import create_app
+
+		client = create_app().test_client()
+		pending = client.post('/api/email_sender', json={'to': 'a@example.com', 'subject': 'x', 'body': 'y'})
+		assert pending.status_code == 202, pending.get_data(as_text=True)
+		body = pending.get_json()
+		assert body['status'] == 'pending_approval' and body['approval_id'].startswith('appr-')
+		from core.approvals import get_approval_store
+
+		get_approval_store().create_rule('email_sender', 'send', scope='effects-policy test')
+		after = client.post('/api/email_sender', json={'to': 'a@example.com', 'subject': 'x', 'body': 'y'})
+		assert after.status_code != 202
+		assert (after.get_json() or {}).get('status') != 'pending_approval'
+
+
 class TestTrayCompanion:
 	def _load(self, name, path):
 		spec = importlib.util.spec_from_file_location(name, path)

@@ -193,5 +193,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'tools.chart_generator',
 	 'class': 'ChartGenerator',
 	 'category': 'analytics',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

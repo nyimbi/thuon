@@ -124,5 +124,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'class': 'ServiceManager',
 	 'model_tier': 'fast',
 	 'category': 'sysadmin',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'irreversible'},
 }

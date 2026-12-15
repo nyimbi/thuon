@@ -884,6 +884,25 @@ def create_app() -> Flask:
 					raise CapabilityInputError(f'capability {cap_name!r} has no method {method_name!r}')
 			else:
 				method_name = cfg['method']
+			# Effects policy (principle 6): irreversible executions need a
+			# standing approval rule or a fresh approval; always-you
+			# classes are blocked outright. Pipelines (user-authored
+			# graphs) are not gated here — HTTP dispatch is the seam.
+			from core.approvals import get_approval_store
+			from core.effects_policy import evaluate as _evaluate_effects
+
+			_decision, _reason = _evaluate_effects(cap_name, method_name, cfg, get_approval_store())
+			if _decision == 'block':
+				return jsonify({'status': 'error', 'error': _reason,
+								'capability': cap_name, 'method': method_name}), 403
+			if _decision == 'approve':
+				_param_summary = ', '.join(f'{k}={str(v)[:80]!r}' for k, v in sorted(body.items()))
+				_pending = get_approval_store().create(
+					f'Irreversible action pending approval: {cap_name}.{method_name} '
+					f'({_reason}) params: {_param_summary[:400]}')
+				return jsonify({'status': 'pending_approval', 'approval_id': _pending.id,
+								'capability': cap_name, 'method': method_name,
+								'error': _reason}), 202
 			method = getattr(instance, method_name)
 			import inspect
 			sig = inspect.signature(method)

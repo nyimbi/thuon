@@ -151,5 +151,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.market_entry',
 	 'class': 'MarketEntryAnalyst',
 	 'category': 'strategy',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

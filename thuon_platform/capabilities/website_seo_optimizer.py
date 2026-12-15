@@ -108,5 +108,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.website_seo_optimizer',
 	 'class': 'WebsiteSEOOptimizer',
 	 'category': 'content',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'read'},
 }

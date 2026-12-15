@@ -258,5 +258,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.WorkflowAutomator',
 	 'class': 'WorkflowAutomator',
 	 'category': 'strategy',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

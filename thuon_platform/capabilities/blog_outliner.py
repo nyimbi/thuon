@@ -115,5 +115,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.blog_outliner',
 	 'class': 'BlogOutliner',
 	 'category': 'content',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

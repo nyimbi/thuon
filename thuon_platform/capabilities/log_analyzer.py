@@ -161,5 +161,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.log_analyzer',
 	 'class': 'LogAnalyzer',
 	 'category': 'sysadmin',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

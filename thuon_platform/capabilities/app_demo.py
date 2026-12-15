@@ -631,5 +631,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.app_demo',
 	 'class': 'AppDemo',
 	 'category': 'dev',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'irreversible'},
 }

@@ -224,5 +224,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.system_optimize',
 	 'class': 'SystemOptimizeCap',
 	 'category': 'data',
-	 'builder': True},
+	 'builder': True,
+	 'effects': 'write'},
 }

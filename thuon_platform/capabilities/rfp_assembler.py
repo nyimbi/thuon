@@ -188,5 +188,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.rfp_assembler',
 	 'class': 'RFPAssembler',
 	 'category': 'strategy',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

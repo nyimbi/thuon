@@ -97,5 +97,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'class': 'WhatsAppCap',
 	 'connector': {'substrate': 'vendor-api', 'apps': ['whatsapp']},
 	 'category': 'data',
-	 'builder': True},
+	 'builder': True,
+	 'effects': 'irreversible'},
 }

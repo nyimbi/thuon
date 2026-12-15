@@ -1249,5 +1249,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.long_form_document_engine',
 	 'class': 'LongFormDocumentEngine',
 	 'category': 'content',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

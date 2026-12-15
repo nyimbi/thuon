@@ -206,5 +206,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'class': 'FleetHealthMonitor',
 	 'model_tier': 'fast',
 	 'category': 'sysadmin',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

@@ -455,5 +455,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.lead_discovery',
 	 'class': 'LeadDiscovery',
 	 'category': 'strategy',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

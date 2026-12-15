@@ -175,5 +175,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.ethical_ai_governance_engine',
 	 'class': 'EthicalAIGovernanceEngine',
 	 'category': 'risk',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

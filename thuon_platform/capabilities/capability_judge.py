@@ -322,5 +322,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.capability_judge',
 	 'class': 'CapabilityJudge',
 	 'category': 'dev',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

@@ -135,5 +135,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.LegalComplianceOfficer',
 	 'class': 'LegalComplianceOfficer',
 	 'category': 'risk',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

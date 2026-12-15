@@ -218,5 +218,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.meeting_notes_extractor',
 	 'class': 'MeetingNotesExtractor',
 	 'category': 'research',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

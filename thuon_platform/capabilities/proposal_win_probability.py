@@ -486,5 +486,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.proposal_win_probability',
 	 'class': 'ProposalWinProbability',
 	 'category': 'strategy',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

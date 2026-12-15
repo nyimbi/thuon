@@ -157,5 +157,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.blog_seo_optimizer',
 	 'class': 'BlogSEOOptimizer',
 	 'category': 'content',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'write'},
 }

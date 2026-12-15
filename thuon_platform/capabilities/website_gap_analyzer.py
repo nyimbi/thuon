@@ -115,5 +115,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.website_gap_analyzer',
 	 'class': 'WebsiteGapAnalyzer',
 	 'category': 'content',
-	 'builder': False},
+	 'builder': False,
+	 'effects': 'read'},
 }
