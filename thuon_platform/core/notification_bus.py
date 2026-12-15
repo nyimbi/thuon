@@ -16,15 +16,17 @@ from core.settings_manager import get_settings
 
 
 class Notification:
-	__slots__ = ('event', 'title', 'body', 'url', 'ts', 'read')
+	__slots__ = ('event', 'title', 'body', 'url', 'ts', 'read', 'data')
 
-	def __init__(self, event: str, title: str, body: str = '', url: str = ''):
+	def __init__(self, event: str, title: str, body: str = '', url: str = '',
+				 data: dict | None = None):
 		self.event = event
 		self.title = title
 		self.body  = body
 		self.url   = url
 		self.ts    = time.time()
 		self.read  = False
+		self.data  = dict(data or {})
 
 	def to_dict(self) -> dict:
 		return {
@@ -34,6 +36,7 @@ class Notification:
 			'url':   self.url,
 			'ts':    self.ts,
 			'read':  self.read,
+			'data':  self.data,
 		}
 
 	def to_sse(self) -> str:
@@ -46,10 +49,29 @@ class NotificationBus:
 		retention = settings.get_setting('notifications.retention_count', 50)
 		self._history: deque[Notification] = deque(maxlen=retention)
 		self._subscribers: list[queue.Queue] = []
+		self._handlers: list = []
 		self._lock = threading.Lock()
 
-	def publish(self, event: str, title: str, body: str = '', url: str = '') -> None:
-		n = Notification(event, title, body, url)
+	def subscribe_handler(self, fn) -> None:
+		"""Register a delivery handler called (off-thread) per publish.
+		Channels like Telegram subscribe here instead of being called
+		directly by event producers (principle 5)."""
+		with self._lock:
+			if fn not in self._handlers:
+				self._handlers.append(fn)
+
+	def _dispatch_handlers(self, n: Notification) -> None:
+		with self._lock:
+			handlers = list(self._handlers)
+		for fn in handlers:
+			try:
+				fn(n)
+			except Exception:
+				pass  # handlers are best-effort; history/SSE already recorded
+
+	def publish(self, event: str, title: str, body: str = '', url: str = '',
+				data: dict | None = None) -> None:
+		n = Notification(event, title, body, url, data=data)
 		now = time.monotonic()
 		with self._lock:
 			self._history.appendleft(n)
@@ -65,6 +87,9 @@ class NotificationBus:
 						dead.append(q)
 			for q in dead:
 				self._subscribers.remove(q)
+		if self._handlers:
+			threading.Thread(target=self._dispatch_handlers, args=(n,),
+								daemon=True, name='notification-handlers').start()
 
 	def history(self, limit: int = 20) -> list[dict]:
 		return [n.to_dict() for n in list(self._history)[:limit]]

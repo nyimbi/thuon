@@ -193,3 +193,28 @@ def start_polling() -> bool:
 
     threading.Thread(target=_loop, daemon=True, name='telegram-polling').start()
     return True
+
+
+def handle_notification(notification) -> None:
+    """Notification-bus subscriber: approval requests become Telegram
+    messages with Approve/Reject buttons (principle 5: system-originated
+    notifications reach channels via the bus, not direct calls)."""
+    if getattr(notification, 'event', '') != 'approval_requested':
+        return
+    data = getattr(notification, 'data', {}) or {}
+    approval_id = str(data.get('approval_id') or '')
+    if not approval_id or not configured() or not default_chat_id():
+        return
+    try:
+        result = send_message(
+            f"Approval needed: {notification.title}\n{approval_id}",
+            reply_markup=approval_keyboard(approval_id))
+        if result.get('status') != 'success':
+            import logging
+
+            logging.getLogger('thuon.telegram').warning(
+                'Telegram approval notify failed for %s: %s', approval_id, result.get('error'))
+    except Exception as exc:
+        import logging
+
+        logging.getLogger('thuon.telegram').warning('Telegram approval notify raised: %s', exc)

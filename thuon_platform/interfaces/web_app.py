@@ -508,6 +508,13 @@ def create_app() -> Flask:
 	from core.scheduler import start as _start_scheduler
 	_start_scheduler(app)
 
+	# Telegram delivery is a notification-bus subscriber (principle 5):
+	# system-originated notifications publish once; channels subscribe.
+	from core.notification_bus import get_notification_bus as _get_bus
+	from core.telegram import handle_notification as _telegram_bus_handler
+
+	_get_bus().subscribe_handler(_telegram_bus_handler)
+
 	_ICON_MAP = {
 		'research':  ('○', 'rgba(124,106,247,0.15)', '#7c6af7'),
 		'content':   ('◇', 'rgba(62,207,207,0.12)',  '#3ecfcf'),

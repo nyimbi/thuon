@@ -1947,6 +1947,59 @@ class TestCoreEntities:
 		assert len(CAPABILITY_REGISTRY) == 166
 
 
+class TestNotificationBusTelegram:
+	"""Principle 5: Telegram delivery via notification-bus subscription."""
+
+	def test_bus_handler_dispatch_with_data(self):
+		import time as _time
+
+		from core.notification_bus import NotificationBus
+
+		bus = NotificationBus()
+		seen = []
+		bus.subscribe_handler(lambda n: seen.append((n.event, dict(n.data))))
+		bus.publish('approval_requested', 'Need approval', data={'approval_id': 'appr-1'})
+		for _ in range(50):
+			if seen:
+				break
+			_time.sleep(0.02)
+		assert seen == [('approval_requested', {'approval_id': 'appr-1'})]
+		assert bus.history()[0]['data'] == {'approval_id': 'appr-1'}
+
+	def test_telegram_handler_sends_approval_keyboard(self, monkeypatch):
+		from core.notification_bus import Notification
+		from core.telegram import handle_notification
+
+		monkeypatch.setenv('THUON_TELEGRAM_BOT_TOKEN', 'test-token')
+		monkeypatch.setenv('THUON_TELEGRAM_CHAT_ID', '12345')
+		sent = {}
+		monkeypatch.setattr('core.telegram.send_message',
+							lambda text, reply_markup=None: sent.update(text=text, markup=reply_markup) or {'status': 'success'})
+		handle_notification(Notification('approval_requested', 'Deploy?', data={'approval_id': 'appr-42'}))
+		assert 'appr-42' in sent['text']
+		callbacks = [b['callback_data'] for row in sent['markup']['inline_keyboard'] for b in row]
+		assert callbacks == ['appr:appr-42:approve', 'appr:appr-42:reject']
+		# unrelated events are ignored
+		sent.clear()
+		handle_notification(Notification('other_event', 'x', data={'approval_id': 'appr-42'}))
+		assert sent == {}
+
+	def test_approvals_notify_publishes_bus_with_data(self, tmp_path, monkeypatch):
+		from core.approvals import ApprovalStore
+
+		published = []
+
+		class _FakeBus:
+			def publish(self, event, title, body='', url='', data=None):
+				published.append({'event': event, 'title': title, 'data': data})
+
+		monkeypatch.setattr('core.notification_bus.get_notification_bus', lambda: _FakeBus())
+		store = ApprovalStore(tmp_path / 'appr.db')
+		approval = store.create('Deploy to prod?')
+		assert published and published[0]['event'] == 'approval_requested'
+		assert published[0]['data'] == {'approval_id': approval.id}
+
+
 class TestTrayCompanion:
 	def _load(self, name, path):
 		spec = importlib.util.spec_from_file_location(name, path)
