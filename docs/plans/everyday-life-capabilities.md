@@ -220,6 +220,20 @@ Missing, in import order:
   autonomous agents as daemons (patterns fold into situation_picture +
   scheduled pipelines), multi-tenancy/collaboration/billing (single-user).
 
+## Proactive-agent pattern (from Claude Duet / OpenAI Dots)
+
+Both Oct–Dec 2026 flagships converge on standing agents: a named
+responsibility (not requests), periodic read-only checks with
+threshold alerts, living per-agent notes, scoped approvals +
+auto-review, coordinator-over-workers. Thuon has the substrate
+(situation_picture, daily_brief, job_scheduler, approvals, AI
+supervisor) but not the abstraction. Full analysis:
+`docs/plans/proactive-agents-duet-dots-lessons.md`. Headline builds:
+`watch` responsibility entity (substrate for price_watch, expiry_radar,
+bill_calendar…), read-only `proactive_scan`, per-agent notes, scoped
+standing approvals, generalized auto-review. Insert at build-order
+step 1 as the enabler the other watchers consume.
+
 ## Cross-cutting enablers (build once, many caps consume)
 
 1. **Reminder/deadline entity** — pipelines can schedule, but there is
