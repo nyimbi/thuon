@@ -387,6 +387,35 @@ class TestLlmBudgetsPgMode:
 			exercise(pg_store)
 			exercise(lite_cls(**lite_kw))
 
+	def test_tail_batch2_pg_parity(self, pg_uri, tmp_path):
+		from core.household import HouseholdStore
+		from core.journal import JournalStore
+
+		def exercise_household(store):
+			store.set_fact('city', 'Nairobi')
+			store.set_fact('city', 'Mombasa')
+			assert store.facts()['city'] == 'Mombasa'
+			m = store.add_member('Ada', 'self')
+			assert store.members()[0]['name'] == 'Ada'
+			a = store.add_asset('vehicle', 'Car', expires_on='2027-05-01')
+			assert store.assets(kind='vehicle')[0]['id'] == a['id']
+			assert store.summary()['facts']['city'] == 'Mombasa'
+
+		def exercise_journal(store):
+			e = store.add('morning', 'today we ship', mood='focused')
+			assert store.list_entries(kind='morning', days=3650)
+			review = store.week_review(days=3650)
+			assert review['count'] >= 1 and review['by_mood'] == {'focused': 1}
+
+		for exercise, cls, kw in (
+			(exercise_household, HouseholdStore, {'db_path': tmp_path / 'hh.db'}),
+			(exercise_journal, JournalStore, {'db_path': tmp_path / 'j.db'}),
+		):
+			pg_store = cls(pg_uri=pg_uri)
+			assert pg_store._pg is True
+			exercise(pg_store)
+			exercise(cls(**kw))
+
 	def test_sqlite_mode_unchanged(self, tmp_path):
 		from core.llm_budgets import LlmBudgetStore
 

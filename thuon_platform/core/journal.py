@@ -15,19 +15,34 @@ _LOCK = threading.RLock()
 _KINDS = {'morning', 'evening', 'free'}
 
 
-class JournalStore:
-	def __init__(self, db_path: Path | str | None = None):
+from core.pg_runtime import PgDualMixin
+
+
+class JournalStore(PgDualMixin):
+	def __init__(self, db_path: Path | str | None = None, pg_uri: str | None = None,
+				 runtime=None):
+		self._pg_setup(db_path_given=db_path is not None, pg_uri=pg_uri, runtime=runtime)
 		if db_path is None:
 			from core.bundle import writable_data_dir
 
 			db_path = writable_data_dir() / 'journal.db'
 		self.db_path = Path(db_path)
 		self.db_path.parent.mkdir(parents=True, exist_ok=True)
-		with _LOCK, self._connect() as conn:
-			conn.execute(
-				'CREATE TABLE IF NOT EXISTS journal_entries ('
-				'id TEXT PRIMARY KEY, entry_date TEXT NOT NULL, kind TEXT NOT NULL, '
-				'text TEXT NOT NULL, mood TEXT NOT NULL DEFAULT "", created_at REAL NOT NULL)')
+		if self._pg:
+			with self._pg_connect() as conn, conn.cursor() as cur:
+				cur.execute(
+					'CREATE TABLE IF NOT EXISTS journal_entries ('
+					'id TEXT PRIMARY KEY, entry_date TEXT NOT NULL, kind TEXT NOT NULL, '
+					'text TEXT NOT NULL, mood TEXT NOT NULL DEFAULT \'\', '
+					'created_at DOUBLE PRECISION NOT NULL)')
+				conn.commit()
+			self._import_legacy_tables(['journal_entries'], 'journal_entries', self.db_path)
+		else:
+			with _LOCK, self._connect() as conn:
+				conn.execute(
+					'CREATE TABLE IF NOT EXISTS journal_entries ('
+					'id TEXT PRIMARY KEY, entry_date TEXT NOT NULL, kind TEXT NOT NULL, '
+					'text TEXT NOT NULL, mood TEXT NOT NULL DEFAULT "", created_at REAL NOT NULL)')
 
 	def _connect(self) -> sqlite3.Connection:
 		conn = sqlite3.connect(str(self.db_path), timeout=30)
@@ -49,24 +64,26 @@ class JournalStore:
 		eid = uuid.uuid4().hex[:12]
 		row = {'id': eid, 'entry_date': day, 'kind': kind, 'text': str(text)[:8000],
 			   'mood': str(mood or '')[:60], 'created_at': time.time()}
-		with _LOCK, self._connect() as conn:
-			conn.execute(
+		with _LOCK:
+			self._modify(
 				'INSERT INTO journal_entries (id, entry_date, kind, text, mood, created_at) '
 				'VALUES (?, ?, ?, ?, ?, ?)',
+				'INSERT INTO journal_entries (id, entry_date, kind, text, mood, created_at) '
+				'VALUES (%s, %s, %s, %s, %s, %s)',
 				(row['id'], row['entry_date'], row['kind'], row['text'], row['mood'], row['created_at']))
 		return row
 
 	def list_entries(self, kind: str = '', days: int = 7, limit: int = 100) -> list[dict]:
+		ph = '%s' if self._pg else '?'
 		since = (date.today() - timedelta(days=max(0, int(days)) - 1)).isoformat()
-		sql = 'SELECT * FROM journal_entries WHERE entry_date >= ?'
+		sql = f'SELECT * FROM journal_entries WHERE entry_date >= {ph}'
 		params: list = [since]
 		if kind:
-			sql += ' AND kind = ?'
+			sql += f' AND kind = {ph}'
 			params.append(str(kind))
-		sql += ' ORDER BY entry_date, created_at LIMIT ?'
+		sql += f' ORDER BY entry_date, created_at LIMIT {ph}'
 		params.append(int(limit))
-		with self._connect() as conn:
-			return [dict(r) for r in conn.execute(sql, params).fetchall()]
+		return self._query(sql, sql, params)
 
 	def week_review(self, days: int = 7) -> dict:
 		entries = self.list_entries(days=int(days), limit=500)
