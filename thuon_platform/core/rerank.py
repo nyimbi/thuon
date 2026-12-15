@@ -35,18 +35,31 @@ def _model_source() -> str:
 
 def _load():
 	if 'model' not in _state:
+		# Negative cache: a failed load (offline/no model) must not retry
+		# the download attempt on every search — that taxes exactly the
+		# failure path reranking is supposed to make free.
+		import time as _time
+
+		failed_at = float(_state.get('failed_at') or 0)
+		if failed_at and _time.time() - failed_at < 120:
+			raise RuntimeError(f'rerank model unavailable (cached failure {int(_time.time() - failed_at)}s ago)')
 		with _lock:
 			if 'model' not in _state:
-				import torch
-				from transformers import AutoModelForSequenceClassification, AutoTokenizer
+				try:
+					import torch
+					from transformers import AutoModelForSequenceClassification, AutoTokenizer
 
-				source = _model_source()
-				tokenizer = AutoTokenizer.from_pretrained(source)
-				model = AutoModelForSequenceClassification.from_pretrained(source)
-				model.eval()
+					source = _model_source()
+					tokenizer = AutoTokenizer.from_pretrained(source)
+					model = AutoModelForSequenceClassification.from_pretrained(source)
+					model.eval()
+				except Exception as exc:
+					_state['failed_at'] = _time.time()
+					raise RuntimeError(f'rerank model load failed: {exc}') from exc
 				_state['tokenizer'] = tokenizer
 				_state['model'] = model
 				_state['torch'] = torch
+				_state.pop('failed_at', None)
 	return _state['tokenizer'], _state['model'], _state['torch']
 
 
@@ -76,7 +89,9 @@ def rerank_results(query: str, results: list[dict]) -> tuple[list[dict], str]:
 		vals = scores(str(query), [str(r.get('text') or '') for r in results])
 	except Exception as exc:
 		return results, f'{type(exc).__name__}: {str(exc)[:200]}'
-	ranked = sorted(zip(results, vals, strict=False), key=lambda rv: -rv[1])
+	if len(vals) != len(results):
+		return results, f'rerank score count mismatch ({len(vals)} != {len(results)})'
+	ranked = sorted(zip(results, vals, strict=True), key=lambda rv: -rv[1])
 	out = []
 	for r, v in ranked:
 		entry = dict(r)

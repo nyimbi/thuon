@@ -64,19 +64,38 @@ def _truthy(value) -> bool:
 	return str(value or '').strip().lower() in ('true', '1', 'yes')
 
 
+def _ip_blocked(ip) -> bool:
+	return bool(ip.is_private or ip.is_loopback or ip.is_link_local
+				or ip.is_reserved or ip.is_multicast or ip.is_unspecified)
+
+
 def _host_blocked(url: str) -> bool:
-	"""Cloud-metadata / link-local targets are blocked by default (SSRF guard)."""
+	"""SSRF guard host check: metadata hostnames, any non-public literal IP
+	(private/loopback/link-local/reserved/multicast — including 127.0.0.1 and
+	::1), and hostnames resolving to such addresses. DNS failures fail open
+	(the request itself will fail); TOCTOU rebinding between check and connect
+	remains a documented residual for this local tool."""
 	import ipaddress
+	import socket
 	from urllib.parse import urlparse
 
 	host = (urlparse(str(url)).hostname or '').lower()
 	if host in _BLOCKED_HOSTS:
 		return True
 	try:
-		ip = ipaddress.ip_address(host)
+		return _ip_blocked(ipaddress.ip_address(host))
 	except ValueError:
+		pass
+	try:
+		for _family, _type, _proto, _canon, sockaddr in socket.getaddrinfo(host, None):
+			try:
+				if _ip_blocked(ipaddress.ip_address(sockaddr[0])):
+					return True
+			except ValueError:
+				continue
+	except (OSError, UnicodeError):
 		return False
-	return ip.is_link_local or ip.is_unspecified
+	return False
 
 
 def _checked_request(method, url, headers, data, timeout, allow_private=False) -> tuple[Any, str]:

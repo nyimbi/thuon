@@ -114,79 +114,22 @@ class HybridSearchCap:
 		self.search_engine = search_engine
 
 	def search(self, query: str = '', top_k: int = 10, collection: str = 'default') -> dict:
+		"""Delegates to KbQueryCap (single retrieval implementation: source
+		filtering, relevance gates, optional rerank). The legacy `collection`
+		param maps to a source substring filter ('default' = whole KB)."""
+		from capabilities.kb_query import KbQueryCap
 		from core.capability_support import clamp, require_text
 
 		require_text(query=query)
 		limit = int(clamp(top_k, 1, 50, default=10))
-		fused: dict[str, dict] = {}
-
-		def _key(text: str, source: str) -> str:
-			return (str(source or '') + '|' + ' '.join(str(text or '').lower().split())[:120])
-
-		bm25_hits: list[dict] = []
-		bm25_error = ''
-		try:
-			# BM25 leg reads the live CompanyProfile singleton (same store
-			# clips/imports write to) instead of rglobbing for an arbitrary
-			# _company_kb.json; falls back to a fresh pipeline over the
-			# resolved store path only if the profile cannot be built.
-			from core.company_profile import get_company_profile
-
-			bm25_hits = get_company_profile().search(str(query), top_k=limit)
-		except Exception as exc:
-			bm25_error = str(exc)
-		for rank, hit in enumerate(bm25_hits):
-			text = str(hit.get('text') or '')
-			key = _key(text, hit.get('source', ''))
-			entry = fused.setdefault(key, {'text': text, 'source': hit.get('source', ''),
-										   'score': 0.0, 'sources': []})
-			entry['score'] += 1.0 / (60 + rank + 1)
-			entry['bm25_score'] = hit.get('score')
-			if 'bm25' not in entry['sources']:
-				entry['sources'].append('bm25')
-
-		vector_hits: list[dict] = []
-		vector_error = ''
-		try:
-			from tools.vector_search import VectorSearchTool
-
-			raw = VectorSearchTool().search(str(query), collection=str(collection or 'default'), max_results=limit)
-			if isinstance(raw, dict) and raw.get('status') == 'success':
-				vector_hits = raw.get('results') or []
-			elif isinstance(raw, dict):
-				vector_error = str(raw.get('error') or 'vector search failed')
-			elif isinstance(raw, list):
-				vector_hits = raw
-		except Exception as exc:
-			vector_error = str(exc)
-		from core.vector_store import min_score as _vec_min_score
-
-		for rank, hit in enumerate(vector_hits):
-			if not isinstance(hit, dict):
-				continue
-			if float(hit.get('score') or 0.0) < _vec_min_score():
-				continue  # relevance gate: nearest != relevant
-			text = str(hit.get('text') or hit.get('content') or '')
-			meta = hit.get('metadata') if isinstance(hit.get('metadata'), dict) else {}
-			source = str(meta.get('source') or hit.get('id') or 'vector')
-			key = _key(text, source)
-			prev = fused.get(key)
-			prev_score = float(prev.get('score') or 0.0) if prev else 0.0
-			prev_sources = [str(s) for s in (prev.get('sources') or [])] if prev else []
-			if 'vector' not in prev_sources:
-				prev_sources.append('vector')
-			entry = dict(prev) if prev else {'text': text, 'source': source}
-			entry['score'] = prev_score + 1.0 / (60 + rank + 1)
-			entry['vector_score'] = hit.get('score')
-			entry['sources'] = prev_sources
-			fused[key] = entry
-
-		results = sorted(fused.values(), key=lambda e: -e['score'])[:limit]
-		if not results and bm25_error and vector_error:
-			return {'status': 'error', 'error': f'hybrid search failed (bm25: {bm25_error}; vector: {vector_error})'}
-		return {'status': 'success', 'results': results, 'count': len(results),
-				'bm25_count': len(bm25_hits), 'vector_count': len(vector_hits),
-				'bm25_error': bm25_error or '', 'vector_error': vector_error or ''}
+		source_filter = '' if str(collection or 'default') == 'default' else str(collection)
+		out = KbQueryCap().search(query=str(query), source=source_filter, mode='hybrid', limit=limit)
+		if out.get('status') != 'success':
+			return out
+		return {'status': 'success', 'results': out.get('results') or [], 'count': out.get('count', 0),
+				'bm25_count': out.get('total', 0), 'vector_count': out.get('count', 0),
+				'bm25_error': out.get('bm25_error') or '', 'vector_error': out.get('vector_error') or '',
+				'reranked': out.get('reranked', False)}
 
 
 _CURRENCY_SYMBOLS = {'USD': '$', 'EUR': '€', 'GBP': '£', 'KES': 'KSh', 'JPY': '¥',

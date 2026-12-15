@@ -56,11 +56,12 @@ def _loads_json(text: str):
 
 def _normalize_speaker(raw: object, idx: int) -> str:
 	# Normalize free-form speaker labels ("Host 1", "HOST B", "Narrator")
-	# to A/B: explicit B/2/second markers win, else alternate by position.
-	s = str(raw or '').strip().upper()
-	if s.startswith('B') or 'HOST 2' in s or 'SECOND' in s or s.endswith('B'):
+	# to A/B by whole-token markers only ("BOB" is not host B, a label
+	# merely ending in B is not either); else alternate by position.
+	tokens = re.findall(r'[A-Z0-9]+', str(raw or '').upper())
+	if 'B' in tokens or '2' in tokens or 'SECOND' in tokens:
 		return 'B'
-	if s.startswith('A') or 'HOST 1' in s or 'FIRST' in s:
+	if 'A' in tokens or '1' in tokens or 'FIRST' in tokens:
 		return 'A'
 	return 'AB'[idx % 2]
 
@@ -118,15 +119,32 @@ class NotebookCap:
 		return '\n\n'.join(blocks)
 
 	def _citations(self, results: list[dict]) -> list[dict]:
-		return [{'n': i + 1, 'source': r.get('source'), 'excerpt': str(r.get('text') or '')[:300]}
-				for i, r in enumerate(results)]
+		out: list[dict] = []
+		for i, r in enumerate(results):
+			entry: dict = {'n': i + 1, 'source': r.get('source'), 'excerpt': str(r.get('text') or '')[:300]}
+			if r.get('chunk_id'):
+				entry['chunk_id'] = r.get('chunk_id')
+			if r.get('start_line') is not None:
+				entry['start_line'] = r.get('start_line')
+				entry['end_line'] = r.get('end_line')
+			out.append(entry)
+		return out
 
 	def _llm(self, prompt: str) -> str | None:
 		if self.ai_engine is None:
+			self._last_llm_error = 'not configured'
 			return None
 		try:
-			return str(text_engine(self.ai_engine).generate_text(prompt) or '')
-		except Exception:
+			out = str(text_engine(self.ai_engine).generate_text(prompt) or '')
+			self._last_llm_error = ''
+			return out
+		except Exception as exc:
+			# Surface, don't swallow: timeouts/auth/quota must be visible
+			# as themselves, not disguised as "no model configured".
+			import logging
+
+			self._last_llm_error = f'{type(exc).__name__}: {str(exc)[:300]}'
+			logging.getLogger('thuon.notebook').warning('LLM call failed: %s', self._last_llm_error)
 			return None
 
 	def _save_note(self, label: str, title: str, body: str) -> dict:
@@ -165,18 +183,25 @@ class NotebookCap:
 			+ f'\nSources:\n{self._context(results)}\n\nQuestion: {question}'
 		)
 		answer = self._llm(prompt)
+		llm_error = str(getattr(self, '_last_llm_error', '') or '')
 		if not answer:
 			excerpts = '\n\n'.join(f"[{i + 1}] {str(r.get('text') or '')[:300]}" for i, r in enumerate(results[:3]))
-			answer = ('No language model is configured, so here are the most relevant source excerpts:\n\n' + excerpts) if excerpts else 'No matching sources were found.'
+			reason = f'language model unavailable ({llm_error})' if llm_error and llm_error != 'not configured' else 'no language model is configured'
+			answer = (f'No language model is available ({reason}), so here are the most relevant source excerpts:\n\n' + excerpts) if excerpts else 'No matching sources were found.'
 		quote_checks = self._verify_quotes(answer, results)
 		refs = {int(m) for m in re.findall(r'\[(\d+)\]', str(answer or ''))}
 		invalid_refs = sorted(r for r in refs if r < 1 or r > len(results))
+		# Strip invalid [n] markers from the delivered answer (they would
+		# point at sources that do not exist in this reply's citation set).
+		if invalid_refs:
+			answer = re.sub(r'\[(\d+)\]', lambda m: m.group(0) if 1 <= int(m.group(1)) <= len(results) else '', str(answer))
+		valid_refs = {r for r in refs if 1 <= r <= len(results)}
 		for c in citations:
 			c['referenced'] = c['n'] in refs
 		# Prune unreferenced citations from the reply: when the answer cites
 		# nothing (refusal or pure synthesis), presenting retrieved-but-unused
 		# sources as citations would overstate grounding.
-		grounded = bool(refs) or any(q['verified'] for q in quote_checks)
+		grounded = bool(valid_refs) or any(q['verified'] for q in quote_checks)
 		if refs:
 			citations = [c for c in citations if c['referenced']]
 		elif not grounded:
@@ -189,7 +214,8 @@ class NotebookCap:
 					 f"/{len(quote_checks)}")
 			saved = self._save_note('chat', 'Notebook chat', body)
 		return {'status': 'success', 'answer': answer, 'citations': citations,
-				'sources_used': len(results), 'grounded': grounded, 'saved_note': saved,
+				'sources_used': len(citations), 'retrieved': len(results), 'grounded': grounded,
+				'llm_error': llm_error or None, 'saved_note': saved,
 				'quote_checks': quote_checks,
 				'quotes_verified': sum(1 for q in quote_checks if q['verified']),
 				'invalid_citation_refs': invalid_refs}
@@ -260,6 +286,8 @@ class NotebookCap:
 		instruction = _REPORT_INSTRUCTIONS.get(kind_key, _REPORT_INSTRUCTIONS['custom'])
 		results = self._retrieve(str(topic or collection or 'overview'), str(collection or ''), limit=12,
 								 sources=str(sources or ''))
+		if not results:
+			return {'status': 'error', 'error': 'no matching sources found for this report'}
 		prompt = (f'Write {instruction}. Use only the sources below and cite claims as [n].\n'
 				  + (f'Additional instructions: {custom_instructions}\n' if custom_instructions else '')
 				  + f'\nSources:\n{self._context(results, per_chunk=600)}')
@@ -295,6 +323,8 @@ class NotebookCap:
 				   collection: str = '') -> dict:
 		require_text(topic=topic)
 		results = self._retrieve(str(topic), str(collection or ''), limit=12)
+		if not results:
+			return {'status': 'error', 'error': 'no matching sources found for this topic'}
 		prompt = (f'Create {int(clamp(count, 1, 50, default=10))} flashcards ({difficulty}) as ONLY a JSON array '
 				  '[{"front":"...","back":"..."}] from these sources:\n\n' + self._context(results))
 		parsed = _loads_json(self._llm(prompt) or '')
@@ -332,6 +362,8 @@ class NotebookCap:
 			 collection: str = '') -> dict:
 		require_text(topic=topic)
 		results = self._retrieve(str(topic), str(collection or ''), limit=12)
+		if not results:
+			return {'status': 'error', 'error': 'no matching sources found for this topic'}
 		prompt = (f'Create {int(clamp(count, 1, 20, default=5))} multiple-choice questions ({difficulty}) as ONLY a JSON array '
 				  '[{"question":"...","options":["...","...","...","..."],"answer_index":0,"explanation":"..."}] '
 				  'from these sources:\n\n' + self._context(results))
@@ -340,9 +372,16 @@ class NotebookCap:
 		if isinstance(parsed, list):
 			for q in parsed:
 				if isinstance(q, dict) and q.get('question') and isinstance(q.get('options'), list) and len(q['options']) >= 2:
+					options = [str(o) for o in q['options']][:4]
+					try:
+						idx = int(q.get('answer_index') or 0)
+					except (TypeError, ValueError):
+						continue
+					if not (0 <= idx < len(options)):
+						continue  # out-of-range answer keys are broken questions, drop them
 					questions.append({'question': str(q['question']),
-									  'options': [str(o) for o in q['options']][:4],
-									  'answer_index': int(q.get('answer_index') or 0),
+									  'options': options,
+									  'answer_index': idx,
 									  'explanation': str(q.get('explanation') or '')})
 		if not questions:  # cloze fallback with vocabulary distractors
 			vocab: list[str] = []
@@ -374,6 +413,8 @@ class NotebookCap:
 	def mindmap(self, topic: str = '', collection: str = '') -> dict:
 		require_text(topic=topic)
 		results = self._retrieve(str(topic), str(collection or ''), limit=14)
+		if not results:
+			return {'status': 'error', 'error': 'no matching sources found for this topic'}
 		prompt = ('Build a mind map as ONLY JSON: {"title":"...","children":[{"title":"...",'
 				  '"children":[{"title":"..."}]}]} (max depth 3) from these sources:\n\n'
 				  + self._context(results, per_chunk=500))
@@ -438,6 +479,9 @@ class NotebookCap:
 		if str(research or 'false').strip().lower() in ('true', '1', 'yes') and str(topic or '').strip():
 			web_results, web_sources, research_error = self._web_research(str(topic), limit=3)
 			results = results + web_results
+		if not results:
+			return {'status': 'error', 'error': 'no matching sources found for this podcast topic/selection',
+					'research_error': research_error or None}
 		script = self._script(fmt, results, str(topic), word_budget=budget)
 		if not script:
 			return {'status': 'error', 'error': 'could not build an overview script from the sources'}
@@ -474,12 +518,12 @@ class NotebookCap:
 			buf = ''
 			for sent in re.split(r'(?<=[.!?])\s+', text):
 				if buf and len(buf) + len(sent) + 1 > 800:
-					expanded.append({'speaker': entry['speaker'], 'text': buf})
+					expanded.append({'segment': entry.get('segment', 'body'), 'speaker': entry['speaker'], 'text': buf})
 					buf = sent
 				else:
 					buf = (buf + ' ' + sent).strip()
 			if buf:
-				expanded.append({'speaker': entry['speaker'], 'text': buf})
+				expanded.append({'segment': entry.get('segment', 'body'), 'speaker': entry['speaker'], 'text': buf})
 		script = expanded
 		from core.tts import synthesize
 
@@ -496,9 +540,9 @@ class NotebookCap:
 			alt = _VOICES_ALT.get(line['speaker'], '') if fmt != 'brief' else ''
 			out = None
 			used_voice = ''
-			for attempt_voice in (voice, alt, ''):
-				if attempt_voice == used_voice and attempt_voice:
-					continue
+			# Dedupe attempts (brief format: voice == alt == '' must not
+			# retry the identical empty voice three times per line).
+			for attempt_voice in dict.fromkeys((voice, alt, '')):
 				out = synthesize(line['text'], voice=attempt_voice)
 				if out.get('status') == 'success':
 					used_voice = attempt_voice or '(engine default)'

@@ -176,10 +176,8 @@ class CompanyProfile:
 		with self._lock:
 			self._dir.mkdir(parents=True, exist_ok=True)
 			(self._dir / filename).write_text(content, encoding='utf-8')
-			before = {c.get('sha256') for c in self._kb.all_chunks()}
 			result = self._kb.ingest_text(content, source=filename)
-			new_chunks = [c for c in self._kb.all_chunks() if c.get('sha256') not in before]
-		self._index_vectors(new_chunks)
+		self._index_vectors(result.get('added_chunks') or [])
 		return {'status': 'success', 'clip_file': filename,
 				'chunks_added': result.get('chunks_added', 0),
 				'ingested': result.get('status')}
@@ -196,11 +194,12 @@ class CompanyProfile:
 		with self._lock:
 			sub = self._dir / 'bookmarks'
 			sub.mkdir(parents=True, exist_ok=True)
-			(sub / filename).write_text(content, encoding='utf-8')
-			before = {c.get('sha256') for c in self._kb.all_chunks()}
+			target = (sub / filename).resolve()
+			if not str(target).startswith(str(sub.resolve()) + '/'):
+				raise ValueError(f'unsafe ingest filename: {filename!r}')
+			target.write_text(content, encoding='utf-8')
 			result = self._kb.ingest_text(content, source=f'bookmarks/{filename}')
-			new_chunks = [c for c in self._kb.all_chunks() if c.get('sha256') not in before]
-		self._index_vectors(new_chunks)
+		self._index_vectors(result.get('added_chunks') or [])
 		return {'status': 'success', 'clip_file': f'bookmarks/{filename}',
 				'chunks_added': result.get('chunks_added', 0), 'ingested': result.get('status')}
 
@@ -208,13 +207,14 @@ class CompanyProfile:
 		"""Ingest a normalized markdown document under imports/<rel_path>
 		(directory imports: vaults, Notes exports, document folders)."""
 		with self._lock:
-			target = self._dir / 'imports' / rel_path
+			base = (self._dir / 'imports').resolve()
+			target = (base / rel_path).resolve()
+			if not str(target).startswith(str(base) + '/'):
+				raise ValueError(f'unsafe ingest path: {rel_path!r}')
 			target.parent.mkdir(parents=True, exist_ok=True)
 			target.write_text(content, encoding='utf-8')
-			before = {c.get('sha256') for c in self._kb.all_chunks()}
 			result = self._kb.ingest_text(content, source=f'imports/{rel_path}')
-			new_chunks = [c for c in self._kb.all_chunks() if c.get('sha256') not in before]
-		self._index_vectors(new_chunks)
+		self._index_vectors(result.get('added_chunks') or [])
 		return {'status': 'success', 'clip_file': f'imports/{rel_path}',
 				'chunks_added': result.get('chunks_added', 0), 'ingested': result.get('status')}
 

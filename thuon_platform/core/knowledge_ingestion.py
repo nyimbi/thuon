@@ -16,28 +16,75 @@ from pathlib import Path
 _log_ = logging.getLogger('thuon.knowledge_ingestion')
 
 
-def _chunk_text(text: str, size: int = 1000, overlap: int = 150) -> list[str]:
-	# Heading-aware: markdown sections never share a chunk (a chunk that
-	# straddles a heading mixes two topics and blurs citations), then
-	# word-window within each section as before.
-	sections: list[str] = []
-	current: list[str] = []
-	for line in str(text or '').splitlines():
-		if re.match(r'#{1,6}\s', line) and current:
-			sections.append('\n'.join(current))
-			current = [line]
-		else:
-			current.append(line)
-	if current:
-		sections.append('\n'.join(current))
-	chunks: list[str] = []
-	for section in sections:
-		words = section.split()
+def _chunk_spans(text: str, size: int = 1000, overlap: int = 150) -> list[dict]:
+	"""Heading-aware chunks with line spans and original formatting kept.
+
+	Markdown sections never share a chunk; windows are taken over word
+	offsets inside a section and the chunk text is the ORIGINAL slice
+	(preserving newlines/tables/code), with 1-based start/end lines for
+	line-addressed citations. Tiny sections/chunks (<=50 chars) merge
+	into the following chunk instead of being dropped.
+	"""
+	import bisect as _bisect
+
+	lines = str(text or '').splitlines()
+	# section boundaries at heading lines
+	bounds: list[tuple[int, int]] = []
+	sec_start = 0
+	for idx, line in enumerate(lines):
+		if idx > sec_start and re.match(r'#{1,6}\s', line):
+			bounds.append((sec_start, idx))
+			sec_start = idx
+	bounds.append((sec_start, len(lines)))
+	spans: list[dict] = []
+	for lo, hi in bounds:
+		section = '\n'.join(lines[lo:hi])
+		if not section.strip():
+			continue
+		line_starts = []
+		pos = 0
+		for ln in lines[lo:hi]:
+			line_starts.append(pos)
+			pos += len(ln) + 1
+		words = list(re.finditer(r'\S+', section))
+		if not words:
+			continue
 		i = 0
 		while i < len(words):
-			chunks.append(' '.join(words[i:i + size]))
+			window = words[i:i + size]
+			first, last = window[0], window[-1]
+			spans.append({
+				'text': section[first.start():last.end()],
+				'start_line': lo + _bisect.bisect_right(line_starts, first.start()),
+				'end_line': lo + _bisect.bisect_right(line_starts, last.start()),
+			})
 			i += size - overlap
-	return [c for c in chunks if len(c.strip()) > 50]
+	# merge tiny spans forward so short-but-real content stays indexable
+	merged: list[dict] = []
+	buffer: list[dict] = []
+	for span in spans:
+		if len(span['text'].strip()) <= 50:
+			buffer.append(span)
+			continue
+		if buffer:
+			joined = '\n'.join(s['text'] for s in buffer)
+			span = {'text': joined + '\n' + span['text'], 'start_line': buffer[0]['start_line'],
+					'end_line': span['end_line']}
+			buffer = []
+		merged.append(span)
+	if buffer:
+		joined = '\n'.join(s['text'] for s in buffer)
+		if merged:
+			merged[-1] = {'text': merged[-1]['text'] + '\n' + joined,
+						   'start_line': merged[-1]['start_line'], 'end_line': buffer[-1]['end_line']}
+		elif len(joined.strip()) > 50:
+			merged.append({'text': joined, 'start_line': buffer[0]['start_line'],
+							 'end_line': buffer[-1]['end_line']})
+	return merged
+
+
+def _chunk_text(text: str, size: int = 1000, overlap: int = 150) -> list[str]:
+	return [s['text'] for s in _chunk_spans(text, size=size, overlap=overlap)]
 
 
 def _extract_pdf(path: str) -> str:
@@ -53,23 +100,42 @@ def _extract_docx(path: str) -> str:
 
 
 def _extract_url(url: str) -> str:
+	# Fetch through the SSRF-checked requester (per-hop host checks incl.
+	# redirects and DNS resolution) with a size cap — never follow a
+	# redirect to a private/metadata target.
+	from capabilities.core_nodes import _checked_request
+
+	resp, final_url = _checked_request('GET', str(url), {'User-Agent': 'Thuon/1.0'}, None, 20.0)
+	resp.raise_for_status()
+	content = resp.content[:5_000_000]
+	if 'pdf' in str(resp.headers.get('Content-Type', '')).lower() or final_url.lower().endswith('.pdf'):
+		import tempfile
+
+		with tempfile.NamedTemporaryFile(suffix='.pdf', delete=False) as tmp:
+			tmp.write(content)
+			tmp_path = tmp.name
+		try:
+			return _extract_pdf(tmp_path)
+		finally:
+			os.unlink(tmp_path)
 	try:
 		import trafilatura
-		downloaded = trafilatura.fetch_url(url)
-		if downloaded:
-			text = trafilatura.extract(downloaded)
-			if text:
-				return text
-	except ImportError:
+
+		text = trafilatura.extract(content)
+		if text:
+			return text
+	except Exception:
 		pass
-	import requests
 	from bs4 import BeautifulSoup
-	r = requests.get(url, timeout=15, headers={'User-Agent': 'Thuon/1.0'})
-	r.raise_for_status()
-	soup = BeautifulSoup(r.text, 'html.parser')
+
+	soup = BeautifulSoup(content, 'html.parser')
 	for tag in soup(['script', 'style', 'nav', 'footer', 'header']):
 		tag.decompose()
 	return soup.get_text('\n', strip=True)[:20000]
+
+
+def _chunk_sha(text: str) -> str:
+	return hashlib.sha1(str(text or '').encode()).hexdigest()[:16]
 
 
 class KnowledgeIngestionPipeline:
@@ -89,33 +155,52 @@ class KnowledgeIngestionPipeline:
 		self._chunks: list[dict] = []
 		self._index = None
 		self._lock = threading.RLock()
+		self._chunk_keys: set[tuple[str, str]] = set()
 		if store_path and os.path.exists(store_path):
 			self._load()
+			self._rebuild_chunk_keys()
 
 	# ── Ingest ───────────────────────────────────────────────────────────────
 
+	def _rebuild_chunk_keys(self) -> None:
+		self._chunk_keys = {(str(c.get('source') or ''), str(c.get('text_sha') or _chunk_sha(c.get('text') or '')))
+							for c in self._chunks}
+
 	def ingest_text(self, text: str, source: str = 'text') -> dict:
 		# Locked load-modify-save: concurrent ingests on one pipeline
-		# instance cannot lose each other's chunks.
+		# instance cannot lose each other's chunks. Dedupe is per
+		# (source, chunk-text) so the same content may legitimately live
+		# under two collections, while re-ingesting one source is a no-op.
 		with self._lock:
-			sha = hashlib.sha256(text.encode()).hexdigest()
-			if any(c['sha256'] == sha for c in self._chunks):
-				return {'status': 'duplicate', 'source': source, 'sha256': sha}
-			chunks = _chunk_text(text)
-			added = 0
-			for i, chunk in enumerate(chunks):
-				self._chunks.append({
-					'id':     f'{sha[:8]}-{i}',
+			sha = hashlib.sha256(str(text).encode()).hexdigest()
+			spans = _chunk_spans(str(text))
+			added_chunks: list[dict] = []
+			for span in spans:
+				chunk_text = span['text']
+				text_sha = _chunk_sha(chunk_text)
+				key = (str(source), text_sha)
+				if key in self._chunk_keys:
+					continue
+				cid = hashlib.sha1(f"{source}\n{chunk_text}".encode()).hexdigest()[:12]
+				chunk = {
+					'id': cid,
 					'source': source,
-					'text':   chunk,
+					'text': chunk_text,
 					'sha256': sha,
-				})
-				added += 1
-			if added > 0:
+					'text_sha': text_sha,
+					'start_line': span['start_line'],
+					'end_line': span['end_line'],
+				}
+				self._chunks.append(chunk)
+				self._chunk_keys.add(key)
+				added_chunks.append(dict(chunk))
+			if added_chunks:
 				self._index = None
 			if self.store_path:
 				self._save()
-			return {'status': 'ok', 'source': source, 'chunks_added': added, 'sha256': sha}
+			status = 'ok' if added_chunks else 'duplicate'
+			return {'status': status, 'source': source, 'chunks_added': len(added_chunks),
+					'sha256': sha, 'added_chunks': added_chunks}
 
 	def ingest_file(self, path: str) -> dict:
 		ext = Path(path).suffix.lower()
@@ -144,7 +229,9 @@ class KnowledgeIngestionPipeline:
 		scores = self._index.get_scores(tokenized_query)
 		ranked = sorted(zip(scores, self._chunks, strict=False), key=lambda x: -x[0])
 		return [
-			{'score': float(score), 'source': c['source'], 'text': c['text']}
+			{'score': float(score), 'source': c['source'], 'text': c['text'],
+			 'id': c.get('id'), 'chunk_id': c.get('id'),
+			 'start_line': c.get('start_line'), 'end_line': c.get('end_line')}
 			for score, c in ranked[:top_k]
 			if score > 0
 		]
@@ -186,6 +273,7 @@ class KnowledgeIngestionPipeline:
 	def clear(self) -> None:
 		with self._lock:
 			self._chunks = []
+			self._chunk_keys = set()
 			self._index = None
 			if self.store_path and os.path.exists(self.store_path):
 				os.remove(self.store_path)

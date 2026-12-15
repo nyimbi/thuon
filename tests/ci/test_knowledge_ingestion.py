@@ -40,8 +40,13 @@ class TestKnowledgeIngestionPipeline:
 		pipe = KnowledgeIngestionPipeline()
 		text = ' '.join(['unique'] * 200)
 		pipe.ingest_text(text, source='first')
-		result2 = pipe.ingest_text(text, source='second')
+		# Re-ingesting the same source is a no-op duplicate...
+		result2 = pipe.ingest_text(text, source='first')
 		assert result2['status'] == 'duplicate'
+		# ...but the same content under a different source is legitimately
+		# a second collection membership (one doc, two notebooks).
+		result3 = pipe.ingest_text(text, source='second')
+		assert result3['status'] == 'ok' and result3['chunks_added'] > 0
 
 	def test_source_count_tracks_unique_sources(self):
 		from core.knowledge_ingestion import KnowledgeIngestionPipeline
@@ -156,8 +161,15 @@ class TestKnowledgeIngestionPipeline:
 	def test_ingest_url_uses_requests_fallback(self):
 		from core.knowledge_ingestion import KnowledgeIngestionPipeline
 		mock_resp = MagicMock()
-		mock_resp.text = '<html><body><p>' + ' '.join(['content'] * 300) + '</p></body></html>'
-		with patch('requests.get', return_value=mock_resp):
+		html = '<html><body><p>' + ' '.join(['content'] * 300) + '</p></body></html>'
+		mock_resp.text = html
+		mock_resp.content = html.encode()
+		mock_resp.status_code = 200
+		mock_resp.headers = {'Content-Type': 'text/html'}
+		# _extract_url fetches via the SSRF-checked requester
+		# (capabilities.core_nodes._checked_request -> requests.request),
+		# never a bare requests.get that follows redirects unchecked.
+		with patch('requests.request', return_value=mock_resp):
 			with patch.dict('sys.modules', {'trafilatura': None}):
 				pipe = KnowledgeIngestionPipeline()
 				result = pipe.ingest_url('https://example.com/article')

@@ -23,15 +23,30 @@ def _source_mtime(profile, source: str) -> float:
 
 
 def _fuse(bm25_hits: list[dict], vector_hits: list[dict]) -> list[dict]:
+	import hashlib as _hl
+
 	fused: dict[str, dict] = {}
 
-	def key(text: str, source: str) -> str:
-		return str(source or '') + '|' + ' '.join(str(text or '').lower().split())[:120]
+	def identity(hit: dict, text: str, source: str) -> str:
+		# Chunk identity first (stable across legs); fall back to a
+		# full-text hash — never a prefix key, which collides distinct
+		# chunks that share a 120-char opening.
+		cid = str(hit.get('chunk_id') or '')
+		if cid:
+			return f'chunk:{cid}'
+		meta = hit.get('metadata') if isinstance(hit.get('metadata'), dict) else {}
+		cid = str(meta.get('chunk_id') or '')
+		if cid:
+			return f'chunk:{cid}'
+		normalized = ' '.join(str(text or '').lower().split())
+		return 'text:' + _hl.sha1(f'{source}|{normalized}'.encode()).hexdigest()
 
 	for rank, hit in enumerate(bm25_hits):
 		text = str(hit.get('text') or '')
-		k = key(text, str(hit.get('source') or ''))
-		entry = fused.setdefault(k, {'text': text, 'source': str(hit.get('source') or ''), 'score': 0.0, 'sources': []})
+		k = identity(hit, text, str(hit.get('source') or ''))
+		entry = fused.setdefault(k, {'text': text, 'source': str(hit.get('source') or ''), 'score': 0.0, 'sources': [],
+									 'chunk_id': hit.get('chunk_id') or hit.get('id'),
+									 'start_line': hit.get('start_line'), 'end_line': hit.get('end_line')})
 		entry['score'] += 1.0 / (60 + rank + 1)
 		if 'bm25' not in entry['sources']:
 			entry['sources'].append('bm25')
@@ -41,13 +56,14 @@ def _fuse(bm25_hits: list[dict], vector_hits: list[dict]) -> list[dict]:
 		text = str(hit.get('text') or hit.get('content') or '')
 		meta = hit.get('metadata') if isinstance(hit.get('metadata'), dict) else {}
 		source = str(meta.get('source') or hit.get('id') or 'vector')
-		k = key(text, source)
+		k = identity(hit, text, source)
 		prev = fused.get(k)
 		prev_score = float(prev.get('score') or 0.0) if prev else 0.0
 		prev_sources = [str(s) for s in (prev.get('sources') or [])] if prev else []
 		if 'vector' not in prev_sources:
 			prev_sources.append('vector')
-		entry = dict(prev) if prev else {'text': text, 'source': source}
+		entry = dict(prev) if prev else {'text': text, 'source': source,
+											   'chunk_id': hit.get('chunk_id') or meta.get('chunk_id')}
 		entry['score'] = prev_score + 1.0 / (60 + rank + 1)
 		entry['sources'] = prev_sources
 		fused[k] = entry
@@ -92,7 +108,11 @@ class KbQueryCap:
 			_stop = {'how', 'do', 'does', 'the', 'and', 'what', 'why', 'when', 'where', 'with', 'from', 'that', 'this',
 					 'time', 'times', 'way', 'ways', 'about', 'into', 'your', 'you', 'are', 'can', 'all', 'any'}
 			_terms = {t for t in re.findall(r'[a-z0-9]+', str(query).lower()) if len(t) > 2 and t not in _stop}
-			if _terms and bm25_hits:
+			if not _terms:
+				# Stopword-only query: BM25 hits carry no content signal;
+				# returning them would ground answers on noise.
+				bm25_hits = []
+			elif bm25_hits:
 				need = min(2, len(_terms))
 				kept = []
 				for h in bm25_hits:
@@ -131,23 +151,44 @@ class KbQueryCap:
 			bm25_hits = [h for h in bm25_hits if needle in _source_of(h).lower()]
 			vector_hits = [h for h in vector_hits if needle in _source_of(h).lower()]
 
-		results = _fuse(bm25_hits, vector_hits) if mode_key == 'hybrid' else (
-			[{'text': str(h.get('text') or ''), 'source': _source_of(h), 'score': 1.0,
-			  'sources': list(_fuse([h], [])[0]['sources']) if _fuse([h], []) else []}
-			 for h in bm25_hits] if mode_key == 'bm25' else
-			[{'text': str(h.get('text') or h.get('content') or ''), 'source': _source_of(h),
-			  'score': float(h.get('score') or 0.0), 'sources': ['vector']} for h in vector_hits])
+		if mode_key == 'hybrid':
+			results = _fuse(bm25_hits, vector_hits)
+		elif mode_key == 'bm25':
+			results = [{'text': str(h.get('text') or ''), 'source': _source_of(h),
+						'score': 1.0 / (60 + rank + 1), 'sources': ['bm25'],
+						'chunk_id': h.get('chunk_id') or h.get('id'),
+						'start_line': h.get('start_line'), 'end_line': h.get('end_line')}
+					   for rank, h in enumerate(bm25_hits)]
+		else:
+			results = [{'text': str(h.get('text') or h.get('content') or ''), 'source': _source_of(h),
+						'score': float(h.get('score') or 0.0), 'sources': ['vector'],
+						'chunk_id': h.get('chunk_id') or (h.get('metadata') or {}).get('chunk_id')}
+					   for h in vector_hits]
 
 		rerank_applied = False
 		rerank_error = ''
+		rerank_ms = 0.0
+		rerank_candidates = 0
 		if order_key == 'relevance' and len(results) > 1:
 			from core.rerank import enabled as _rerank_enabled
 
 			if _rerank_enabled():
+				# Cap cross-encoder work to the top-50 fused candidates
+				# (the rest keep fusion order after them); time it so the
+				# latency trigger is measurable from the response itself.
+				import time as _time
+
 				from core.rerank import rerank_results
 
-				results, rerank_error = rerank_results(str(query), results)
-				rerank_applied = not rerank_error
+				by_score = sorted(results, key=lambda r: -float(r.get('score') or 0.0))
+				head, tail = by_score[:50], by_score[50:]
+				rerank_candidates = len(head)
+				_t0 = _time.time()
+				ranked_head, rerank_error = rerank_results(str(query), head)
+				rerank_ms = round((_time.time() - _t0) * 1000, 1)
+				if not rerank_error:
+					results = ranked_head + tail
+					rerank_applied = True
 		if rerank_applied:
 			pass  # cross-encoder order is the relevance order
 		elif order_key == 'source':
@@ -161,10 +202,12 @@ class KbQueryCap:
 		total = len(results)
 		page = results[off:off + lim]
 		for r in page:
-			r['score'] = round(float(r.get('score') or 0.0), 4)
+			_raw_score = r.get('score')
+			r['score'] = round(float(_raw_score), 4) if isinstance(_raw_score, (int, float)) else 0.0
 		return {'status': 'success', 'query': str(query), 'mode': mode_key, 'order': order_key,
 				'source_filter': needle or None, 'results': page, 'count': len(page),
 				'total': total, 'limit': lim, 'offset': off, 'reranked': rerank_applied,
+				'rerank_ms': rerank_ms, 'rerank_candidates': rerank_candidates,
 				'bm25_error': bm25_error, 'vector_error': vector_error, 'rerank_error': rerank_error}
 
 	def documents(self, order: str = 'newest', limit: int = 50, offset: int = 0) -> dict:

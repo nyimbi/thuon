@@ -1,0 +1,187 @@
+{% extends "base.html" %}
+{% block title %}Notebook — Thuon{% endblock %}
+
+{% block breadcrumb %}
+  <a href="/" class="tb-bc-link">Workspace</a>
+  <span class="tb-bc-sep">/</span>
+  <span class="tb-bc-current">Notebook</span>
+{% endblock %}
+
+{% block extra_styles %}
+.nb-grid { display:grid; grid-template-columns: 1fr 320px; gap:24px; align-items:start; }
+@media (max-width: 900px) { .nb-grid { grid-template-columns: 1fr; } }
+.nb-header h1 { font-family:var(--heading-font); font-size:22px; font-weight:700; margin:0 0 4px; letter-spacing:-0.3px; }
+.nb-header p { font-size:12.5px; color:var(--text-muted); margin:0 0 18px; }
+.nb-row { display:flex; gap:8px; margin-bottom:10px; flex-wrap:wrap; }
+.nb-row input[type="text"], .nb-row select { flex:1 1 160px; padding:8px 10px; border:1px solid var(--border); border-radius:6px; font-size:13px; background:var(--surface); color:var(--text); box-sizing:border-box; }
+.nb-btn { background:var(--accent); color:#fff; border:none; border-radius:6px; padding:8px 16px; font-size:13px; cursor:pointer; font-weight:600; }
+.nb-btn:hover { opacity:.88; }
+.nb-btn:disabled { opacity:.5; cursor:not-allowed; }
+.nb-btn.alt { background:var(--surface); color:var(--text); border:1px solid var(--border); }
+.nb-card { border:1px solid var(--border); background:var(--surface); border-radius:10px; padding:16px; margin-bottom:14px; }
+.nb-card h2 { font-size:14px; margin:0 0 10px; }
+.nb-answer { white-space:pre-wrap; font-size:13.5px; line-height:1.55; }
+.nb-meta { font-size:11.5px; color:var(--text-muted); margin-top:8px; }
+.nb-cite { font-size:12px; color:var(--text-muted); border-top:1px solid var(--border); margin-top:10px; padding-top:8px; }
+.nb-cite div { margin-bottom:4px; }
+.nb-hit { border:1px solid var(--border); border-radius:8px; padding:10px 12px; margin-bottom:8px; }
+.nb-hit .src { font-size:11px; color:var(--text-muted); word-break:break-all; }
+.nb-hit .txt { font-size:12.5px; margin-top:4px; white-space:pre-wrap; }
+.nb-doc { font-size:12px; padding:5px 0; border-bottom:1px solid var(--border); word-break:break-all; }
+.nb-doc button { float:right; }
+.nb-status { font-size:12.5px; color:var(--text-muted); margin:6px 0; min-height:16px; }
+{% endblock %}
+
+{% block content %}
+<div class="nb-header">
+  <h1>Notebook</h1>
+  <p>Grounded chat, search and study artifacts over your knowledge base. A “collection” is a source-path substring (e.g. <code>imports/icloud-notes/</code>); sources refine to specific documents.</p>
+</div>
+
+<div class="nb-grid">
+  <div>
+    <div class="nb-card">
+      <h2>Ask your sources</h2>
+      <div class="nb-row">
+        <input type="text" id="question" placeholder="Ask a question grounded in your sources…">
+      </div>
+      <div class="nb-row">
+        <input type="text" id="collection" placeholder="Collection filter (optional, substring)">
+        <input type="text" id="sources" placeholder="Specific sources, comma-separated (optional)">
+      </div>
+      <div class="nb-row">
+        <button class="nb-btn" id="askBtn" onclick="ask()">Ask</button>
+        <button class="nb-btn alt" onclick="artifact('report')">Report</button>
+        <button class="nb-btn alt" onclick="artifact('flashcards')">Flashcards</button>
+        <button class="nb-btn alt" onclick="artifact('quiz')">Quiz</button>
+        <button class="nb-btn alt" onclick="artifact('mindmap')">Mind map</button>
+        <select id="audioFormat" style="flex:0 1 130px">
+          <option value="deep_dive">Deep dive</option><option value="brief">Brief</option>
+          <option value="critique">Critique</option><option value="debate">Debate</option>
+        </select>
+        <select id="audioLength" style="flex:0 1 120px">
+          <option value="short">Short (~4m)</option><option value="default" selected>Default (~8m)</option><option value="long">Long (~30m)</option>
+        </select>
+        <label style="font-size:12.5px"><input type="checkbox" id="audioResearch"> Research web SOTA</label>
+        <button class="nb-btn alt" onclick="artifact('audio_overview')">Podcast</button>
+      </div>
+      <div class="nb-status" id="status"></div>
+      <div class="nb-answer" id="answer"></div>
+      <div class="nb-meta" id="answerMeta"></div>
+      <div class="nb-cite" id="citations"></div>
+    </div>
+
+    <div class="nb-card">
+      <h2>Search</h2>
+      <div class="nb-row">
+        <input type="text" id="searchQuery" placeholder="Search the knowledge base…">
+        <button class="nb-btn" onclick="search()">Search</button>
+      </div>
+      <div id="hits"></div>
+    </div>
+  </div>
+
+  <div class="nb-card">
+    <h2>Documents <span id="docCount" style="color:var(--text-muted);font-weight:400"></span></h2>
+    <div class="nb-row"><input type="text" id="docFilter" placeholder="Filter documents…" oninput="loadDocuments()"></div>
+    <div id="documents"></div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => { const d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; };
+
+async function postNotebook(payload) {
+  const r = await fetch('/api/notebook', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload)});
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || ('HTTP ' + r.status));
+  return data;
+}
+
+function basePayload(topic) {
+  return {topic, collection: $('collection').value.trim(), sources: $('sources').value.trim()};
+}
+
+async function ask() {
+  const q = $('question').value.trim();
+  if (!q) { $('status').textContent = 'Enter a question first.'; return; }
+  $('askBtn').disabled = true; $('status').textContent = 'Searching sources and drafting…';
+  try {
+    const d = await postNotebook({question: q, collection: $('collection').value.trim(), sources: $('sources').value.trim()});
+    $('answer').textContent = d.answer || '';
+    $('answerMeta').textContent = d.llm_error ? ('Language model unavailable: ' + d.llm_error) : '';
+    const cites = $('citations'); cites.innerHTML = '';
+    (d.citations || []).forEach(c => {
+      const row = document.createElement('div');
+      const where = c.start_line ? ` (lines ${c.start_line}–${c.end_line})` : '';
+      row.textContent = `[${c.n}] ${c.source || ''}${where} — ${String(c.excerpt || '').slice(0, 160)}…`;
+      cites.appendChild(row);
+    });
+    $('status').textContent = `Sources used: ${d.sources_used ?? 0} · quotes verified: ${d.quotes_verified ?? 0}/${(d.quote_checks || []).length}` + (d.grounded ? ' · grounded' : '');
+  } catch (e) { $('status').textContent = 'Error: ' + e.message; }
+  finally { $('askBtn').disabled = false; }
+}
+
+async function artifact(method) {
+  const topic = $('question').value.trim() || $('searchQuery').value.trim();
+  if (!topic && !$('sources').value.trim()) { $('status').textContent = 'Enter a topic (or pick sources) first.'; return; }
+  $('status').textContent = 'Generating ' + method + '… (podcasts can take minutes)';
+  try {
+    const payload = Object.assign({method}, basePayload(topic));
+    if (method === 'audio_overview') Object.assign(payload, {format: $('audioFormat').value, length: $('audioLength').value, research: $('audioResearch').checked ? 'true' : 'false'});
+    const d = await postNotebook(payload);
+    if (d.status === 'error') throw new Error(d.error || 'generation failed');
+    const bits = [];
+    if (d.count != null) bits.push(d.count + ' items');
+    if (d.audio_mp3) bits.push('audio: ' + d.audio_mp3);
+    if (d.script_path) bits.push('script: ' + d.script_path);
+    if (d.web_sources && d.web_sources.length) bits.push('web: ' + d.web_sources.join(', '));
+    if (d.research_error) bits.push('research: ' + d.research_error);
+    if (d.saved_note) bits.push('saved: ' + JSON.stringify(d.saved_note));
+    $('answer').textContent = d.body || d.outline || JSON.stringify(d, null, 2).slice(0, 4000);
+    $('status').textContent = 'Done. ' + bits.join(' · ');
+  } catch (e) { $('status').textContent = 'Error: ' + e.message; }
+}
+
+async function search() {
+  const q = $('searchQuery').value.trim();
+  const box = $('hits'); box.innerHTML = '';
+  if (!q) return;
+  $('status').textContent = 'Searching…';
+  const r = await fetch('/api/kb/search?query=' + encodeURIComponent(q) + '&limit=10');
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) { $('status').textContent = 'Error: ' + (d.error || r.status); return; }
+  $('status').textContent = d.total + ' matching chunk(s)';
+  (d.results || []).forEach(h => {
+    const el = document.createElement('div'); el.className = 'nb-hit';
+    const src = document.createElement('div'); src.className = 'src';
+    src.textContent = (h.source || '') + (h.start_line ? ` · lines ${h.start_line}–${h.end_line}` : '');
+    const txt = document.createElement('div'); txt.className = 'txt'; txt.textContent = String(h.text || '').slice(0, 400);
+    el.append(src, txt); box.appendChild(el);
+  });
+  if (!(d.results || []).length) box.textContent = 'No matching sources.';
+}
+
+async function loadDocuments() {
+  const f = $('docFilter').value.trim().toLowerCase();
+  const r = await fetch('/api/kb/documents?limit=100');
+  const d = await r.json().catch(() => ({}));
+  const docs = (d.documents || []).filter(x => !f || String(x.source || '').toLowerCase().includes(f));
+  $('docCount').textContent = d.total != null ? `(${d.total})` : '';
+  const box = $('documents'); box.innerHTML = '';
+  docs.slice(0, 100).forEach(x => {
+    const row = document.createElement('div'); row.className = 'nb-doc';
+    const btn = document.createElement('button'); btn.className = 'nb-btn alt'; btn.textContent = 'Use';
+    btn.onclick = () => { const cur = $('sources').value.trim(); $('sources').value = cur ? cur + ',' + x.source : x.source; };
+    const label = document.createElement('span'); label.textContent = `${x.source} (${x.chunks ?? ''})`;
+    row.append(btn, label); box.appendChild(row);
+  });
+  if (!docs.length) box.textContent = 'No documents.';
+}
+
+$('question').addEventListener('keydown', e => { if (e.key === 'Enter') ask(); });
+$('searchQuery').addEventListener('keydown', e => { if (e.key === 'Enter') search(); });
+loadDocuments();
+</script>
+{% endblock %}

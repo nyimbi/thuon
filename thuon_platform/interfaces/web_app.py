@@ -1634,7 +1634,7 @@ CAPABILITY_REGISTRY: dict[str, dict[str, Any]] = {
 	},
 
 	'notebook': {
-		'description': 'NotebookLM-style grounded work over the KB: cited chat (hybrid retrieval), per-source guides, briefing/study/FAQ/timeline reports, flashcards, quizzes, mind maps, two-host audio overviews, and web discovery + URL import into labelled collections.',
+		'description': 'NotebookLM-style grounded work over the KB: cited chat (hybrid retrieval), per-source guides, briefing/study/FAQ/timeline reports, flashcards, quizzes, mind maps, two-host audio overviews, and web discovery + URL import into labelled collections. Other methods (discoverable in the Workflow Builder / via method dispatch): source_guide(source), report(topic, kind, collection, sources), flashcards(topic, difficulty, count), quiz(topic, difficulty, count), mindmap(topic, collection), audio_overview(topic, format=deep_dive|brief|critique|debate, length=short|default|long ~30min, target_minutes, research=true for fresh web SOTA sources, collection, sources), discover(topic, limit), import_urls(urls, collection).',
 		'method': 'chat',
 		'params': [
 			{'name': 'question', 'type': 'str', 'required': True, 'default': '', 'description': 'Question to answer from notebook sources'},
@@ -2349,6 +2349,22 @@ def create_app() -> Flask:
 		_origins = [_origins]
 	if isinstance(_origins, (list, tuple)) and _origins:
 		CORS(app, origins=list(_origins))
+
+	from core.capability_support import CapabilityInputError
+
+	@app.errorhandler(CapabilityInputError)
+	def _capability_input_error(exc: CapabilityInputError):
+		"""JSON 400 contract for bad capability/query input (was HTML 500)."""
+		return jsonify({'status': 'error', 'error': str(exc)}), 400
+
+	def _arg_int(name: str, default: int) -> int:
+		raw = request.args.get(name)
+		if raw is None or raw == '':
+			return default
+		try:
+			return int(raw)
+		except (TypeError, ValueError):
+			raise CapabilityInputError(f'{name} must be an integer') from None
 
 	# The API is unauthenticated and reaches capabilities that execute code
 	# and SSH to the fleet, so browser-driven requests need two extra checks
@@ -3080,7 +3096,17 @@ def create_app() -> Flask:
 		t0 = time.time()
 		try:
 			instance = _build_instance(cap_name)
-			method = getattr(instance, cfg['method'])
+			# Builder-method dispatch: caps in _BUILDER_METHOD_CAPS expose
+			# their non-default methods over HTTP via {"method": "..."} so
+			# e.g. POST /api/notebook {method:'audio_overview', ...} works
+			# outside pipelines (the notebook page relies on this).
+			method_name = str(body.pop('method', '') or '')
+			if method_name:
+				if cap_name not in _BUILDER_METHOD_CAPS or method_name not in _capability_methods(cap_name):
+					raise CapabilityInputError(f'capability {cap_name!r} has no method {method_name!r}')
+			else:
+				method_name = cfg['method']
+			method = getattr(instance, method_name)
 			import inspect
 			sig = inspect.signature(method)
 			call_kwargs = {k: v for k, v in body.items() if k in sig.parameters}
@@ -3105,6 +3131,8 @@ def create_app() -> Flask:
 			if isinstance(result, dict) and run_rec:
 				result = {**result, '_run_id': run_rec['id']}
 			return jsonify(result)
+		except CapabilityInputError as exc:
+			return jsonify({'status': 'error', 'error': str(exc), 'capability': cap_name}), 400
 		except Exception as exc:
 			elapsed = round(time.time() - t0, 2)
 			_run_history.appendleft({
@@ -5447,15 +5475,14 @@ def create_app() -> Flask:
 			query=str(request.args.get('query') or ''), handle=str(request.args.get('handle') or ''),
 			from_me=str(request.args.get('from_me') or ''), since=str(request.args.get('since') or ''),
 			order=str(request.args.get('order') or 'date_desc'),
-			limit=int(request.args.get('limit') or 50), offset=int(request.args.get('offset') or 0)))
+			limit=_arg_int('limit', 50), offset=_arg_int('offset', 0)))
 
 	@app.route('/api/imessage/conversations')
 	def imessage_conversations():
 		"""Arrange iMessages by contact, latest activity first (params: limit, offset)."""
 		from capabilities.imessage import conversations as _im_convs
 
-		return jsonify(_im_convs(limit=int(request.args.get('limit') or 20),
-			offset=int(request.args.get('offset') or 0)))
+		return jsonify(_im_convs(limit=_arg_int('limit', 20), offset=_arg_int('offset', 0)))
 
 	@app.route('/api/import', methods=['POST'])
 	def document_import():
@@ -5523,6 +5550,10 @@ def create_app() -> Flask:
 			'clip_file': result.get('clip_file'), 'chunks_added': result.get('chunks_added', 0),
 			'chars': len(text), 'truncated': truncated})
 
+	@app.route('/notebook')
+	def notebook_page():
+		return render_template('notebook.html')
+
 	@app.route('/api/kb/search')
 	def kb_search():
 		"""KB chunk search: ?query=&source=&order=relevance|source|newest|oldest&mode=hybrid|bm25|vector&limit=&offset="""
@@ -5531,7 +5562,7 @@ def create_app() -> Flask:
 		return jsonify(KbQueryCap().search(
 			query=str(request.args.get('query') or ''), source=str(request.args.get('source') or ''),
 			order=str(request.args.get('order') or 'relevance'), mode=str(request.args.get('mode') or 'hybrid'),
-			limit=int(request.args.get('limit') or 20), offset=int(request.args.get('offset') or 0)))
+			limit=_arg_int('limit', 20), offset=_arg_int('offset', 0)))
 
 	@app.route('/api/kb/documents')
 	def kb_documents():
@@ -5540,7 +5571,7 @@ def create_app() -> Flask:
 
 		return jsonify(KbQueryCap().documents(
 			order=str(request.args.get('order') or 'newest'),
-			limit=int(request.args.get('limit') or 50), offset=int(request.args.get('offset') or 0)))
+			limit=_arg_int('limit', 50), offset=_arg_int('offset', 0)))
 
 	@app.route('/api/kb/stats')
 	def kb_stats():

@@ -1293,6 +1293,146 @@ class TestWorldClassFixes:
 		reset_company_profile()
 
 
+class TestReviewFixes:
+	"""Regression tests for the correctness/completeness/usability review."""
+
+	def _empty_cap(self, tmp_path, monkeypatch, llm=None):
+		TestKbQuery()._profile(tmp_path, monkeypatch)
+		from capabilities.notebook import NotebookCap
+
+		cap = NotebookCap(ai_engine=llm)
+		monkeypatch.setattr(cap, '_retrieve', lambda *a, **k: [])
+		return cap
+
+	def test_empty_artifacts_refused_not_fabricated(self, tmp_path, monkeypatch):
+		class _LLM:
+			def generate_text(self, prompt, generation_parameters=None):
+				return 'The moon is made of cheese [1].'
+
+		cap = self._empty_cap(tmp_path, monkeypatch, llm=_LLM())
+		assert cap.report(topic='cheese').get('status') == 'error'
+		assert cap.flashcards(topic='cheese').get('status') == 'error'
+		assert cap.quiz(topic='cheese').get('status') == 'error'
+		assert cap.mindmap(topic='cheese').get('status') == 'error'
+		assert cap.audio_overview(topic='cheese').get('status') == 'error'
+		from core.company_profile import reset_company_profile
+
+		reset_company_profile()
+
+	def test_ssrf_blocks_private_loopback_and_dns(self, tmp_path, monkeypatch):
+		from capabilities.core_nodes import _host_blocked
+		from core.knowledge_ingestion import _extract_url
+		import pytest
+
+		for url in ('http://127.0.0.1/x', 'http://[::1]/x', 'http://10.0.0.5/x',
+					'http://192.168.1.1/x', 'http://169.254.169.254/latest/'):
+			assert _host_blocked(url), url
+		with pytest.raises(ValueError, match='blocked host'):
+			_extract_url('http://127.0.0.1/secret')
+		monkeypatch.setattr('socket.getaddrinfo', lambda *a, **k: [(2, 1, 6, '', ('192.168.1.1', 0))])
+		assert _host_blocked('https://sneaky.example.com/')
+		from core.company_profile import reset_company_profile
+
+		reset_company_profile()
+
+	def test_quiz_drops_out_of_range_answer_index(self, tmp_path, monkeypatch):
+		TestKbQuery()._profile(tmp_path, monkeypatch)
+
+		class _LLM:
+			def generate_text(self, prompt, generation_parameters=None):
+				return json.dumps([
+					{'question': 'Broken?', 'options': ['a', 'b', 'c', 'd'], 'answer_index': 9, 'explanation': 'x'},
+					{'question': 'Good?', 'options': ['a', 'b', 'c', 'd'], 'answer_index': 2, 'explanation': 'y'}])
+
+		from capabilities.notebook import NotebookCap
+
+		cap = NotebookCap(ai_engine=_LLM())
+		monkeypatch.setattr(cap, '_retrieve', lambda *a, **k: [{'text': 'alpha beta', 'source': 'x.md'}])
+		out = cap.quiz(topic='alpha')
+		assert out['status'] == 'success' and out['count'] == 1
+		assert out['questions'][0]['question'] == 'Good?' and out['questions'][0]['answer_index'] == 2
+		from core.company_profile import reset_company_profile
+
+		reset_company_profile()
+
+	def test_invalid_citation_refs_stripped(self, tmp_path, monkeypatch):
+		TestKbQuery()._profile(tmp_path, monkeypatch)
+
+		class _LLM:
+			def generate_text(self, prompt, generation_parameters=None):
+				if '[1]' in str(prompt) and 'Answer' in str(prompt):
+					return 'Claim based on [99] and [1].'
+				return 'Claim based on [99] and [1].'
+
+		from capabilities.notebook import NotebookCap
+
+		cap = NotebookCap(ai_engine=_LLM())
+		monkeypatch.setattr(cap, '_retrieve', lambda *a, **k: [{'text': 'alpha beta gamma', 'source': 'x.md'}])
+		out = cap.chat(question='alpha?')
+		assert '[99]' not in out['answer'] and '[1]' in out['answer']
+		assert out['invalid_citation_refs'] == [99]
+		from core.company_profile import reset_company_profile
+
+		reset_company_profile()
+
+	def test_speaker_token_matching_not_prefix(self):
+		from capabilities.notebook import _normalize_speaker
+
+		assert _normalize_speaker('BOB', 0) == 'A'  # not host B; position parity
+		assert _normalize_speaker('BOB', 1) == 'B'
+		assert _normalize_speaker('HOST B', 0) == 'B'
+		assert _normalize_speaker('Host 1', 1) == 'A'
+
+	def test_chunker_spans_and_tiny_section_merge(self):
+		from core.knowledge_ingestion import _chunk_spans
+
+		text = '# Tiny\nShort.\n\n# Big\n' + ('word ' * 80) + '\nsecond line here stays.'
+		spans = _chunk_spans(text)
+		assert spans, 'expected at least one chunk'
+		assert any(s['start_line'] <= 2 for s in spans)
+		assert all('\n' in s['text'] or ' ' in s['text'] for s in spans)
+		assert any('second line here stays.' in s['text'] for s in spans)
+		assert spans[0]['start_line'] >= 1 and spans[-1]['end_line'] >= spans[-1]['start_line']
+
+	def test_stopword_only_query_no_bm25_noise(self, tmp_path, monkeypatch):
+		TestKbQuery()._profile(tmp_path, monkeypatch)
+		from capabilities.kb_query import KbQueryCap
+
+		out = KbQueryCap().search(query='what is the', mode='bm25')
+		assert out['status'] == 'success' and out['count'] == 0
+		from core.company_profile import reset_company_profile
+
+		reset_company_profile()
+
+	def test_notebook_page_and_method_dispatch(self, tmp_path, monkeypatch):
+		TestKbQuery()._profile(tmp_path, monkeypatch)
+		from interfaces.web_app import create_app
+
+		client = create_app().test_client()
+		page = client.get('/notebook')
+		assert page.status_code == 200 and b'Ask your sources' in page.data
+		bad = client.post('/api/notebook', json={'method': 'nope_method', 'topic': 'alpha'})
+		assert bad.status_code == 400
+		ok = client.post('/api/notebook', json={'method': 'flashcards', 'topic': 'alpha'})
+		assert ok.status_code == 200 and ok.get_json().get('status') == 'success'
+		from core.company_profile import reset_company_profile
+
+		reset_company_profile()
+
+	def test_kb_routes_json_errors(self, tmp_path, monkeypatch):
+		TestKbQuery()._profile(tmp_path, monkeypatch)
+		from interfaces.web_app import create_app
+
+		client = create_app().test_client()
+		bad = client.get('/api/kb/search?query=alpha&limit=abc')
+		assert bad.status_code == 400 and bad.get_json()['status'] == 'error'
+		empty = client.get('/api/kb/search?query=')
+		assert empty.status_code == 400 and empty.get_json()['status'] == 'error'
+		from core.company_profile import reset_company_profile
+
+		reset_company_profile()
+
+
 class TestTrayCompanion:
 	def _load(self, name, path):
 		spec = importlib.util.spec_from_file_location(name, path)

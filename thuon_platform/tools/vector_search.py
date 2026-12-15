@@ -39,7 +39,7 @@ class VectorSearchTool:
 		try:
 			require_text(query=query)
 			collection = str(collection or 'default').strip() or 'default'
-			max_results = int(clamp(max_results, 1, 100, default=10))
+			max_results = int(clamp(max_results, 1, 500, default=10))
 
 			if self.rag_engine is not None:
 				raw = self.rag_engine.query_vector_database(collection, query, top_k=max_results)

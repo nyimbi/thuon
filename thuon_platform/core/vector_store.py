@@ -183,13 +183,15 @@ class VectorStore:
 		k = max(1, int(top_k or 10))
 		with self._connect() as conn:
 			rows = conn.execute(
-				'SELECT sha, source, text, distance FROM vectors_vec '
+				'SELECT sha, source, chunk_id, text, distance FROM vectors_vec '
 				'WHERE collection = ? AND embedding MATCH ? AND k = ? ORDER BY distance',
 				(collection, _vec_literal(qvec), k)).fetchall()
 		out = []
-		for sha, source, text, distance in rows:
+		for sha, source, chunk_id, text, distance in rows:
 			score = max(-1.0, min(1.0, 1.0 - float(distance or 0.0) ** 2 / 2.0))
-			out.append({'text': text, 'score': score, 'metadata': {'source': source}, 'id': sha})
+			out.append({'text': text, 'score': score,
+						'metadata': {'source': source, 'chunk_id': chunk_id}, 'id': sha,
+						'chunk_id': chunk_id})
 		return out
 
 	def delete_missing(self, keep_shas: set[str], collection: str = 'default') -> int:
