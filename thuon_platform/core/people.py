@@ -1,0 +1,185 @@
+# core/people.py
+"""People graph store: the shared CRM substrate for personal_crm and
+future relationship-aware capabilities (architecture principle 3).
+
+One SQLite file (people.db), the deadlines store pattern. Birthdays
+stored as MM-DD or YYYY-MM-DD; occasions() computes next occurrences.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+import threading
+import time
+import uuid
+from datetime import date
+from pathlib import Path
+
+_LOCK = threading.Lock()
+
+
+def _today() -> date:
+	return date.today()
+
+
+def _parse_birthday(value: str) -> tuple[int, int, int | None] | None:
+	parts = str(value or '').strip().split('-')
+	try:
+		if len(parts) == 2:
+			mm, dd = int(parts[0]), int(parts[1])
+			date(2000, mm, dd)
+			return mm, dd, None
+		if len(parts) == 3:
+			yy, mm, dd = int(parts[0]), int(parts[1]), int(parts[2])
+			date(yy, mm, dd)
+			return mm, dd, yy
+	except (ValueError, TypeError):
+		return None
+	return None
+
+
+def _next_occurrence(mm: int, dd: int, today: date, window_end: date) -> date | None:
+	for year in (today.year, today.year + 1):
+		try:
+			d = date(year, mm, dd)
+		except ValueError:
+			continue
+		if today <= d <= window_end:
+			return d
+	return None
+
+
+class PeopleStore:
+	def __init__(self, db_path: Path | str | None = None):
+		if db_path is None:
+			from core.bundle import writable_data_dir
+
+			db_path = writable_data_dir() / 'people.db'
+		self.db_path = Path(db_path)
+		self.db_path.parent.mkdir(parents=True, exist_ok=True)
+		with _LOCK, self._connect() as conn:
+			conn.executescript(
+				"""
+				CREATE TABLE IF NOT EXISTS people (
+					id TEXT PRIMARY KEY, name TEXT NOT NULL, relation TEXT NOT NULL DEFAULT '',
+					birthday TEXT NOT NULL DEFAULT '', email TEXT NOT NULL DEFAULT '',
+					phone TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '',
+					gift_ideas TEXT NOT NULL DEFAULT '', last_contact_date TEXT NOT NULL DEFAULT '',
+					created_at REAL NOT NULL
+				);
+				CREATE TABLE IF NOT EXISTS interactions (
+					id TEXT PRIMARY KEY, person_id TEXT NOT NULL, kind TEXT NOT NULL DEFAULT 'contact',
+					summary TEXT NOT NULL DEFAULT '', at_date TEXT NOT NULL,
+					FOREIGN KEY (person_id) REFERENCES people(id)
+				);
+				"""
+			)
+
+	def _connect(self) -> sqlite3.Connection:
+		conn = sqlite3.connect(str(self.db_path))
+		conn.row_factory = sqlite3.Row
+		return conn
+
+	@staticmethod
+	def _row(row: sqlite3.Row) -> dict:
+		return dict(row)
+
+	def add_person(self, name: str, relation: str = '', birthday: str = '', email: str = '',
+				   phone: str = '', notes: str = '') -> dict:
+		name = str(name or '').strip()
+		if not name:
+			raise ValueError('name must be non-empty')
+		if birthday and _parse_birthday(str(birthday)) is None:
+			raise ValueError('birthday must be MM-DD or YYYY-MM-DD')
+		pid = uuid.uuid4().hex[:12]
+		with _LOCK, self._connect() as conn:
+			conn.execute(
+				'INSERT INTO people (id, name, relation, birthday, email, phone, notes, created_at) '
+				'VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+				(pid, name[:200], str(relation or '')[:120], str(birthday or '')[:20],
+				 str(email or '')[:300], str(phone or '')[:60], str(notes or '')[:4000], time.time()))
+		return self.get(pid) or {}
+
+	def get(self, person_id: str) -> dict | None:
+		with self._connect() as conn:
+			row = conn.execute('SELECT * FROM people WHERE id = ?', (str(person_id),)).fetchone()
+		return self._row(row) if row else None
+
+	def get_by_name(self, name: str) -> dict | None:
+		with self._connect() as conn:
+			row = conn.execute(
+				'SELECT * FROM people WHERE lower(name) = lower(?) ORDER BY created_at LIMIT 1',
+				(str(name or ''),)).fetchone()
+		return self._row(row) if row else None
+
+	def list_people(self, search: str = '') -> list[dict]:
+		with self._connect() as conn:
+			rows = conn.execute('SELECT * FROM people ORDER BY name').fetchall()
+		out = [self._row(r) for r in rows]
+		q = str(search or '').strip().lower()
+		if q:
+			out = [p for p in out if q in str(p.get('name') or '').lower()
+				   or q in str(p.get('relation') or '').lower()
+				   or q in str(p.get('notes') or '').lower()]
+		return out
+
+	def log_interaction(self, name: str, summary: str = '', kind: str = 'contact',
+						at_date: str = '') -> dict:
+		person = self.get_by_name(name)
+		if not person:
+			raise ValueError(f'no such person: {name}')
+		when = str(at_date or _today().isoformat())[:10]
+		iid = uuid.uuid4().hex[:12]
+		with _LOCK, self._connect() as conn:
+			conn.execute(
+				'INSERT INTO interactions (id, person_id, kind, summary, at_date) VALUES (?, ?, ?, ?, ?)',
+				(iid, person['id'], str(kind or 'contact')[:60], str(summary or '')[:2000], when))
+			conn.execute('UPDATE people SET last_contact_date = ? WHERE id = ?', (when, person['id']))
+		return {'id': iid, 'person_id': person['id'], 'person': person['name'],
+				'kind': str(kind), 'summary': str(summary or ''), 'at_date': when}
+
+	def add_gift_idea(self, name: str, idea: str) -> dict:
+		person = self.get_by_name(name)
+		if not person:
+			raise ValueError(f'no such person: {name}')
+		ideas = [x for x in str(person.get('gift_ideas') or '').split('\n') if x.strip()]
+		ideas.append(str(idea or '')[:500])
+		with _LOCK, self._connect() as conn:
+			conn.execute('UPDATE people SET gift_ideas = ? WHERE id = ?',
+						 ('\n'.join(ideas), person['id']))
+		return self.get(person['id']) or {}
+
+	def occasions(self, days: int = 30) -> list[dict]:
+		today = _today()
+		from datetime import timedelta
+
+		end = today + timedelta(days=max(0, int(days)))
+		out: list[dict] = []
+		for person in self.list_people():
+			parsed = _parse_birthday(str(person.get('birthday') or ''))
+			if not parsed:
+				continue
+			mm, dd, yy = parsed
+			when = _next_occurrence(mm, dd, today, end)
+			if when:
+				out.append({**person, 'occasion_date': when.isoformat(),
+							'days_until': (when - today).days,
+							'turning_year': when.year - yy if yy else None})
+		out.sort(key=lambda p: p['days_until'])
+		return out
+
+	def overdue_contacts(self, days: int = 90) -> list[dict]:
+		today = _today()
+		out: list[dict] = []
+		for person in self.list_people():
+			last = str(person.get('last_contact_date') or '')
+			if not last:
+				out.append({**person, 'days_since_contact': None, 'reason': 'never logged'})
+				continue
+			try:
+				gap = (today - date.fromisoformat(last[:10])).days
+			except ValueError:
+				continue
+			if gap > int(days):
+				out.append({**person, 'days_since_contact': gap, 'reason': f'no contact in {gap}d'})
+		return out

@@ -1,8 +1,8 @@
 # Thuon Platform — Capability Catalog
 
-163 capabilities across 10 business categories (plus the skills meta-tools). This
+166 capabilities across 10 business categories (plus the skills meta-tools). This
 catalog gives every capability a full entry: the 36 core business capabilities
-are documented inline by category, and the remaining 127 appear under
+are documented inline by category, and the remaining 130 appear under
 [Additional capabilities](#additional-capabilities) at the end.
 `CAPABILITY_REGISTRY` in `thuon_platform/interfaces/web_app.py` is the source of
 truth for both the web UI and the pipeline runner.
@@ -37,7 +37,7 @@ All capabilities are accessible via:
 | [Analytics & Finance](#analytics--finance) | `analytics` | financial_forecasting_analyst, financial_accountant, process_optimization_analyst, sustainability_impact_simulator |
 | [Strategy & Operations](#strategy--operations) | `strategy` | negotiation_strategy_builder, supply_chain_resilience_planner, crisis_simulation_response_architect, cultural_transformation_designer, workflow_automator, social_media_manager, brand_sentiment_orchestrator, intellectual_property_strategist, niche_finder |
 | [HR & People](#hr--people) | `hr` | human_resource_manager, talent_analytics_succession_forecaster, project_task_manager, cultural_transformation_designer |
-| [Personal Life](#additional-capabilities) | `personal` | expiry_radar, spaced_repetition, price_watch, watch |
+| [Personal Life](#additional-capabilities) | `personal` | expiry_radar, spaced_repetition, price_watch, watch, personal_crm, household, agent_notes |
 | [Risk & Compliance](#risk--compliance) | `risk` | ethical_ai_governance_engine, cybersecurity_guardian, legal_compliance_officer, accessibility_compliance_verifier, crisis_simulation_response_architect, regulatory_change_manager |
 | [Data](#data) | `data` | customer_relationship_manager, data_integrator |
 | [Dev](#dev) | `dev` | code_writer, deep_researcher, niche_finder |
@@ -4966,3 +4966,43 @@ Standing watch responsibilities: a mandate over KB sources, checked on demand, a
 **Parameters (list_watches):** none
 
 **Output schema:** `{status, count, watches}`; other methods: `create_watch`, `run_watch`, `delete_watch`.
+
+
+### `personal_crm`
+
+Personal CRM over the shared people graph: people, relations, birthdays, last-contact tracking, gift ideas, occasion radar and overdue-contact surfacing.
+
+**Dependencies:** none
+
+**Parameters (occasions):**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `days` | str | no | `30` | Occasion window in days |
+
+**Output schema:** `{status, days, count, people}`; other methods: `add_person`, `list_people`, `log_interaction`, `add_gift_idea`, `overdue_contacts`.
+
+### `household`
+
+Household entity: members, profile facts (dietary/allergy, address, preferences) and assets (vehicles, pets, policies, appliances) other life capabilities key off.
+
+**Dependencies:** none
+
+**Parameters (summary):** none (full picture returned)
+
+**Output schema:** `{status, facts, members, assets}`; other methods: `set_fact`, `add_member`, `add_asset`, `list_assets`.
+
+### `agent_notes`
+
+Per-scope agent notes: living notes per watch/capability/global scope (decisions, preferences, run summaries), searchable and individually deletable.
+
+**Dependencies:** none
+
+**Parameters (list_notes):**
+
+| Name | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `scope` | str | no | `` | Scope filter (empty for all) |
+| `limit` | str | no | `20` | Max notes |
+
+**Output schema:** `{status, count, notes}`; other methods: `add_note`, `search_notes`, `delete_note`.

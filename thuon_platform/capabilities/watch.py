@@ -18,9 +18,10 @@ from core.watches import WatchStore
 
 
 class WatchCap:
-	def __init__(self, ai_engine=None, store: WatchStore | None = None):
+	def __init__(self, ai_engine=None, store: WatchStore | None = None, notes_store=None):
 		self.ai_engine = ai_engine
 		self._store = store or WatchStore()
+		self._notes = notes_store  # lazy: AgentNotesStore created on first append
 
 	def create_watch(self, name: str = '', mandate: str = '', collection: str = '',
 					 cadence_minutes: str = '60', alert_threshold: str = '',
@@ -86,6 +87,16 @@ class WatchCap:
 		changed = (not first_run) and state_hash != str(watch.get('last_hash') or '')
 		summary = self._summarize(watch, results) if (changed or first_run) else ''
 		self._store.record_run(str(watch['name']), state_hash, summary)
+		if first_run or changed:
+			try:
+				if self._notes is None:
+					from core.agent_notes import AgentNotesStore
+
+					self._notes = AgentNotesStore()
+				self._notes.add(str(watch['name']),
+								summary or f'baseline state {state_hash}', kind='run')
+			except Exception:
+				pass  # notes are a convenience record, never fatal to the run
 		alert = bool(changed)
 		if alert:
 			try:

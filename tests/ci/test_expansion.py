@@ -1842,6 +1842,79 @@ class TestEffectsPolicy:
 		assert (after.get_json() or {}).get('status') != 'pending_approval'
 
 
+class TestCoreEntities:
+	"""Principle 3: shared core entities (people, household, agent notes)."""
+
+	def _reset(self):
+		from core.company_profile import reset_company_profile
+
+		reset_company_profile()
+
+	def test_people_graph_and_occasions(self, tmp_path):
+		from datetime import date, timedelta
+
+		from capabilities.personal_crm import PersonalCrmCap
+		from core.people import PeopleStore
+
+		cap = PersonalCrmCap(store=PeopleStore(tmp_path / 'people.db'))
+		bday = (date.today() + timedelta(days=5)).strftime('%m-%d')
+		added = cap.add_person(name='Ada Example', relation='cousin', birthday=bday)
+		assert added['status'] == 'success'
+		assert cap.add_person(name='Bad Date', birthday='13-40')['status'] == 'error'
+		occ = cap.occasions(days='30')
+		assert occ['count'] == 1 and occ['people'][0]['name'] == 'Ada Example'
+		assert occ['people'][0]['days_until'] == 5
+		overdue = cap.overdue_contacts(days='90')
+		assert overdue['count'] == 1 and overdue['people'][0]['reason'] == 'never logged'
+		logged = cap.log_interaction(name='Ada Example', summary='Coffee and catch-up')
+		assert logged['interaction']['at_date']
+		assert cap.overdue_contacts(days='90')['count'] == 0
+		with_idea = cap.add_gift_idea(name='Ada Example', idea='A fountain pen')
+		assert 'fountain pen' in with_idea['person']['gift_ideas']
+
+	def test_household_entity(self, tmp_path):
+		from capabilities.household import HouseholdCap
+		from core.household import HouseholdStore
+
+		cap = HouseholdCap(store=HouseholdStore(tmp_path / 'household.db'))
+		assert cap.set_fact(key='dietary', value='vegetarian')['status'] == 'success'
+		assert cap.add_member(name='Sam', role='adult')['status'] == 'success'
+		assert cap.add_asset(kind='vehicle', name='Family car', expires_on='2027-05-01')['status'] == 'success'
+		assert cap.add_asset(kind='vehicle', name='Bad', expires_on='soon')['status'] == 'error'
+		summary = cap.summary()
+		assert summary['facts']['dietary'] == 'vegetarian'
+		assert summary['members'][0]['name'] == 'Sam'
+		assert summary['assets'][0]['kind'] == 'vehicle'
+
+	def test_agent_notes_and_watch_integration(self, tmp_path, monkeypatch):
+		TestKbQuery()._profile(tmp_path, monkeypatch)
+		from capabilities.agent_notes import AgentNotesCap
+		from capabilities.watch import WatchCap
+		from core.agent_notes import AgentNotesStore
+		from core.watches import WatchStore
+
+		notes = AgentNotesCap(store=AgentNotesStore(tmp_path / 'notes.db'))
+		added = notes.add_note(scope='probe', text='Prefers morning briefings', kind='preference')
+		assert added['status'] == 'success'
+		assert notes.search_notes(query='morning')['count'] == 1
+		watch = WatchCap(store=WatchStore(tmp_path / 'w.db'),
+						 notes_store=AgentNotesStore(tmp_path / 'notes.db'))
+		watch.create_watch(name='alpha-notes', mandate='alpha handbook', collection='imports/')
+		run = watch.run_watch(name='alpha-notes')
+		assert run['status'] == 'success' and run['first_run'] is True
+		run_notes = notes.list_notes(scope='alpha-notes')
+		assert run_notes['count'] == 1 and run_notes['notes'][0]['kind'] == 'run'
+		assert notes.delete_note(id=added['note']['id'])['status'] == 'success'
+		self._reset()
+
+	def test_entity_caps_registered(self):
+		from core.registry import CAPABILITY_REGISTRY
+
+		for name in ('personal_crm', 'household', 'agent_notes'):
+			assert name in CAPABILITY_REGISTRY
+		assert len(CAPABILITY_REGISTRY) == 166
+
+
 class TestTrayCompanion:
 	def _load(self, name, path):
 		spec = importlib.util.spec_from_file_location(name, path)
