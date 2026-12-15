@@ -8,13 +8,15 @@ import re
 
 import requests
 
-from core.capability_support import clamp, require_text
+from typing import Any
+
+from core.capability_support import clamp
 
 _API = 'https://api.github.com'
 _REPO_RE = re.compile(r'^[\w.-]+/[\w.-]+$')
 
 
-def _get(path: str, params: dict | None = None) -> tuple[int, object]:
+def _get(path: str, params: dict | None = None) -> tuple[int, Any]:
 	headers = {'Accept': 'application/vnd.github+json', 'User-Agent': 'Thuon/1.0'}
 	token = str(os.environ.get('THUON_GITHUB_TOKEN') or '').strip()
 	if token:
