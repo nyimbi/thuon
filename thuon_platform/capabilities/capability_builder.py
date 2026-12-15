@@ -15,7 +15,6 @@ Flow:
 """
 
 import ast
-import json
 import re
 from pathlib import Path
 
@@ -42,7 +41,7 @@ def _analog_candidates(description: str, limit: int = 8) -> list[dict]:
 	# Primary: token overlap over the web registry (clean descriptions,
 	# capability-name tokens weighted — avoids merged-skill keyword noise).
 	try:
-		from interfaces.web_app import CAPABILITY_REGISTRY
+		from core.registry import CAPABILITY_REGISTRY
 		tokens = set(re.findall(r'[a-z0-9]{3,}', description.lower()))
 		scored = []
 		for name, cfg in CAPABILITY_REGISTRY.items():
@@ -138,14 +137,12 @@ class CapabilityBuilder:
 
 		candidates = _analog_candidates(description)
 		try:
-			from interfaces.web_app import CAPABILITY_REGISTRY as _reg
-			all_names = ', '.join(sorted(_reg))
+			from core.registry import CAPABILITY_REGISTRY as _reg
 			catalog_lines = '\n'.join(
 				f"- {n}: {str(cfg.get('description') or '')[:140]}"
 				for n, cfg in sorted(_reg.items())
 			)
 		except Exception:
-			all_names = ''
 			catalog_lines = ''
 		prompt = (
 			'You design new Thuon capabilities. Thuon capabilities are Python classes in '
@@ -284,16 +281,16 @@ CAPABILITIES: dict[str, dict] = {
 	                'existing analog first, otherwise designs the new capability (Python code, '
 	                'SKILL.md, tests, registry snippets) and can write the files.',
 	 'method': 'build',
-	 'params': [{'name': 'capability_name',
+	 'params': [{'name': 'description',
+	             'type': 'str',
+	             'required': True,
+	             'description': 'What the new capability should do, in plain words (multiple lines '
+	                            'welcome)'},
+	            {'name': 'capability_name',
 	             'type': 'str',
 	             'required': False,
 	             'default': '',
 	             'description': 'Optional snake_case name; otherwise proposed by the builder'},
-	            {'name': 'description',
-	             'type': 'textarea',
-	             'required': True,
-	             'description': 'What the new capability should do, in plain words (multiple lines '
-	                            'welcome)'},
 	            {'name': 'write_files',
 	             'type': 'bool',
 	             'required': False,

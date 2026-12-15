@@ -1,5 +1,11 @@
 # core/scheduler.py
-"""
+"""Built-in periodic jobs, executed by core.job_scheduler's JobRunner.
+
+Consolidation (architecture step 4): this module used to run its
+own `schedule`-lib thread; built-ins are now ordinary persisted
+schedules (kind='builtin') in the one JobStore, dispatched by the
+one JobRunner. Job functions publish via notification_bus.
+Call start() once from create_app(); idempotent.
 Background scheduler using the `schedule` library + a daemon thread.
 Registers all periodic Thuon jobs. Call start() once from create_app().
 """
@@ -7,9 +13,7 @@ Registers all periodic Thuon jobs. Call start() once from create_app().
 from __future__ import annotations
 import logging
 import threading
-import time
 
-import schedule
 
 from core.settings_manager import get_settings
 
@@ -141,63 +145,73 @@ def _job_kb_reload() -> None:
 	get_company_profile().reload()
 	log.info('company KB reloaded')
 
+_BUILTIN_JOBS = {
+	'rfp_discovery': _job_rfp_discovery,
+	'kb_reload': _job_kb_reload,
+	'social_daily': _job_social_daily,
+	'task_reminders': _job_task_reminders,
+	'calendar_alerts': _job_calendar_alerts,
+	'blog_suggestions': _job_blog_suggestions,
+	'website_refresh': _job_website_refresh,
+}
 
-def _schedule_loop() -> None:
-	while True:
-		schedule.run_pending()
-		time.sleep(30)
+
+def run_builtin(name: str) -> dict:
+	"""Dispatch one built-in job by schedule-row target name."""
+	fn = _BUILTIN_JOBS.get(str(name or ''))
+	if fn is None:
+		return {'status': 'error', 'error': f'unknown builtin job {name!r}'}
+	_run_job(str(name), fn)
+	return {'status': 'success', 'job': str(name)}
 
 
-def start(app=None) -> None:
-	"""Register all jobs and start the background scheduler thread. Idempotent."""
-	global _started
-	with _start_lock:
-		if _started:
-			return
-		settings = get_settings()
-		enabled = settings.get_setting('scheduler.enabled', True)
-		if not enabled:
-			# Do NOT latch _started: re-enabling the config at runtime must
-			# allow a later start() to take effect.
-			log.info('Scheduler disabled by config.')
-			return
-		_started = True
-
-	# Coerce defensively: a malformed config value must not crash app
-	# startup (scheduler.start runs inside create_app).
+def _builtin_specs(settings) -> list[tuple[str, str]]:
 	try:
 		interval_h = max(1, int(settings.get_setting('scheduler.rfp_discovery_interval_hours', 6)))
 	except (TypeError, ValueError):
 		interval_h = 6
-	blog_day   = str(settings.get_setting('scheduler.blog_suggestions_day', 'monday') or 'monday').lower()
+	blog_day = str(settings.get_setting('scheduler.blog_suggestions_day', 'monday') or 'monday').lower()[:3]
 	try:
 		social_h = int(settings.get_setting('scheduler.social_daily_hour', 8))
 	except (TypeError, ValueError):
 		social_h = 8
-	website_day = str(settings.get_setting('scheduler.website_refresh_day', 'sunday') or 'sunday').lower()
+	website_day = str(settings.get_setting('scheduler.website_refresh_day', 'sunday') or 'sunday').lower()[:3]
+	days = {'mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'}
+	return [
+		('rfp_discovery', f'every:{interval_h}h'),
+		('kb_reload', 'every:1h'),
+		('social_daily', f'daily:{social_h % 24:02d}:00'),
+		('task_reminders', 'daily:08:00'),
+		('calendar_alerts', 'every:1h'),
+		('blog_suggestions', f"weekly:{blog_day if blog_day in days else 'mon'}:09:00"),
+		('website_refresh', f"weekly:{website_day if website_day in days else 'sun'}:09:00"),
+	]
 
-	schedule.every(interval_h).hours.do(lambda: _run_job('rfp_discovery', _job_rfp_discovery))
-	schedule.every(1).hours.do(lambda: _run_job('kb_reload', _job_kb_reload))
-	schedule.every().day.at(f'{social_h:02d}:00').do(lambda: _run_job('social_daily', _job_social_daily))
-	schedule.every().day.at('08:00').do(lambda: _run_job('task_reminders', _job_task_reminders))
-	schedule.every(1).hours.do(lambda: _run_job('calendar_alerts', _job_calendar_alerts))
 
-	_day_map = {
-		'monday': schedule.every().monday,
-		'tuesday': schedule.every().tuesday,
-		'wednesday': schedule.every().wednesday,
-		'thursday': schedule.every().thursday,
-		'friday': schedule.every().friday,
-		'saturday': schedule.every().saturday,
-		'sunday': schedule.every().sunday,
-	}
-	(_day_map.get(blog_day) or schedule.every().monday).at('09:00').do(
-		lambda: _run_job('blog_suggestions', _job_blog_suggestions)
-	)
-	(_day_map.get(website_day) or schedule.every().sunday).at('09:00').do(
-		lambda: _run_job('website_refresh', _job_website_refresh)
-	)
+def start(app=None, store=None) -> None:
+	"""Ensure built-in schedule rows exist and the JobRunner is running.
+	Idempotent; does not latch when disabled by config (re-enabling at
+	runtime allows a later start() to take effect)."""
+	global _started
+	with _start_lock:
+		if _started and store is None:
+			return
+		settings = get_settings()
+		if not settings.get_setting('scheduler.enabled', True):
+			log.info('Scheduler disabled by config.')
+			return
+		_started = True
+	if store is None:
+		from core.job_scheduler import get_job_store
 
-	t = threading.Thread(target=_schedule_loop, daemon=True, name='thuon-scheduler')
-	t.start()
-	log.info('Thuon scheduler started.')
+		store = get_job_store()
+	existing = {(str(j.get('kind')), str(j.get('target')))
+				for j in store.list() if str(j.get('kind')) == 'builtin'}
+	for name, spec in _builtin_specs(settings):
+		if ('builtin', name) in existing:
+			continue
+		store.create('', name, 'builtin', name, {}, spec)
+	from core.job_scheduler import get_job_runner
+
+	get_job_runner().start()
+	log.info('Thuon built-in schedules ensured (%d jobs).', len(_BUILTIN_JOBS))

@@ -742,7 +742,12 @@ def create_app() -> Flask:
 		if not isinstance(params, dict):
 			params = {}
 		metadata: dict = {'job_id': job.get('id'), 'job_name': job.get('name'), 'kind': kind, 'target': target, 'params': params}
-		if kind == 'pipeline':
+		if kind == 'builtin':
+			from core.scheduler import run_builtin
+
+			result = run_builtin(target)
+			content = json.dumps(result, indent=2, default=str)
+		elif kind == 'pipeline':
 			import yaml as _yaml
 			pipelines_dir = os.path.join(os.path.dirname(__file__), '..', 'data', 'pipelines')
 			spec = None

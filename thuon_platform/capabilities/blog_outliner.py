@@ -106,6 +106,7 @@ CAPABILITIES: dict[str, dict] = {
 	            {'name': 'audience', 'type': 'str', 'required': False, 'default': ''},
 	            {'name': 'target_length', 'type': 'int', 'required': False, 'default': 1200},
 	            {'name': 'seo_keyword', 'type': 'str', 'required': False, 'default': ''},
+	            {'name': 'company_context', 'type': 'str', 'required': False, 'default': ''},
 	            {'name': 'tone',
 	             'type': 'str',
 	             'required': False,

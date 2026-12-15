@@ -53,7 +53,7 @@ class _PlatformShim:
 		except Exception:
 			cfg = None
 		if cfg is None:
-			from interfaces.web_app import CAPABILITY_REGISTRY
+			from core.registry import CAPABILITY_REGISTRY
 
 			cfg = CAPABILITY_REGISTRY.get(cap_name)
 		if cfg is None:

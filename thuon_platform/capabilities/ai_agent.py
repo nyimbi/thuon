@@ -19,7 +19,7 @@ def _tool_catalog(names: list[str]) -> str:
 	lines = []
 	registry = {}
 	try:
-		from interfaces.web_app import CAPABILITY_REGISTRY
+		from core.registry import CAPABILITY_REGISTRY
 
 		registry = CAPABILITY_REGISTRY
 	except Exception:

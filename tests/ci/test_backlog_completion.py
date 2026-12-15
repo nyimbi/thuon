@@ -108,7 +108,7 @@ class TestGeneratorPreview:
 				return '# Preview doc\n\nHello.'
 
 		class StubProfile:
-			_dir = tmp_path
+			profile_dir = tmp_path
 
 			def reload(self):
 				pass

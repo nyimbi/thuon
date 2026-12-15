@@ -107,7 +107,7 @@ class RAGIndex:
 			import hashlib
 			import json as _json
 
-			from interfaces.web_app import CAPABILITY_REGISTRY
+			from core.registry import CAPABILITY_REGISTRY
 			blob = _json.dumps(CAPABILITY_REGISTRY, sort_keys=True, default=str)
 			return hashlib.sha256(blob.encode('utf-8', errors='replace')).hexdigest()[:16]
 		except Exception:
@@ -167,7 +167,7 @@ class RAGIndex:
 	def _registry_chunks(self) -> list[_Chunk]:
 		chunks: list[_Chunk] = []
 		try:
-			from interfaces.web_app import CAPABILITY_REGISTRY, _CATEGORY_MAP
+			from core.registry import CAPABILITY_REGISTRY, _CATEGORY_MAP
 		except Exception:
 			return chunks
 		try:
