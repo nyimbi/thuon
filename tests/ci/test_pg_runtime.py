@@ -1366,6 +1366,31 @@ class TestLlmBudgetsPgMode:
 		exercise(pg_store)
 		exercise(BillCalendarStore(db_path=tmp_path / 'bills.db'))
 
+	def test_receipt_vault_pg_parity(self, pg_uri, tmp_path):
+		import datetime as _dt
+
+		from core.receipt_vault import ReceiptVaultStore
+
+		today = _dt.date.today()
+		past = (today - _dt.timedelta(days=350)).isoformat()
+
+		def exercise(store):
+			store.add_receipt(vendor='TechShop', receipt_date=past, total=1000,
+							  currency='KES', warranty_days=365)
+			store.add_receipt(vendor='TechShop', receipt_date=today.isoformat(),
+							  total=500, currency='KES', return_days=7)
+			r = store.radar(days=30, today=today)
+			assert r['counts']['warranty_expiring'] == 1
+			assert r['counts']['return_closing_soon'] == 1
+			spend = store.spend_summary(days=365, today=today)
+			assert spend['by_currency']['KES'] == 1500.0
+			assert len(store.receipts(vendor='tech')) == 2
+
+		pg_store = ReceiptVaultStore(pg_uri=pg_uri)
+		assert pg_store._pg is True
+		exercise(pg_store)
+		exercise(ReceiptVaultStore(db_path=tmp_path / 'receipts.db'))
+
 	def test_sqlite_mode_unchanged(self, tmp_path):
 		from core.llm_budgets import LlmBudgetStore
 
