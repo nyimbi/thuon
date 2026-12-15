@@ -2699,6 +2699,48 @@ class TestKnowledgeSubstrate:
 		reset_company_profile()
 
 
+class TestHealthStack:
+	def _cap(self, tmp_path):
+		from capabilities.health import HealthCap
+		from core.health import HealthStore
+
+		return HealthCap(store=HealthStore(tmp_path / 'health.db'))
+
+	def test_medication_adherence_flow(self, tmp_path):
+		cap = self._cap(tmp_path)
+		added = cap.add_medication(name='Metformin', dosage='500mg', times='08:00,20:00')
+		assert added['status'] == 'success'
+		assert cap.add_medication(name='Bad', times='25:99')['status'] == 'error'
+		summary = cap.health_summary()
+		assert summary['status'] == 'success'
+		logged = cap.log_dose(medication='Metformin', taken='true')
+		assert logged['status'] == 'success' and logged['dose']['taken'] is True
+		adherence = cap.adherence(days='7')
+		assert adherence['taken'] == 1 and adherence['by_medication'][0]['name'] == 'Metformin'
+		assert cap.log_dose(medication='Nope')['status'] == 'error'
+
+	def test_symptoms_appointments_workouts_meals(self, tmp_path):
+		cap = self._cap(tmp_path)
+		cap.add_medication(name='Vitamin D', dosage='1000IU')
+		assert cap.log_symptom(text='Headache after lunch', severity='4', tags='headache,work')['status'] == 'success'
+		assert cap.log_symptom(text='bad', severity='9')['status'] == 'error'
+		timeline = cap.symptom_timeline(days='30')
+		assert timeline['count'] == 1 and timeline['avg_severity'] == 4.0
+		assert timeline['by_tag'] == {'headache': 1, 'work': 1}
+		ap = cap.add_appointment(title='GP checkup', when='2099-01-15T09:00',
+								 provider='Dr Example', questions='Ask about dosage')
+		assert ap['status'] == 'success'
+		prep = cap.appointment_prep(id=ap['appointment']['id'])
+		assert prep['status'] == 'success' and 'Vitamin D' in prep['markdown']
+		assert 'Ask about dosage' in prep['markdown']
+		assert cap.log_workout(name='Morning run', minutes='30', kind='run')['status'] == 'success'
+		meal = cap.log_meal(text='Grilled fish and rice', calories='650')
+		assert meal['meal']['calories'] == 650
+		coach = cap.weekly_coach(days='7')
+		assert coach['status'] == 'success' and coach['workout_minutes'] == 30
+		assert coach['suggestions']  # deterministic guidance present
+
+
 class TestTrayCompanion:
 	def _load(self, name, path):
 		spec = importlib.util.spec_from_file_location(name, path)
