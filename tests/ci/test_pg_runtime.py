@@ -1050,6 +1050,30 @@ class TestLlmBudgetsPgMode:
 		exercise(pg_store)
 		exercise(MealPlannerStore(db_path=tmp_path / 'meals.db'))
 
+	def test_habit_tracker_pg_parity(self, pg_uri, tmp_path):
+		import datetime as _dt
+
+		from core.habit_tracker import HabitTrackerStore
+
+		today = _dt.date.today()
+
+		def exercise(store):
+			store.create_habit('Meditate', target_per_week=7)
+			for offset in (2, 1, 0):
+				store.check_in('meditate',
+							   entry_date=(today - _dt.timedelta(days=offset)).isoformat())
+			summary = store.summary(today)
+			assert summary['count'] == 1 and summary['due_today'] == []
+			h = summary['habits'][0]
+			assert h['current_streak'] == 3 and h['best_streak'] == 3
+			assert h['checked_today'] is True
+			assert h['adherence_7d']['checkin_days'] == 3
+
+		pg_store = HabitTrackerStore(pg_uri=pg_uri)
+		assert pg_store._pg is True
+		exercise(pg_store)
+		exercise(HabitTrackerStore(db_path=tmp_path / 'habits.db'))
+
 	def test_sqlite_mode_unchanged(self, tmp_path):
 		from core.llm_budgets import LlmBudgetStore
 

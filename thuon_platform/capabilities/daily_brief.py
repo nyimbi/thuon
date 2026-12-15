@@ -93,7 +93,7 @@ class DailyBrief:
 		today   = str(date_str).strip() if date_str else date.today().isoformat()
 		require_date('date_str', today)
 		display = datetime.strptime(today, '%Y-%m-%d').strftime('%A, %d %B %Y')
-		default_sections = {'fx', 'weather', 'news', 'economic_calendar', 'calendar', 'todos', 'emails'}
+		default_sections = {'fx', 'weather', 'news', 'economic_calendar', 'calendar', 'todos', 'emails', 'habits'}
 		if self.market_signal_provider is not None:
 			default_sections.add('market_signals')
 		run = set(include_sections) if include_sections else default_sections
@@ -114,6 +114,7 @@ class DailyBrief:
 		if 'todos'              in run: sec['todos']              = self._collect_todos(today)
 		if 'emails'             in run: sec['emails']             = self._email_summaries()
 		if 'market_signals'     in run: sec['market_signals']     = self._market_signals(today)
+		if 'habits'             in run: sec['habits']             = self._habits_section(today)
 
 		sec['synthesis']        = self._synthesize(sec, today)
 		brief['formatted_text'] = self._format(brief)
@@ -515,6 +516,17 @@ class DailyBrief:
 
 	# ── Synthesis ─────────────────────────────────────────────────────────────
 
+	def _habits_section(self, date_str: str) -> dict:
+		"""Habit adherence snapshot; best-effort (never breaks the brief)."""
+		try:
+			from core.habit_tracker import HabitTrackerStore
+
+			summary = HabitTrackerStore().summary(
+				today=datetime.strptime(date_str, '%Y-%m-%d').date())
+			return {'status': 'ok', **summary}
+		except Exception:
+			return {'status': 'error', 'habits': [], 'due_today': []}
+
 	def _synthesize(self, sections: dict, date_str: str) -> dict:
 		parts: list[str] = []
 
@@ -558,6 +570,15 @@ class DailyBrief:
 			parts.append(
 				f"Unread emails ({email_sec.get('unread_count', '?')}): {top3}"
 			)
+
+		habits_sec = sections.get('habits', {})
+		if habits_sec.get('habits'):
+			rows = '; '.join(
+				f"{h.get('name')}: streak {h.get('current_streak')}d, "
+				f"7d adherence {round(float(h.get('adherence_7d', {}).get('adherence', 0)) * 100)}%"
+				for h in habits_sec['habits'][:5])
+			parts.append(f'Habits: {rows}. Due today: '
+						 f"{', '.join(habits_sec.get('due_today') or []) or 'none'}")
 
 		econ = sections.get('economic_calendar', {})
 		if econ.get('events'):
