@@ -65,6 +65,34 @@ class TestReceiptVaultCap:
 		assert spend['by_currency']['KES'] == 1500.0
 		assert spend['known_totals'] == 2 and spend['receipt_count'] == 3
 
+	def test_ingest_email_parses_headers_and_total(self, tmp_path):
+		cap = _cap(tmp_path)
+		email = (
+			'From: TechShop Orders <orders@techshop.example>\n'
+			'Subject: Your order confirmation #ORD-99120\n'
+			'Date: Mon, 01 Dec 2026 10:15:00 +0300\n\n'
+			'Thanks for your order. Order number: ORD-99120\n'
+			'Wireless keyboard  KES 2,500.00\n'
+			'USB hub            KES 1,200.00\n'
+			'Total paid: KES 3,700.00\n')
+		out = cap.ingest_email(email_text=email, return_days='30')
+		assert out['status'] == 'success'
+		assert out['extracted_total'] is True
+		assert out['extracted_date'] == '2026-12-01'
+		assert out['order_ref'] == 'ORD-99120'
+		r = out['receipt']
+		assert r['vendor'] == 'Techshop Orders' and r['total'] == 3700.0
+		assert r['source'] == 'email' and 'ORD-99120' in r['notes']
+		assert 'order confirmation' in r['email_subject']
+		assert 'techshop.example' in r['email_sender']
+		assert r['return_until'] == '2026-12-31'
+
+	def test_ingest_email_unknowns_stay_unknown(self, tmp_path):
+		cap = _cap(tmp_path)
+		out = cap.ingest_email(email_text='Subject: Hello\n\nNo prices here.')
+		assert out['status'] == 'success'
+		assert out['extracted_total'] is False and out['receipt']['total'] is None
+
 	def test_validation(self, tmp_path):
 		cap = _cap(tmp_path)
 		assert cap.add_receipt(date='yesterday-ish')['status'] == 'error'

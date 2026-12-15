@@ -6,8 +6,9 @@ heuristically; anything not found stays unknown — an OCR receipt
 with no readable total is stored with total=None, never guessed.
 """
 
-from core.capability_support import clamp
-from core.receipt_vault import ReceiptVaultStore, extract_date, extract_total
+from core.capability_support import clamp, require_text
+from core.receipt_vault import (ReceiptVaultStore, extract_date, extract_total,
+								parse_email_receipt)
 
 
 def _default_ocr(photo_path: str) -> str:
@@ -59,6 +60,34 @@ class ReceiptVaultCap:
 				'extracted_total': total is not None,
 				'extracted_date': day.isoformat() if day else None}
 
+	def ingest_email(self, email_text: str = '', vendor: str = '',
+					 warranty_days: str = '0', return_days: str = '0') -> dict:
+		"""Ingest a receipt email (.eml text or pasted message).
+
+		Parses From/Subject/Date headers + body amounts; the raw
+		body is kept in items_text and the order reference (when
+		found) in notes. Unknown total/date stay unknown.
+		"""
+		require_text(email_text=email_text)
+		parsed = parse_email_receipt(str(email_text))
+		notes = f"order ref: {parsed['order_ref']}" if parsed['order_ref'] else ''
+		try:
+			row = self._store.add_receipt(
+				vendor=str(vendor or parsed['vendor']), 
+				receipt_date=parsed['date'].isoformat() if parsed['date'] else '',
+				total=parsed['total'], currency=parsed['currency'],
+				items_text=parsed['body'], source='email',
+				warranty_days=int(clamp(warranty_days, 0, 36500, default=0)),
+				return_days=int(clamp(return_days, 0, 36500, default=0)),
+				notes=notes, email_subject=parsed['subject'],
+				email_sender=parsed['sender'])
+		except (ValueError, TypeError) as exc:
+			return {'status': 'error', 'error': str(exc)}
+		return {'status': 'success', 'receipt': row,
+				'extracted_total': parsed['total'] is not None,
+				'extracted_date': parsed['date'].isoformat() if parsed['date'] else None,
+				'order_ref': parsed['order_ref']}
+
 	def list_receipts(self, vendor: str = '', limit: str = '100') -> dict:
 		items = self._store.receipts(
 			vendor=vendor, limit=int(clamp(limit, 1, 10000, default=100)))
@@ -84,6 +113,7 @@ CAPABILITIES: dict[str, dict] = {
 		'category': 'personal',
 		'builder': True,
 		'effects': 'read',
-		'method_effects': {'add_receipt': 'write', 'scan_photo': 'write'},
+		'method_effects': {'add_receipt': 'write', 'scan_photo': 'write',
+						   'ingest_email': 'write'},
 	},
 }

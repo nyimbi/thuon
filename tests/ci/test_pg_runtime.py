@@ -1393,7 +1393,10 @@ class TestLlmBudgetsPgMode:
 
 		def exercise(store):
 			store.add_receipt(vendor='TechShop', receipt_date=past, total=1000,
-							  currency='KES', warranty_days=365)
+							  currency='KES', warranty_days=365,
+							  email_subject='Your receipt', email_sender='a@b.co')
+			first = store.receipts()[0]
+			assert first['email_subject'] == 'Your receipt'
 			store.add_receipt(vendor='TechShop', receipt_date=today.isoformat(),
 							  total=500, currency='KES', return_days=7)
 			r = store.radar(days=30, today=today)

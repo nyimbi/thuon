@@ -5301,11 +5301,11 @@ Bill calendar: recurring bills (rent, utilities, subscriptions) with amounts/cur
 
 ### `receipt_vault`
 
-Receipt vault: purchase receipts (manual entry or photo OCR with heuristic total/date extraction — unknown stays unknown) with computed warranty-expiry and return-window deadlines, an expiring/closing radar, and per-currency/vendor spend summaries.
+Receipt vault: purchase receipts (manual entry, photo OCR, or email ingestion with From/Subject/Date header parsing and order-reference extraction — unknown stays unknown) with computed warranty-expiry and return-window deadlines, an expiring/closing radar, and per-currency/vendor spend summaries.
 
 **Dependencies:** none
 
-**Parameters (summary):** `add_receipt(vendor, date, total, currency, items_text, photo_path, warranty_days, return_days, notes)`, `scan_photo(photo_path, vendor, warranty_days, return_days)`, `list_receipts(vendor, limit)`, `radar(days)`, `spend_summary(days)`.
+**Parameters (summary):** `add_receipt(vendor, date, total, currency, items_text, photo_path, warranty_days, return_days, notes)`, `scan_photo(photo_path, vendor, warranty_days, return_days)`, `ingest_email(email_text, vendor, warranty_days, return_days)`, `list_receipts(vendor, limit)`, `radar(days)`, `spend_summary(days)`.
 
 **Output schema:** `{status, counts, warranty_expiring, return_closing_soon, ...}` for `radar`.
 

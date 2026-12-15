@@ -75,6 +75,47 @@ def extract_date(text: str) -> _dt.date | None:
 	return None
 
 
+def parse_email_receipt(text: str) -> dict:
+	"""Parse an email (headers + body) into receipt fields (best-effort).
+
+	Headers are simple ``Key: value`` lines before the first blank
+	line. Vendor defaults to the From domain/name; total/date/order
+	reference are extracted from subject+body. Anything not found
+	stays None/'' — the caller stores the raw email in notes.
+	"""
+	import email.utils as _eu
+
+	raw = str(text or '')
+	head, _, body = raw.partition('\n\n')
+	headers: dict[str, str] = {}
+	for line in head.splitlines():
+		if ':' in line and len(line.split(':', 1)[0]) < 40:
+			k, v = line.split(':', 1)
+			headers[k.strip().lower()] = v.strip()
+	subject = headers.get('subject', '')
+	sender = headers.get('from', '')
+	vendor = ''
+	if sender:
+		name, addr = _eu.parseaddr(sender)
+		vendor = name or (addr.split('@')[-1].split('.')[0] if '@' in addr else addr)
+		vendor = vendor.strip().title()[:120]
+	day = None
+	if headers.get('date'):
+		try:
+			day = _eu.parsedate_to_datetime(headers['date']).date()
+		except (TypeError, ValueError):
+			day = None
+	if day is None:
+		day = extract_date(f'{subject}\n{body}')
+	total, currency = extract_total(f'{subject}\n{body}')
+	order_m = re.search(r'\border(?:\s*(?:no|number|#))\s*[:#]?\s*([A-Za-z0-9\-]{3,30})',
+						f'{subject}\n{body}', re.I)
+	return {'vendor': vendor, 'subject': subject[:300], 'sender': sender[:300],
+			'date': day, 'total': total, 'currency': currency,
+			'order_ref': order_m.group(1) if order_m else '',
+			'body': body[:4000]}
+
+
 class ReceiptVaultStore(PgDualMixin):
 	_pg_schema = 'receipts'
 
@@ -97,6 +138,8 @@ class ReceiptVaultStore(PgDualMixin):
 					"source TEXT NOT NULL DEFAULT 'manual', "
 					"warranty_until TEXT NOT NULL DEFAULT '', return_until TEXT NOT NULL DEFAULT '', "
 					"notes TEXT NOT NULL DEFAULT '', created_at DOUBLE PRECISION NOT NULL)")
+				cur.execute("ALTER TABLE receipts ADD COLUMN IF NOT EXISTS email_subject TEXT NOT NULL DEFAULT ''")
+				cur.execute("ALTER TABLE receipts ADD COLUMN IF NOT EXISTS email_sender TEXT NOT NULL DEFAULT ''")
 				cur.execute('CREATE INDEX IF NOT EXISTS idx_receipts_date '
 							'ON receipts(receipt_date)')
 				conn.commit()
@@ -111,6 +154,11 @@ class ReceiptVaultStore(PgDualMixin):
 					"photo_path TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT 'manual', "
 					"warranty_until TEXT NOT NULL DEFAULT '', return_until TEXT NOT NULL DEFAULT '', "
 					"notes TEXT NOT NULL DEFAULT '', created_at REAL NOT NULL)")
+				cols = {r[1] for r in conn.execute('PRAGMA table_info(receipts)').fetchall()}
+				if 'email_subject' not in cols:
+					conn.execute("ALTER TABLE receipts ADD COLUMN email_subject TEXT NOT NULL DEFAULT ''")
+				if 'email_sender' not in cols:
+					conn.execute("ALTER TABLE receipts ADD COLUMN email_sender TEXT NOT NULL DEFAULT ''")
 				conn.execute('CREATE INDEX IF NOT EXISTS idx_receipts_date '
 							 'ON receipts(receipt_date)')
 
@@ -127,7 +175,8 @@ class ReceiptVaultStore(PgDualMixin):
 	def add_receipt(self, vendor: str = '', receipt_date: str = '', total=None,
 					currency: str = '', items_text: str = '', photo_path: str = '',
 					source: str = 'manual', warranty_days: int = 0,
-					return_days: int = 0, notes: str = '') -> dict:
+					return_days: int = 0, notes: str = '', email_subject: str = '',
+					email_sender: str = '') -> dict:
 		day = parse_day(receipt_date, 'receipt_date') or _dt.date.today()
 		tot = None
 		if total is not None and str(total).strip() != '':
@@ -150,13 +199,18 @@ class ReceiptVaultStore(PgDualMixin):
 			   'source': str(source or 'manual')[:60],
 			   'warranty_until': warr.isoformat() if warr else '',
 			   'return_until': ret.isoformat() if ret else '',
-			   'notes': str(notes or '')[:1000], 'created_at': time.time()}
+			   'notes': str(notes or '')[:1000],
+			   'email_subject': str(email_subject or '')[:500],
+			   'email_sender': str(email_sender or '')[:500],
+			   'created_at': time.time()}
 		sql = ('INSERT INTO receipts (id, vendor, receipt_date, total, currency, items_text, '
-			   'photo_path, source, warranty_until, return_until, notes, created_at) '
-			   'VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)' if self._pg else
+			   'photo_path, source, warranty_until, return_until, notes, email_subject, '
+			   'email_sender, created_at) '
+			   'VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)' if self._pg else
 			   'INSERT INTO receipts (id, vendor, receipt_date, total, currency, items_text, '
-			   'photo_path, source, warranty_until, return_until, notes, created_at) '
-			   'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+			   'photo_path, source, warranty_until, return_until, notes, email_subject, '
+			   'email_sender, created_at) '
+			   'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
 		with _LOCK:
 			self._modify(sql, sql, tuple(row.values()))
 		return row
