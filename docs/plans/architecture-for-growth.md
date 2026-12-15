@@ -81,14 +81,14 @@ discoverability bug).
 
 | # | Principle | State | Evidence / remaining gap |
 |---|---|---|---|
-| 1 | One way to add a cap (manifest-in-module) | **Partial** | Manifests + generated registry done (159→163 caps, equality-proven). Still hand-touched per cap: `_BUILDER_METHOD_CAPS` set in web_app.py:2659 and `CATEGORY_MAP` in core/registry.py. Next: derive both from manifests (`builder: true`, `category` fields). |
-| 2 | Layering interfaces→caps→core | **Partial** | Import direction enforced by fitness tests (zero interfaces imports below web layer). Logic still lives in routes (web_app.py is 4,842 lines; document-import, wearable actions, scheduled-job executor); blueprint split (step 5) not done. |
-| 3 | Shared domain entities in core/ | **Partial** | deadlines + watches built and consumed. People graph, household entity, agent notes, scoped approvals, generalized auto-review not built. |
-| 4 | One store pattern | **Mostly** | New stores (deadlines/watches/spaced_repetition/price_watch) follow it; public CompanyProfile API done. Legacy JSON stores (company KB) untouched. |
-| 5 | One background mechanism | **Mostly** | Schedulers merged (one JobStore/JobRunner); builtins + approvals + watch publish via notification_bus. Telegram transport direct (channel, not bus-originated) — acceptable but undocumented exception. |
-| 6 | Effects classified in manifest | **Not enacted** | No `effects` field in any manifest; no dispatch-level enforcement; scoped standing approvals not built. |
-| 7 | UI by domain | **Partial** | Generic capability page renders from manifest; notebook is the one domain page. New caps have no domain UI. |
-| 8 | Fitness functions in CI | **Partial** | 5 gates live (registry load, manifest↔signature, layering, private-access, tested-caps) + catalog-count test. Size rule (>800-line caps split engine) not gated — violators exist (notebook 1,324; long_form 1,251; consulting 1,239 lines). |
+| 1 | One way to add a cap (manifest-in-module) | **Enacted** | Every manifest declares `category` + `builder`; `CATEGORY_MAP` (core/registry.py) and `_BUILDER_METHOD_CAPS` (web_app.py) are derived from manifests — snapshot-equal to the previous hand lists before deletion. New cap = one file. Fitness asserts both fields on every manifest. |
+| 2 | Layering interfaces→caps→core | **Enacted (pattern + 4 groups)** | Import direction fitness-enforced. Blueprint modules own kb/notebook/personal/iMessage/import, approvals, demo-capture and capability-runs route groups (`interfaces/route_modules/`, URL maps verified identical); web_app 7,064→4,599 lines. Remaining groups (chat, pipelines, terminals, connectors, auth) extract as touched per this principle's text. |
+| 3 | Shared domain entities in core/ | **Enacted** | deadlines, watches, people (personal_crm), household, agent_notes built with caps over them; watch runs append agent notes; scoped approvals + generalized auto-review in core/effects_policy + approvals rules. |
+| 4 | One store pattern | **Enacted** | KB chunk store migrated JSON→SQLite in place (transactional, legacy migration tested); all new stores follow the pattern (env-relocatable path, lock, WAL); public CompanyProfile API. Small JSON registries (notebooks.json) remain by documented exception. |
+| 5 | One background mechanism | **Enacted** | One scheduler (JobStore/JobRunner, builtins as rows); system-originated notifications publish via notification_bus — Telegram is a bus subscriber (core.telegram.handle_notification), approvals publish once with structured data. |
+| 6 | Effects classified in manifest | **Enacted** | All 166 manifests declare effects (30 read / 110 write / 23 irreversible + per-method overrides); HTTP dispatch enforces: always-you blocked, irreversible needs standing rule or fresh approval (202 pending_approval), kill-switch env documented. |
+| 7 | UI by domain | **Enacted** | Domain pages: /notebook and /personal (expiry radar, SR due+grade, price watches, watches, occasions, household); generic capability page renders from manifest for the long tail. |
+| 8 | Fitness functions in CI | **Enacted** | 8 gates: registry load, manifest↔signature, category/builder fields, effects declared, layering imports, private-access, tested-caps (explicit grandfather), size rule >800 lines (explicit grandfather: notebook, long_form, consulting). |
 
 Close-out order: (a) manifest `category` + `builder` fields deriving
 CATEGORY_MAP/_BUILDER_METHOD_CAPS, (b) `effects` field + dispatch
