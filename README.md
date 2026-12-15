@@ -1,8 +1,8 @@
 # Thuon
 
-Thuon is a locally-run AI business automation platform. It chains 174 atomic capabilities — each producing structured JSON — into YAML pipelines that cover the full business development cycle: lead discovery, RFP response, content creation, company knowledge management, competitive intelligence, and more.
+Thuon is a locally-run AI platform for a **one-person company** — one person wearing every hat (strategy, finance, sales, ops, support, research) plus a life. It chains 174 atomic capabilities — each producing structured JSON — into YAML pipelines that cover the full business development cycle (lead discovery, RFP response, content creation, competitive intelligence, finance, projects) *and* the personal operations that share the same calendar, wallet and brain (knowledge base + notebook, trips, people, health, household).
 
-All inference runs through a local **Ollama** server. No external LLM API keys required. Runs as a macOS menu-bar app, a web server, or a CLI.
+All inference runs through a local **Ollama** server (local models need no API keys; the default cloud model needs only `OLLAMA_API_KEY` in the environment). Runs as a macOS menu-bar app, a web server, or a CLI.
 
 ---
 
@@ -88,12 +88,13 @@ Notes:
 │  Strategy: proposal · rfp_win_strategy · lead_discovery · website_refresh │
 └──────┬─────────────┬──────────────┬─────────────┬───────────────┘
        │             │              │             │
-┌──────▼──────┐ ┌────▼────┐ ┌──────▼──────┐ ┌───▼──────────────┐
-│  AI Engine  │ │ Search  │ │  Knowledge  │ │  Persistent Data  │
-│ OllamaModel │ │DuckDuckG│ │    Store    │ │  SQLite / JSON    │
-│ deepseek-v4.1 │ │ Tavily  │ │ BM25 + RAG  │ │  tasks · rfp      │
-│  qwen3:8b  │ └─────────┘ └─────────────┘ │  calendar · memory│
-└──────┬──────┘                             └───────────────────┘
+ ┌──────▼──────┐ ┌────▼────┐ ┌──────▼──────┐ ┌───▼──────────────┐
+ │  AI Engine  │ │ Search  │ │  Knowledge  │ │  Persistent Data  │
+ │ OllamaModel │ │DuckDuckG│ │    Store    │ │  SQLite (all      │
+ │ deepseek-v4.1 │ │ Tavily  │ │ BM25+vec0   │ │  stores) · YAML   │
+ │  qwen3:8b  │ └─────────┘ │ entities ·  │ │  tasks · calendar │
+ └──────┬──────┘             │ provenance  │ │  ledger · health  │
+                            └─────────────┘ └───────────────────┘
        │
 ┌──────▼──────────────────────────────────────────────────────────┐
 │                  YAML Pipeline Runner                            │
@@ -101,6 +102,19 @@ Notes:
 │  Template vars: {input.x}  {steps.step_name.key}                │
 └─────────────────────────────────────────────────────────────────┘
 ```
+
+Capabilities are **manifest-declared** (`CAPABILITIES` in each
+capability module: params, category, builder exposure, and an
+*effects* class — read/write/irreversible). The registry is generated
+by scanning manifests; routes live in per-domain blueprint modules
+(`interfaces/route_modules/`); every dispatch seam (HTTP, chat tools,
+pipelines, MCP) enforces the effects policy — irreversible actions
+need a standing approval rule or a fresh approval, always-you classes
+(credentials/payments) are hard-blocked. State lives in small SQLite
+stores in `core/` behind public APIs. Architecture gates (manifest ↔
+signature, layering, private-access, size, tested-caps) run in CI:
+`tests/ci/test_architecture_fitness.py`. See
+`docs/plans/architecture-for-growth.md`.
 
 ---
 
@@ -190,7 +204,14 @@ Menu:  T
 | `/calendar` | Business calendar (RFP deadlines, milestones) |
 | `/memory` | Three-tier memory viewer |
 | `/settings/company` | Edit company knowledge base files in-browser |
-| `/health` | Ollama / DB / scheduler status |
+| `/notebook` | Grounded chat, search, reports, flashcards/quiz/mindmap, podcast + video overviews |
+| `/personal` | Personal domain: expiry radar, SR reviews, price watches, standing watches, occasions, household |
+| `/terminals` | Agent terminal manager (tmux sessions, supervisor, plans/specs) |
+| `/connectors` | Live connector status + GUI credential configuration |
+| `/inbox` | Unified inbox: approvals, failed runs, due schedules, decisions |
+| `/approvals` | Pending human approvals (durable, Telegram-decided) |
+| `/demo-editor` | Demo capture drag-timeline editor |
+| `/health` | Ollama / DB / scheduler status (+ registry load errors) |
 
 ### API endpoints
 
@@ -208,6 +229,11 @@ Menu:  T
 | `/api/notifications/stream` | GET | SSE notification feed |
 | `/api/tasks` | GET/POST | Task CRUD |
 | `/api/events` | GET/POST | Calendar event CRUD |
+| `/mcp` | POST | MCP server — all capabilities as effects-gated tools |
+| `/llms.txt`, `/.well-known/agent-skills/index.json`, `/.well-known/mcp/server-card.json`, `/.well-known/api-catalog` | GET | Agent discoverability endpoints (generated from the registry) |
+| `/api/kb/search`, `/api/kb/documents`, `/api/kb/stats` | GET | Knowledge-base search/listing/stats |
+| `/api/clip` | POST | Clip-to-KB (browser extension / hotkey; scoped token) |
+| `/api/wearables/events` | GET/POST | Wearable micro-interaction events (scoped token) |
 
 ---
 
@@ -363,6 +389,7 @@ Every capability can be run from its form page, the chat bar (model tool-calling
 | Module | Description |
 |---|---|
 | `financial_forecasting_analyst` | Financial forecasting from DB data |
+| `finance_ledger` | Persisted ledger: CSV/M-Pesa import (deduped), budgets + variance alerts, debt payoff projection, goals, forecast, NL/receipt entry |
 | `FinancialAccountant` | Invoice generation and records |
 | `process_optimization_analyst` | Process efficiency analysis |
 | `sustainability_impact_simulator` | Environmental impact scoring |
@@ -402,6 +429,50 @@ Every capability can be run from its form page, the chat bar (model tool-calling
 | `LegalComplianceOfficer` | Contract review and compliance gaps |
 | `accessibility_compliance_verifier` | WCAG / ADA compliance checklist |
 | `regulatory_change_manager` | Regulatory monitoring and impact assessment |
+
+### Knowledge substrate
+
+| Module | Description |
+|---|---|
+| `notebook` | Grounded chat (citations verified), reports, flashcards/quiz/mindmap, segmented podcast + video overviews, named source collections |
+| `kb_query` | Hybrid KB search (BM25 + sqlite-vec, optional rerank), documents/stats |
+| `knowledge_graph` | Deterministic entity extraction + mentions/co-occurrence graph, cross-source duplicate groups |
+| `federated_search` | KB + web search merged by RRF with provenance tags |
+| `directory_import` | Walk-and-ingest trees (vaults, Notes, docs) + Joplin sqlite import |
+| `bookmark_import` | Chrome bookmarks → fetched pages as KB sources |
+| `image_index` | OCR + CLIP image indexing; vision captions (qwen2.5vl) |
+
+Chunks carry provenance (`ingested_at`, `origin`) and superseded
+versions are excluded from search (lineage kept). See
+`docs/plans/strategic-thinking-core.md` for the framework/decision roadmap.
+
+### Personal life (one-person company operations)
+
+| Module | Description |
+|---|---|
+| `expiry_radar` | Passports/licences/insurance/warranties over the shared deadlines store |
+| `spaced_repetition` | SM-2 scheduling over notebook flashcards (due queue, grading, retention stats) |
+| `price_watch` | Product price watches with history + target/drop alerts |
+| `watch` | Standing responsibilities: mandate checks that alert only on source-state change |
+| `personal_crm` | People graph: relations, birthdays, last-contact, gift ideas, occasions, commitments |
+| `household` | Members, profile facts, assets (vehicles, pets, policies, appliances) |
+| `agent_notes` | Per-scope living notes (watch/capability/global), searchable, deletable |
+| `health` | Medication schedule + adherence, symptom diary, appointment prep, workouts, meals, weekly coach |
+| `journal` | Morning/evening/free entries with mood; week-review rollups |
+| `skill_tree` | Category tree over all skills + learning paths to a goal skill |
+| `skill_bundle` | Export/import shareable skill sets as zip bundles |
+| `travel_brief` | Live destination brief + itinerary planner, packing lists, trip wallet |
+
+### Connectors, messaging & decisions
+
+| Module | Description |
+|---|---|
+| `google_workspace` / `microsoft_graph` / `slack_api` / `zoom_meetings` | Vendor connectors (OAuth, GUI-configured credentials) |
+| `whatsapp` / `telegram_notify` / `discord_bot` / `google_chat` / `imessage` | Messaging channels (approval buttons on Telegram) |
+| `github` | Notifications, issues, PRs, Actions runs, activity digest |
+| `decision_log` | Decisions with forecasts, outcome resolution, Brier calibration |
+| `situation_picture` | Fused advisory picture: approvals, failed runs, schedules, tasks, terminals |
+| `action_extract` / `news_radar` / `subscription_radar` | Extraction + radar digests from text/Gmail |
 
 ---
 
@@ -487,13 +558,16 @@ Or toggle from the `T` menu bar icon → **Open at Login**.
 
 ```bash
 # All CI tests (no live services required)
-cd thuon_platform && uv run pytest tests/ci/ -q
+uv run pytest tests/ci thuon_platform/tests/ci -q
 
 # Single file
 uv run pytest tests/ci/test_deep_researcher.py -v
 
-# Type checking
-uv run pyright
+# Type checking (touched modules)
+uvx pyrefly check thuon_platform/capabilities thuon_platform/core thuon_platform/interfaces
+
+# Lint (touched files)
+uvx ruff check <files>
 ```
 
 ---
