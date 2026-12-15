@@ -8,6 +8,7 @@ and observed rates per forecast bucket.
 
 from __future__ import annotations
 
+import builtins
 import os
 import sqlite3
 import threading
@@ -29,22 +30,47 @@ def _db_path() -> Path:
 	return data_dir() / fname
 
 
-class DecisionStore:
-	def __init__(self, db_path: Path | None = None):
+from core.pg_runtime import PgDualMixin
+
+
+class DecisionStore(PgDualMixin):
+	_pg_schema = 'decisions'
+
+	def __init__(self, db_path: Path | None = None, pg_uri: str | None = None,
+				 runtime=None):
+		# THUON_DECISIONS_DB env pin keeps sqlite (test isolation).
+		if not os.environ.get('THUON_DECISIONS_DB'):
+			self._pg_setup(db_path_given=db_path is not None, pg_uri=pg_uri, runtime=runtime)
+		else:
+			self._pg_uri, self._runtime = pg_uri, runtime
+			self._pg = pg_uri is not None or runtime is not None
+			self._is_default_pg = False
 		self.db_path = Path(db_path) if db_path else _db_path()
 		self.db_path.parent.mkdir(parents=True, exist_ok=True)
 		self._lock = threading.Lock()
-		self._connect().executescript(
-			"""
-			CREATE TABLE IF NOT EXISTS decisions (
-				id TEXT PRIMARY KEY, decision TEXT NOT NULL, forecast_pct REAL NOT NULL,
-				rationale TEXT NOT NULL DEFAULT '', context TEXT NOT NULL DEFAULT '',
-				status TEXT NOT NULL DEFAULT 'open', outcome TEXT NOT NULL DEFAULT '',
-				actual TEXT NOT NULL DEFAULT '', brier REAL, created_at REAL NOT NULL,
-				resolved_at REAL
-			);
-			"""
-		)
+		if self._pg:
+			with self._pg_connect() as conn, conn.cursor() as cur:
+				cur.execute(
+					'CREATE TABLE IF NOT EXISTS decisions (id TEXT PRIMARY KEY, '
+					'decision TEXT NOT NULL, forecast_pct DOUBLE PRECISION NOT NULL, '
+					"rationale TEXT NOT NULL DEFAULT '', context TEXT NOT NULL DEFAULT '', "
+					"status TEXT NOT NULL DEFAULT 'open', outcome TEXT NOT NULL DEFAULT '', "
+					"actual TEXT NOT NULL DEFAULT '', brier DOUBLE PRECISION, "
+					'created_at DOUBLE PRECISION NOT NULL, resolved_at DOUBLE PRECISION)')
+				conn.commit()
+			self._import_legacy_tables(['decisions'], 'decisions', self.db_path)
+		else:
+			self._connect().executescript(
+				"""
+				CREATE TABLE IF NOT EXISTS decisions (
+					id TEXT PRIMARY KEY, decision TEXT NOT NULL, forecast_pct REAL NOT NULL,
+					rationale TEXT NOT NULL DEFAULT '', context TEXT NOT NULL DEFAULT '',
+					status TEXT NOT NULL DEFAULT 'open', outcome TEXT NOT NULL DEFAULT '',
+					actual TEXT NOT NULL DEFAULT '', brier REAL, created_at REAL NOT NULL,
+					resolved_at REAL
+				);
+				"""
+			)
 
 	def _connect(self) -> sqlite3.Connection:
 		conn = sqlite3.connect(str(self.db_path), check_same_thread=False)
@@ -55,9 +81,10 @@ class DecisionStore:
 		did = 'dec-' + uuid.uuid4().hex[:12]
 		pct = max(0.0, min(100.0, float(forecast_pct or 50)))
 		now = time.time()
-		with self._lock, self._connect() as conn:
-			conn.execute(
+		with self._lock:
+			self._modify(
 				'INSERT INTO decisions (id, decision, forecast_pct, rationale, context, status, created_at) VALUES (?,?,?,?,?,?,?)',
+				'INSERT INTO decisions (id, decision, forecast_pct, rationale, context, status, created_at) VALUES (%s,%s,%s,%s,%s,%s,%s)',
 				(did, str(decision), pct, str(rationale or ''), str(context or ''), 'open', now),
 			)
 		return {'id': did, 'decision': str(decision), 'forecast_pct': pct,
@@ -74,37 +101,43 @@ class DecisionStore:
 			label = 'no'
 		else:
 			raise ValueError(f"outcome must be yes/no, got {outcome!r}")
-		with self._lock, self._connect() as conn:
-			row = conn.execute('SELECT * FROM decisions WHERE id = ?', (str(decision_id or ''),)).fetchone()
+		with self._lock:
+			row = self._query_one(
+				'SELECT * FROM decisions WHERE id = ?', 'SELECT * FROM decisions WHERE id = %s',
+				(str(decision_id or ''),))
 			if row is None:
 				return None
 			brier = round((float(row['forecast_pct']) / 100.0 - y) ** 2, 4)
-			conn.execute(
+			self._modify(
 				'UPDATE decisions SET status = ?, outcome = ?, actual = ?, brier = ?, resolved_at = ? WHERE id = ?',
+				'UPDATE decisions SET status = %s, outcome = %s, actual = %s, brier = %s, resolved_at = %s WHERE id = %s',
 				('resolved', label, str(actual or ''), brier, time.time(), str(decision_id)),
 			)
-			updated = conn.execute('SELECT * FROM decisions WHERE id = ?', (str(decision_id),)).fetchone()
-		d = dict(updated)
+			updated = self._query_one(
+				'SELECT * FROM decisions WHERE id = ?', 'SELECT * FROM decisions WHERE id = %s',
+				(str(decision_id),))
+		d = dict(updated) if updated else {}
 		d['status'] = 'resolved'
 		return d
 
-	def list(self, status: str = 'open', limit: int = 50) -> list[dict]:
-		with self._connect() as conn:
-			if status == 'all':
-				rows = conn.execute('SELECT * FROM decisions ORDER BY created_at DESC LIMIT ?', (int(limit),)).fetchall()
-			else:
-				rows = conn.execute(
-					'SELECT * FROM decisions WHERE status = ? ORDER BY created_at DESC LIMIT ?',
-					(str(status or 'open'), int(limit)),
-				).fetchall()
-		return [dict(r) for r in rows]
+	def list(self, status: str = 'open', limit: int = 50) -> builtins.list[dict]:
+		if status == 'all':
+			return self._query(
+				'SELECT * FROM decisions ORDER BY created_at DESC LIMIT ?',
+				'SELECT * FROM decisions ORDER BY created_at DESC LIMIT %s', (int(limit),))
+		return self._query(
+			'SELECT * FROM decisions WHERE status = ? ORDER BY created_at DESC LIMIT ?',
+			'SELECT * FROM decisions WHERE status = %s ORDER BY created_at DESC LIMIT %s',
+			(str(status or 'open'), int(limit)))
 
 	def stats(self) -> dict:
-		with self._connect() as conn:
-			rows = conn.execute(
-				"SELECT forecast_pct, brier, outcome FROM decisions WHERE status = 'resolved'"
-			).fetchall()
-			open_n = conn.execute("SELECT COUNT(*) AS n FROM decisions WHERE status = 'open'").fetchone()['n']
+		rows = self._query(
+			"SELECT forecast_pct, brier, outcome FROM decisions WHERE status = 'resolved'",
+			"SELECT forecast_pct, brier, outcome FROM decisions WHERE status = 'resolved'")
+		open_row = self._query_one(
+			"SELECT COUNT(*) AS n FROM decisions WHERE status = 'open'",
+			"SELECT COUNT(*) AS n FROM decisions WHERE status = 'open'")
+		open_n = open_row['n'] if open_row else 0
 		agg: dict[int, list] = {}
 		for r in rows:
 			pct = float(r['forecast_pct'])

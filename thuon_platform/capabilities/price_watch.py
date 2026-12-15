@@ -66,28 +66,50 @@ def _fetch_price(url: str) -> tuple[float | None, str]:
 	return price, '' if price is not None else 'no price found on page'
 
 
-class _Store:
-	def __init__(self, db_path: Path | str | None = None):
+from core.pg_runtime import PgDualMixin
+
+
+class _Store(PgDualMixin):
+	_pg_schema = 'pricewatch'
+
+	def __init__(self, db_path: Path | str | None = None, pg_uri: str | None = None,
+				 runtime=None):
+		self._pg_setup(db_path_given=db_path is not None, pg_uri=pg_uri, runtime=runtime)
 		if db_path is None:
 			from core.bundle import writable_data_dir
 
 			db_path = writable_data_dir() / 'price_watch.db'
 		self.db_path = Path(db_path)
 		self.db_path.parent.mkdir(parents=True, exist_ok=True)
-		with _LOCK, self._connect() as conn:
-			conn.executescript(
-				"""
-				CREATE TABLE IF NOT EXISTS pw_watches (
-					id TEXT PRIMARY KEY, name TEXT NOT NULL, url TEXT NOT NULL,
-					target_price REAL, created_at REAL NOT NULL
-				);
-				CREATE TABLE IF NOT EXISTS pw_observations (
-					id TEXT PRIMARY KEY, watch_id TEXT NOT NULL, price REAL,
-					error TEXT NOT NULL DEFAULT '', checked_at REAL NOT NULL,
-					FOREIGN KEY (watch_id) REFERENCES pw_watches(id)
-				);
-				"""
-			)
+		if self._pg:
+			with self._pg_connect() as conn, conn.cursor() as cur:
+				cur.execute(
+					'CREATE TABLE IF NOT EXISTS pw_watches (id TEXT PRIMARY KEY, '
+					'name TEXT NOT NULL, url TEXT NOT NULL, target_price DOUBLE PRECISION, '
+					'created_at DOUBLE PRECISION NOT NULL)')
+				cur.execute(
+					'CREATE TABLE IF NOT EXISTS pw_observations (id TEXT PRIMARY KEY, '
+					'watch_id TEXT NOT NULL REFERENCES pw_watches(id), '
+					"price DOUBLE PRECISION, error TEXT NOT NULL DEFAULT '', "
+					'checked_at DOUBLE PRECISION NOT NULL)')
+				conn.commit()
+			for _t in ('pw_watches', 'pw_observations'):
+				self._import_legacy_tables([_t], _t, self.db_path)
+		else:
+			with _LOCK, self._connect() as conn:
+				conn.executescript(
+					"""
+					CREATE TABLE IF NOT EXISTS pw_watches (
+						id TEXT PRIMARY KEY, name TEXT NOT NULL, url TEXT NOT NULL,
+						target_price REAL, created_at REAL NOT NULL
+					);
+					CREATE TABLE IF NOT EXISTS pw_observations (
+						id TEXT PRIMARY KEY, watch_id TEXT NOT NULL, price REAL,
+						error TEXT NOT NULL DEFAULT '', checked_at REAL NOT NULL,
+						FOREIGN KEY (watch_id) REFERENCES pw_watches(id)
+					);
+					"""
+				)
 
 	def _connect(self) -> sqlite3.Connection:
 		conn = sqlite3.connect(str(self.db_path), timeout=30)
@@ -97,48 +119,58 @@ class _Store:
 
 	def add_watch(self, name: str, url: str, target_price: float | None) -> dict:
 		wid = uuid.uuid4().hex[:12]
-		with _LOCK, self._connect() as conn:
-			conn.execute(
+		with _LOCK:
+			self._modify(
 				'INSERT INTO pw_watches (id, name, url, target_price, created_at) VALUES (?, ?, ?, ?, ?)',
+				'INSERT INTO pw_watches (id, name, url, target_price, created_at) VALUES (%s, %s, %s, %s, %s)',
 				(wid, name[:300], url[:2000], target_price, time.time()))
 		return self.get_watch(wid) or {}
 
 	def get_watch(self, wid: str) -> dict | None:
-		with self._connect() as conn:
-			row = conn.execute('SELECT * FROM pw_watches WHERE id = ?', (str(wid),)).fetchone()
-		return dict(row) if row else None
+		return self._query_one(
+			'SELECT * FROM pw_watches WHERE id = ?', 'SELECT * FROM pw_watches WHERE id = %s',
+			(str(wid),))
 
 	def list_watches(self) -> list[dict]:
-		with self._connect() as conn:
-			return [dict(r) for r in conn.execute('SELECT * FROM pw_watches ORDER BY created_at').fetchall()]
+		sql = 'SELECT * FROM pw_watches ORDER BY created_at'
+		return self._query(sql, sql)
 
 	def delete_watch(self, wid: str) -> bool:
-		with _LOCK, self._connect() as conn:
-			conn.execute('DELETE FROM pw_observations WHERE watch_id = ?', (str(wid),))
-			cur = conn.execute('DELETE FROM pw_watches WHERE id = ?', (str(wid),))
-			return cur.rowcount > 0
+		with _LOCK:
+			if self._pg:
+				with self._pg_connect() as conn, conn.cursor() as cur:
+					cur.execute('DELETE FROM pw_observations WHERE watch_id = %s', (str(wid),))
+					cur.execute('DELETE FROM pw_watches WHERE id = %s', (str(wid),))
+					deleted = cur.rowcount > 0
+					conn.commit()
+				return deleted
+			with self._connect() as conn:
+				conn.execute('DELETE FROM pw_observations WHERE watch_id = ?', (str(wid),))
+				cur = conn.execute('DELETE FROM pw_watches WHERE id = ?', (str(wid),))
+				return cur.rowcount > 0
 
 	def record(self, wid: str, price: float | None, error: str = '') -> dict:
 		oid = uuid.uuid4().hex[:12]
-		with _LOCK, self._connect() as conn:
-			conn.execute(
+		with _LOCK:
+			self._modify(
 				'INSERT INTO pw_observations (id, watch_id, price, error, checked_at) VALUES (?, ?, ?, ?, ?)',
+				'INSERT INTO pw_observations (id, watch_id, price, error, checked_at) VALUES (%s, %s, %s, %s, %s)',
 				(oid, str(wid), price, str(error), time.time()))
 		return {'id': oid, 'watch_id': str(wid), 'price': price, 'error': str(error), 'checked_at': time.time()}
 
 	def last_observations(self, wid: str, limit: int = 2) -> list[dict]:
-		with self._connect() as conn:
-			rows = conn.execute(
-				'SELECT * FROM pw_observations WHERE watch_id = ? AND price IS NOT NULL '
-				'ORDER BY checked_at DESC LIMIT ?', (str(wid), int(limit))).fetchall()
-		return [dict(r) for r in rows]
+		return self._query(
+			'SELECT * FROM pw_observations WHERE watch_id = ? AND price IS NOT NULL '
+			'ORDER BY checked_at DESC LIMIT ?',
+			'SELECT * FROM pw_observations WHERE watch_id = %s AND price IS NOT NULL '
+			'ORDER BY checked_at DESC LIMIT %s',
+			(str(wid), int(limit)))
 
 	def history(self, wid: str, limit: int = 50) -> list[dict]:
-		with self._connect() as conn:
-			rows = conn.execute(
-				'SELECT * FROM pw_observations WHERE watch_id = ? ORDER BY checked_at DESC LIMIT ?',
-				(str(wid), int(limit))).fetchall()
-		return [dict(r) for r in rows]
+		return self._query(
+			'SELECT * FROM pw_observations WHERE watch_id = ? ORDER BY checked_at DESC LIMIT ?',
+			'SELECT * FROM pw_observations WHERE watch_id = %s ORDER BY checked_at DESC LIMIT %s',
+			(str(wid), int(limit)))
 
 
 class PriceWatchCap:

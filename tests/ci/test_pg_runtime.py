@@ -666,6 +666,35 @@ class TestLlmBudgetsPgMode:
 		exercise(pg_store)
 		exercise(MemoryStore(mem_dir=tmp_path / 'mem_lite'))
 
+	def test_decision_price_pg_parity(self, pg_uri, tmp_path):
+		from capabilities.decision_log import DecisionStore
+		from capabilities.price_watch import _Store as PriceStore
+
+		def exercise_decisions(store):
+			row = store.log('Ship it', forecast_pct=80)
+			assert store.list(status='open')
+			resolved = store.resolve(row['id'], 'yes')
+			assert resolved['status'] == 'resolved' and resolved['brier'] is not None
+			stats = store.stats()
+			assert stats['resolved'] == 1 and stats['mean_brier'] is not None
+
+		def exercise_prices(store):
+			w = store.add_watch('Widget', 'https://example.test/widget', 50.0)
+			assert store.get_watch(w['id'])['name'] == 'Widget'
+			store.record(w['id'], 45.0)
+			assert store.last_observations(w['id'])
+			assert store.history(w['id'])
+			assert store.delete_watch(w['id']) is True
+
+		pg_dec = DecisionStore(pg_uri=pg_uri)
+		assert pg_dec._pg is True
+		exercise_decisions(pg_dec)
+		exercise_decisions(DecisionStore(db_path=tmp_path / 'dec.db'))
+		pg_price = PriceStore(pg_uri=pg_uri)
+		assert pg_price._pg is True
+		exercise_prices(pg_price)
+		exercise_prices(PriceStore(db_path=tmp_path / 'pw.db'))
+
 	def test_sqlite_mode_unchanged(self, tmp_path):
 		from core.llm_budgets import LlmBudgetStore
 
