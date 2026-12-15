@@ -125,6 +125,7 @@ from core.pg_runtime import PgDualMixin
 
 
 class CRMStore(PgDualMixin):
+	_pg_schema = 'crm'
 	"""
 	Thread-safe CRM (embedded PG by default in production; SQLite for
 	explicit paths). SQLite mode: one connection per thread via

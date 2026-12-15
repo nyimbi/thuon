@@ -57,6 +57,7 @@ from core.pg_runtime import PgDualMixin
 
 
 class PeopleStore(PgDualMixin):
+	_pg_schema = 'people'
 	def __init__(self, db_path: Path | str | None = None, pg_uri: str | None = None,
 				 runtime=None):
 		self._pg_setup(db_path_given=db_path is not None, pg_uri=pg_uri, runtime=runtime)

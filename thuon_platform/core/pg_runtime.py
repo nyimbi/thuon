@@ -138,7 +138,17 @@ class PgDualMixin:
 			uri = self._runtime.uri()
 		else:
 			raise RuntimeError('PG mode without uri/runtime')
-		return psycopg.connect(uri)
+		conn = psycopg.connect(uri)
+		schema = getattr(self, '_pg_schema', None)
+		if schema:
+			# Per-store schema isolation: generic table names (e.g.
+			# 'interactions' in people vs crm) must not collide in the
+			# shared embedded database.
+			with conn.cursor() as cur:
+				cur.execute(f'CREATE SCHEMA IF NOT EXISTS {schema}')
+				cur.execute(f'SET search_path TO {schema}, public')
+			conn.commit()
+		return conn
 
 	def _query(self, sqlite_sql: str, pg_sql: str, params=()) -> list[dict]:
 		if self._pg:
