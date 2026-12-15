@@ -6,7 +6,16 @@ import json
 import pytest
 
 from core.capability_support import CapabilityInputError
-from capabilities._strategy_catalog import load_catalog, resolve_framework
+from capabilities._strategy_catalog import (
+	application_context,
+	framework_context,
+	framework_questions,
+	framework_requirements,
+	framework_steps,
+	load_catalog,
+	resolve_framework,
+	when_to_recommend,
+)
 from capabilities.corporate_strategy import CorporateStrategyAnalyst
 from capabilities.market_entry import MarketEntryAnalyst
 from capabilities.strategic_planning import StrategicPlanner
@@ -50,6 +59,24 @@ class TestStrategyCatalog:
 		entry = resolve_framework('BCG', 'swot', warnings)
 		assert entry['id'] == 'bcg'
 		assert warnings == []
+
+	def test_v2_application_layer_present(self):
+		catalog = load_catalog()
+		bcg = catalog['bcg']
+		assert len(framework_steps(bcg)) >= 5
+		assert any('Market share' in r or 'market share' in r.lower()
+				   for r in framework_requirements(bcg))
+		assert framework_questions(bcg)
+		triggers = when_to_recommend(bcg)
+		assert triggers['when'] and triggers['questions']
+		assert bcg.get('archetype')
+		ctx = application_context(bcg)
+		assert 'Required inputs' in ctx and 'Steps to walk' in ctx
+		# v1 grounding unchanged for existing consumers
+		assert 'Framework: Boston' in framework_context(bcg) or 'BCG' in framework_context(bcg)
+		# every catalogued framework carries the application layer
+		assert all(framework_steps(e) for e in catalog.values())
+		assert all(framework_requirements(e) for e in catalog.values())
 
 
 # ── corporate_strategy ──────────────────────────────────────────────────
