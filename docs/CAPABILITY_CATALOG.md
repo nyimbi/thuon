@@ -1,8 +1,8 @@
 # Thuon Platform — Capability Catalog
 
-176 capabilities across 10 business categories (plus the skills meta-tools). This
+177 capabilities across 10 business categories (plus the skills meta-tools). This
 catalog gives every capability a full entry: the 36 core business capabilities
-are documented inline by category, and the remaining 140 appear under
+are documented inline by category, and the remaining 141 appear under
 [Additional capabilities](#additional-capabilities) at the end.
 `CAPABILITY_REGISTRY` in `thuon_platform/interfaces/web_app.py` is the source of
 truth for both the web UI and the pipeline runner.
@@ -5136,3 +5136,14 @@ Comprehensive double-entry accounting: chart of accounts, balanced journal entri
 **Parameters (types):** month/sync_ledger/as_of for `position`
 
 **Output schema:** `{status, cash_balance, debt_total, balance_sheet, income_statement, cashflow, forecast}`; other methods: `seed_chart`, `add_account`, `post_entry`, `trial_balance`, `income_statement`, `balance_sheet`, `cashflow_statement`, `post_ledger_transactions`, `account_balances`.
+
+
+### `recommend_framework`
+
+Recommend strategic frameworks for a decision (deterministic scoring over the 110-framework catalog triggers/tags/archetypes), and run deterministic frameworks (BCG, Porter Five Forces, Ansoff, VRIO, SWOT, EFE/IFE/GE weighted matrices) from typed JSON inputs.
+
+**Dependencies:** none
+
+**Parameters (types):** context/decision_type/reversibility/limit for `recommend`
+
+**Output schema:** `{status, count, frameworks}`; `run` returns `{status, framework_id, mode, result|text, missing_inputs}`.

@@ -79,6 +79,54 @@ class TestStrategyCatalog:
 		assert all(framework_requirements(e) for e in catalog.values())
 
 
+# ── strategy engine ─────────────────────────────────────────────────────
+
+class TestStrategyEngine:
+	def test_recommender_ranks_ansoff_for_market_entry(self):
+		from core.strategy_engine import recommend_frameworks
+
+		results = recommend_frameworks(
+			context_text='Should we enter the Kenyan market with a new product?',
+			decision_type='market_entry')
+		assert results and results[0]['framework_id'] == 'ansoff'
+		assert results[0]['reasons']
+
+	def test_deterministic_scorers(self):
+		from core.strategy_engine import run_framework
+
+		bcg = run_framework('bcg', inputs={'units': [
+			{'name': 'Core', 'market_growth_pct': 4, 'relative_share': 2.1},
+			{'name': 'New', 'market_growth_pct': 22, 'relative_share': 0.6}]})
+		assert bcg['status'] == 'success' and bcg['mode'] == 'deterministic'
+		assert bcg['result']['counts'] == {'stars': 0, 'cash_cows': 1,
+										   'question_marks': 1, 'dogs': 0}
+		porter = run_framework('porter', inputs={'forces': {'competitive_rivalry': 4}})
+		assert porter['result']['forces'] == {'competitive_rivalry': 4}
+		ansoff = run_framework('ansoff', inputs={'strategy': 'diversification'})
+		assert ansoff['result']['risk'].startswith('highest risk')
+		swot = run_framework('swot', inputs={'strengths': ['brand']})
+		assert swot['result']['counts']['strengths'] == 1
+
+	def test_missing_inputs_reported_not_invented(self):
+		from core.strategy_engine import run_framework
+
+		out = run_framework('swot', inputs={})
+		assert out['status'] == 'success'
+		assert out['missing_inputs']
+		# judgemental framework without an engine refuses cleanly
+		out2 = run_framework('blue-ocean', inputs={})
+		assert out2['status'] == 'error' and 'ai_engine' in out2['error']
+		# ...and runs narratively when an engine is supplied
+		out3 = run_framework('blue-ocean', subject='saas',
+							 ai_engine=lambda prompt: 'ERRC grid...')
+		assert out3['status'] == 'success' and out3['mode'] == 'narrative'
+
+	def test_recommend_cap_registered(self):
+		from core.registry import CAPABILITY_REGISTRY
+
+		assert 'recommend_framework' in CAPABILITY_REGISTRY
+
+
 # ── corporate_strategy ──────────────────────────────────────────────────
 
 class TestCorporateStrategy:
