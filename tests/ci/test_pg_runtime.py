@@ -1193,6 +1193,31 @@ class TestLlmBudgetsPgMode:
 		exercise(pg_store)
 		exercise(HomeMaintenanceStore(db_path=tmp_path / 'home.db'))
 
+	def test_insurance_vault_pg_parity(self, pg_uri, tmp_path):
+		import datetime as _dt
+
+		from core.insurance_vault import InsuranceVaultStore
+
+		today = _dt.date.today()
+		soon = (today + _dt.timedelta(days=10)).isoformat()
+
+		def exercise(store):
+			store.add_policy('Car Cover', kind='auto', premium=100,
+							 premium_period='monthly', renewal_date=soon)
+			pols = store.policies(today=today)
+			assert pols[0]['annual_premium'] == 1200.0
+			assert pols[0]['days_until_renewal'] == 10 and not pols[0]['lapsed']
+			claim = store.log_claim('car cover', amount=500, status='filed')
+			assert claim['policy_name'] == 'Car Cover'
+			assert store.premium_summary(today=today)['annual_premium_total'] == 1200.0
+			assert store.coverage_gaps(['auto', 'health'], today=today)['gaps'] == ['health']
+			assert len(store.claims('Car Cover')) == 1
+
+		pg_store = InsuranceVaultStore(pg_uri=pg_uri)
+		assert pg_store._pg is True
+		exercise(pg_store)
+		exercise(InsuranceVaultStore(db_path=tmp_path / 'insurance.db'))
+
 	def test_sqlite_mode_unchanged(self, tmp_path):
 		from core.llm_budgets import LlmBudgetStore
 
