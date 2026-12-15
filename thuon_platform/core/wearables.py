@@ -66,7 +66,9 @@ class WearableStore(PgDualMixin):
 			)
 
 	def _connect(self) -> sqlite3.Connection:
-		return sqlite3.connect(str(self.db_path), check_same_thread=False)
+		conn = sqlite3.connect(str(self.db_path), check_same_thread=False)
+		conn.row_factory = sqlite3.Row
+		return conn
 
 	def record(self, type: str, text: str = '', approval_id: str = '', source: str = '',
 			   result_status: str = '', result_detail: str = '') -> dict:
