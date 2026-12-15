@@ -1,6 +1,6 @@
 # Thuon
 
-Thuon is a locally-run AI platform for a **one-person company** — one person wearing every hat (strategy, finance, sales, ops, support, research) plus a life. It chains 187 atomic capabilities — each producing structured JSON — into YAML pipelines that cover the full business development cycle (lead discovery, RFP response, content creation, competitive intelligence, finance, projects) *and* the personal operations that share the same calendar, wallet and brain (knowledge base + notebook, trips, people, health, household).
+Thuon is a locally-run AI platform for a **one-person company** — one person wearing every hat (strategy, finance, sales, ops, support, research) plus a life. It chains 188 atomic capabilities — each producing structured JSON — into YAML pipelines that cover the full business development cycle (lead discovery, RFP response, content creation, competitive intelligence, finance, projects) *and* the personal operations that share the same calendar, wallet and brain (knowledge base + notebook, trips, people, health, household).
 
 All inference runs through a local **Ollama** server (local models need no API keys; the default cloud model needs only `OLLAMA_API_KEY` in the environment). Runs as a macOS menu-bar app, a web server, or a CLI.
 
@@ -81,7 +81,7 @@ Notes:
 └──────────────────────────┬──────────────────────────────────────┘
                            │
 ┌──────────────────────────▼──────────────────────────────────────┐
-│                   Capability Layer  (187 capabilities)           │
+│                   Capability Layer  (188 capabilities)           │
 │  RFP: ingester · bid_evaluator · section_writer · assembler      │
 │  Content: blog_researcher · blog_writer · seo_optimizer          │
 │  Intel: deep_researcher · competitive_intel · niche_finder       │

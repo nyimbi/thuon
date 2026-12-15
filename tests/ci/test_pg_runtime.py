@@ -1244,6 +1244,32 @@ class TestLlmBudgetsPgMode:
 		exercise(pg_store)
 		exercise(PetCareStore(db_path=tmp_path / 'pets.db'))
 
+	def test_school_radar_pg_parity(self, pg_uri, tmp_path):
+		import datetime as _dt
+
+		from core.school_radar import SchoolRadarStore
+
+		today = _dt.date.today()
+
+		def iso(offset):
+			return (today + _dt.timedelta(days=offset)).isoformat()
+
+		def exercise(store):
+			store.add_term('Summer', iso(-5), iso(20))
+			store.add_event('Maths exam', iso(3), child_name='Ama', category='exam')
+			store.add_event('Old form', iso(-2), child_name='Ama', category='form')
+			st = store.term_status(today)
+			assert st['in_term'] is True and st['days_left_in_term'] == 20
+			r = store.radar(days=30, today=today)
+			assert r['upcoming_count'] == 1 and r['overdue_count'] == 1
+			ev = store.events(child_name='ama', today=today)[0]
+			assert store.complete_event(ev['id']) is True
+
+		pg_store = SchoolRadarStore(pg_uri=pg_uri)
+		assert pg_store._pg is True
+		exercise(pg_store)
+		exercise(SchoolRadarStore(db_path=tmp_path / 'school.db'))
+
 	def test_sqlite_mode_unchanged(self, tmp_path):
 		from core.llm_budgets import LlmBudgetStore
 
