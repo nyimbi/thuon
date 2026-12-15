@@ -9,8 +9,30 @@ import uuid
 import pytest
 
 
+class _ExternalRuntime:
+	"""Thin pg_runtime stand-in over an externally provided PG URI
+	(e.g. a developer's local server on 5432) for fast test iteration.
+	Only active when THUON_TEST_PG_URI is set; shipped code/tests
+	default to the embedded server."""
+
+	def __init__(self, base_uri: str):
+		self._base = base_uri
+
+	def uri(self, database: str = 'postgres') -> str:
+		if database in ('', 'postgres'):
+			return self._base
+		head, sep, tail = self._base.partition('?')
+		path, _, _db = head.rpartition('/')
+		return f'{path}/{database}{sep}{tail}' if sep else f'{path}/{database}'
+
+
 @pytest.fixture(scope='session')
 def pg_runtime(tmp_path_factory):
+	import os
+
+	external = os.environ.get('THUON_TEST_PG_URI', '').strip()
+	if external:
+		return _ExternalRuntime(external)
 	from core.pg_runtime import PgRuntime, pg_enabled
 
 	if not pg_enabled():
