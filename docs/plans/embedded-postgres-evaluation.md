@@ -167,3 +167,12 @@ table above), `timescaledb`/`vectorscale` (own build system,
 and unverified-upstream set (`pg_wait_sampling`, `pg_show_plans`,
 `pg_sphere`, `tdigest`, `prefix`, `icu_ext`, `unit`) — add only once
 a canonical source is verified, never guessed.
+
+**Measured wheel size with all of the above (2026-12-15):** published
+macOS arm64 wheel 11.83 MB; grafting AGE + the 9 tier-A extensions
+into an extracted copy of that wheel and re-zipping (deflate-6)
+gives **13.99 MB (+2.16 MB, +18%)**; uncompressed pginstall
+40 MB → 53 MB. Compressed attribution: pg_partman 1.37 MB (mostly
+SQL migration history — trimmable later), AGE 0.28 MB, pgtap 0.24 MB,
+all other tier-A extensions ≤0.08 MB each. Other platforms scale
+from their own baselines (11–17 MB published range).
