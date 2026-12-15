@@ -222,6 +222,54 @@ class TestLlmBudgetsPgMode:
 		rows = pg_store.list()
 		assert rows[0]['name'] == 'legacy-job' and rows[0]['enabled'] is True
 
+	def test_chatstore_pg_parity(self, pg_uri, tmp_path):
+		from core.chat_store import ChatStore
+
+		def exercise(store):
+			p = store.create_project('Demo', 'instructions')
+			c = store.create_conversation(p['id'], '')
+			store.append_message(c['id'], 'user', 'hello there')
+			store.append_message(c['id'], 'assistant', 'hi yourself')
+			conv = store.get_conversation(c['id'])
+			assert len(conv['messages']) == 2
+			assert conv['title'] == 'hello there'
+			art = store.add_artifact(p['id'], 'document', 'T', 'body')
+			assert store.get_artifact(art['id'])['content'] == 'body'
+			store.record_ollama_usage({'model': 'm', 'cloud': False,
+									   'prompt_eval_count': 10, 'eval_count': 5,
+									   'prompt_eval_duration': 100000000,
+									   'total_duration': 200000000})
+			stats = store.ollama_usage_stats()
+			assert stats['events'] == 1 and stats['prompt_tokens'] == 10
+			assert stats['by_model'][0]['model'] == 'm'
+			for i in range(3):
+				store.record_capability_run('demo_cap', {'i': i}, {'ok': True},
+											'success', 0.1, 200, p['id'])
+			verify = store.verify_run_chain()
+			assert verify['ok'] is True and verify['checked'] == 3
+			assert store.usage_stats()['capability_runs_total'] == 3
+
+		pg_store = ChatStore(pg_uri=pg_uri)
+		assert pg_store._pg is True
+		exercise(pg_store)
+		exercise(ChatStore(db_path=tmp_path / 'chat.db',
+						   attachments_dir=tmp_path / 'att'))
+
+	def test_chatstore_pg_legacy_import(self, pg_uri, tmp_path):
+		from core.chat_store import ChatStore
+
+		legacy = ChatStore(db_path=tmp_path / 'chat_store.db',
+						   attachments_dir=tmp_path / 'att')
+		p = legacy.create_project('Legacy')
+		legacy.record_capability_run('demo_cap', {}, {'ok': 1}, 'success', 0.1, 200, p['id'])
+
+		pg_store = ChatStore(db_path=tmp_path / 'chat_store.db',
+							 attachments_dir=tmp_path / 'att', pg_uri=pg_uri)
+		# pg_uri mode is not the default-import path; helper proves the copy.
+		assert pg_store._import_legacy_sqlite() >= 2
+		assert pg_store.list_projects()[0]['name'] == 'Legacy'
+		assert pg_store.verify_run_chain()['ok'] is True
+
 	def test_sqlite_mode_unchanged(self, tmp_path):
 		from core.llm_budgets import LlmBudgetStore
 

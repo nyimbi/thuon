@@ -21,7 +21,7 @@ import time
 import uuid
 from pathlib import Path
 
-_LOCK = threading.Lock()
+_LOCK = threading.RLock()  # reentrant: append_message holds it across _modify
 _TEXT_SUFFIXES = {'.txt', '.md', '.csv', '.json', '.xml', '.html', '.htm',
                   '.py', '.yaml', '.yml', '.log', '.ini', '.toml'}
 _MAX_EXTRACT_CHARS = 120_000
@@ -75,8 +75,9 @@ def extract_text(filename: str, blob: bytes) -> tuple[str, bool]:
 			parts: list[str] = []
 			for slide in prs.slides:
 				for shape in slide.shapes:
-					if shape.has_text_frame and shape.text_frame.text.strip():
-						parts.append(shape.text_frame.text.strip())
+					frame = getattr(shape, 'text_frame', None)
+					if frame is not None and frame.text.strip():
+						parts.append(frame.text.strip())
 			return '\n\n'.join(parts)[:_MAX_EXTRACT_CHARS], True
 	except Exception:
 		return '', False
@@ -84,19 +85,160 @@ def extract_text(filename: str, blob: bytes) -> tuple[str, bool]:
 
 
 class ChatStore:
-	def __init__(self, db_path: Path | None = None, attachments_dir: Path | None = None):
+	"""Chat/projects/runs store. Dual-backend: embedded PG by default
+	in production (no explicit db_path, PG available, no data-dir env
+	override) with native PG SQL; SQLite for explicit paths."""
+
+	def __init__(self, db_path: Path | None = None, attachments_dir: Path | None = None,
+				 pg_uri: str | None = None, runtime=None):
 		root = data_dir()
 		self.db_path = Path(db_path) if db_path else root / 'chat_store.db'
 		self.attachments_dir = Path(attachments_dir) if attachments_dir else root / 'chat_attachments'
 		self.db_path.parent.mkdir(parents=True, exist_ok=True)
 		self.attachments_dir.mkdir(parents=True, exist_ok=True)
-		self._init_schema()
+		self._pg_uri = pg_uri
+		self._runtime = runtime
+		if pg_uri is None and runtime is None and db_path is None:
+			import os as _os
+
+			if (not _os.environ.get('THUON_DATA_DIR')
+					and not _os.environ.get('THUON_CHAT_DATA_DIR')):
+				from core.pg_runtime import get_pg_runtime, pg_enabled
+
+				if pg_enabled():
+					self._runtime = get_pg_runtime()
+		self._pg = self._pg_uri is not None or self._runtime is not None
+		self._is_default_pg = self._pg and pg_uri is None and db_path is None
+		if self._pg:
+			self._init_pg_schema()
+			if self._is_default_pg:
+				self._import_legacy_sqlite()
+		else:
+			self._init_schema()
+
+	def _pg_connect(self):
+		import psycopg
+
+		if self._pg_uri:
+			uri = self._pg_uri
+		elif self._runtime is not None:
+			uri = self._runtime.uri()
+		else:
+			raise RuntimeError('ChatStore: PG mode without uri/runtime')
+		return psycopg.connect(uri)
+
+	def _import_legacy_sqlite(self) -> int:
+		"""One-time copy of all tables from legacy chat_store.db when
+		the PG projects table is empty (attachment files stay put)."""
+		if not self.db_path.exists():
+			return 0
+		with self._pg_connect() as conn, conn.cursor() as cur:
+			cur.execute('SELECT COUNT(*) FROM projects')
+			row = cur.fetchone()
+			if row and int(row[0]) > 0:
+				return 0
+		sconn = sqlite3.connect(str(self.db_path))
+		sconn.row_factory = sqlite3.Row
+		total = 0
+		try:
+			with self._pg_connect() as conn, conn.cursor() as cur:
+				for table in ('projects', 'conversations', 'attachments', 'artifacts',
+							  'capability_runs', 'ollama_usage_events'):
+					try:
+						rows = [dict(r) for r in sconn.execute(f'SELECT * FROM {table}').fetchall()]
+					except sqlite3.Error:
+						continue
+					for d in rows:
+						from typing import Any, cast
+
+						cols = list(d.keys())
+						placeholders = ', '.join(['%s'] * len(cols))
+						cur.execute(
+							cast(Any, f'INSERT INTO {table} ({", ".join(cols)}) VALUES ({placeholders}) '
+							'ON CONFLICT (id) DO NOTHING'),
+							tuple(d[c] for c in cols))
+						total += 1
+				conn.commit()
+		finally:
+			sconn.close()
+		return total
 
 	def _connect(self) -> sqlite3.Connection:
 		conn = sqlite3.connect(str(self.db_path), timeout=30)
 		conn.row_factory = sqlite3.Row
 		conn.execute('PRAGMA busy_timeout=5000')
 		return conn
+
+	# -- backend helpers (native SQL per backend; no translation) ----------
+
+	def _query(self, sqlite_sql: str, pg_sql: str, params=()) -> list[dict]:
+		if self._pg:
+			from typing import Any, cast
+
+			from psycopg.rows import dict_row
+
+			with self._pg_connect() as conn, conn.cursor(row_factory=dict_row) as cur:
+				cur.execute(cast(Any, pg_sql), params)
+				return [dict(r) for r in cur.fetchall()]
+		with self._connect() as conn:
+			return [dict(r) for r in conn.execute(sqlite_sql, params).fetchall()]
+
+	def _query_one(self, sqlite_sql: str, pg_sql: str, params=()) -> dict | None:
+		rows = self._query(sqlite_sql, pg_sql, params)
+		return rows[0] if rows else None
+
+	def _modify(self, sqlite_sql: str, pg_sql: str, params=()) -> int:
+		if self._pg:
+			from typing import Any, cast
+
+			with _LOCK, self._pg_connect() as conn, conn.cursor() as cur:
+				cur.execute(cast(Any, pg_sql), params)
+				affected = cur.rowcount
+				conn.commit()
+			return affected
+		with _LOCK, self._connect() as conn:
+			cur = conn.execute(sqlite_sql, params)
+			return cur.rowcount
+
+	def _init_pg_schema(self) -> None:
+		with self._pg_connect() as conn, conn.cursor() as cur:
+			for stmt in (
+				'CREATE TABLE IF NOT EXISTS projects (id TEXT PRIMARY KEY, name TEXT NOT NULL, '
+				'instructions TEXT NOT NULL DEFAULT \'\', created_at DOUBLE PRECISION NOT NULL, '
+				'updated_at DOUBLE PRECISION NOT NULL)',
+				'CREATE TABLE IF NOT EXISTS conversations (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, '
+				'title TEXT NOT NULL DEFAULT \'\', messages TEXT NOT NULL DEFAULT \'[]\', '
+				'created_at DOUBLE PRECISION NOT NULL, updated_at DOUBLE PRECISION NOT NULL)',
+				'CREATE INDEX IF NOT EXISTS idx_conv_project ON conversations(project_id, updated_at DESC)',
+				'CREATE TABLE IF NOT EXISTS attachments (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, '
+				'filename TEXT NOT NULL, mime TEXT NOT NULL DEFAULT \'\', size INTEGER NOT NULL, '
+				'sha256 TEXT NOT NULL, stored_path TEXT NOT NULL, extracted_text TEXT NOT NULL DEFAULT \'\', '
+				'extracted INTEGER NOT NULL DEFAULT 0, created_at DOUBLE PRECISION NOT NULL)',
+				'CREATE INDEX IF NOT EXISTS idx_att_project ON attachments(project_id, created_at)',
+				'CREATE TABLE IF NOT EXISTS artifacts (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, '
+				'kind TEXT NOT NULL DEFAULT \'document\', title TEXT NOT NULL, content TEXT NOT NULL DEFAULT \'\', '
+				'metadata TEXT NOT NULL DEFAULT \'{}\', created_at DOUBLE PRECISION NOT NULL)',
+				'CREATE INDEX IF NOT EXISTS idx_art_project ON artifacts(project_id, created_at DESC)',
+				'CREATE TABLE IF NOT EXISTS capability_runs ('
+				'seq BIGINT GENERATED ALWAYS AS IDENTITY, id TEXT PRIMARY KEY, capability TEXT NOT NULL, '
+				'params TEXT NOT NULL DEFAULT \'{}\', result TEXT NOT NULL DEFAULT \'{}\', '
+				'status TEXT NOT NULL DEFAULT \'success\', elapsed DOUBLE PRECISION, '
+				'http_status INTEGER, project_id TEXT NOT NULL DEFAULT \'\', '
+				'created_at DOUBLE PRECISION NOT NULL, '
+				'chain_hash TEXT NOT NULL DEFAULT \'\', prev_hash TEXT NOT NULL DEFAULT \'\')',
+				'CREATE INDEX IF NOT EXISTS idx_capruns ON capability_runs(capability, created_at DESC)',
+				'CREATE TABLE IF NOT EXISTS ollama_usage_events (id TEXT PRIMARY KEY, '
+				'ts DOUBLE PRECISION NOT NULL, model TEXT NOT NULL DEFAULT \'\', '
+				'cloud INTEGER NOT NULL DEFAULT 0, source TEXT NOT NULL DEFAULT \'\', '
+				'prompt_eval_count INTEGER NOT NULL DEFAULT 0, prompt_eval_cached_count INTEGER NOT NULL DEFAULT 0, '
+				'eval_count INTEGER NOT NULL DEFAULT 0, total_duration_ns BIGINT NOT NULL DEFAULT 0, '
+				'load_duration_ns BIGINT NOT NULL DEFAULT 0, prompt_eval_duration_ns BIGINT NOT NULL DEFAULT 0, '
+				'eval_duration_ns BIGINT NOT NULL DEFAULT 0)',
+				'CREATE INDEX IF NOT EXISTS idx_ollama_usage_ts ON ollama_usage_events(ts DESC)',
+				'CREATE INDEX IF NOT EXISTS idx_ollama_usage_model ON ollama_usage_events(model, ts DESC)',
+			):
+				cur.execute(stmt)
+			conn.commit()
 
 	def _init_schema(self) -> None:
 		with _LOCK, self._connect() as conn:
@@ -160,27 +302,26 @@ class ChatStore:
 	def create_project(self, name: str, instructions: str = '') -> dict:
 		pid = _new_id('p')
 		now = time.time()
-		with _LOCK, self._connect() as conn:
-			conn.execute(
-				'INSERT INTO projects (id, name, instructions, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
-				(pid, (name or 'Untitled project').strip()[:200], instructions or '', now, now),
-			)
+		self._modify(
+			'INSERT INTO projects (id, name, instructions, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
+			'INSERT INTO projects (id, name, instructions, created_at, updated_at) VALUES (%s, %s, %s, %s, %s)',
+			(pid, (name or 'Untitled project').strip()[:200], instructions or '', now, now),
+		)
 		return self.get_project(pid) or {}
 
 	def list_projects(self) -> list[dict]:
-		with self._connect() as conn:
-			rows = conn.execute(
-				"""SELECT p.*, (SELECT COUNT(*) FROM conversations c WHERE c.project_id = p.id) AS conversation_count,
-				          (SELECT COUNT(*) FROM attachments a WHERE a.project_id = p.id) AS attachment_count,
-				          (SELECT COUNT(*) FROM artifacts t WHERE t.project_id = p.id) AS artifact_count
-				   FROM projects p ORDER BY p.updated_at DESC"""
-			).fetchall()
-		return [dict(r) for r in rows]
+		sql = (
+			'SELECT p.*, (SELECT COUNT(*) FROM conversations c WHERE c.project_id = p.id) AS conversation_count, '
+			'(SELECT COUNT(*) FROM attachments a WHERE a.project_id = p.id) AS attachment_count, '
+			'(SELECT COUNT(*) FROM artifacts t WHERE t.project_id = p.id) AS artifact_count '
+			'FROM projects p ORDER BY p.updated_at DESC'
+		)
+		return self._query(sql, sql)
 
 	def get_project(self, project_id: str) -> dict | None:
-		with self._connect() as conn:
-			row = conn.execute('SELECT * FROM projects WHERE id = ?', (project_id,)).fetchone()
-		return dict(row) if row else None
+		return self._query_one(
+			'SELECT * FROM projects WHERE id = ?', 'SELECT * FROM projects WHERE id = %s',
+			(project_id,))
 
 	def update_project(self, project_id: str, name: str | None = None, instructions: str | None = None) -> dict | None:
 		project = self.get_project(project_id)
@@ -188,21 +329,30 @@ class ChatStore:
 			return None
 		name = project['name'] if name is None else (name.strip()[:200] or project['name'])
 		instructions = project['instructions'] if instructions is None else instructions
-		with _LOCK, self._connect() as conn:
-			conn.execute(
-				'UPDATE projects SET name = ?, instructions = ?, updated_at = ? WHERE id = ?',
-				(name, instructions, time.time(), project_id),
-			)
+		self._modify(
+			'UPDATE projects SET name = ?, instructions = ?, updated_at = ? WHERE id = ?',
+			'UPDATE projects SET name = %s, instructions = %s, updated_at = %s WHERE id = %s',
+			(name, instructions, time.time(), project_id),
+		)
 		return self.get_project(project_id)
 
 	def delete_project(self, project_id: str) -> bool:
 		files = [a['stored_path'] for a in self.list_attachments(project_id)]
-		with _LOCK, self._connect() as conn:
-			conn.execute('DELETE FROM conversations WHERE project_id = ?', (project_id,))
-			conn.execute('DELETE FROM attachments WHERE project_id = ?', (project_id,))
-			conn.execute('DELETE FROM artifacts WHERE project_id = ?', (project_id,))
-			cur = conn.execute('DELETE FROM projects WHERE id = ?', (project_id,))
-			deleted = cur.rowcount > 0
+		if self._pg:
+			with _LOCK, self._pg_connect() as conn, conn.cursor() as cur:
+				cur.execute('DELETE FROM conversations WHERE project_id = %s', (project_id,))
+				cur.execute('DELETE FROM attachments WHERE project_id = %s', (project_id,))
+				cur.execute('DELETE FROM artifacts WHERE project_id = %s', (project_id,))
+				cur.execute('DELETE FROM projects WHERE id = %s', (project_id,))
+				deleted = cur.rowcount > 0
+				conn.commit()
+		else:
+			with _LOCK, self._connect() as conn:
+				conn.execute('DELETE FROM conversations WHERE project_id = ?', (project_id,))
+				conn.execute('DELETE FROM attachments WHERE project_id = ?', (project_id,))
+				conn.execute('DELETE FROM artifacts WHERE project_id = ?', (project_id,))
+				cur = conn.execute('DELETE FROM projects WHERE id = ?', (project_id,))
+				deleted = cur.rowcount > 0
 		for f in files:
 			Path(f).unlink(missing_ok=True)
 		return deleted
@@ -214,36 +364,28 @@ class ChatStore:
 			return None
 		cid = _new_id('c')
 		now = time.time()
-		with _LOCK, self._connect() as conn:
-			conn.execute(
-				'INSERT INTO conversations (id, project_id, title, messages, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
-				(cid, project_id, (title or '').strip()[:120], '[]', now, now),
-			)
+		self._modify(
+			'INSERT INTO conversations (id, project_id, title, messages, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
+			'INSERT INTO conversations (id, project_id, title, messages, created_at, updated_at) VALUES (%s, %s, %s, %s, %s, %s)',
+			(cid, project_id, (title or '').strip()[:120], '[]', now, now),
+		)
 		return self.get_conversation(cid)
 
 	def list_conversations(self, project_id: str | None = None) -> list[dict]:
-		with self._connect() as conn:
-			if project_id:
-				rows = conn.execute(
-					'SELECT id, project_id, title, created_at, updated_at FROM conversations WHERE project_id = ? ORDER BY updated_at DESC',
-					(project_id,),
-				).fetchall()
-			else:
-				rows = conn.execute(
-					'SELECT id, project_id, title, created_at, updated_at FROM conversations ORDER BY updated_at DESC'
-				).fetchall()
-		out = []
-		for r in rows:
-			d = dict(r)
-			out.append(d)
-		return out
+		if project_id:
+			return self._query(
+				'SELECT id, project_id, title, created_at, updated_at FROM conversations WHERE project_id = ? ORDER BY updated_at DESC',
+				'SELECT id, project_id, title, created_at, updated_at FROM conversations WHERE project_id = %s ORDER BY updated_at DESC',
+				(project_id,))
+		sql = 'SELECT id, project_id, title, created_at, updated_at FROM conversations ORDER BY updated_at DESC'
+		return self._query(sql, sql)
 
 	def get_conversation(self, conversation_id: str) -> dict | None:
-		with self._connect() as conn:
-			row = conn.execute('SELECT * FROM conversations WHERE id = ?', (conversation_id,)).fetchone()
-		if row is None:
+		d = self._query_one(
+			'SELECT * FROM conversations WHERE id = ?', 'SELECT * FROM conversations WHERE id = %s',
+			(conversation_id,))
+		if d is None:
 			return None
-		d = dict(row)
 		try:
 			d['messages'] = json.loads(d.get('messages') or '[]')
 		except Exception:
@@ -276,11 +418,11 @@ class ChatStore:
 		title = conv.get('title') or ''
 		if not title and role == 'user' and content.strip():
 			title = re.sub(r'\s+', ' ', content.strip())[:80]
-		with self._connect() as conn:
-			conn.execute(
-				'UPDATE conversations SET messages = ?, title = ?, updated_at = ? WHERE id = ?',
-				(json.dumps(messages, default=str), title, time.time(), conversation_id),
-			)
+		self._modify(
+			'UPDATE conversations SET messages = ?, title = ?, updated_at = ? WHERE id = ?',
+			'UPDATE conversations SET messages = %s, title = %s, updated_at = %s WHERE id = %s',
+			(json.dumps(messages, default=str), title, time.time(), conversation_id),
+		)
 		return self.get_conversation(conversation_id)
 
 	def rename_conversation(self, conversation_id: str, title: str) -> dict | None:
@@ -290,9 +432,10 @@ class ChatStore:
 		clean = re.sub(r'\s+', ' ', (title or '').strip())[:120]
 		if not clean:
 			return conv
-		with _LOCK, self._connect() as conn:
-			conn.execute('UPDATE conversations SET title = ?, updated_at = ? WHERE id = ?',
-			             (clean, time.time(), conversation_id))
+		self._modify(
+			'UPDATE conversations SET title = ?, updated_at = ? WHERE id = ?',
+			'UPDATE conversations SET title = %s, updated_at = %s WHERE id = %s',
+			(clean, time.time(), conversation_id))
 		return self.get_conversation(conversation_id)
 
 	def duplicate_conversation(self, conversation_id: str, title: str = '') -> dict | None:
@@ -302,18 +445,18 @@ class ChatStore:
 		new_title = (title or '').strip()[:120] or ((conv.get('title') or 'Conversation') + ' copy')[:120]
 		cid = _new_id('c')
 		now = time.time()
-		with _LOCK, self._connect() as conn:
-			conn.execute(
-				'INSERT INTO conversations (id, project_id, title, messages, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
-				(cid, conv['project_id'], new_title,
-				 json.dumps(conv.get('messages') or [], default=str), now, now),
-			)
+		self._modify(
+			'INSERT INTO conversations (id, project_id, title, messages, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
+			'INSERT INTO conversations (id, project_id, title, messages, created_at, updated_at) VALUES (%s, %s, %s, %s, %s, %s)',
+			(cid, conv['project_id'], new_title,
+			 json.dumps(conv.get('messages') or [], default=str), now, now),
+		)
 		return self.get_conversation(cid)
 
 	def delete_conversation(self, conversation_id: str) -> bool:
-		with _LOCK, self._connect() as conn:
-			cur = conn.execute('DELETE FROM conversations WHERE id = ?', (conversation_id,))
-		return cur.rowcount > 0
+		return self._modify(
+			'DELETE FROM conversations WHERE id = ?', 'DELETE FROM conversations WHERE id = %s',
+			(conversation_id,)) > 0
 
 	# ── Attachments ───────────────────────────────────────────────────────
 
@@ -321,15 +464,13 @@ class ChatStore:
 		if self.get_project(project_id) is None:
 			return None
 		digest = hashlib.sha256(blob).hexdigest()
-		with self._connect() as conn:
-			row = conn.execute(
-				'SELECT * FROM attachments WHERE project_id = ? AND sha256 = ?',
-				(project_id, digest),
-			).fetchone()
+		row = self._query_one(
+			'SELECT * FROM attachments WHERE project_id = ? AND sha256 = ?',
+			'SELECT * FROM attachments WHERE project_id = %s AND sha256 = %s',
+			(project_id, digest))
 		if row is not None:
-			d = dict(row)
-			d['duplicate'] = True
-			return d
+			row['duplicate'] = True
+			return row
 		att_id = _new_id('a')
 		safe_name = re.sub(r'[^A-Za-z0-9._-]', '_', Path(filename or 'file').name)[:120] or 'file'
 		target_dir = self.attachments_dir / project_id
@@ -337,28 +478,26 @@ class ChatStore:
 		target = target_dir / f'{att_id}-{safe_name}'
 		target.write_bytes(blob)
 		text, ok = extract_text(safe_name, blob)
-		with _LOCK, self._connect() as conn:
-			conn.execute(
-				"""INSERT INTO attachments (id, project_id, filename, mime, size, sha256, stored_path, extracted_text, extracted, created_at)
-				   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-				(att_id, project_id, safe_name, mime or '', len(blob), digest, str(target), text, 1 if ok else 0, time.time()),
-			)
+		self._modify(
+			'INSERT INTO attachments (id, project_id, filename, mime, size, sha256, stored_path, extracted_text, extracted, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+			'INSERT INTO attachments (id, project_id, filename, mime, size, sha256, stored_path, extracted_text, extracted, created_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)',
+			(att_id, project_id, safe_name, mime or '', len(blob), digest, str(target), text, 1 if ok else 0, time.time()),
+		)
 		d = self.get_attachment(att_id) or {}
 		d['duplicate'] = False
 		return d
 
 	def list_attachments(self, project_id: str | None = None) -> list[dict]:
-		with self._connect() as conn:
-			if project_id:
-				rows = conn.execute(
-					'SELECT * FROM attachments WHERE project_id = ? ORDER BY created_at',
-					(project_id,),
-				).fetchall()
-			else:
-				rows = conn.execute('SELECT * FROM attachments ORDER BY created_at').fetchall()
+		if project_id:
+			rows = self._query(
+				'SELECT * FROM attachments WHERE project_id = ? ORDER BY created_at',
+				'SELECT * FROM attachments WHERE project_id = %s ORDER BY created_at',
+				(project_id,))
+		else:
+			sql = 'SELECT * FROM attachments ORDER BY created_at'
+			rows = self._query(sql, sql)
 		out = []
-		for r in rows:
-			d = dict(r)
+		for d in rows:
 			text = d.pop('extracted_text', '') or ''
 			d['text_preview'] = text[:500]
 			d['text_length'] = len(text)
@@ -366,11 +505,11 @@ class ChatStore:
 		return out
 
 	def get_attachment(self, attachment_id: str, include_text: bool = False) -> dict | None:
-		with self._connect() as conn:
-			row = conn.execute('SELECT * FROM attachments WHERE id = ?', (attachment_id,)).fetchone()
-		if row is None:
+		d = self._query_one(
+			'SELECT * FROM attachments WHERE id = ?', 'SELECT * FROM attachments WHERE id = %s',
+			(attachment_id,))
+		if d is None:
 			return None
-		d = dict(row)
 		if not include_text:
 			text = d.pop('extracted_text', '') or ''
 			d['text_preview'] = text[:500]
@@ -403,11 +542,12 @@ class ChatStore:
 		att = self.get_attachment(attachment_id, include_text=True)
 		if att is None:
 			return False
-		with _LOCK, self._connect() as conn:
-			cur = conn.execute('DELETE FROM attachments WHERE id = ?', (attachment_id,))
-		if cur.rowcount:
+		deleted = self._modify(
+			'DELETE FROM attachments WHERE id = ?', 'DELETE FROM attachments WHERE id = %s',
+			(attachment_id,)) > 0
+		if deleted:
 			Path(att['stored_path']).unlink(missing_ok=True)
-		return cur.rowcount > 0
+		return deleted
 
 
 	# ── Artifacts (documents, pipeline output, saved answers) ─────────────
@@ -416,27 +556,25 @@ class ChatStore:
 		if self.get_project(project_id) is None:
 			return None
 		art_id = _new_id('art')
-		with _LOCK, self._connect() as conn:
-			conn.execute(
-				'INSERT INTO artifacts (id, project_id, kind, title, content, metadata, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-				(
-					art_id, project_id, (kind or 'document')[:40],
-					(title or 'Untitled').strip()[:200],
-					(content or '')[:1_000_000],
-					json.dumps(metadata or {}, default=str), time.time(),
-				),
-			)
+		self._modify(
+			'INSERT INTO artifacts (id, project_id, kind, title, content, metadata, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+			'INSERT INTO artifacts (id, project_id, kind, title, content, metadata, created_at) VALUES (%s, %s, %s, %s, %s, %s, %s)',
+			(
+				art_id, project_id, (kind or 'document')[:40],
+				(title or 'Untitled').strip()[:200],
+				(content or '')[:1_000_000],
+				json.dumps(metadata or {}, default=str), time.time(),
+			),
+		)
 		return self.get_artifact(art_id)
 
 	def list_artifacts(self, project_id: str) -> list[dict]:
-		with self._connect() as conn:
-			rows = conn.execute(
-				'SELECT * FROM artifacts WHERE project_id = ? ORDER BY created_at DESC',
-				(project_id,),
-			).fetchall()
+		rows = self._query(
+			'SELECT * FROM artifacts WHERE project_id = ? ORDER BY created_at DESC',
+			'SELECT * FROM artifacts WHERE project_id = %s ORDER BY created_at DESC',
+			(project_id,))
 		out = []
-		for r in rows:
-			d = dict(r)
+		for d in rows:
 			content = d.pop('content', '') or ''
 			d['content_length'] = len(content)
 			d['preview'] = content[:300]
@@ -448,11 +586,11 @@ class ChatStore:
 		return out
 
 	def get_artifact(self, artifact_id: str) -> dict | None:
-		with self._connect() as conn:
-			row = conn.execute('SELECT * FROM artifacts WHERE id = ?', (artifact_id,)).fetchone()
-		if row is None:
+		d = self._query_one(
+			'SELECT * FROM artifacts WHERE id = ?', 'SELECT * FROM artifacts WHERE id = %s',
+			(artifact_id,))
+		if d is None:
 			return None
-		d = dict(row)
 		try:
 			d['metadata'] = json.loads(d.get('metadata') or '{}')
 		except Exception:
@@ -460,9 +598,9 @@ class ChatStore:
 		return d
 
 	def delete_artifact(self, artifact_id: str) -> bool:
-		with _LOCK, self._connect() as conn:
-			cur = conn.execute('DELETE FROM artifacts WHERE id = ?', (artifact_id,))
-		return cur.rowcount > 0
+		return self._modify(
+			'DELETE FROM artifacts WHERE id = ?', 'DELETE FROM artifacts WHERE id = %s',
+			(artifact_id,)) > 0
 
 
 	# ── Capability run history (restore stacks, export all) ───────────────
@@ -473,19 +611,20 @@ class ChatStore:
 			return None
 		row_id = _new_id('usage')
 		now = time.time()
-		with _LOCK, self._connect() as conn:
-			conn.execute(
-				"""INSERT INTO ollama_usage_events
-				   (id, ts, model, cloud, source, prompt_eval_count, prompt_eval_cached_count,
-				    eval_count, total_duration_ns, load_duration_ns, prompt_eval_duration_ns, eval_duration_ns)
-				   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-				(row_id, now, str(usage.get('model') or '')[:200], 1 if usage.get('cloud') else 0,
-				 str(usage.get('source') or '')[:80],
-				 int(usage.get('prompt_eval_count') or 0), int(usage.get('prompt_eval_cached_count') or 0),
-				 int(usage.get('eval_count') or 0), int(usage.get('total_duration') or 0),
-				 int(usage.get('load_duration') or 0), int(usage.get('prompt_eval_duration') or 0),
-				 int(usage.get('eval_duration') or 0)),
-			)
+		self._modify(
+			'INSERT INTO ollama_usage_events (id, ts, model, cloud, source, prompt_eval_count, '
+			'prompt_eval_cached_count, eval_count, total_duration_ns, load_duration_ns, '
+			'prompt_eval_duration_ns, eval_duration_ns) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+			'INSERT INTO ollama_usage_events (id, ts, model, cloud, source, prompt_eval_count, '
+			'prompt_eval_cached_count, eval_count, total_duration_ns, load_duration_ns, '
+			'prompt_eval_duration_ns, eval_duration_ns) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)',
+			(row_id, now, str(usage.get('model') or '')[:200], 1 if usage.get('cloud') else 0,
+			 str(usage.get('source') or '')[:80],
+			 int(usage.get('prompt_eval_count') or 0), int(usage.get('prompt_eval_cached_count') or 0),
+			 int(usage.get('eval_count') or 0), int(usage.get('total_duration') or 0),
+			 int(usage.get('load_duration') or 0), int(usage.get('prompt_eval_duration') or 0),
+			 int(usage.get('eval_duration') or 0)),
+		)
 		return {'id': row_id, 'ts': now, **usage}
 
 	def ollama_usage_stats(self, days: int | None = None) -> dict:
@@ -503,66 +642,86 @@ class ChatStore:
 			'today_events': 0, 'today_tokens': 0, 'by_model': [], 'by_source': [], 'last_event': None,
 		}
 		try:
-			with self._connect() as conn:
-				def agg(where='', params=()):
-					row = conn.execute(
-						f"""SELECT COUNT(*), COALESCE(SUM(prompt_eval_count), 0),
-						           COALESCE(SUM(prompt_eval_cached_count), 0),
-						           COALESCE(SUM(eval_count), 0),
-						           COALESCE(SUM(total_duration_ns), 0),
-						           COALESCE(SUM(eval_duration_ns), 0)
-						    FROM ollama_usage_events {where}""", params).fetchone()
-					return row
-				_base_where = ''
-				_base_params: tuple = ()
-				if days:
-					_base_where = 'WHERE ts >= ?'
-					_base_params = (time.time() - int(days) * 86400,)
-				row = agg(_base_where, _base_params)
-				if not row or not row[0]:
-					return empty
-				events, prompt, cached, output, total_ns, eval_ns = (int(x or 0) for x in row)
-				cloud = agg((_base_where + ' AND cloud = 1') if _base_where else 'WHERE cloud = 1', _base_params)
-				local = agg((_base_where + ' AND cloud = 0') if _base_where else 'WHERE cloud = 0', _base_params)
-				start_of_day = time.time() - (time.time() % 86400)
-				today = agg('WHERE ts >= ?', (start_of_day,))
-				by_model = conn.execute(
-					f"""SELECT model, cloud, COUNT(*) AS events,
-					          COALESCE(SUM(prompt_eval_count), 0) AS prompt_tokens,
-					          COALESCE(SUM(prompt_eval_cached_count), 0) AS cached_tokens,
-					          COALESCE(SUM(eval_count), 0) AS output_tokens,
-					          COALESCE(SUM(total_duration_ns), 0) AS total_ns,
-					          COALESCE(SUM(eval_duration_ns), 0) AS eval_ns
-					   FROM ollama_usage_events {_base_where} GROUP BY model, cloud
-					   ORDER BY (prompt_tokens + output_tokens) DESC LIMIT 12""", _base_params
-				).fetchall()
-				by_source = conn.execute(
-					f'SELECT source, COUNT(*) AS events FROM ollama_usage_events {_base_where} GROUP BY source ORDER BY events DESC', _base_params
-				).fetchall()
-				last = conn.execute(
-					'SELECT * FROM ollama_usage_events ORDER BY ts DESC LIMIT 1').fetchone()
+			ph = '%s' if self._pg else '?'
+
+			def agg(where_s='', where_p='', params=()):
+				base = (
+					'SELECT COUNT(*) AS events, COALESCE(SUM(prompt_eval_count), 0) AS prompt_tokens, '
+					'COALESCE(SUM(prompt_eval_cached_count), 0) AS cached_tokens, '
+					'COALESCE(SUM(eval_count), 0) AS output_tokens, '
+					'COALESCE(SUM(total_duration_ns), 0) AS total_ns, '
+					'COALESCE(SUM(eval_duration_ns), 0) AS eval_ns FROM ollama_usage_events '
+				)
+				return self._query_one(base + where_s, base + where_p, params) or {}
+
+			_base_s = ''
+			_base_p = ''
+			_base_params: tuple = ()
+			if days:
+				_base_s = f'WHERE ts >= {ph}'
+				_base_p = _base_s
+				_base_params = (time.time() - int(days) * 86400,)
+			row = agg(_base_s, _base_p, _base_params)
+			if not row or not row.get('events'):
+				return empty
+			events = int(row['events'] or 0)
+			prompt = int(row['prompt_tokens'] or 0)
+			cached = int(row['cached_tokens'] or 0)
+			output = int(row['output_tokens'] or 0)
+			total_ns = int(row['total_ns'] or 0)
+			eval_ns = int(row['eval_ns'] or 0)
+			cloud = agg((_base_s + ' AND cloud = 1') if _base_s else 'WHERE cloud = 1',
+						(_base_p + ' AND cloud = 1') if _base_p else 'WHERE cloud = 1', _base_params)
+			local = agg((_base_s + ' AND cloud = 0') if _base_s else 'WHERE cloud = 0',
+						(_base_p + ' AND cloud = 0') if _base_p else 'WHERE cloud = 0', _base_params)
+			start_of_day = time.time() - (time.time() % 86400)
+			today = agg(f'WHERE ts >= {ph}', f'WHERE ts >= {ph}', (start_of_day,))
+			by_model_sql = (
+				'SELECT model, cloud, COUNT(*) AS events, '
+				'COALESCE(SUM(prompt_eval_count), 0) AS prompt_tokens, '
+				'COALESCE(SUM(prompt_eval_cached_count), 0) AS cached_tokens, '
+				'COALESCE(SUM(eval_count), 0) AS output_tokens, '
+				'COALESCE(SUM(total_duration_ns), 0) AS total_ns, '
+				'COALESCE(SUM(eval_duration_ns), 0) AS eval_ns FROM ollama_usage_events '
+			)
+			by_model = self._query(
+				by_model_sql + _base_s + ' GROUP BY model, cloud ORDER BY (COALESCE(SUM(prompt_eval_count), 0) + COALESCE(SUM(eval_count), 0)) DESC LIMIT 12',
+				by_model_sql + _base_p + ' GROUP BY model, cloud ORDER BY (COALESCE(SUM(prompt_eval_count), 0) + COALESCE(SUM(eval_count), 0)) DESC LIMIT 12',
+				_base_params)
+			by_source = self._query(
+				f'SELECT source, COUNT(*) AS events FROM ollama_usage_events {_base_s} GROUP BY source ORDER BY events DESC',
+				f'SELECT source, COUNT(*) AS events FROM ollama_usage_events {_base_p} GROUP BY source ORDER BY events DESC',
+				_base_params)
+			last_sql = 'SELECT * FROM ollama_usage_events ORDER BY ts DESC LIMIT 1'
+			last = self._query_one(last_sql, last_sql)
+
 			def _tps(tokens, ns, total_ns=0):
 				effective = ns or total_ns
 				return round(tokens / (effective / 1e9), 2) if effective else 0.0
+
 			return {
 				'events': events, 'prompt_tokens': prompt, 'cached_tokens': cached,
 				'output_tokens': output, 'total_tokens': prompt + output,
 				'total_duration_s': round(total_ns / 1e9, 3), 'eval_duration_s': round(eval_ns / 1e9, 3),
 				'avg_output_tok_per_sec': _tps(output, eval_ns, total_ns),
 				'cache_hit_ratio': round(cached / prompt, 4) if prompt else 0.0,
-				'cloud_events': int(cloud[0] or 0), 'cloud_prompt_tokens': int(cloud[1] or 0),
-				'cloud_output_tokens': int(cloud[3] or 0),
-				'local_events': int(local[0] or 0), 'local_prompt_tokens': int(local[1] or 0),
-				'local_output_tokens': int(local[3] or 0),
-				'today_events': int(today[0] or 0),
-				'today_tokens': int(today[1] or 0) + int(today[3] or 0),
+				'cloud_events': int(cloud.get('events') or 0),
+				'cloud_prompt_tokens': int(cloud.get('prompt_tokens') or 0),
+				'cloud_output_tokens': int(cloud.get('output_tokens') or 0),
+				'local_events': int(local.get('events') or 0),
+				'local_prompt_tokens': int(local.get('prompt_tokens') or 0),
+				'local_output_tokens': int(local.get('output_tokens') or 0),
+				'today_events': int(today.get('events') or 0),
+				'today_tokens': int(today.get('prompt_tokens') or 0) + int(today.get('output_tokens') or 0),
 				'by_model': [{
-					'model': r[0], 'cloud': bool(r[1]), 'events': int(r[2]), 'prompt_tokens': int(r[3]),
-					'cached_tokens': int(r[4]), 'output_tokens': int(r[5]),
-					'total_tokens': int(r[3]) + int(r[5]), 'total_duration_s': round(int(r[6]) / 1e9, 3),
-					'output_tok_per_sec': _tps(int(r[5]), int(r[7]), int(r[6])),
+					'model': r['model'], 'cloud': bool(r['cloud']), 'events': int(r['events']),
+					'prompt_tokens': int(r['prompt_tokens']), 'cached_tokens': int(r['cached_tokens']),
+					'output_tokens': int(r['output_tokens']),
+					'total_tokens': int(r['prompt_tokens']) + int(r['output_tokens']),
+					'total_duration_s': round(int(r['total_ns']) / 1e9, 3),
+					'output_tok_per_sec': _tps(int(r['output_tokens']), int(r['eval_ns']), int(r['total_ns'])),
 				} for r in by_model],
-				'by_source': [{'source': r[0], 'events': int(r[1])} for r in by_source],
+				'by_source': [{'source': r['source'], 'events': int(r['events'])} for r in by_source],
 				'last_event': dict(last) if last else None,
 			}
 		except Exception:
@@ -571,25 +730,35 @@ class ChatStore:
 	def usage_stats(self) -> dict:
 		"""Aggregate counts for the Settings → Usage view."""
 		start_of_day = time.time() - (time.time() % 86400)
-		with self._connect() as conn:
-			def count(sql, params=()):
-				row = conn.execute(sql, params).fetchone()
-				return row[0] if row else 0
-			top = conn.execute(
-				'SELECT capability, COUNT(*) AS n FROM capability_runs GROUP BY capability ORDER BY n DESC LIMIT 8'
-			).fetchall()
-			att_bytes = count('SELECT COALESCE(SUM(size), 0) FROM attachments')
-			return {
-				'capability_runs_total': count('SELECT COUNT(*) FROM capability_runs'),
-				'capability_runs_today': count('SELECT COUNT(*) FROM capability_runs WHERE created_at >= ?', (start_of_day,)),
-				'top_capabilities': [{'capability': r[0], 'runs': r[1]} for r in top],
-				'projects': count('SELECT COUNT(*) FROM projects'),
-				'conversations': count('SELECT COUNT(*) FROM conversations'),
-				'artifacts': count('SELECT COUNT(*) FROM artifacts'),
-				'attachments': count('SELECT COUNT(*) FROM attachments'),
-				'attachments_bytes': att_bytes or 0,
-				'ollama': self.ollama_usage_stats(),
-			}
+		ph = '%s' if self._pg else '?'
+
+		def count(sqlite_sql: str, pg_sql: str, params=()):
+			row = self._query_one(sqlite_sql, pg_sql, params)
+			if row is None:
+				return 0
+			return row.get('n') or 0
+
+		top_sql = ('SELECT capability, COUNT(*) AS n FROM capability_runs '
+				   'GROUP BY capability ORDER BY n DESC LIMIT 8')
+		top = self._query(top_sql, top_sql)
+		return {
+			'capability_runs_total': count('SELECT COUNT(*) AS n FROM capability_runs',
+										   'SELECT COUNT(*) AS n FROM capability_runs'),
+			'capability_runs_today': count(
+				f'SELECT COUNT(*) AS n FROM capability_runs WHERE created_at >= {ph}',
+				f'SELECT COUNT(*) AS n FROM capability_runs WHERE created_at >= {ph}',
+				(start_of_day,)),
+			'top_capabilities': [{'capability': r['capability'], 'runs': r['n']} for r in top],
+			'projects': count('SELECT COUNT(*) AS n FROM projects', 'SELECT COUNT(*) AS n FROM projects'),
+			'conversations': count('SELECT COUNT(*) AS n FROM conversations',
+								   'SELECT COUNT(*) AS n FROM conversations'),
+			'artifacts': count('SELECT COUNT(*) AS n FROM artifacts', 'SELECT COUNT(*) AS n FROM artifacts'),
+			'attachments': count('SELECT COUNT(*) AS n FROM attachments',
+								  'SELECT COUNT(*) AS n FROM attachments'),
+			'attachments_bytes': count('SELECT COALESCE(SUM(size), 0) AS n FROM attachments',
+									   'SELECT COALESCE(SUM(size), 0) AS n FROM attachments') or 0,
+			'ollama': self.ollama_usage_stats(),
+		}
 
 	@staticmethod
 	def _chain_hash(prev_hash: str, run_id: str, capability: str, params_json: str,
@@ -623,6 +792,29 @@ class ChatStore:
 			result_json = json.dumps({'_truncated': True, 'preview': result_json[:5000]})
 		params_json = json.dumps(params or {}, default=str)
 		created_at = time.time()
+		if self._pg:
+			# Advisory xact lock serialises chain writers across processes:
+			# prev-hash read + insert must be one transaction or
+			# concurrent processes fork the chain from one prev.
+			with _LOCK, self._pg_connect() as conn, conn.cursor() as cur:
+				cur.execute("SELECT pg_advisory_xact_lock(hashtext('capability_runs_chain'))")
+				cur.execute(
+					"SELECT chain_hash FROM capability_runs WHERE chain_hash != '' "
+					'ORDER BY seq DESC LIMIT 1')
+				row = cur.fetchone()
+				prev_hash = str(row[0]) if row else ''
+				chain_hash = self._chain_hash(prev_hash, run_id, str(capability), params_json,
+											   result_json, str(status), elapsed, http_status,
+											   str(project_id or ''), created_at)
+				cur.execute(
+					'INSERT INTO capability_runs (id, capability, params, result, status, elapsed, '
+					'http_status, project_id, created_at, prev_hash, chain_hash) '
+					'VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)',
+					(run_id, capability, params_json, result_json,
+					 status, elapsed, http_status, project_id or '', created_at, prev_hash, chain_hash),
+				)
+				conn.commit()
+			return self.get_capability_run(run_id)
 		with _LOCK, self._connect() as conn:
 			# BEGIN IMMEDIATE serialises writers across processes too:
 			# the prev-hash read + insert must be one write transaction
@@ -651,17 +843,17 @@ class ChatStore:
 		chain from the genesis prev_hash ''. limit=0 scans the whole
 		table (the default — a capped oldest-first scan could miss
 		the chained segment entirely on mature databases)."""
-		with self._connect() as conn:
-			if int(limit or 0) > 0:
-				rows = conn.execute(
-					'SELECT * FROM capability_runs ORDER BY rowid ASC LIMIT ?', (int(limit),)).fetchall()
-			else:
-				rows = conn.execute(
-					'SELECT * FROM capability_runs ORDER BY rowid ASC').fetchall()
+		if int(limit or 0) > 0:
+			rows = self._query(
+				'SELECT * FROM capability_runs ORDER BY rowid ASC LIMIT ?',
+				'SELECT * FROM capability_runs ORDER BY seq ASC LIMIT %s', (int(limit),))
+		else:
+			rows = self._query(
+				'SELECT * FROM capability_runs ORDER BY rowid ASC',
+				'SELECT * FROM capability_runs ORDER BY seq ASC')
 		prev = ''
 		checked = legacy = 0
-		for r in rows:
-			d = dict(r)
+		for d in rows:
 			stored = str(d.get('chain_hash') or '')
 			if not stored:
 				legacy += 1
@@ -681,19 +873,18 @@ class ChatStore:
 
 	def list_capability_runs(self, capability: str | None = None, limit: int = 50) -> list[dict]:
 		limit = max(1, min(200, int(limit or 50)))
-		with self._connect() as conn:
-			if capability:
-				rows = conn.execute(
-					'SELECT * FROM capability_runs WHERE capability = ? ORDER BY created_at DESC LIMIT ?',
-					(capability, limit),
-				).fetchall()
-			else:
-				rows = conn.execute(
-					'SELECT * FROM capability_runs ORDER BY created_at DESC LIMIT ?', (limit,),
-				).fetchall()
+		if capability:
+			rows = self._query(
+				'SELECT * FROM capability_runs WHERE capability = ? ORDER BY created_at DESC LIMIT ?',
+				'SELECT * FROM capability_runs WHERE capability = %s ORDER BY created_at DESC LIMIT %s',
+				(capability, limit))
+		else:
+			rows = self._query(
+				'SELECT * FROM capability_runs ORDER BY created_at DESC LIMIT ?',
+				'SELECT * FROM capability_runs ORDER BY created_at DESC LIMIT %s', (limit,))
 		out = []
-		for r in rows:
-			d = dict(r)
+		for d in rows:
+			d.pop('seq', None)  # PG identity ordering column, not part of the row shape
 			result_text = d.pop('result', '') or ''
 			d['result_length'] = len(result_text)
 			try:
@@ -706,14 +897,15 @@ class ChatStore:
 	def capability_runs_since(self, capability: str, since_ts: float, limit: int = 200) -> list[dict]:
 		"""Runs for one capability at/after a timestamp, result parsed
 		(public accessor for budget accounting)."""
-		with self._connect() as conn:
-			rows = conn.execute(
-				'SELECT * FROM capability_runs WHERE capability = ? AND created_at >= ? '
-				'ORDER BY created_at DESC LIMIT ?',
-				(str(capability), float(since_ts), int(limit))).fetchall()
+		rows = self._query(
+			'SELECT * FROM capability_runs WHERE capability = ? AND created_at >= ? '
+			'ORDER BY created_at DESC LIMIT ?',
+			'SELECT * FROM capability_runs WHERE capability = %s AND created_at >= %s '
+			'ORDER BY created_at DESC LIMIT %s',
+			(str(capability), float(since_ts), int(limit)))
 		out = []
-		for r in rows:
-			d = dict(r)
+		for d in rows:
+			d.pop('seq', None)
 			for key in ('params', 'result'):
 				try:
 					d[key] = json.loads(d.get(key) or '{}')
@@ -723,11 +915,12 @@ class ChatStore:
 		return out
 
 	def get_capability_run(self, run_id: str) -> dict | None:
-		with self._connect() as conn:
-			row = conn.execute('SELECT * FROM capability_runs WHERE id = ?', (run_id,)).fetchone()
-		if row is None:
+		d = self._query_one(
+			'SELECT * FROM capability_runs WHERE id = ?', 'SELECT * FROM capability_runs WHERE id = %s',
+			(run_id,))
+		if d is None:
 			return None
-		d = dict(row)
+		d.pop('seq', None)
 		for key in ('params', 'result'):
 			try:
 				d[key] = json.loads(d.get(key) or '{}')
@@ -740,9 +933,9 @@ class ChatStore:
 		chain verification at that point (by design — deletion is
 		detectable); deleting the tail is only detectable against an
 		externally pinned head_hash from verify_run_chain()."""
-		with _LOCK, self._connect() as conn:
-			cur = conn.execute('DELETE FROM capability_runs WHERE id = ?', (run_id,))
-		return cur.rowcount > 0
+		return self._modify(
+			'DELETE FROM capability_runs WHERE id = ?', 'DELETE FROM capability_runs WHERE id = %s',
+			(run_id,)) > 0
 
 
 def get_chat_store() -> ChatStore:
