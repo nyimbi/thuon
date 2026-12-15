@@ -1028,6 +1028,28 @@ class TestLlmBudgetsPgMode:
 							 'text': 'Our burn rate rose sharply this quarter.'}])
 		assert 'canonical definitions' in ctx and 'Spend per month.' in ctx
 
+	def test_meal_planner_pg_parity(self, pg_uri, tmp_path):
+		from core.meal_planner import MealPlannerStore, parse_ingredients
+
+		def exercise(store):
+			r = store.add_recipe('Pancakes', parse_ingredients('flour:200:g; eggs:3:pc'),
+								 servings=4)
+			store.plan_meal('2026-12-21', 'breakfast', recipe_id=r['id'], servings=2)
+			store.set_pantry('eggs', 1, 'pc')
+			g = store.grocery_list('2026-12-21', days=7)
+			by_name = {i['name']: i for i in g['items']}
+			assert by_name['flour']['qty'] == 100.0
+			assert by_name['eggs']['qty'] == 1.5 and by_name['eggs']['to_buy'] == 0.5
+			assert len(store.recipes()) == 1 and len(store.pantry()) == 1
+			created = store.suggest_week('2026-12-28')
+			assert len(created) == 14
+			assert all(e['recipe_name'] == 'Pancakes' for e in created)
+
+		pg_store = MealPlannerStore(pg_uri=pg_uri)
+		assert pg_store._pg is True
+		exercise(pg_store)
+		exercise(MealPlannerStore(db_path=tmp_path / 'meals.db'))
+
 	def test_sqlite_mode_unchanged(self, tmp_path):
 		from core.llm_budgets import LlmBudgetStore
 

@@ -1,8 +1,8 @@
 # Thuon Platform — Capability Catalog
 
-178 capabilities across 10 business categories (plus the skills meta-tools). This
+179 capabilities across 10 business categories (plus the skills meta-tools). This
 catalog gives every capability a full entry: the 36 core business capabilities
-are documented inline by category, and the remaining 142 appear under
+are documented inline by category, and the remaining 143 appear under
 [Additional capabilities](#additional-capabilities) at the end.
 `CAPABILITY_REGISTRY` in `thuon_platform/interfaces/web_app.py` is the source of
 truth for both the web UI and the pipeline runner.
@@ -37,7 +37,7 @@ All capabilities are accessible via:
 | [Analytics & Finance](#analytics--finance) | `analytics` | financial_forecasting_analyst, financial_accountant, process_optimization_analyst, sustainability_impact_simulator |
 | [Strategy & Operations](#strategy--operations) | `strategy` | negotiation_strategy_builder, supply_chain_resilience_planner, crisis_simulation_response_architect, cultural_transformation_designer, workflow_automator, social_media_manager, brand_sentiment_orchestrator, intellectual_property_strategist, niche_finder |
 | [HR & People](#hr--people) | `hr` | human_resource_manager, talent_analytics_succession_forecaster, project_task_manager, cultural_transformation_designer |
-| [Personal Life](#additional-capabilities) | `personal` | expiry_radar, spaced_repetition, price_watch, watch, personal_crm, household, agent_notes |
+| [Personal Life](#additional-capabilities) | `personal` | expiry_radar, spaced_repetition, price_watch, watch, personal_crm, household, agent_notes, meal_planner |
 | [Risk & Compliance](#risk--compliance) | `risk` | ethical_ai_governance_engine, cybersecurity_guardian, legal_compliance_officer, accessibility_compliance_verifier, crisis_simulation_response_architect, regulatory_change_manager |
 | [Data](#data) | `data` | customer_relationship_manager, data_integrator |
 | [Dev](#dev) | `dev` | code_writer, deep_researcher, niche_finder |
@@ -5158,3 +5158,13 @@ Frame a consequential decision: recommend frameworks, run deterministic ones (BC
 **Parameters (types):** decision/deadline/reversibility/decision_type/options/inputs/forecast_pct/expected_outcome/obligations for `frame`
 
 **Output schema:** `{status, decision_id, decision, recommendations, framework_runs, narrative, obligations_created, missing_inputs, review_at}`.
+
+### `meal_planner`
+
+Meal planner: recipe vault (ingredients as `name:qty:unit; ...`), deterministic week-plan suggestions by tag/slot, and a pantry-aware grocery list — planned servings scale ingredients, duplicates merge, pantry stock (same name+unit) is subtracted, free-text meals are reported unresolved.
+
+**Dependencies:** none
+
+**Parameters (summary):** `add_recipe(name, ingredients, servings, tags, meals, instructions)`, `plan_meal(date, meal, recipe_id|free_text, servings)`, `suggest_week(start_date, tags, servings)`, `week_plan(start_date, days)`, `grocery_list(start_date, days)`, `set_pantry(name, qty, unit)`, `list_pantry()`.
+
+**Output schema:** `{status, items:[{name, unit, qty, pantry_qty, to_buy, used_in}], unresolved_meals, fully_stocked}` for `grocery_list`.
