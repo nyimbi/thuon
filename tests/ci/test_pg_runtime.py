@@ -1095,6 +1095,23 @@ class TestLlmBudgetsPgMode:
 		exercise(pg_store)
 		exercise(RecipeVaultStore(db_path=tmp_path / 'vault.db'))
 
+	def test_fridge_add_or_merge_pg_parity(self, pg_uri, tmp_path):
+		from core.fridge_expiry import FridgeExpiryStore
+
+		def exercise(store):
+			a = store.add_or_merge('milk', location='fridge', qty=2, unit='l')
+			b = store.add_or_merge('Milk', location='fridge', qty=1, unit='l')
+			assert a['merged'] is False and b['merged'] is True
+			assert b['qty'] == 3.0
+			assert len(store.list_items()) == 1
+			c = store.add_or_merge('milk', location='fridge', qty=1, unit='pc')
+			assert c['merged'] is False and len(store.list_items()) == 2
+
+		pg_store = FridgeExpiryStore(pg_uri=pg_uri)
+		assert pg_store._pg is True
+		exercise(pg_store)
+		exercise(FridgeExpiryStore(db_path=tmp_path / 'fridge.db'))
+
 	def test_fridge_expiry_pg_parity(self, pg_uri, tmp_path):
 		import datetime as _dt
 

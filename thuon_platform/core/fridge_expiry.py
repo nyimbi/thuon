@@ -123,6 +123,29 @@ class FridgeExpiryStore(PgDualMixin):
 			self._modify(sql, sql, tuple(row.values()))
 		return row
 
+	def add_or_merge(self, name: str, expires_on: str = '', location: str = 'fridge',
+				   qty: float = 1.0, unit: str = '', opened_on: str = '',
+				   notes: str = '') -> dict:
+		"""Add stock, merging quantity into an identical live row
+		(same name+location+unit+expiry) when one exists."""
+		loc = str(location or 'fridge').strip().lower()
+		unit_l = str(unit or '').strip().lower()
+		_exp_day = parse_day(expires_on)
+		exp = _exp_day.isoformat() if _exp_day else ''
+		for row in self.list_items(location=loc):
+			if (str(row.get('name') or '').lower() == str(name or '').strip().lower()
+					and str(row.get('unit') or '') == unit_l
+					and str(row.get('expires_on') or '') == exp):
+				new_qty = round(float(row.get('qty') or 0) + float(qty), 3)
+				with _LOCK:
+					self._modify('UPDATE stock SET qty = ? WHERE id = ?',
+								 'UPDATE stock SET qty = %s WHERE id = %s',
+								 (new_qty, str(row['id'])))
+				return {**row, 'qty': new_qty, 'merged': True}
+		row = self.add_item(name, expires_on=expires_on, location=location,
+							qty=qty, unit=unit, opened_on=opened_on, notes=notes)
+		return {**row, 'merged': False}
+
 	def list_items(self, location: str = '', include_disposed: bool = False,
 				   today: _dt.date | None = None, soon_days: int = 7) -> list[dict]:
 		ph = self._ph()
