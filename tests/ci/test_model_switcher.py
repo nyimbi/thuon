@@ -76,7 +76,7 @@ class TestModelList:
 		monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
 		fake = _FakeSettings(_write_config(tmp_path))
 		client = _create_test_app().test_client()
-		with patch('interfaces.web_app.get_settings', return_value=fake), \
+		with patch('interfaces.web_app.get_settings', return_value=fake), patch('interfaces.route_modules.workspace_routes.get_settings', return_value=fake), \
 		     patch('requests.get', side_effect=_fake_tags):
 			body = client.get('/api/models').get_json()
 		assert body['current'] == 'old:model'
@@ -93,7 +93,7 @@ class TestModelSwitch:
 		path = _write_config(tmp_path)
 		fake = _FakeSettings(path)
 		client = _create_test_app().test_client()
-		with patch('interfaces.web_app.get_settings', return_value=fake), \
+		with patch('interfaces.web_app.get_settings', return_value=fake), patch('interfaces.route_modules.workspace_routes.get_settings', return_value=fake), \
 		     patch('requests.get', side_effect=_fake_tags):
 			resp = client.post('/api/settings/model', json={'model': 'qwen3:8b'})
 		assert resp.status_code == 200, resp.get_data(as_text=True)
@@ -108,7 +108,7 @@ class TestModelSwitch:
 		monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
 		fake = _FakeSettings(_write_config(tmp_path))
 		client = _create_test_app().test_client()
-		with patch('interfaces.web_app.get_settings', return_value=fake), \
+		with patch('interfaces.web_app.get_settings', return_value=fake), patch('interfaces.route_modules.workspace_routes.get_settings', return_value=fake), \
 		     patch('requests.get', side_effect=_fake_tags):
 			resp = client.post('/api/settings/model', json={'model': 'nope:1b'})
 		assert resp.status_code == 400

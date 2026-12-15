@@ -19,7 +19,7 @@ def _merged_connectors():
 	import json as _json
 	from pathlib import Path as _P
 
-	catalog_path = _P(__file__).resolve().parent.parent / 'data' / 'connectors.json'
+	catalog_path = _P(__file__).resolve().parent.parent.parent / 'data' / 'connectors.json'
 	try:
 		connectors = _json.loads(catalog_path.read_text(encoding='utf-8'))
 	except Exception:

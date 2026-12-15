@@ -17,7 +17,17 @@ from .auth_tokens import (_load_login_attempts, _login_attempts_lock,
 
 logger = logging.getLogger('thuon.web')
 settings = get_settings()
-_auth_token = resolve_auth_token()
+def _current_auth_token() -> str:
+	# Resolved per call: tests/deployments rotate THUON_AUTH_TOKEN
+	# without restarting the process. Goes through ctx.get_settings
+	# (web_app's getter, looked up dynamically) when registered.
+	from .context import ctx
+
+	captured = getattr(ctx, 'settings_obj', None)
+	if captured is not None:
+		return resolve_auth_token(captured)
+	getter = getattr(ctx, 'get_settings', None)
+	return resolve_auth_token(getter() if getter else None)
 
 
 auth_bp = Blueprint('auth', __name__)
@@ -43,10 +53,10 @@ def login():
 				wait = int(60 - (now - min(recent))) + 1
 				return render_template('login.html', error=f'Too many attempts — try again in {wait}s'), 429
 			supplied = request.form.get('token', '')
-			if hmac.compare_digest(supplied, _auth_token):
+			if hmac.compare_digest(supplied, _current_auth_token()):
 				attempts.pop(ip, None)
 				_save_login_attempts(attempts)
-				session['thuon_token'] = _auth_token
+				session['thuon_token'] = _current_auth_token()
 				if request.form.get('remember'):
 					session.permanent = True
 				nxt = request.args.get('next') or '/'
@@ -87,13 +97,13 @@ def _origin() -> str:
 	return os.environ.get('THUON_PASSKEY_ORIGIN') or f'{request.scheme}://{request.host}'
 
 def _passkey_authed() -> bool:
-	if not _auth_token:
+	if not _current_auth_token():
 		return True
 	header = request.headers.get('Authorization', '')
 	supplied = (request.headers.get('X-API-Token')
 	            or (header[7:] if header.startswith('Bearer ') else '')
 	            or str(session.get('thuon_token') or ''))
-	return bool(supplied and hmac.compare_digest(supplied, _auth_token))
+	return bool(supplied and hmac.compare_digest(supplied, _current_auth_token()))
 
 @auth_bp.route('/api/auth/passkey/register/options', methods=['POST'])
 def passkey_register_options():
@@ -214,7 +224,7 @@ def passkey_login_verify():
 		return jsonify({'error': f'verification failed: {exc}'}), 400
 	session.pop('pk_challenge', None)
 	passkey_auth.update_sign_count(cred_id_b64, int(getattr(verified, 'new_sign_count', 0) or 0))
-	session['thuon_token'] = _auth_token
+	session['thuon_token'] = _current_auth_token()
 	session['thuon_passkey_user'] = stored.get('user_handle') or ''
 	if body.get('remember'):
 		session.permanent = True
@@ -270,7 +280,7 @@ def sso_callback():
 	identity = userinfo.get('email') or userinfo.get('sub') or ''
 	if not identity:
 		return jsonify({'error': 'SSO userinfo had no identity'}), 502
-	session['thuon_token'] = _auth_token
+	session['thuon_token'] = _current_auth_token()
 	session['thuon_sso_user'] = str(identity)
 	session.permanent = True
 	return redirect(session.pop('sso_next', '/') or '/')
@@ -310,12 +320,12 @@ def _b64decode(s: str) -> bytes:
 
 @auth_bp.route('/api/auth-state', methods=['GET'])
 def auth_state():
-	return jsonify({'auth_enabled': bool(_auth_token)})
+	return jsonify({'auth_enabled': bool(_current_auth_token())})
 
 @auth_bp.route('/logout', methods=['GET', 'POST'])
 def logout():
 	session.pop('thuon_token', None)
-	return redirect(url_for('login', next='/') if _auth_token else '/')
+	return redirect(url_for('auth.login', next='/') if _current_auth_token() else '/')
 
 
 def register_auth_blueprints(app) -> None:

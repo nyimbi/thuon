@@ -48,9 +48,10 @@ def _save_login_attempts(attempts: dict) -> None:
 		pass
 
 
-def resolve_auth_token() -> str:
+def resolve_auth_token(settings_obj=None) -> str:
+	settings = settings_obj if settings_obj is not None else get_settings()
 	raw = (os.environ.get('THUON_AUTH_TOKEN')
-		   or get_settings().get_setting('flask.auth_token', '')
+		   or settings.get_setting('flask.auth_token', '')
 		   or '')
 	# A non-string config value (misconfig) must not become a truthy
 	# token like True/"True" that locks every client out.

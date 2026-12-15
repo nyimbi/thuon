@@ -431,9 +431,12 @@ def test_health_includes_uptime_and_login_backoff_shape():
 
     sys.path.insert(0, str(ROOT / 'thuon_platform'))
     src = (ROOT / 'thuon_platform' / 'interfaces' / 'web_app.py').read_text()
+    auth_src = (ROOT / 'thuon_platform' / 'interfaces' / 'route_modules' / 'auth_routes.py').read_text()
+    auth_src += (ROOT / 'thuon_platform' / 'interfaces' / 'route_modules' / 'auth_tokens.py').read_text()
     assert '_APP_STARTED_AT' in src and "'uptime_s'" in src
-    assert 'login_attempts' in src and 'Too many attempts' in src
-    assert "'outcome'" in src  # RFP outcome phase
+    assert 'login_attempts' in auth_src and 'Too many attempts' in auth_src
+    ws_src = (ROOT / 'thuon_platform' / 'interfaces' / 'route_modules' / 'workspace_routes.py').read_text()
+    assert "'outcome'" in src + ws_src  # RFP outcome phase (moved with workspace routes)
 
 
 def test_eleventh_tranche_affordances():

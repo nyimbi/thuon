@@ -136,7 +136,7 @@ def create_app() -> Flask:
 	# set flask.auth_token (or THUON_AUTH_TOKEN) before exposing the API.
 	from interfaces.route_modules.auth_tokens import resolve_auth_token
 
-	_auth_token = resolve_auth_token()
+	_auth_token = resolve_auth_token(settings)
 	# Scoped token for the clip endpoint only (browser extension / hotkey
 	# capture should hold this, not the full API token).
 	_clip_token = (os.environ.get('THUON_CLIP_TOKEN') or '').strip()
@@ -172,7 +172,7 @@ def create_app() -> Flask:
 			_kwargs = {'next': request.path}
 			if session.get('thuon_token'):
 				_kwargs['expired'] = '1'
-			return redirect(url_for('login', **_kwargs))
+			return redirect(url_for('auth.login', **_kwargs))
 		return jsonify({'error': 'unauthorized'}), 401
 
 	@app.context_processor
@@ -842,6 +842,8 @@ def create_app() -> Flask:
 	_route_ctx.arg_int = _arg_int
 	_route_ctx.pipeline_shim = _PlatformShim
 	_route_ctx.require_token = _require_token
+	_route_ctx.get_settings = lambda: get_settings()
+	_route_ctx.settings_obj = settings
 	_route_ctx.run_history = _run_history
 	from interfaces.route_modules.auth_routes import register_auth_blueprints
 	from interfaces.route_modules.chat_routes import register_chat_blueprints
