@@ -85,8 +85,14 @@ class _SubprocessRunner:
 		return proc.returncode, proc.stdout or '', proc.stderr or ''
 
 
-class AgentTerminalManager:
-	def __init__(self, db_path: Path | None = None, runner=None, worktrees_root: Path | None = None):
+from core.pg_runtime import PgDualMixin
+
+
+class AgentTerminalManager(PgDualMixin):
+	_pg_schema = 'agents'
+	def __init__(self, db_path: Path | None = None, runner=None, worktrees_root: Path | None = None,
+				 pg_uri: str | None = None, runtime=None):
+		self._pg_setup(db_path_given=db_path is not None, pg_uri=pg_uri, runtime=runtime)
 		root = data_dir()
 		self.db_path = Path(db_path) if db_path else root / 'agent_terminals.db'
 		self.db_path.parent.mkdir(parents=True, exist_ok=True)
@@ -124,7 +130,118 @@ class AgentTerminalManager:
 		conn.row_factory = sqlite3.Row
 		return conn
 
+	def _init_pg_schema(self) -> None:
+		with self._pg_connect() as conn, conn.cursor() as cur:
+			cur.execute(
+				'CREATE TABLE IF NOT EXISTS agent_sessions (id TEXT PRIMARY KEY, '
+				"label TEXT NOT NULL DEFAULT '', kind TEXT NOT NULL DEFAULT 'shell', "
+				"command TEXT NOT NULL DEFAULT '[]', resume_command TEXT NOT NULL DEFAULT '[]', "
+				"cwd TEXT NOT NULL DEFAULT '', worktree_path TEXT NOT NULL DEFAULT '', "
+				"branch TEXT NOT NULL DEFAULT '', tmux_name TEXT NOT NULL DEFAULT '', "
+				'cols INTEGER NOT NULL DEFAULT 80, rows INTEGER NOT NULL DEFAULT 24, '
+				"project_id TEXT NOT NULL DEFAULT '', harness_session_id TEXT NOT NULL DEFAULT '', "
+				"state TEXT NOT NULL DEFAULT 'running', scrollback TEXT NOT NULL DEFAULT '', "
+				"events TEXT NOT NULL DEFAULT '[]', created_at DOUBLE PRECISION NOT NULL, "
+				'updated_at DOUBLE PRECISION NOT NULL, '
+				'auto_continue INTEGER NOT NULL DEFAULT 0, '
+				"auto_continue_text TEXT NOT NULL DEFAULT 'continue', "
+				'auto_resume_goal INTEGER NOT NULL DEFAULT 1, '
+				'idle_seconds INTEGER NOT NULL DEFAULT 20, '
+				"log_path TEXT NOT NULL DEFAULT '', pinned INTEGER NOT NULL DEFAULT 0, "
+				'archived INTEGER NOT NULL DEFAULT 0, deleted_at DOUBLE PRECISION NOT NULL DEFAULT 0, '
+				'last_output_at DOUBLE PRECISION NOT NULL DEFAULT 0, '
+				'auto_resume_dead INTEGER NOT NULL DEFAULT 0, '
+				'stalled_seconds INTEGER NOT NULL DEFAULT 180, '
+				'max_auto_per_hour INTEGER NOT NULL DEFAULT 20, '
+				f"socket_name TEXT NOT NULL DEFAULT '{_SOCKET}', "
+				'supervisor_enabled INTEGER NOT NULL DEFAULT 0, '
+				'supervisor_threshold DOUBLE PRECISION NOT NULL DEFAULT 0.75, '
+				'supervisor_dry_run INTEGER NOT NULL DEFAULT 0, '
+				"supervisor_model TEXT NOT NULL DEFAULT '', "
+				'supervisor_proactive INTEGER NOT NULL DEFAULT 1, '
+				'plan_first INTEGER NOT NULL DEFAULT 0, '
+				'plan_max_rounds INTEGER NOT NULL DEFAULT 3, '
+				'plan_ready_threshold DOUBLE PRECISION NOT NULL DEFAULT 0.75, '
+				'spec_first INTEGER NOT NULL DEFAULT 0, '
+				'spec_max_rounds INTEGER NOT NULL DEFAULT 4, '
+				'spec_ready_threshold DOUBLE PRECISION NOT NULL DEFAULT 0.8, '
+				"competitive_research_level TEXT NOT NULL DEFAULT 'deep', "
+				"domain_research_level TEXT NOT NULL DEFAULT 'deep')")
+			cur.execute(
+				'CREATE TABLE IF NOT EXISTS agent_meta (key TEXT PRIMARY KEY, '
+				"value TEXT NOT NULL DEFAULT '')")
+			cur.execute(
+				'CREATE TABLE IF NOT EXISTS launch_templates (id TEXT PRIMARY KEY, '
+				"name TEXT NOT NULL DEFAULT '', project_id TEXT NOT NULL DEFAULT '', "
+				"payload TEXT NOT NULL DEFAULT '{}', is_default INTEGER NOT NULL DEFAULT 0, "
+				'created_at DOUBLE PRECISION NOT NULL, updated_at DOUBLE PRECISION NOT NULL)')
+			cur.execute(
+				'CREATE TABLE IF NOT EXISTS watcher_rules (id TEXT PRIMARY KEY, '
+				"name TEXT NOT NULL DEFAULT '', scope_session_id TEXT NOT NULL DEFAULT '', "
+				"pattern TEXT NOT NULL DEFAULT '', action TEXT NOT NULL DEFAULT 'notify', "
+				"action_text TEXT NOT NULL DEFAULT '', enabled INTEGER NOT NULL DEFAULT 1, "
+				'cooldown_seconds INTEGER NOT NULL DEFAULT 60, created_at DOUBLE PRECISION NOT NULL)')
+			cur.execute(
+				'CREATE TABLE IF NOT EXISTS supervisor_log (id TEXT PRIMARY KEY, '
+				'ts DOUBLE PRECISION NOT NULL, session_id TEXT NOT NULL, '
+				"model TEXT NOT NULL DEFAULT '', action TEXT NOT NULL DEFAULT 'none', "
+				"outcome TEXT NOT NULL DEFAULT 'escalated', text TEXT NOT NULL DEFAULT '', "
+				"key TEXT NOT NULL DEFAULT '', option_indexes TEXT NOT NULL DEFAULT '[]', "
+				"choice_kind TEXT NOT NULL DEFAULT '', confidence DOUBLE PRECISION NOT NULL DEFAULT 0, "
+				"reason TEXT NOT NULL DEFAULT '', blocked INTEGER NOT NULL DEFAULT 0)")
+			cur.execute('CREATE INDEX IF NOT EXISTS idx_supervisor_log ON supervisor_log(session_id, ts DESC)')
+			cur.execute(
+				'CREATE TABLE IF NOT EXISTS session_intents (session_id TEXT PRIMARY KEY, '
+				"philosophy TEXT NOT NULL DEFAULT '', customers TEXT NOT NULL DEFAULT '', "
+				"goal TEXT NOT NULL DEFAULT '', deliverables TEXT NOT NULL DEFAULT '', "
+				"constraints TEXT NOT NULL DEFAULT '', success_criteria TEXT NOT NULL DEFAULT '', "
+				"autonomy TEXT NOT NULL DEFAULT 'standard', context TEXT NOT NULL DEFAULT '', "
+				"transcript TEXT NOT NULL DEFAULT '[]', created_at DOUBLE PRECISION NOT NULL, "
+				'updated_at DOUBLE PRECISION NOT NULL)')
+			cur.execute(
+				'CREATE TABLE IF NOT EXISTS intent_interviews (id TEXT PRIMARY KEY, '
+				'session_id TEXT NOT NULL, '
+				"transcript TEXT NOT NULL DEFAULT '[]', current_question TEXT NOT NULL DEFAULT '', "
+				'done INTEGER NOT NULL DEFAULT 0, created_at DOUBLE PRECISION NOT NULL, '
+				'updated_at DOUBLE PRECISION NOT NULL)')
+			from typing import Any, cast
+
+			for _tbl, _body_col, _path_col in (
+					('session_plans', 'current_plan', 'plan_path'),
+					('session_specs', 'current_spec', 'spec_path')):
+				cur.execute(cast(Any,
+					f'CREATE TABLE IF NOT EXISTS {_tbl} (session_id TEXT PRIMARY KEY, '
+					f"status TEXT NOT NULL DEFAULT 'none', rounds INTEGER NOT NULL DEFAULT 0, "
+					f"{_body_col} TEXT NOT NULL DEFAULT '', critiques TEXT NOT NULL DEFAULT '[]', "
+					f"last_score DOUBLE PRECISION NOT NULL DEFAULT 0, "
+					f"last_verdict TEXT NOT NULL DEFAULT '', last_digest TEXT NOT NULL DEFAULT '', "
+					f"{_path_col} TEXT NOT NULL DEFAULT '', "
+					f'created_at DOUBLE PRECISION NOT NULL, updated_at DOUBLE PRECISION NOT NULL)'))
+			for _tbl in ('domain_research', 'competitive_research'):
+				cur.execute(cast(Any,
+					f'CREATE TABLE IF NOT EXISTS {_tbl} (session_id TEXT PRIMARY KEY, '
+					f"query TEXT NOT NULL DEFAULT '', level TEXT NOT NULL DEFAULT 'deep', "
+					f"report TEXT NOT NULL DEFAULT '', sources TEXT NOT NULL DEFAULT '[]', "
+					f"status TEXT NOT NULL DEFAULT '', path TEXT NOT NULL DEFAULT '', "
+					f'created_at DOUBLE PRECISION NOT NULL, updated_at DOUBLE PRECISION NOT NULL)'))
+			cur.execute(
+				'CREATE TABLE IF NOT EXISTS followups (id TEXT PRIMARY KEY, '
+				'session_id TEXT NOT NULL, '
+				"trigger TEXT NOT NULL DEFAULT 'after_seconds', pattern TEXT NOT NULL DEFAULT '', "
+				"delay_seconds INTEGER NOT NULL DEFAULT 2, text TEXT NOT NULL DEFAULT '', "
+				"action_kind TEXT NOT NULL DEFAULT 'prompt', template_id TEXT NOT NULL DEFAULT '', "
+				'enabled INTEGER NOT NULL DEFAULT 1, done INTEGER NOT NULL DEFAULT 0, '
+				'run_at DOUBLE PRECISION NOT NULL DEFAULT 0, created_at DOUBLE PRECISION NOT NULL)')
+			conn.commit()
+		for _t in ('agent_sessions', 'agent_meta', 'launch_templates', 'watcher_rules',
+				   'supervisor_log', 'session_intents', 'intent_interviews', 'session_plans',
+				   'session_specs', 'domain_research', 'competitive_research', 'followups'):
+			self._import_legacy_tables([_t], _t, self.db_path)
+
 	def _init_schema(self) -> None:
+		if self._pg:
+			self._init_pg_schema()
+			return
 		with _LOCK, self._connect() as conn:
 			conn.executescript(
 				"""
@@ -274,14 +391,17 @@ class AgentTerminalManager:
 		return self._tmux(*args, socket=rec.get('socket_name', _SOCKET))
 
 	def _meta_get(self, key: str, default: str = '') -> str:
-		with self._connect() as conn:
-			row = conn.execute('SELECT value FROM agent_meta WHERE key = ?', (key,)).fetchone()
-		return row[0] if row else default
+		row = self._query_one(
+			'SELECT value FROM agent_meta WHERE key = ?', 'SELECT value FROM agent_meta WHERE key = %s',
+			(key,))
+		return row['value'] if row else default
 
 	def _meta_set(self, key: str, value: str) -> None:
-		with _LOCK, self._connect() as conn:
-			conn.execute('INSERT INTO agent_meta(key, value) VALUES(?, ?) '
-			             'ON CONFLICT(key) DO UPDATE SET value = excluded.value', (key, value))
+		with _LOCK:
+			self._modify(
+				'INSERT INTO agent_meta(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+				'INSERT INTO agent_meta(key, value) VALUES(%s, %s) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value',
+				(key, value))
 
 	def get_autopilot_paused(self) -> bool:
 		return self._meta_get('autopilot_paused', '0') == '1'
@@ -355,9 +475,13 @@ class AgentTerminalManager:
 			str(record.get('domain_research_level') or 'deep'),
 			float(record['created_at']), float(record['updated_at']),
 		]
-		ph = ', '.join('?' for _ in vals)
-		with _LOCK, self._connect() as conn:
-			conn.execute(f'INSERT INTO agent_sessions ({cols}) VALUES ({ph})', vals)
+		ph_q = ', '.join('?' for _ in vals)
+		ph_s = ', '.join('%s' for _ in vals)
+		with _LOCK:
+			self._modify(
+				f'INSERT INTO agent_sessions ({cols}) VALUES ({ph_q})',
+				f'INSERT INTO agent_sessions ({cols}) VALUES ({ph_s})',
+				vals)
 
 	def create_session(self, label: str = '', kind: str = 'shell', command: list[str] | str | None = None,
 	                   cwd: str = '', worktree: bool = False, branch: str = '',
@@ -458,11 +582,11 @@ class AgentTerminalManager:
 		return self.get_session(session_id) or record
 
 	def get_session(self, session_id: str) -> dict | None:
-		with self._connect() as conn:
-			row = conn.execute('SELECT * FROM agent_sessions WHERE id = ?', (session_id,)).fetchone()
-		if row is None:
+		d = self._query_one(
+			'SELECT * FROM agent_sessions WHERE id = ?', 'SELECT * FROM agent_sessions WHERE id = %s',
+			(session_id,))
+		if d is None:
 			return None
-		d = dict(row)
 		for key in ('command', 'resume_command', 'events'):
 			try:
 				d[key] = json.loads(d.get(key) or '[]')
@@ -473,32 +597,30 @@ class AgentTerminalManager:
 	def list_sessions(self, project_id: str | None = None, q: str = '', state: str = '',
 	                  harness: str = '', include_archived: bool = False,
 	                  include_deleted: bool = False) -> list[dict]:
+		ph = '%s' if self._pg else '?'
 		clauses: list[str] = []
 		params: list[object] = []
 		if project_id:
-			clauses.append('project_id = ?')
+			clauses.append(f'project_id = {ph}')
 			params.append(project_id)
 		if state:
-			clauses.append('state = ?')
+			clauses.append(f'state = {ph}')
 			params.append(state)
 		if harness:
-			clauses.append('kind = ?')
+			clauses.append(f'kind = {ph}')
 			params.append(harness)
 		if not include_archived:
 			clauses.append('COALESCE(archived, 0) = 0')
 		if not include_deleted:
 			clauses.append('COALESCE(deleted_at, 0) = 0')
 		if q:
-			clauses.append('(label LIKE ? OR cwd LIKE ? OR branch LIKE ? OR kind LIKE ? OR tmux_name LIKE ?)')
+			clauses.append(f'(label LIKE {ph} OR cwd LIKE {ph} OR branch LIKE {ph} OR kind LIKE {ph} OR tmux_name LIKE {ph})')
 			params += [f'%{q}%'] * 5
 		where = (' WHERE ' + ' AND '.join(clauses)) if clauses else ''
-		with self._connect() as conn:
-			rows = conn.execute(
-				f'SELECT * FROM agent_sessions{where} ORDER BY COALESCE(pinned, 0) DESC, updated_at DESC',
-				params).fetchall()
+		sql = f'SELECT * FROM agent_sessions{where} ORDER BY COALESCE(pinned, 0) DESC, updated_at DESC'
+		rows = self._query(sql, sql, params)
 		out = []
-		for r in rows:
-			d = dict(r)
+		for d in rows:
 			d.pop('scrollback', None)
 			for key in ('command', 'resume_command', 'events'):
 				try:
@@ -522,10 +644,11 @@ class AgentTerminalManager:
 		if archived is not None:
 			updates['archived'] = 1 if archived else 0
 		if updates:
-			assignments = ', '.join(f'{k} = ?' for k in updates)
-			with _LOCK, self._connect() as conn:
-				conn.execute(f'UPDATE agent_sessions SET {assignments}, updated_at = ? WHERE id = ?',
-				             (*updates.values(), time.time(), session_id))
+			ph = '%s' if self._pg else '?'
+			assignments = ', '.join(f'{k} = {ph}' for k in updates)
+			sql = f'UPDATE agent_sessions SET {assignments}, updated_at = {ph} WHERE id = {ph}'
+			with _LOCK:
+				self._modify(sql, sql, (*updates.values(), time.time(), session_id))
 		return self.get_session(session_id) or rec
 
 	def delete_session(self, session_id: str, purge: bool = False) -> bool:
@@ -534,20 +657,23 @@ class AgentTerminalManager:
 			return False
 		self.kill_session(session_id)
 		if purge:
-			with _LOCK, self._connect() as conn:
-				cur = conn.execute('DELETE FROM agent_sessions WHERE id = ?', (session_id,))
-			return cur.rowcount > 0
-		with _LOCK, self._connect() as conn:
-			cur = conn.execute(
+			with _LOCK:
+				return self._modify(
+					'DELETE FROM agent_sessions WHERE id = ?', 'DELETE FROM agent_sessions WHERE id = %s',
+					(session_id,)) > 0
+		with _LOCK:
+			return self._modify(
 				'UPDATE agent_sessions SET deleted_at = ?, updated_at = ? WHERE id = ?',
-				(time.time(), time.time(), session_id))
-		return cur.rowcount > 0
+				'UPDATE agent_sessions SET deleted_at = %s, updated_at = %s WHERE id = %s',
+				(time.time(), time.time(), session_id)) > 0
 
 	def restore_session(self, session_id: str) -> dict:
 		self._require(session_id)
-		with _LOCK, self._connect() as conn:
-			conn.execute('UPDATE agent_sessions SET deleted_at = 0, archived = 0, updated_at = ? WHERE id = ?',
-			             (time.time(), session_id))
+		with _LOCK:
+			self._modify(
+				'UPDATE agent_sessions SET deleted_at = 0, archived = 0, updated_at = ? WHERE id = ?',
+				'UPDATE agent_sessions SET deleted_at = 0, archived = 0, updated_at = %s WHERE id = %s',
+				(time.time(), session_id))
 		return self.capture(session_id)
 
 	# ── Interaction ───────────────────────────────────────────────────────
@@ -562,6 +688,45 @@ class AgentTerminalManager:
 		# Re-read under the lock: `rec` is a snapshot taken before tmux/LLM
 		# work, so appending to it would silently drop events (and revert
 		# state) written concurrently by the watcher/supervisor/user.
+		if self._pg:
+			with _LOCK, self._pg_connect() as conn, conn.cursor() as cur:
+				cur.execute('SELECT events, state FROM agent_sessions WHERE id = %s FOR UPDATE',
+				            (rec['id'],))
+				row = cur.fetchone()
+				if row is not None:
+					try:
+						events = json.loads(row[0] or '[]')
+						if not isinstance(events, list):
+							events = []
+					except Exception:
+						events = []
+					current_state = row[1] or 'running'
+				else:
+					events = list(rec.get('events') or [])
+					current_state = rec.get('state') or 'running'
+				events.append(event)
+				events = events[-200:]
+				state = current_state
+				etype = str(event.get('type') or '')
+				if etype == 'stop':
+					state = 'idle'
+				elif etype in ('permission_request', 'waiting'):
+					state = 'waiting'
+				elif etype in ('done', 'detected_done'):
+					state = 'done'
+				elif etype in ('error', 'detected_error'):
+					state = 'error'
+				elif etype in ('stalled', 'detected_stalled'):
+					state = 'stalled'
+				elif etype in ('looping', 'detected_looping'):
+					state = 'looping'
+				elif etype in ('session_start', 'prompt_sent', 'resumed', 'output_resumed', 'goal_resumed', 'auto_continue', 'auto_rule', 'followup_sent', 'typed', 'supervisor_sent', 'selection_applied'):
+					state = 'running'
+				cur.execute(
+					'UPDATE agent_sessions SET events = %s, state = %s, updated_at = %s WHERE id = %s',
+					(json.dumps(events, default=str), state, time.time(), rec['id']))
+				conn.commit()
+			return
 		with _LOCK, self._connect() as conn:
 			row = conn.execute('SELECT events, state FROM agent_sessions WHERE id = ?',
 			                   (rec['id'],)).fetchone()
@@ -621,6 +786,35 @@ class AgentTerminalManager:
 		if len(encoded) > _MAX_BYTES:
 			bounded = encoded[-_MAX_BYTES:].decode('utf-8', errors='ignore')
 		now = time.time()
+		if self._pg:
+			with _LOCK, self._pg_connect() as conn, conn.cursor() as cur:
+				cur.execute(
+					'SELECT state, scrollback, last_output_at, created_at FROM agent_sessions WHERE id = %s FOR UPDATE',
+					(rec['id'],))
+				prow = cur.fetchone()
+				row = {'state': prow[0], 'scrollback': prow[1], 'last_output_at': prow[2],
+					   'created_at': prow[3]} if prow else None
+				state = (row['state'] if row else rec.get('state')) or 'running'
+				if not alive and state not in ('killed', 'dead'):
+					state = 'dead'
+				last_output_at = float(
+					(row['last_output_at'] if row else rec.get('last_output_at'))
+					or (row['created_at'] if row else rec.get('created_at')) or now)
+				stripped = bounded.strip()
+				prev = (row['scrollback'] if row else rec.get('scrollback')) or ''
+				if alive and stripped and stripped != prev.strip():
+					last_output_at = now
+				cur.execute(
+					'UPDATE agent_sessions SET scrollback = %s, state = %s, last_output_at = %s, updated_at = %s WHERE id = %s',
+					(bounded, state, last_output_at, now, rec['id']))
+				conn.commit()
+			out_rec = self.get_session(session_id) or rec
+			out_rec['scrollback'] = bounded
+			out_rec['alive'] = alive
+			out_rec['needs_attention'] = state in ('waiting', 'error', 'stalled', 'looping')
+			out_rec['classification'] = self.classify(bounded, state)
+			out_rec['autopilot_paused'] = self.get_autopilot_paused()
+			return out_rec
 		with _LOCK, self._connect() as conn:
 			# Re-read under the lock: `rec` predates the tmux capture, so a
 			# kill/event landing meanwhile must not be overwritten here.
@@ -699,8 +893,11 @@ class AgentTerminalManager:
 	def restart(self, session_id: str) -> dict:
 		self.kill_session(session_id)
 		fresh = self.get_session(session_id) or {}
-		with _LOCK, self._connect() as conn:
-			conn.execute('UPDATE agent_sessions SET deleted_at = 0, archived = 0 WHERE id = ?', (session_id,))
+		with _LOCK:
+			self._modify(
+				'UPDATE agent_sessions SET deleted_at = 0, archived = 0 WHERE id = ?',
+				'UPDATE agent_sessions SET deleted_at = 0, archived = 0 WHERE id = %s',
+				(session_id,))
 		out = self.resume(session_id)
 		self._append_event(fresh, {'type': 'restarted', 'ts': time.time()})
 		return out
@@ -715,9 +912,11 @@ class AgentTerminalManager:
 			raise ValueError(f'cols/rows out of range (1..1000): {cols}x{rows}')
 		self._tmux_for(rec, 'set-option', '-t', rec['tmux_name'], 'window-size', 'manual')
 		self._tmux_for(rec, 'resize-window', '-t', rec['tmux_name'], '-x', str(cols), '-y', str(rows))
-		with _LOCK, self._connect() as conn:
-			conn.execute('UPDATE agent_sessions SET cols = ?, rows = ?, updated_at = ? WHERE id = ?',
-			             (cols, rows, time.time(), rec['id']))
+		with _LOCK:
+			self._modify(
+				'UPDATE agent_sessions SET cols = ?, rows = ?, updated_at = ? WHERE id = ?',
+				'UPDATE agent_sessions SET cols = %s, rows = %s, updated_at = %s WHERE id = %s',
+				(cols, rows, time.time(), rec['id']))
 		return self.capture(session_id)
 
 	def kill(self, session_id: str) -> dict:
@@ -728,9 +927,11 @@ class AgentTerminalManager:
 		self._stop_pipe(rec)
 		self._tmux_for(rec, 'kill-session', '-t', rec['tmux_name'])
 		self._append_event(rec, {'type': 'killed', 'ts': time.time()})
-		with _LOCK, self._connect() as conn:
-			conn.execute("UPDATE agent_sessions SET state = 'killed', updated_at = ? WHERE id = ?",
-			             (time.time(), rec['id']))
+		with _LOCK:
+			self._modify(
+				"UPDATE agent_sessions SET state = 'killed', updated_at = ? WHERE id = ?",
+				"UPDATE agent_sessions SET state = 'killed', updated_at = %s WHERE id = %s",
+				(time.time(), rec['id']))
 		return self.get_session(session_id) or rec
 
 	def resume(self, session_id: str) -> dict:
@@ -747,9 +948,11 @@ class AgentTerminalManager:
 			raise RuntimeError(f'resume failed: {err.strip()[:300]}')
 		note = f"\n--- Thuon resumed session ({rec['kind']}) at {time.strftime('%H:%M:%S')} ---\n"
 		scrollback = ((rec.get('scrollback') or '') + note)[-_MAX_BYTES:]
-		with _LOCK, self._connect() as conn:
-			conn.execute("UPDATE agent_sessions SET scrollback = ?, state = 'running', updated_at = ? WHERE id = ?",
-			             (scrollback, time.time(), rec['id']))
+		with _LOCK:
+			self._modify(
+				"UPDATE agent_sessions SET scrollback = ?, state = 'running', updated_at = ? WHERE id = ?",
+				"UPDATE agent_sessions SET scrollback = %s, state = 'running', updated_at = %s WHERE id = %s",
+				(scrollback, time.time(), rec['id']))
 		self._append_event(rec, {'type': 'resumed', 'ts': time.time(), 'command': cmd})
 		self._start_pipe(self.get_session(session_id) or rec)
 		return self.capture(session_id)
@@ -843,10 +1046,11 @@ class AgentTerminalManager:
 		if domain_research_level is not None:
 			updates['domain_research_level'] = str(domain_research_level).strip().lower() or 'deep'
 		if updates:
-			assignments = ', '.join(f'{k} = ?' for k in updates)
-			with _LOCK, self._connect() as conn:
-				conn.execute(f'UPDATE agent_sessions SET {assignments}, updated_at = ? WHERE id = ?',
-				             (*updates.values(), time.time(), session_id))
+			ph = '%s' if self._pg else '?'
+			assignments = ', '.join(f'{k} = {ph}' for k in updates)
+			sql = f'UPDATE agent_sessions SET {assignments}, updated_at = {ph} WHERE id = {ph}'
+			with _LOCK:
+				self._modify(sql, sql, (*updates.values(), time.time(), session_id))
 		return self.get_session(session_id) or rec
 
 	# ── Intent profiles + structured interview ──────────────────────────
@@ -860,11 +1064,11 @@ class AgentTerminalManager:
 	                    'Describe the goal (the end state), not the steps.')
 
 	def get_intent(self, session_id: str) -> dict | None:
-		with self._connect() as conn:
-			row = conn.execute('SELECT * FROM session_intents WHERE session_id = ?', (session_id,)).fetchone()
-		if row is None:
+		d = self._query_one(
+			'SELECT * FROM session_intents WHERE session_id = ?',
+			'SELECT * FROM session_intents WHERE session_id = %s', (session_id,))
+		if d is None:
 			return None
-		d = dict(row)
 		try:
 			d['transcript'] = json.loads(d.get('transcript') or '[]')
 		except Exception:
@@ -879,34 +1083,30 @@ class AgentTerminalManager:
 		now = time.time()
 		existing = self.get_intent(session_id)
 		transcript_json = json.dumps(transcript if transcript is not None else (existing or {}).get('transcript') or [], default=str)
-		with _LOCK, self._connect() as conn:
-			conn.execute(
-				"""INSERT INTO session_intents(session_id, philosophy, customers, goal, deliverables, constraints, success_criteria,
-				   autonomy, context, transcript, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-				   ON CONFLICT(session_id) DO UPDATE SET philosophy=excluded.philosophy, customers=excluded.customers,
-				   goal=excluded.goal,
-				   deliverables=excluded.deliverables,
-				   constraints=excluded.constraints, success_criteria=excluded.success_criteria,
-				   autonomy=excluded.autonomy, context=excluded.context, transcript=excluded.transcript,
-				   updated_at=excluded.updated_at""",
+		with _LOCK:
+			self._modify(
+				'INSERT INTO session_intents(session_id, philosophy, customers, goal, deliverables, constraints, success_criteria, autonomy, context, transcript, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) '
+				'ON CONFLICT(session_id) DO UPDATE SET philosophy=excluded.philosophy, customers=excluded.customers, goal=excluded.goal, deliverables=excluded.deliverables, constraints=excluded.constraints, success_criteria=excluded.success_criteria, autonomy=excluded.autonomy, context=excluded.context, transcript=excluded.transcript, updated_at=excluded.updated_at',
+				'INSERT INTO session_intents(session_id, philosophy, customers, goal, deliverables, constraints, success_criteria, autonomy, context, transcript, created_at, updated_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) '
+				'ON CONFLICT (session_id) DO UPDATE SET philosophy=EXCLUDED.philosophy, customers=EXCLUDED.customers, goal=EXCLUDED.goal, deliverables=EXCLUDED.deliverables, constraints=EXCLUDED.constraints, success_criteria=EXCLUDED.success_criteria, autonomy=EXCLUDED.autonomy, context=EXCLUDED.context, transcript=EXCLUDED.transcript, updated_at=EXCLUDED.updated_at',
 				(session_id, clean['philosophy'], clean['customers'], clean['goal'], clean['deliverables'], clean['constraints'],
 				 clean['success_criteria'], clean['autonomy'], clean['context'], transcript_json,
 				 now if existing is None else existing['created_at'], now))
 		return self.get_intent(session_id) or {}
 
 	def delete_intent(self, session_id: str) -> bool:
-		with _LOCK, self._connect() as conn:
-			cur = conn.execute('DELETE FROM session_intents WHERE session_id = ?', (session_id,))
-		return cur.rowcount > 0
+		with _LOCK:
+			return self._modify(
+				'DELETE FROM session_intents WHERE session_id = ?',
+				'DELETE FROM session_intents WHERE session_id = %s', (session_id,)) > 0
 
 	def _active_interview(self, session_id: str) -> dict | None:
-		with self._connect() as conn:
-			row = conn.execute(
-				'SELECT * FROM intent_interviews WHERE session_id = ? AND done = 0 ORDER BY created_at DESC LIMIT 1',
-				(session_id,)).fetchone()
-		if row is None:
+		d = self._query_one(
+			'SELECT * FROM intent_interviews WHERE session_id = ? AND done = 0 ORDER BY created_at DESC LIMIT 1',
+			'SELECT * FROM intent_interviews WHERE session_id = %s AND done = 0 ORDER BY created_at DESC LIMIT 1',
+			(session_id,))
+		if d is None:
 			return None
-		d = dict(row)
 		try:
 			d['transcript'] = json.loads(d.get('transcript') or '[]')
 		except Exception:
@@ -915,13 +1115,26 @@ class AgentTerminalManager:
 
 	def start_interview(self, session_id: str) -> dict:
 		self._require(session_id)
-		with _LOCK, self._connect() as conn:
-			conn.execute('UPDATE intent_interviews SET done = 1, updated_at = ? WHERE session_id = ? AND done = 0',
-			             (time.time(), session_id))
-			iid = f'iv-{uuid.uuid4().hex[:10]}'
-			now = time.time()
-			conn.execute('INSERT INTO intent_interviews(id, session_id, transcript, current_question, done, created_at, updated_at) '
-			             'VALUES (?, ?, ?, ?, 0, ?, ?)', (iid, session_id, '[]', self._INTERVIEW_FIRST, now, now))
+		with _LOCK:
+			if self._pg:
+				with self._pg_connect() as conn, conn.cursor() as cur:
+					cur.execute(
+						'UPDATE intent_interviews SET done = 1, updated_at = %s WHERE session_id = %s AND done = 0',
+						(time.time(), session_id))
+					iid = f'iv-{uuid.uuid4().hex[:10]}'
+					now = time.time()
+					cur.execute(
+						'INSERT INTO intent_interviews(id, session_id, transcript, current_question, done, created_at, updated_at) VALUES (%s, %s, %s, %s, 0, %s, %s)',
+						(iid, session_id, '[]', self._INTERVIEW_FIRST, now, now))
+					conn.commit()
+			else:
+				with self._connect() as conn:
+					conn.execute('UPDATE intent_interviews SET done = 1, updated_at = ? WHERE session_id = ? AND done = 0',
+					             (time.time(), session_id))
+					iid = f'iv-{uuid.uuid4().hex[:10]}'
+					now = time.time()
+					conn.execute('INSERT INTO intent_interviews(id, session_id, transcript, current_question, done, created_at, updated_at) '
+					             'VALUES (?, ?, ?, ?, 0, ?, ?)', (iid, session_id, '[]', self._INTERVIEW_FIRST, now, now))
 		return {'interview_id': iid, 'session_id': session_id, 'question': self._INTERVIEW_FIRST,
 		        'transcript': [], 'turn': 0, 'done': False}
 
@@ -981,15 +1194,19 @@ class AgentTerminalManager:
 				intent_fields = {**intent_fields, 'goal': str(transcript[0].get('a') or '')}
 			intent = self.save_intent(session_id, intent_fields, transcript=transcript)
 			if interview.get('id'):
-				with _LOCK, self._connect() as conn:
-					conn.execute('UPDATE intent_interviews SET transcript = ?, done = 1, updated_at = ? WHERE id = ?',
-					             (json.dumps(transcript, default=str), now, interview['id']))
+				with _LOCK:
+					self._modify(
+						'UPDATE intent_interviews SET transcript = ?, done = 1, updated_at = ? WHERE id = ?',
+						'UPDATE intent_interviews SET transcript = %s, done = 1, updated_at = %s WHERE id = %s',
+						(json.dumps(transcript, default=str), now, interview['id']))
 			return {'done': True, 'question': '', 'transcript': transcript, 'intent': intent}
 		question = str(step.get('question') or '').strip() or 'Any constraints or things the agent must not do?'
 		if interview.get('id'):
-			with _LOCK, self._connect() as conn:
-				conn.execute('UPDATE intent_interviews SET transcript = ?, current_question = ?, updated_at = ? WHERE id = ?',
-				             (json.dumps(transcript, default=str), question, now, interview['id']))
+			with _LOCK:
+				self._modify(
+					'UPDATE intent_interviews SET transcript = ?, current_question = ?, updated_at = ? WHERE id = ?',
+					'UPDATE intent_interviews SET transcript = %s, current_question = %s, updated_at = %s WHERE id = %s',
+					(json.dumps(transcript, default=str), question, now, interview['id']))
 		return {'done': False, 'question': question, 'transcript': transcript, 'intent': None}
 
 	# ── Specification-first loop: PRD draft -> completeness review ──────
@@ -1072,12 +1289,11 @@ class AgentTerminalManager:
 	# ── Competitive deep research (Thuon capability, cached per session) ──
 
 	def get_domain_research(self, session_id: str) -> dict | None:
-		with self._connect() as conn:
-			row = conn.execute('SELECT * FROM domain_research WHERE session_id = ?',
-			                   (session_id,)).fetchone()
-		if row is None:
+		d = self._query_one(
+			'SELECT * FROM domain_research WHERE session_id = ?',
+			'SELECT * FROM domain_research WHERE session_id = %s', (session_id,))
+		if d is None:
 			return None
-		d = dict(row)
 		try:
 			d['sources'] = json.loads(d.get('sources') or '[]')
 		except Exception:
@@ -1138,13 +1354,10 @@ class AgentTerminalManager:
 		except Exception:
 			path = ''
 		now = time.time()
-		with _LOCK, self._connect() as conn:
-			conn.execute(
-				"""INSERT INTO domain_research(session_id, query, level, report, sources, status,
-				   path, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-				   ON CONFLICT(session_id) DO UPDATE SET query=excluded.query, level=excluded.level,
-				   report=excluded.report, sources=excluded.sources, status=excluded.status,
-				   path=excluded.path, updated_at=excluded.updated_at""",
+		with _LOCK:
+			self._modify(
+				'INSERT INTO domain_research(session_id, query, level, report, sources, status, path, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(session_id) DO UPDATE SET query=excluded.query, level=excluded.level, report=excluded.report, sources=excluded.sources, status=excluded.status, path=excluded.path, updated_at=excluded.updated_at',
+				'INSERT INTO domain_research(session_id, query, level, report, sources, status, path, created_at, updated_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s) ON CONFLICT (session_id) DO UPDATE SET query=EXCLUDED.query, level=EXCLUDED.level, report=EXCLUDED.report, sources=EXCLUDED.sources, status=EXCLUDED.status, path=EXCLUDED.path, updated_at=EXCLUDED.updated_at',
 				(session_id, query[:2000], lvl, report, json.dumps(sources, default=str), status,
 				 path, now if cached is None else cached['created_at'], now))
 		self._append_event(self.get_session(session_id) or rec, {
@@ -1158,12 +1371,11 @@ class AgentTerminalManager:
 		return self.get_domain_research(session_id) or {}
 
 	def get_competitive_research(self, session_id: str) -> dict | None:
-		with self._connect() as conn:
-			row = conn.execute('SELECT * FROM competitive_research WHERE session_id = ?',
-			                   (session_id,)).fetchone()
-		if row is None:
+		d = self._query_one(
+			'SELECT * FROM competitive_research WHERE session_id = ?',
+			'SELECT * FROM competitive_research WHERE session_id = %s', (session_id,))
+		if d is None:
 			return None
-		d = dict(row)
 		try:
 			d['sources'] = json.loads(d.get('sources') or '[]')
 		except Exception:
@@ -1252,13 +1464,10 @@ class AgentTerminalManager:
 		except Exception:
 			path = ''
 		now = time.time()
-		with _LOCK, self._connect() as conn:
-			conn.execute(
-				"""INSERT INTO competitive_research(session_id, query, level, report, sources, status,
-				   path, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-				   ON CONFLICT(session_id) DO UPDATE SET query=excluded.query, level=excluded.level,
-				   report=excluded.report, sources=excluded.sources, status=excluded.status,
-				   path=excluded.path, updated_at=excluded.updated_at""",
+		with _LOCK:
+			self._modify(
+				'INSERT INTO competitive_research(session_id, query, level, report, sources, status, path, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(session_id) DO UPDATE SET query=excluded.query, level=excluded.level, report=excluded.report, sources=excluded.sources, status=excluded.status, path=excluded.path, updated_at=excluded.updated_at',
+				'INSERT INTO competitive_research(session_id, query, level, report, sources, status, path, created_at, updated_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s) ON CONFLICT (session_id) DO UPDATE SET query=EXCLUDED.query, level=EXCLUDED.level, report=EXCLUDED.report, sources=EXCLUDED.sources, status=EXCLUDED.status, path=EXCLUDED.path, updated_at=EXCLUDED.updated_at',
 				(session_id, query[:2000], lvl, report, json.dumps(sources, default=str), status,
 				 path, now if cached is None else cached['created_at'], now))
 		self._append_event(self.get_session(session_id) or rec, {
@@ -1314,11 +1523,11 @@ class AgentTerminalManager:
 		return 'started'
 
 	def get_spec(self, session_id: str) -> dict | None:
-		with self._connect() as conn:
-			row = conn.execute('SELECT * FROM session_specs WHERE session_id = ?', (session_id,)).fetchone()
-		if row is None:
+		d = self._query_one(
+			'SELECT * FROM session_specs WHERE session_id = ?',
+			'SELECT * FROM session_specs WHERE session_id = %s', (session_id,))
+		if d is None:
 			return None
-		d = dict(row)
 		try:
 			d['critiques'] = json.loads(d.get('critiques') or '[]')
 		except Exception:
@@ -1338,16 +1547,10 @@ class AgentTerminalManager:
 			'last_digest': fields.get('last_digest', (existing or {}).get('last_digest') or ''),
 			'spec_path': fields.get('spec_path', (existing or {}).get('spec_path') or ''),
 		}
-		with _LOCK, self._connect() as conn:
-			conn.execute(
-				"""INSERT INTO session_specs(session_id, status, rounds, current_spec, critiques,
-				   last_score, last_verdict, last_digest, spec_path, created_at, updated_at)
-				   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-				   ON CONFLICT(session_id) DO UPDATE SET status=excluded.status, rounds=excluded.rounds,
-				   current_spec=excluded.current_spec, critiques=excluded.critiques,
-				   last_score=excluded.last_score, last_verdict=excluded.last_verdict,
-				   last_digest=excluded.last_digest, spec_path=excluded.spec_path,
-				   updated_at=excluded.updated_at""",
+		with _LOCK:
+			self._modify(
+				'INSERT INTO session_specs(session_id, status, rounds, current_spec, critiques, last_score, last_verdict, last_digest, spec_path, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(session_id) DO UPDATE SET status=excluded.status, rounds=excluded.rounds, current_spec=excluded.current_spec, critiques=excluded.critiques, last_score=excluded.last_score, last_verdict=excluded.last_verdict, last_digest=excluded.last_digest, spec_path=excluded.spec_path, updated_at=excluded.updated_at',
+				'INSERT INTO session_specs(session_id, status, rounds, current_spec, critiques, last_score, last_verdict, last_digest, spec_path, created_at, updated_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) ON CONFLICT (session_id) DO UPDATE SET status=EXCLUDED.status, rounds=EXCLUDED.rounds, current_spec=EXCLUDED.current_spec, critiques=EXCLUDED.critiques, last_score=EXCLUDED.last_score, last_verdict=EXCLUDED.last_verdict, last_digest=EXCLUDED.last_digest, spec_path=EXCLUDED.spec_path, updated_at=EXCLUDED.updated_at',
 				(session_id, data['status'], data['rounds'], data['current_spec'],
 				 json.dumps(data['critiques'], default=str), data['last_score'], data['last_verdict'],
 				 data['last_digest'], data['spec_path'],
@@ -1711,11 +1914,11 @@ class AgentTerminalManager:
 	_PLAN_MARKER = 'PLAN_READY_FOR_REVIEW'
 
 	def get_plan(self, session_id: str) -> dict | None:
-		with self._connect() as conn:
-			row = conn.execute('SELECT * FROM session_plans WHERE session_id = ?', (session_id,)).fetchone()
-		if row is None:
+		d = self._query_one(
+			'SELECT * FROM session_plans WHERE session_id = ?',
+			'SELECT * FROM session_plans WHERE session_id = %s', (session_id,))
+		if d is None:
 			return None
-		d = dict(row)
 		try:
 			d['critiques'] = json.loads(d.get('critiques') or '[]')
 		except Exception:
@@ -1735,16 +1938,10 @@ class AgentTerminalManager:
 			'last_digest': fields.get('last_digest', (existing or {}).get('last_digest') or ''),
 			'plan_path': fields.get('plan_path', (existing or {}).get('plan_path') or ''),
 		}
-		with _LOCK, self._connect() as conn:
-			conn.execute(
-				"""INSERT INTO session_plans(session_id, status, rounds, current_plan, critiques,
-				   last_score, last_verdict, last_digest, plan_path, created_at, updated_at)
-				   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-				   ON CONFLICT(session_id) DO UPDATE SET status=excluded.status, rounds=excluded.rounds,
-				   current_plan=excluded.current_plan, critiques=excluded.critiques,
-				   last_score=excluded.last_score, last_verdict=excluded.last_verdict,
-				   last_digest=excluded.last_digest, plan_path=excluded.plan_path,
-				   updated_at=excluded.updated_at""",
+		with _LOCK:
+			self._modify(
+				'INSERT INTO session_plans(session_id, status, rounds, current_plan, critiques, last_score, last_verdict, last_digest, plan_path, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(session_id) DO UPDATE SET status=excluded.status, rounds=excluded.rounds, current_plan=excluded.current_plan, critiques=excluded.critiques, last_score=excluded.last_score, last_verdict=excluded.last_verdict, last_digest=excluded.last_digest, plan_path=excluded.plan_path, updated_at=excluded.updated_at',
+				'INSERT INTO session_plans(session_id, status, rounds, current_plan, critiques, last_score, last_verdict, last_digest, plan_path, created_at, updated_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) ON CONFLICT (session_id) DO UPDATE SET status=EXCLUDED.status, rounds=EXCLUDED.rounds, current_plan=EXCLUDED.current_plan, critiques=EXCLUDED.critiques, last_score=EXCLUDED.last_score, last_verdict=EXCLUDED.last_verdict, last_digest=EXCLUDED.last_digest, plan_path=EXCLUDED.plan_path, updated_at=EXCLUDED.updated_at',
 				(session_id, data['status'], data['rounds'], data['current_plan'],
 				 json.dumps(data['critiques'], default=str), data['last_score'], data['last_verdict'],
 				 data['last_digest'], data['plan_path'],
@@ -2134,21 +2331,24 @@ class AgentTerminalManager:
 		if project_id and not clean.get('project_id'):
 			clean['project_id'] = project_id
 		if is_default:
-			with _LOCK, self._connect() as conn:
-				conn.execute('UPDATE launch_templates SET is_default = 0 WHERE project_id = ?', (project_id,))
-		with _LOCK, self._connect() as conn:
-			conn.execute('INSERT INTO launch_templates(id, name, project_id, payload, is_default, created_at, updated_at) '
-			             'VALUES (?, ?, ?, ?, ?, ?, ?)',
-			             (tid, (name or 'Template').strip()[:120], project_id or '', json.dumps(clean, default=str),
-			              1 if is_default else 0, now, now))
+			with _LOCK:
+				self._modify(
+					'UPDATE launch_templates SET is_default = 0 WHERE project_id = ?',
+					'UPDATE launch_templates SET is_default = 0 WHERE project_id = %s', (project_id,))
+		with _LOCK:
+			self._modify(
+				'INSERT INTO launch_templates(id, name, project_id, payload, is_default, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+				'INSERT INTO launch_templates(id, name, project_id, payload, is_default, created_at, updated_at) VALUES (%s, %s, %s, %s, %s, %s, %s)',
+				(tid, (name or 'Template').strip()[:120], project_id or '', json.dumps(clean, default=str),
+				 1 if is_default else 0, now, now))
 		return self.get_template(tid) or {}
 
 	def get_template(self, template_id: str) -> dict | None:
-		with self._connect() as conn:
-			row = conn.execute('SELECT * FROM launch_templates WHERE id = ?', (template_id,)).fetchone()
-		if row is None:
+		d = self._query_one(
+			'SELECT * FROM launch_templates WHERE id = ?', 'SELECT * FROM launch_templates WHERE id = %s',
+			(template_id,))
+		if d is None:
 			return None
-		d = dict(row)
 		try:
 			d['payload'] = json.loads(d.get('payload') or '{}')
 		except Exception:
@@ -2156,15 +2356,16 @@ class AgentTerminalManager:
 		return d
 
 	def list_templates(self, project_id: str | None = None) -> list[dict]:
-		with self._connect() as conn:
-			if project_id:
-				rows = conn.execute('SELECT * FROM launch_templates WHERE project_id = ? OR project_id = "" '
-				                    'ORDER BY is_default DESC, updated_at DESC', (project_id,)).fetchall()
-			else:
-				rows = conn.execute('SELECT * FROM launch_templates ORDER BY is_default DESC, updated_at DESC').fetchall()
+		if project_id:
+			rows = self._query(
+				'SELECT * FROM launch_templates WHERE project_id = ? OR project_id = "" ORDER BY is_default DESC, updated_at DESC',
+				"SELECT * FROM launch_templates WHERE project_id = %s OR project_id = '' ORDER BY is_default DESC, updated_at DESC",
+				(project_id,))
+		else:
+			sql = 'SELECT * FROM launch_templates ORDER BY is_default DESC, updated_at DESC'
+			rows = self._query(sql, sql)
 		out = []
-		for r in rows:
-			d = dict(r)
+		for d in rows:
 			try:
 				d['payload'] = json.loads(d.get('payload') or '{}')
 			except Exception:
@@ -2173,18 +2374,28 @@ class AgentTerminalManager:
 		return out
 
 	def delete_template(self, template_id: str) -> bool:
-		with _LOCK, self._connect() as conn:
-			cur = conn.execute('DELETE FROM launch_templates WHERE id = ?', (template_id,))
-		return cur.rowcount > 0
+		with _LOCK:
+			return self._modify(
+				'DELETE FROM launch_templates WHERE id = ?', 'DELETE FROM launch_templates WHERE id = %s',
+				(template_id,)) > 0
 
 	def set_default_template(self, template_id: str) -> dict | None:
 		tpl = self.get_template(template_id)
 		if tpl is None:
 			return None
-		with _LOCK, self._connect() as conn:
-			conn.execute('UPDATE launch_templates SET is_default = 0 WHERE project_id = ?', (tpl.get('project_id') or '',))
-			conn.execute('UPDATE launch_templates SET is_default = 1, updated_at = ? WHERE id = ?',
-			             (time.time(), template_id))
+		with _LOCK:
+			if self._pg:
+				with self._pg_connect() as conn, conn.cursor() as cur:
+					cur.execute('UPDATE launch_templates SET is_default = 0 WHERE project_id = %s',
+					            (tpl.get('project_id') or '',))
+					cur.execute('UPDATE launch_templates SET is_default = 1, updated_at = %s WHERE id = %s',
+					            (time.time(), template_id))
+					conn.commit()
+			else:
+				with self._connect() as conn:
+					conn.execute('UPDATE launch_templates SET is_default = 0 WHERE project_id = ?', (tpl.get('project_id') or '',))
+					conn.execute('UPDATE launch_templates SET is_default = 1, updated_at = ? WHERE id = ?',
+					             (time.time(), template_id))
 		return self.get_template(template_id)
 
 	def create_from_template(self, template_id: str, overrides: dict | None = None) -> dict:
@@ -2205,36 +2416,40 @@ class AgentTerminalManager:
 			raise ValueError(f'unknown rule action {action!r}')
 		rid = f'rule-{uuid.uuid4().hex[:10]}'
 		now = time.time()
-		with _LOCK, self._connect() as conn:
-			conn.execute('INSERT INTO watcher_rules(id, name, scope_session_id, pattern, action, action_text, '
-			             'enabled, cooldown_seconds, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-			             (rid, (name or pattern)[:120], scope_session_id or '', pattern[:500], action,
-			              str(action_text or '')[:500], 1 if enabled else 0, max(0, int(cooldown_seconds or 60)), now))
+		with _LOCK:
+			self._modify(
+				'INSERT INTO watcher_rules(id, name, scope_session_id, pattern, action, action_text, enabled, cooldown_seconds, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+				'INSERT INTO watcher_rules(id, name, scope_session_id, pattern, action, action_text, enabled, cooldown_seconds, created_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)',
+				(rid, (name or pattern)[:120], scope_session_id or '', pattern[:500], action,
+				 str(action_text or '')[:500], 1 if enabled else 0, max(0, int(cooldown_seconds or 60)), now))
 		return self.get_rule(rid) or {}
 
 	def get_rule(self, rule_id: str) -> dict | None:
-		with self._connect() as conn:
-			row = conn.execute('SELECT * FROM watcher_rules WHERE id = ?', (rule_id,)).fetchone()
-		return dict(row) if row else None
+		return self._query_one(
+			'SELECT * FROM watcher_rules WHERE id = ?', 'SELECT * FROM watcher_rules WHERE id = %s',
+			(rule_id,))
 
 	def list_rules(self, session_id: str | None = None) -> list[dict]:
-		with self._connect() as conn:
-			if session_id:
-				rows = conn.execute('SELECT * FROM watcher_rules WHERE scope_session_id = ? OR scope_session_id = "" '
-				                    'ORDER BY created_at DESC', (session_id,)).fetchall()
-			else:
-				rows = conn.execute('SELECT * FROM watcher_rules ORDER BY created_at DESC').fetchall()
-		return [dict(r) for r in rows]
+		if session_id:
+			return self._query(
+				'SELECT * FROM watcher_rules WHERE scope_session_id = ? OR scope_session_id = "" ORDER BY created_at DESC',
+				"SELECT * FROM watcher_rules WHERE scope_session_id = %s OR scope_session_id = '' ORDER BY created_at DESC",
+				(session_id,))
+		sql = 'SELECT * FROM watcher_rules ORDER BY created_at DESC'
+		return self._query(sql, sql)
 
 	def set_rule_enabled(self, rule_id: str, enabled: bool) -> bool:
-		with _LOCK, self._connect() as conn:
-			cur = conn.execute('UPDATE watcher_rules SET enabled = ? WHERE id = ?', (1 if enabled else 0, rule_id))
-		return cur.rowcount > 0
+		with _LOCK:
+			return self._modify(
+				'UPDATE watcher_rules SET enabled = ? WHERE id = ?',
+				'UPDATE watcher_rules SET enabled = %s WHERE id = %s',
+				(1 if enabled else 0, rule_id)) > 0
 
 	def delete_rule(self, rule_id: str) -> bool:
-		with _LOCK, self._connect() as conn:
-			cur = conn.execute('DELETE FROM watcher_rules WHERE id = ?', (rule_id,))
-		return cur.rowcount > 0
+		with _LOCK:
+			return self._modify(
+				'DELETE FROM watcher_rules WHERE id = ?', 'DELETE FROM watcher_rules WHERE id = %s',
+				(rule_id,)) > 0
 
 	def create_followup(self, session_id: str, trigger: str = 'after_seconds', text: str = '',
 	                    pattern: str = '', delay_seconds: int = 2, action_kind: str = 'prompt',
@@ -2249,31 +2464,33 @@ class AgentTerminalManager:
 		fid = f'fu-{uuid.uuid4().hex[:10]}'
 		now = time.time()
 		run_at = now + max(0, int(delay_seconds or 0)) if trigger == 'after_seconds' else 0.0
-		with _LOCK, self._connect() as conn:
-			conn.execute('INSERT INTO followups(id, session_id, trigger, pattern, delay_seconds, text, action_kind, '
-			             'template_id, enabled, done, run_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?)',
-			             (fid, session_id, trigger, str(pattern or '')[:500], max(0, int(delay_seconds or 0)),
-			              str(text or '')[:4000], action_kind, template_id or '', run_at, now))
+		with _LOCK:
+			self._modify(
+				'INSERT INTO followups(id, session_id, trigger, pattern, delay_seconds, text, action_kind, template_id, enabled, done, run_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?)',
+				'INSERT INTO followups(id, session_id, trigger, pattern, delay_seconds, text, action_kind, template_id, enabled, done, run_at, created_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 1, 0, %s, %s)',
+				(fid, session_id, trigger, str(pattern or '')[:500], max(0, int(delay_seconds or 0)),
+				 str(text or '')[:4000], action_kind, template_id or '', run_at, now))
 		return self.get_followup(fid) or {}
 
 	def get_followup(self, followup_id: str) -> dict | None:
-		with self._connect() as conn:
-			row = conn.execute('SELECT * FROM followups WHERE id = ?', (followup_id,)).fetchone()
-		return dict(row) if row else None
+		return self._query_one(
+			'SELECT * FROM followups WHERE id = ?', 'SELECT * FROM followups WHERE id = %s',
+			(followup_id,))
 
 	def list_followups(self, session_id: str | None = None) -> list[dict]:
-		with self._connect() as conn:
-			if session_id:
-				rows = conn.execute('SELECT * FROM followups WHERE session_id = ? ORDER BY created_at DESC',
-				                    (session_id,)).fetchall()
-			else:
-				rows = conn.execute('SELECT * FROM followups ORDER BY created_at DESC').fetchall()
-		return [dict(r) for r in rows]
+		if session_id:
+			return self._query(
+				'SELECT * FROM followups WHERE session_id = ? ORDER BY created_at DESC',
+				'SELECT * FROM followups WHERE session_id = %s ORDER BY created_at DESC',
+				(session_id,))
+		sql = 'SELECT * FROM followups ORDER BY created_at DESC'
+		return self._query(sql, sql)
 
 	def delete_followup(self, followup_id: str) -> bool:
-		with _LOCK, self._connect() as conn:
-			cur = conn.execute('DELETE FROM followups WHERE id = ?', (followup_id,))
-		return cur.rowcount > 0
+		with _LOCK:
+			return self._modify(
+				'DELETE FROM followups WHERE id = ?', 'DELETE FROM followups WHERE id = %s',
+				(followup_id,)) > 0
 
 	# ── Attachments, adoption, git, export, doctor ──────────────────────
 
@@ -2291,8 +2508,8 @@ class AgentTerminalManager:
 			['tmux', 'list-sessions', '-F', '#{session_name}\t#{session_path}\t#{session_windows}'])
 		if rc != 0:
 			return []
-		adopted = {r[0] for r in self._connect().execute(
-			"SELECT tmux_name FROM agent_sessions WHERE socket_name = ''").fetchall()}
+		adopted_sql = "SELECT tmux_name FROM agent_sessions WHERE socket_name = ''"
+		adopted = {r['tmux_name'] for r in self._query(adopted_sql, adopted_sql)}
 		sessions = []
 		for line in out.splitlines():
 			parts = line.split('\t')
@@ -2359,9 +2576,11 @@ class AgentTerminalManager:
 			raise RuntimeError(f'worktree remove failed: {err.strip()[:300]}')
 		if rec.get('branch'):
 			self.runner.run(['git', '-C', rec['cwd'], 'branch', '-D', rec['branch']])
-		with _LOCK, self._connect() as conn:
-			conn.execute('UPDATE agent_sessions SET worktree_path = "", branch = "", updated_at = ? WHERE id = ?',
-			             (time.time(), session_id))
+		with _LOCK:
+			self._modify(
+				'UPDATE agent_sessions SET worktree_path = "", branch = "", updated_at = ? WHERE id = ?',
+				"UPDATE agent_sessions SET worktree_path = '', branch = '', updated_at = %s WHERE id = %s",
+				(time.time(), session_id))
 		self._append_event(self.get_session(session_id) or rec, {'type': 'worktree_cleaned', 'ts': time.time()})
 		return {'cleaned': wt, 'forced': bool(force)}
 
@@ -2781,8 +3000,10 @@ class AgentTerminalManager:
 					fire = False
 			if not fire:
 				continue
-			with _LOCK, self._connect() as conn:
-				conn.execute('UPDATE followups SET done = 1 WHERE id = ?', (fu['id'],))
+			with _LOCK:
+				self._modify(
+					'UPDATE followups SET done = 1 WHERE id = ?',
+					'UPDATE followups SET done = 1 WHERE id = %s', (fu['id'],))
 			if fu.get('action_kind') == 'spawn':
 				self.create_from_template(fu.get('template_id') or '')
 				self._append_event(self.get_session(sid) or full, {'type': 'followup_spawn', 'ts': now, 'followup_id': fu['id']})
@@ -2811,10 +3032,10 @@ class AgentTerminalManager:
 			labels = [str(opts[p].get('label') or '') for p in indexes
 			          if isinstance(p, int) and 0 <= p < len(opts)]
 			text = str(decision.get('text') or '') or ', '.join(labels)
-			with _LOCK, self._connect() as conn:
-				conn.execute(
-					'INSERT INTO supervisor_log(id, ts, session_id, model, action, outcome, text, key, '
-					'option_indexes, choice_kind, confidence, reason, blocked) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+			with _LOCK:
+				self._modify(
+					'INSERT INTO supervisor_log(id, ts, session_id, model, action, outcome, text, key, option_indexes, choice_kind, confidence, reason, blocked) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+					'INSERT INTO supervisor_log(id, ts, session_id, model, action, outcome, text, key, option_indexes, choice_kind, confidence, reason, blocked) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)',
 					(log_id, float(decision.get('ts') or now), session_id,
 					 str(decision.get('model') or '')[:200], str(decision.get('action') or 'none')[:40],
 					 outcome[:40], text[:500], str(decision.get('key') or '')[:40],
@@ -2827,17 +3048,17 @@ class AgentTerminalManager:
 
 	def list_supervisor_log(self, session_id: str | None = None, limit: int = 100) -> list[dict]:
 		limit = max(1, min(500, int(limit or 100)))
-		with self._connect() as conn:
-			if session_id:
-				rows = conn.execute(
-					'SELECT * FROM supervisor_log WHERE session_id = ? ORDER BY ts DESC LIMIT ?',
-					(session_id, limit)).fetchall()
-			else:
-				rows = conn.execute(
-					'SELECT * FROM supervisor_log ORDER BY ts DESC LIMIT ?', (limit,)).fetchall()
+		if session_id:
+			rows = self._query(
+				'SELECT * FROM supervisor_log WHERE session_id = ? ORDER BY ts DESC LIMIT ?',
+				'SELECT * FROM supervisor_log WHERE session_id = %s ORDER BY ts DESC LIMIT %s',
+				(session_id, limit))
+		else:
+			rows = self._query(
+				'SELECT * FROM supervisor_log ORDER BY ts DESC LIMIT ?',
+				'SELECT * FROM supervisor_log ORDER BY ts DESC LIMIT %s', (limit,))
 		out = []
-		for r in rows:
-			d = dict(r)
+		for d in rows:
 			try:
 				d['option_indexes'] = json.loads(d.get('option_indexes') or '[]')
 			except Exception:

@@ -807,6 +807,34 @@ class TestLlmBudgetsPgMode:
 		assert cap.list(table='counters')['count'] == 1
 		assert cap.delete(table='counters', key='visits')['deleted'] is True
 
+	def test_agent_terminal_pg_parity(self, pg_uri, tmp_path):
+		from core.agent_terminal import AgentTerminalManager
+
+		def exercise(mgr):
+			mgr._insert_session({'id': 's1', 'label': 'L', 'kind': 'shell',
+								 'command': ['zsh'], 'created_at': 1.0, 'updated_at': 1.0})
+			rec = mgr.get_session('s1')
+			assert rec['label'] == 'L' and rec['command'] == ['zsh']
+			assert mgr.list_sessions()
+			mgr.update_session_meta('s1', label='L2')
+			assert mgr.get_session('s1')['label'] == 'L2'
+			mgr.save_intent('s1', {'goal': 'ship it'})
+			assert mgr.get_intent('s1')['goal'] == 'ship it'
+			tpl = mgr.create_template('T', {'label': 'x'}, is_default=True)
+			assert mgr.get_template(tpl['id'])
+			rule = mgr.create_rule('error', name='r1')
+			assert mgr.get_rule(rule['id'])
+			assert mgr.set_rule_enabled(rule['id'], False) is True
+			fu = mgr.create_followup('s1', text='later')
+			assert mgr.get_followup(fu['id'])
+			assert mgr.delete_followup(fu['id']) is True
+			assert mgr.delete_session('s1', purge=True) is True
+
+		pg_mgr = AgentTerminalManager(db_path=tmp_path / 'at_pg.db', pg_uri=pg_uri)
+		assert pg_mgr._pg is True
+		exercise(pg_mgr)
+		exercise(AgentTerminalManager(db_path=tmp_path / 'at_lite.db'))
+
 	def test_sqlite_mode_unchanged(self, tmp_path):
 		from core.llm_budgets import LlmBudgetStore
 
