@@ -425,6 +425,8 @@ class TestSupervisor:
 		class _FakeLLM:
 			model_name = 'fake-model'
 			def generate_text(self, prompt):
+				if 'adversarial critic' in prompt:
+					return '{"verdict":"ok","reason":"routine proceed"}'
 				return 'Sure! {"action":"send_text","text":"proceed","confidence":0.9,"reason":"looks safe"} hope that helps'
 		mgr._supervisor_llm = _FakeLLM()
 		mgr._supervisor_llm_model = 'fake-model'

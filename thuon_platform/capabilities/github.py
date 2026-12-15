@@ -48,7 +48,11 @@ def _slim(item: dict) -> dict:
 class GitHubCap:
 	def _repo(self, repo: str) -> str | None:
 		repo = str(repo or '').strip()
-		return repo if _REPO_RE.match(repo) else None
+		if not _REPO_RE.match(repo):
+			return None
+		if any(part in ('.', '..') for part in repo.split('/')):
+			return None  # endpoint-confusion via dot segments
+		return repo
 
 	def notifications(self, limit: str = '20') -> dict:
 		lim = int(clamp(limit, 1, 100, default=20))

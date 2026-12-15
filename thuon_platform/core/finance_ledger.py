@@ -87,7 +87,12 @@ class FinanceLedgerStore:
 		if not desc:
 			raise ValueError('description must be non-empty')
 		amt = round(float(amount), 2)
-		ext = str(external_id or '') or _tx_key(dt, desc, amt, str(source))
+		# Manual/natural entries are never deduped (genuine repeat
+		# purchases are legitimate); imports dedupe by content hash.
+		if str(source) in ('manual', 'natural') and not str(external_id or ''):
+			ext = 'manual-' + uuid.uuid4().hex[:16]
+		else:
+			ext = str(external_id or '') or _tx_key(dt, desc, amt, str(source))
 		tid = uuid.uuid4().hex[:12]
 		with _LOCK, self._connect() as conn:
 			cur = conn.execute(
@@ -210,6 +215,10 @@ class FinanceLedgerStore:
 			raise ValueError('name must be non-empty')
 		if float(balance) < 0:
 			raise ValueError('balance must be >= 0')
+		if float(apr_percent or 0) < 0:
+			raise ValueError('apr_percent must be >= 0')
+		if float(min_payment or 0) < 0:
+			raise ValueError('min_payment must be >= 0')
 		did = uuid.uuid4().hex[:12]
 		with _LOCK, self._connect() as conn:
 			conn.execute(
@@ -252,7 +261,8 @@ class FinanceLedgerStore:
 				interest += interest_month
 				bal = bal + interest_month - payment
 				months += 1
-			payoff = (_today().replace(day=1) + timedelta(days=32 * months)).strftime('%Y-%m')
+			idx = (_today().year * 12 + (_today().month - 1)) + months
+			payoff = f'{idx // 12:04d}-{idx % 12 + 1:02d}'
 			plans.append({**d, 'payable': True, 'monthly_payment': round(payment, 2),
 						  'months_to_payoff': months, 'total_interest': round(interest, 2),
 						  'payoff_month': payoff})
@@ -293,9 +303,11 @@ class FinanceLedgerStore:
 		return rows
 
 	def contribute_goal(self, goal_id: str, amount: float) -> dict:
+		if float(amount or 0) < 0:
+			raise ValueError('contribution amount must be >= 0')
 		with _LOCK, self._connect() as conn:
 			conn.execute(
-				'UPDATE fin_goals SET current_amount = current_amount + ? WHERE id = ?',
+				'UPDATE fin_goals SET current_amount = MIN(target_amount, current_amount + ?) WHERE id = ?',
 				(round(float(amount or 0), 2), str(goal_id)))
 		row = self._goal(str(goal_id))
 		if row is None:
@@ -306,11 +318,19 @@ class FinanceLedgerStore:
 
 	def forecast(self, months: int = 3, lookback_days: int = 90) -> dict:
 		since = (_today() - timedelta(days=int(lookback_days))).isoformat()
+		today_s = _today().isoformat()
 		with self._connect() as conn:
 			rows = conn.execute(
-				'SELECT amount FROM fin_transactions WHERE tx_date >= ?', (since,)).fetchall()
+				'SELECT tx_date, amount FROM fin_transactions '
+				'WHERE tx_date >= ? AND tx_date <= ?', (since, today_s)).fetchall()
 		net = sum(float(r['amount']) for r in rows)
-		monthly_net = round(net * 30.0 / max(1, int(lookback_days)), 2)
+		if rows:
+			earliest = min(str(r['tx_date']) for r in rows)
+			span = max(1, (_today() - date.fromisoformat(earliest[:10])).days + 1)
+			denom = min(span, int(lookback_days))
+		else:
+			denom = max(1, int(lookback_days))
+		monthly_net = round(net * 30.0 / denom, 2)
 		bal = self.balance()
 		projected: list[dict] = []
 		running = bal

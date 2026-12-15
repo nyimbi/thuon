@@ -59,6 +59,10 @@ class LlmBudgetStore:
 				'ON CONFLICT(capability) DO UPDATE SET daily_token_limit = excluded.daily_token_limit, '
 				'updated_at = excluded.updated_at',
 				(cap[:200], limit, time.time()))
+		# Only the default-path store feeds the process cache; tmp/test
+		# stores must not poison dispatch decisions for real budgets.
+		if _CACHE is not None and self.db_path == _default_db_path():
+			_CACHE[cap] = limit
 		return {'capability': cap, 'daily_token_limit': limit}
 
 	def budgets(self) -> list[dict]:
@@ -72,18 +76,29 @@ class LlmBudgetStore:
 		return int(row['daily_token_limit']) if row else None
 
 
+def _tok(v: object) -> int:
+	if isinstance(v, bool):
+		return 0
+	if isinstance(v, (int, float)):
+		return int(v) if v == v and v not in (float('inf'), float('-inf')) else 0
+	if isinstance(v, str):
+		try:
+			return int(float(v))
+		except ValueError:
+			return 0
+	return 0
+
+
 def estimate_run_tokens(result: object) -> int:
-	"""Token estimate for one recorded run result."""
+	"""Token estimate for one recorded run result (never raises)."""
 	if isinstance(result, dict):
 		usage = result.get('usage')
 		if isinstance(usage, dict):
-			total = usage.get('total_tokens')
-			if isinstance(total, (int, float)):
-				return int(total)
-			prompt = usage.get('prompt_tokens') or usage.get('input_tokens') or 0
-			completion = usage.get('completion_tokens') or usage.get('output_tokens') or 0
-			if prompt or completion:
-				return int(prompt) + int(completion)
+			total = _tok(usage.get('total_tokens'))
+			if total:
+				return total
+			return (_tok(usage.get('prompt_tokens') or usage.get('input_tokens'))
+					+ _tok(usage.get('completion_tokens') or usage.get('output_tokens')))
 	try:
 		return len(json.dumps(result, default=str)) // 4
 	except Exception:
@@ -96,20 +111,43 @@ def usage_today(capability: str, chat_store=None) -> int:
 
 		chat_store = get_chat_store()
 	if hasattr(chat_store, 'capability_runs_since'):
-		runs = chat_store.capability_runs_since(str(capability), _today_start_ts(), limit=500)
+		runs = chat_store.capability_runs_since(str(capability), _today_start_ts(), limit=5000)
 	else:
 		runs = [r for r in chat_store.list_capability_runs(capability=str(capability), limit=200)
 				if float(r.get('created_at') or 0) >= _today_start_ts()]
 	return sum(estimate_run_tokens(r.get('result')) for r in runs)
 
 
+_CACHE: dict[str, int] | None = None
+
+
+def _default_db_path() -> Path:
+	from core.bundle import writable_data_dir
+
+	return writable_data_dir() / 'llm_budgets.db'
+
+
 def is_exceeded(capability: str, store: LlmBudgetStore | None = None,
 				chat_store=None) -> bool:
 	"""True when a budget exists for the capability and today's
-	estimated usage exceeds it. Fail-open on any infra error."""
+	estimated usage exceeds it.
+
+	Hot path: evaluate() calls this on every dispatch. With no
+	explicit store, budgets come from a process cache and a missing
+	budgets DB short-circuits to False — no file is created and no
+	DB work happens for unbudgeted capabilities. Fail-open on infra
+	errors (budgets are a guardrail, not an availability dependency)."""
+	global _CACHE
 	try:
-		store = store or LlmBudgetStore()
-		limit = store.budget_for(str(capability))
+		if store is None:
+			if _CACHE is None:
+				if not _default_db_path().exists():
+					return False
+				_CACHE = {str(b['capability']): int(b['daily_token_limit'])
+						 for b in LlmBudgetStore().budgets()}
+			limit = _CACHE.get(str(capability))
+		else:
+			limit = store.budget_for(str(capability))
 		if limit is None:
 			return False
 		return usage_today(str(capability), chat_store=chat_store) > limit

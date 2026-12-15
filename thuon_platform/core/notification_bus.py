@@ -43,14 +43,21 @@ class Notification:
 		return f"event: {self.event}\ndata: {json.dumps(self.to_dict())}\n\n"
 
 
-URGENT_EVENTS = {'approval_requested'}
+URGENT_EVENTS = {'approval_requested', 'terminal_waiting', 'watch_alert'}
 
 
 def parse_quiet_windows(raw) -> list[tuple[int, int]]:
 	"""Parse settings quiet windows into (start_min, end_min) pairs.
 
-	Accepts "HH:MM-HH:MM" strings or {"start": "HH:MM", "end": "HH:MM"}
-	dicts. Malformed entries are skipped."""
+	Accepts "HH:MM-HH:MM" strings, {"start", "end"} dicts, a JSON-encoded
+	list of either form, or a single window. Malformed entries skipped."""
+	import json as _json
+
+	if isinstance(raw, str) and raw.strip().startswith(('[', '{')):
+		try:
+			raw = _json.loads(raw)
+		except ValueError:
+			raw = []
 	out: list[tuple[int, int]] = []
 	items = raw if isinstance(raw, (list, tuple)) else ([raw] if raw else [])
 	for item in items:
@@ -88,6 +95,18 @@ class NotificationBus:
 		self._quiet_windows = (parse_quiet_windows(quiet_windows) if quiet_windows is not None
 							   else parse_quiet_windows(
 								   settings.get_setting('notifications.quiet_windows', [])))
+		self._quiet_from_settings = quiet_windows is None
+
+	def _current_quiet_windows(self) -> list[tuple[int, int]]:
+		# Settings-sourced windows re-read per publish so config edits
+		# take effect without restart (the singleton never rebuilds).
+		if self._quiet_from_settings:
+			try:
+				return parse_quiet_windows(
+					get_settings().get_setting('notifications.quiet_windows', []))
+			except Exception:
+				return self._quiet_windows
+		return self._quiet_windows
 
 	def subscribe_handler(self, fn) -> None:
 		"""Register a delivery handler called (off-thread) per publish.
@@ -129,7 +148,7 @@ class NotificationBus:
 		from datetime import datetime as _dt
 
 		_now = _dt.now()
-		_quiet = in_quiet_window(self._quiet_windows, _now.hour * 60 + _now.minute)
+		_quiet = in_quiet_window(self._current_quiet_windows(), _now.hour * 60 + _now.minute)
 		if self._handlers and not (_quiet and event not in URGENT_EVENTS):
 			threading.Thread(target=self._dispatch_handlers, args=(n,),
 								daemon=True, name='notification-handlers').start()

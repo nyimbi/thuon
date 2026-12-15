@@ -316,7 +316,9 @@ def create_app() -> Flask:
 		if decision == 'allow':
 			return None
 		if decision == 'block':
-			return {'status': 'error', 'error': reason, 'blocked_always_you': True,
+			return {'status': 'error', 'error': reason,
+					'blocked_always_you': reason.startswith('always-you'),
+					'blocked_budget': reason.startswith('llm budget'),
 					'capability': cap_name, 'method': method_name}
 		summary = ', '.join(f'{k}={str(v)[:80]!r}' for k, v in sorted((params or {}).items()))
 		pending = get_approval_store().create(
@@ -592,7 +594,7 @@ def create_app() -> Flask:
 			# and pipeline proxies share _effects_gate).
 			_gate = _effects_gate(cap_name, method_name, cfg, body)
 			if _gate is not None:
-				_code = 403 if _gate.get('blocked_always_you') else 202
+				_code = 403 if (_gate.get('blocked_always_you') or _gate.get('blocked_budget')) else 202
 				return jsonify(_gate), _code
 			method = getattr(instance, method_name)
 			import inspect
@@ -727,7 +729,7 @@ def create_app() -> Flask:
 		if not skill_only:
 			_gate = _effects_gate(cap_name, str(cfg['method']), cfg, params)
 			if _gate is not None:
-				_code = 403 if _gate.get('blocked_always_you') else 202
+				_code = 403 if (_gate.get('blocked_always_you') or _gate.get('blocked_budget')) else 202
 				return jsonify(_gate), _code
 
 		# Render SKILL.md body — substitute $ARGUMENTS with the original instruction

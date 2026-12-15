@@ -49,6 +49,26 @@ def _money(value: object) -> float:
 		return 0.0
 
 
+def _parse_signed(value: object) -> float:
+	"""Statement amount parsing: parenthesised negatives, DR/CR suffixes
+	and European decimal format (1.234,56) all keep their sign."""
+	s = str(value or '').strip()
+	neg = False
+	if s.startswith('(') and s.endswith(')'):
+		neg = True
+		s = s[1:-1]
+	low = s.lower()
+	if low.endswith(' dr'):
+		neg = True
+		s = s[:-3]
+	elif low.endswith(' cr'):
+		s = s[:-3]
+	if re.fullmatch(r'-?\d{1,3}(\.\d{3})+,\d+', s.strip()):
+		s = s.replace('.', '').replace(',', '.')
+	v = _money(s)
+	return -abs(v) if neg else v
+
+
 class FinanceLedgerCap:
 	def __init__(self, store: FinanceLedgerStore | None = None):
 		self._store = store or FinanceLedgerStore()
@@ -96,9 +116,11 @@ class FinanceLedgerCap:
 			debit = pick(row, 'debit', 'withdrawal', 'money out', 'paid out')
 			credit = pick(row, 'credit', 'deposit', 'money in', 'paid in')
 			if amt_raw:
-				amount = _money(amt_raw)
+				amount = _parse_signed(amt_raw)
 			elif debit or credit:
-				amount = _money(credit) - _money(debit)
+				# Debit columns may already be signed (many exports are):
+				# take magnitude explicitly instead of negating twice.
+				amount = abs(_parse_signed(credit)) - abs(_parse_signed(debit))
 			else:
 				continue
 			# normalize dd/mm/yyyy or dd-mm-yyyy dates
@@ -123,7 +145,9 @@ class FinanceLedgerCap:
 			parsed = parse_mpesa_message(line)
 			if not parsed:
 				continue
-			sign = 1 if parsed['type'] in ('received', 'deposit') else -1
+			low_raw = str(parsed.get('raw_text') or '').lower()
+			sign = 1 if (parsed['type'] in ('received', 'deposit')
+						 or 'you have received' in low_raw or 'credited' in low_raw) else -1
 			rows.append({
 				'date': parsed.get('date') or time.strftime('%Y-%m-%d'),
 				'description': (parsed.get('counterparty') or parsed['type']).strip() or parsed['type'],
@@ -147,11 +171,18 @@ class FinanceLedgerCap:
 				return {'status': 'error', 'error': 'no text could be OCRd from the image (tesseract installed?)'}
 		if not raw.strip():
 			require_text(text=text)
-		amounts = [abs(_money(x)) for x in re.findall(r'\d{1,3}(?:,\d{3})+(?:\.\d{2})?|\d+\.\d{2}', raw)]
-		amounts = [a for a in amounts if a > 0]
-		if not amounts:
+		found = [(m.start(), abs(_parse_signed(m.group(0))))
+				 for m in re.finditer(r'\d{1,3}(?:,\d{3})+(?:\.\d{2})?|\d+\.\d{2}', raw)]
+		found = [(pos, a) for pos, a in found if a > 0]
+		if not found:
 			return {'status': 'error', 'error': 'no amount found in receipt text'}
-		total = max(amounts)
+		# Prefer the first amount AFTER the word "total"; else the largest.
+		total_at = raw.lower().find('total')
+		after_total = [pa for pa in found if pa[0] >= total_at] if total_at >= 0 else []
+		if after_total:
+			total = min(after_total)[1]
+		else:
+			total = max(a for _, a in found)
 		lines = [ln.strip() for ln in raw.splitlines() if ln.strip()]
 		merchant = (lines[0] if lines else 'receipt')[:120]
 		dm = re.search(r'(\d{4})-(\d{2})-(\d{2})', raw) or re.search(r'(\d{1,2})[/\-](\d{1,2})[/\-](\d{4})', raw)
@@ -184,10 +215,20 @@ class FinanceLedgerCap:
 		style sentences into a ledger entry."""
 		require_text(text=text)
 		raw = str(text)
-		amounts = re.findall(r'\d{1,3}(?:,\d{3})+(?:\.\d{2})?|\d+(?:\.\d{2})?', raw)
-		if not amounts:
+		matches = list(re.finditer(r'\d{1,3}(?:,\d{3})+(?:\.\d{2})?|\d+(?:\.\d{2})?', raw))
+		if not matches:
 			return {'status': 'error', 'error': 'no amount found in text'}
-		amount = abs(_money(amounts[0]))
+		# Prefer a currency-adjacent amount; otherwise the LAST amount
+		# ("bought 2 pizzas for 1500" — totals come last in sentences).
+		chosen = None
+		for m in matches:
+			window = raw[max(0, m.start() - 8):m.start()].lower()
+			if any(t in window for t in ('kes', 'ksh', '$', '€', '£', 'usd', 'eur', 'gbp')):
+				chosen = m
+				break
+		if chosen is None:
+			chosen = matches[-1]
+		amount = abs(_money(chosen.group(0)))
 		low = raw.lower()
 		is_income = any(w in low for w in _INCOME_WORDS) and not any(
 			w in low for w in ('spent', 'bought', 'paid for'))

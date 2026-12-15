@@ -467,7 +467,7 @@ def stream_capability(cap_name):
 
 	_gate = ctx.effects_gate(cap_name, cfg['method'], cfg, body)
 	if _gate is not None:
-		_code = 403 if _gate.get('blocked_always_you') else 202
+		_code = 403 if (_gate.get('blocked_always_you') or _gate.get('blocked_budget')) else 202
 		return jsonify(_gate), _code
 
 	def _generate():

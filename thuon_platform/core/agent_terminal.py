@@ -3032,10 +3032,15 @@ class AgentTerminalManager:
 		critic is available (injected fn or LLM)."""
 		if not isinstance(decision, dict) or decision.get('action') in (None, 'none'):
 			return decision
+		import copy as _copy
+
 		parsed = None
+		critic_error = ''
 		try:
 			if self.critic_fn is not None:
-				raw = self.critic_fn({**context, 'proposed': decision})
+				# Deep-copy the proposal: a critic must never be able to
+				# mutate the decision it is reviewing (probed bypass).
+				raw = self.critic_fn({**context, 'proposed': _copy.deepcopy(decision)})
 				parsed = raw if isinstance(raw, dict) else self._parse_supervisor_json(raw)
 			elif llm is not None:
 				prompt = (
@@ -3048,12 +3053,22 @@ class AgentTerminalManager:
 					f"Proposed decision: {decision}\n"
 					'Reply with ONLY JSON: {"verdict":"ok"|"reject","reason":"short"}')
 				parsed = self._parse_supervisor_json(llm.generate_text(prompt))
-		except Exception:
-			return decision  # critic unavailable: keep the supervisor decision
-		if isinstance(parsed, dict) and str(parsed.get('verdict') or '').lower() == 'reject':
+			else:
+				return decision  # no critic configured at all: supervisor stands
+		except Exception as exc:
+			critic_error = f'{type(exc).__name__}: {str(exc)[:160]}'
+		# Fail closed: an unavailable or unparseable critic escalates to
+		# the human instead of silently waving the action through.
+		if critic_error or not isinstance(parsed, dict) \
+				or str(parsed.get('verdict') or '').lower() not in ('ok', 'reject'):
+			return {**decision, 'action': 'none', 'confidence': 0.0,
+					'reason': f"critic unavailable ({critic_error or 'unparseable verdict'}) — escalating",
+					'critic': {'verdict': 'reject', 'reason': 'critic unavailable'}}
+		if str(parsed.get('verdict') or '').lower() == 'reject':
 			reason = str(parsed.get('reason') or decision.get('reason') or '')
-			return {**decision, 'action': 'none',
-					'reason': f'critic rejected: {reason}', 'critic': parsed}
+			return {**decision, 'action': 'none', 'confidence': 0.0,
+					'reason': f'critic rejected: {reason}', 'critic': parsed,
+					'critic_rejected': True}
 		return decision
 
 	def _supervise(self, full: dict, tail_lines: list[str], now: float,

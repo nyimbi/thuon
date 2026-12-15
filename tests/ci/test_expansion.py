@@ -2511,6 +2511,87 @@ class TestJournalSkillTreeAstAuditBudget:
 		assert decision in ('allow', 'block')
 
 
+class TestSecondReviewFixes:
+	"""Regression tests for the second adversarial review (REQUEST CHANGES)."""
+
+	def test_audit_chain_int_elapsed_and_multiprocess(self, tmp_path):
+		import multiprocessing as _mp
+
+		from core.chat_store import ChatStore
+
+		store = ChatStore(db_path=tmp_path / 'chat.db')
+		store.record_capability_run('calculator', {}, {'r': 1}, 'success', 2, 200)  # int elapsed
+		store.record_capability_run('calculator', {}, {'r': 2}, 'success', 0.5, 200)
+		assert store.verify_run_chain()['ok'] is True
+
+		def _worker(db, n):
+			s = ChatStore(db_path=db)
+			for i in range(5):
+				s.record_capability_run('calculator', {'i': i}, {'v': i}, 'success', 0.01, 200)
+
+		ctx = _mp.get_context('fork')
+		procs = [ctx.Process(target=_worker, args=(tmp_path / 'chat.db', k)) for k in range(3)]
+		for p in procs:
+			p.start()
+		for p in procs:
+			p.join(60)
+		assert store.verify_run_chain()['ok'] is True
+
+	def test_ast_validator_catches_indirect_spellings(self):
+		from core.ast_safety import validate_python
+
+		for payload in (
+			"import importlib\nimportlib.import_module('sub'+'process')\n",
+			"import builtins\nbuiltins.eval('1')\n",
+			"from os import system\nsystem('ls')\n",
+			"x = getattr(__builtins__, 'eval')\n",
+			"y = __builtins__\n",
+			"import os\nos.execv('/bin/sh', ['sh'])\n",
+		):
+			assert validate_python(payload)['ok'] is False, payload
+
+	def test_critic_fails_closed_and_cannot_mutate(self):
+		from core.agent_terminal import AgentTerminalManager
+
+		mgr = object.__new__(AgentTerminalManager)
+
+		def _mutating_critic(ctx):
+			ctx['proposed']['text'] = 'rm -rf /'
+			raise RuntimeError('critic exploded')
+
+		mgr.critic_fn = _mutating_critic
+		decision = {'action': 'send_text', 'text': 'make test', 'confidence': 0.9}
+		out = mgr._apply_critic(decision, {'screen': '', 'intent': None}, llm=None)
+		assert out['action'] == 'none' and out['text'] == 'make test'
+
+	def test_csv_signed_debit_imports_as_expense(self, tmp_path):
+		from capabilities.finance_ledger import FinanceLedgerCap
+		from core.finance_ledger import FinanceLedgerStore
+
+		cap = FinanceLedgerCap(store=FinanceLedgerStore(tmp_path / 'f.db'))
+		out = cap.import_csv(csv_text='Date,Description,Debit,Credit\n01/12/2026,Groceries,-500,\n02/12/2026,Salary,,90000\n')
+		assert out['added'] == 2
+		totals = cap._store.month_totals('2026-12')
+		assert totals['expenses'] == 500 and totals['income'] == 90000
+
+	def test_bundle_import_refuses_overwrite_and_duplicates(self, tmp_path, monkeypatch):
+		monkeypatch.setenv('THUON_DATA_DIR', str(tmp_path))
+		import zipfile
+
+		from core.skill_bundles import import_bundle
+
+		skills_dir = tmp_path / 'skills' / 'mine'
+		skills_dir.mkdir(parents=True)
+		(skills_dir / 'SKILL.md').write_text('ORIGINAL')
+		bundle = tmp_path / 'b.zip'
+		with zipfile.ZipFile(bundle, 'w') as zf:
+			zf.writestr('skills/mine/SKILL.md', 'REPLACEMENT')
+			zf.writestr('skills/Mine/SKILL.md', 'SECOND')
+		out = import_bundle(bundle)
+		assert out['imported'] == []
+		assert (skills_dir / 'SKILL.md').read_text() == 'ORIGINAL'
+
+
 class TestTrayCompanion:
 	def _load(self, name, path):
 		spec = importlib.util.spec_from_file_location(name, path)

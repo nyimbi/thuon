@@ -93,8 +93,9 @@ class ChatStore:
 		self._init_schema()
 
 	def _connect(self) -> sqlite3.Connection:
-		conn = sqlite3.connect(str(self.db_path))
+		conn = sqlite3.connect(str(self.db_path), timeout=30)
 		conn.row_factory = sqlite3.Row
+		conn.execute('PRAGMA busy_timeout=5000')
 		return conn
 
 	def _init_schema(self) -> None:
@@ -595,10 +596,22 @@ class ChatStore:
 					result_json: str, status: str, elapsed, http_status,
 					project_id: str, created_at: float) -> str:
 		import hashlib
+		import math
+
+		def _num(v):
+			# Normalise across SQLite REAL round-trips: int 2 is stored
+			# as 2.0; NaN becomes NULL. Hash the float('2.0') form (or
+			# None sentinel) identically at write and verify time.
+			if isinstance(v, bool):
+				return repr(int(v))
+			if isinstance(v, (int, float)):
+				f = float(v)
+				return repr(f) if math.isfinite(f) else repr(None)
+			return repr(v)
 
 		canonical = '|'.join([prev_hash, run_id, str(capability), params_json, result_json,
-							  str(status), repr(elapsed), repr(http_status),
-							  str(project_id or ''), repr(created_at)])
+							  str(status), _num(elapsed), _num(http_status),
+							  str(project_id or ''), _num(created_at)])
 		return hashlib.sha256(canonical.encode()).hexdigest()[:32]
 
 	def record_capability_run(self, capability: str, params: dict, result, status: str = 'success',
@@ -611,6 +624,10 @@ class ChatStore:
 		params_json = json.dumps(params or {}, default=str)
 		created_at = time.time()
 		with _LOCK, self._connect() as conn:
+			# BEGIN IMMEDIATE serialises writers across processes too:
+			# the prev-hash read + insert must be one write transaction
+			# or concurrent processes fork the chain from one prev.
+			conn.execute('BEGIN IMMEDIATE')
 			row = conn.execute(
 				"SELECT chain_hash FROM capability_runs WHERE chain_hash != '' "
 				'ORDER BY rowid DESC LIMIT 1').fetchone()
@@ -656,10 +673,11 @@ class ChatStore:
 				str(d.get('project_id') or ''), float(d.get('created_at') or 0))
 			if expected != stored or str(d.get('prev_hash') or '') != prev:
 				return {'ok': False, 'checked': checked, 'legacy_unverified': legacy,
-						'broken_at': str(d.get('id') or '')}
+						'broken_at': str(d.get('id') or ''), 'head_hash': prev}
 			prev = stored
 			checked += 1
-		return {'ok': True, 'checked': checked, 'legacy_unverified': legacy, 'broken_at': None}
+		return {'ok': True, 'checked': checked, 'legacy_unverified': legacy,
+				'broken_at': None, 'head_hash': prev}
 
 	def list_capability_runs(self, capability: str | None = None, limit: int = 50) -> list[dict]:
 		limit = max(1, min(200, int(limit or 50)))
@@ -718,6 +736,10 @@ class ChatStore:
 		return d
 
 	def delete_capability_run(self, run_id: str) -> bool:
+		"""Delete a run row. NOTE: deleting a hash-chained row breaks
+		chain verification at that point (by design — deletion is
+		detectable); deleting the tail is only detectable against an
+		externally pinned head_hash from verify_run_chain()."""
 		with _LOCK, self._connect() as conn:
 			cur = conn.execute('DELETE FROM capability_runs WHERE id = ?', (run_id,))
 		return cur.rowcount > 0

@@ -478,7 +478,7 @@ class PipelineRunner:
 					# block) are failures, not results: raise so retry/
 					# on-error/continue_on_error semantics apply and the
 					# pipeline never reports success past a gated step.
-					if isinstance(_res, dict) and ('pending_approval' in _res or _res.get('blocked_always_you')):
+					if isinstance(_res, dict) and ('pending_approval' in _res or _res.get('blocked_always_you') or _res.get('blocked_budget')):
 						raise RuntimeError(
 							f"effects gate: {_res.get('error')} "
 							f"(pending_approval={_res.get('approval_id')})")

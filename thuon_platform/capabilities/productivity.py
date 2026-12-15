@@ -506,8 +506,9 @@ class TravelBriefCap:
 			from core.company_profile import get_company_profile
 
 			return get_company_profile().ingest_document(f'trips/{slug}.md', markdown)
-		except Exception:
-			return None
+		except Exception as exc:
+			# Surfaced, not swallowed: callers include save_error in results.
+			return {'status': 'error', 'error': f'{type(exc).__name__}: {str(exc)[:200]}'}
 
 	def plan_itinerary(self, place: str = '', days: str = '3', interests: str = '', passport: str = '') -> dict:
 		"""Day-by-day itinerary from the live brief: sights rotated across
@@ -549,7 +550,8 @@ class TravelBriefCap:
 		slug = re.sub(r'[^a-z0-9]+', '-', str(place).lower()).strip('-') or 'trip'
 		saved = self._save_trip_doc(f'{slug}-itinerary', markdown)
 		return {'status': 'success', 'place': str(place), 'days': ndays,
-				'markdown': markdown, 'saved': saved}
+				'markdown': markdown, 'saved': saved,
+				'save_error': (saved or {}).get('error') if isinstance(saved, dict) else None}
 
 	def packing_list(self, place: str = '', days: str = '3', activities: str = '') -> dict:
 		"""Weather/activity-driven packing checklist for a trip."""
@@ -559,9 +561,15 @@ class TravelBriefCap:
 		ndays = int(_clamp(days, 1, 30, default=3))
 		data = self.brief(place=str(place), days=min(7, ndays), passport='')
 		weather = [w for w in (data.get('weather') or []) if isinstance(w, dict)]
-		maxs = [float(w['max_c']) for w in weather if w.get('max_c') is not None]
-		mins = [float(w['min_c']) for w in weather if w.get('min_c') is not None]
-		rainy = any((w.get('rain_chance_pct') or 0) >= 50 for w in weather)
+		def _f(v):
+			try:
+				return float(v)
+			except (TypeError, ValueError):
+				return None
+
+		maxs = [x for x in (_f(w.get('max_c')) for w in weather) if x is not None]
+		mins = [x for x in (_f(w.get('min_c')) for w in weather) if x is not None]
+		rainy = any((_f(w.get('rain_chance_pct')) or 0) >= 50 for w in weather)
 		items: list[dict] = [{'item': 'Passport / travel documents', 'reason': 'essential'},
 							 {'item': 'Phone charger + adapter', 'reason': 'essential'},
 							 {'item': 'Payment cards + small cash', 'reason': 'essential'}]
@@ -608,6 +616,7 @@ class TravelBriefCap:
 										'kind': str(item.get('kind') or item.get('type') or '')})
 		except (ValueError, TypeError):
 			entries = []
+		warnings: list[str] = []
 		if not entries:
 			for line in [ln.strip() for ln in raw.splitlines() if ln.strip()]:
 				dm = re.search(r'(\d{4}-\d{2}-\d{2})', line) or re.search(r'(\d{1,2})[/\-](\d{1,2})[/\-](\d{4})', line)
@@ -616,6 +625,12 @@ class TravelBriefCap:
 					when = dm.group(0)
 				elif dm:
 					when = f'{dm.group(3)}-{int(dm.group(2)):02d}-{int(dm.group(1)):02d}'
+				if when:
+					try:
+						__import__('datetime').date.fromisoformat(when)
+					except ValueError:
+						warnings.append(f'invalid date {when!r} in line: {line[:80]}')
+						when = ''
 				tm = re.search(r'\b([01]?\d|2[0-3]):([0-5]\d)\b', line)
 				code_m = re.search(r'\b([A-Z]{2}\d{3,4})\b', line)
 				low = line.lower()
@@ -625,6 +640,13 @@ class TravelBriefCap:
 				entries.append({'title': line[:160], 'date': when,
 								'time': tm.group(0) if tm else '',
 								'code': code_m.group(1) if code_m else '', 'kind': kind})
+		for _e in entries:
+			if _e.get('date'):
+				try:
+					__import__('datetime').date.fromisoformat(str(_e['date'])[:10])
+				except ValueError:
+					warnings.append(f"invalid date {_e['date']!r} in entry: {str(_e.get('title') or '')[:80]}")
+					_e['date'] = ''
 		entries.sort(key=lambda e: (e.get('date') or '9999', e.get('time') or ''))
 		slug = re.sub(r'[^a-z0-9]+', '-', str(place or 'trip').lower()).strip('-') or 'trip'
 		lines = [f'# Trip wallet — {place or slug}', '']
@@ -634,7 +656,8 @@ class TravelBriefCap:
 		markdown = '\n'.join(lines) + '\n'
 		saved = self._save_trip_doc(f'{slug}-wallet', markdown)
 		return {'status': 'success', 'count': len(entries), 'entries': entries,
-				'markdown': markdown, 'saved': saved}
+				'markdown': markdown, 'saved': saved, 'warnings': warnings,
+				'save_error': (saved or {}).get('error') if isinstance(saved, dict) else None}
 
 
 

@@ -47,14 +47,17 @@ def evaluate(capability_name: str, method_name: str, entry: dict, store=None) ->
 	effect = effect_for(entry, method_name)
 	# LLM budget guardrail (all effect classes): a capability whose
 	# estimated daily token usage exceeds its configured budget is
-	# blocked until tomorrow. Fail-open on budget-infra errors.
-	try:
-		from core.llm_budgets import is_exceeded
+	# blocked until tomorrow. usage_stats itself is exempt — it is
+	# the admin surface for raising budgets (lockout otherwise).
+	# Fail-open on budget-infra errors.
+	if capability_name != 'usage_stats':
+		try:
+			from core.llm_budgets import is_exceeded
 
-		if is_exceeded(capability_name):
-			return 'block', f'llm budget exceeded for {capability_name} today'
-	except Exception:
-		pass
+			if is_exceeded(capability_name):
+				return 'block', f'llm budget exceeded for {capability_name} today'
+		except Exception:
+			pass
 	if effect != 'irreversible':
 		return 'allow', effect
 	if store is not None:

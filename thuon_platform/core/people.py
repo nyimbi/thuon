@@ -100,6 +100,8 @@ class PeopleStore:
 		name = str(name or '').strip()
 		if not name:
 			raise ValueError('name must be non-empty')
+		if self.get_by_name(name) is not None:
+			raise ValueError(f'person already exists: {name}')
 		if birthday and _parse_birthday(str(birthday)) is None:
 			raise ValueError('birthday must be MM-DD or YYYY-MM-DD')
 		pid = uuid.uuid4().hex[:12]
@@ -157,14 +159,17 @@ class PeopleStore:
 				'kind': str(kind), 'summary': str(summary or ''), 'at_date': when}
 
 	def add_gift_idea(self, name: str, idea: str) -> dict:
-		person = self.get_by_name(name)
-		if not person:
-			raise ValueError(f'no such person: {name}')
-		ideas = [x for x in str(person.get('gift_ideas') or '').split('\n') if x.strip()]
-		ideas.append(str(idea or '')[:500])
-		with _LOCK, self._connect() as conn:
-			conn.execute('UPDATE people SET gift_ideas = ? WHERE id = ?',
-						 ('\n'.join(ideas), person['id']))
+		# Read-modify-write holds the lock across both steps: concurrent
+		# appends previously lost most writes.
+		with _LOCK:
+			person = self.get_by_name(name)
+			if not person:
+				raise ValueError(f'no such person: {name}')
+			ideas = [x for x in str(person.get('gift_ideas') or '').split('\n') if x.strip()]
+			ideas.append(str(idea or '')[:500])
+			with self._connect() as conn:
+				conn.execute('UPDATE people SET gift_ideas = ? WHERE id = ?',
+							 ('\n'.join(ideas), person['id']))
 		return self.get(person['id']) or {}
 
 	def occasions(self, days: int = 30) -> list[dict]:
