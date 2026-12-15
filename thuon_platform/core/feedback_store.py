@@ -63,16 +63,43 @@ def _percentile(values: list[float], q: float) -> float:
 	return values[lo] + (values[hi] - values[lo]) * (pos - lo)
 
 
-class FeedbackStore:
-	"""SQLite-backed bid outcome store."""
+from core.pg_runtime import PgDualMixin
 
-	def __init__(self, db_path: Path | None = None) -> None:
-		self._path = db_path or _DB_PATH
+
+class FeedbackStore(PgDualMixin):
+	"""Bid outcome store (embedded PG by default in production)."""
+
+	def __init__(self, db_path: Path | None = None, pg_uri: str | None = None,
+				 runtime=None) -> None:
+		self._pg_setup(db_path_given=db_path is not None, pg_uri=pg_uri, runtime=runtime)
+		self._path = Path(db_path) if db_path else _DB_PATH
 		self._path.parent.mkdir(parents=True, exist_ok=True)
 		self._lock = threading.RLock()
-		self._conn = self._open()
+		self._conn: Any = None
+		if self._pg:
+			with self._pg_connect() as conn, conn.cursor() as cur:
+				cur.execute(
+					"CREATE TABLE IF NOT EXISTS rfp_outcomes (id TEXT PRIMARY KEY, "
+					"rfp_id TEXT NOT NULL, title TEXT NOT NULL DEFAULT '', "
+					"issuer TEXT NOT NULL DEFAULT '', naics TEXT NOT NULL DEFAULT '', "
+					"budget_est DOUBLE PRECISION, bid_score DOUBLE PRECISION, "
+					"win_themes TEXT NOT NULL DEFAULT '[]', "
+					"section_quality TEXT NOT NULL DEFAULT '{}', "
+					"outcome TEXT NOT NULL CHECK(outcome IN ('won','lost','no_bid')), "
+					"notes TEXT NOT NULL DEFAULT '', created_at DOUBLE PRECISION NOT NULL)")
+				cur.execute('CREATE INDEX IF NOT EXISTS idx_fbo_naics ON rfp_outcomes (naics)')
+				cur.execute('CREATE INDEX IF NOT EXISTS idx_fbo_issuer ON rfp_outcomes (issuer)')
+				cur.execute('CREATE INDEX IF NOT EXISTS idx_fbo_outcome ON rfp_outcomes (outcome)')
+				conn.commit()
+			self._import_legacy_tables(['rfp_outcomes'], 'rfp_outcomes', self._path)
+		else:
+			self._conn = self._open()
 
 	# ── internal ─────────────────────────────────────────────────────────────
+
+	def _connect(self):
+		# Mixin hook: SQLite mode uses the persistent connection.
+		return self._conn
 
 	def _open(self) -> sqlite3.Connection:
 		conn = sqlite3.connect(str(self._path), check_same_thread=False)
@@ -81,21 +108,17 @@ class FeedbackStore:
 		conn.commit()
 		return conn
 
-	def _exec(self, sql: str, params: tuple = ()) -> sqlite3.Cursor:
+	def _exec(self, sqlite_sql: str, pg_sql: str, params: tuple = ()) -> None:
 		with self._lock:
-			cur = self._conn.execute(sql, params)
-			self._conn.commit()
-			return cur
+			self._modify(sqlite_sql, pg_sql, params)
 
-	def _rows(self, sql: str, params: tuple = ()) -> list[dict[str, Any]]:
+	def _rows(self, sqlite_sql: str, pg_sql: str, params: tuple = ()) -> list[dict[str, Any]]:
 		with self._lock:
-			rows = self._conn.execute(sql, params).fetchall()
-		return [dict(r) for r in rows]
+			return self._query(sqlite_sql, pg_sql, params)
 
-	def _row(self, sql: str, params: tuple = ()) -> dict[str, Any] | None:
+	def _row(self, sqlite_sql: str, pg_sql: str, params: tuple = ()) -> dict[str, Any] | None:
 		with self._lock:
-			row = self._conn.execute(sql, params).fetchone()
-		return dict(row) if row else None
+			return self._query_one(sqlite_sql, pg_sql, params)
 
 	# ── public API ────────────────────────────────────────────────────────────
 
@@ -121,10 +144,10 @@ class FeedbackStore:
 			raise ValueError(f'outcome must be won/lost/no_bid, got {outcome!r}')
 		row_id = _new_id()
 		self._exec(
-			"""INSERT INTO rfp_outcomes
-			   (id, rfp_id, title, issuer, naics, budget_est, bid_score,
-			    win_themes, section_quality, outcome, notes, created_at)
-			   VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
+			'INSERT INTO rfp_outcomes (id, rfp_id, title, issuer, naics, budget_est, bid_score, '
+			'win_themes, section_quality, outcome, notes, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
+			'INSERT INTO rfp_outcomes (id, rfp_id, title, issuer, naics, budget_est, bid_score, '
+			'win_themes, section_quality, outcome, notes, created_at) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)',
 			(
 				row_id, rfp_id, title, issuer, naics,
 				float(budget_est), float(bid_score),
@@ -145,23 +168,21 @@ class FeedbackStore:
 
 		Returns {win_pct: float 0-100, sample_size: int} or None when no data.
 		"""
+		ph = '%s' if self._pg else '?'
 		clauses: list[str] = ["outcome IN ('won','lost')"]
 		params: list[Any] = []
 		if naics:
-			clauses.append('naics = ?')
+			clauses.append(f'naics = {ph}')
 			params.append(naics)
 		if issuer:
-			clauses.append("issuer LIKE ?")
+			clauses.append(f'issuer LIKE {ph}')
 			params.append(f'%{issuer}%')
 		where = 'WHERE ' + ' AND '.join(clauses)
-
-		row = self._row(
-			f"""SELECT
-			      COUNT(*) AS total,
-			      SUM(CASE WHEN outcome='won' THEN 1 ELSE 0 END) AS wins
-			    FROM rfp_outcomes {where}""",
-			tuple(params),
+		agg_sql = (
+			"SELECT COUNT(*) AS total, SUM(CASE WHEN outcome='won' THEN 1 ELSE 0 END) AS wins "
+			f'FROM rfp_outcomes {where}'
 		)
+		row = self._row(agg_sql, agg_sql, tuple(params))
 		if not row or not row.get('total'):
 			return None
 		total = int(row['total'])
@@ -183,29 +204,28 @@ class FeedbackStore:
 
 		Results are sorted closest-budget-first when a budget_range is given.
 		"""
+		ph = '%s' if self._pg else '?'
 		clauses: list[str] = []
 		params: list[Any] = []
 
 		if naics:
-			clauses.append('naics = ?')
+			clauses.append(f'naics = {ph}')
 			params.append(naics)
 		if issuer:
-			clauses.append("issuer LIKE ?")
+			clauses.append(f'issuer LIKE {ph}')
 			params.append(f'%{issuer}%')
 
 		order = 'ORDER BY created_at DESC'
 		if budget_range and budget_range != (0.0, 0.0):
 			lo, hi = budget_range
 			midpoint = (lo + hi) / 2
-			clauses.append('(budget_est IS NULL OR (budget_est >= ? AND budget_est <= ?))')
+			clauses.append(f'(budget_est IS NULL OR (budget_est >= {ph} AND budget_est <= {ph}))')
 			params += [lo, hi]
 			order = f'ORDER BY ABS(COALESCE(budget_est, {midpoint}) - {midpoint}) ASC'
 
 		where = ('WHERE ' + ' AND '.join(clauses)) if clauses else ''
-		rows = self._rows(
-			f'SELECT * FROM rfp_outcomes {where} {order} LIMIT ?',
-			tuple(params) + (limit,),
-		)
+		sql = f'SELECT * FROM rfp_outcomes {where} {order} LIMIT {ph}'
+		rows = self._rows(sql, sql, tuple(params) + (limit,))
 		for r in rows:
 			try:
 				r['win_themes'] = json.loads(r.get('win_themes') or '[]')
@@ -231,17 +251,15 @@ class FeedbackStore:
 		"""
 		# A missing score is stored as 0.0; those rows carry no signal about
 		# where the gate belongs, so they only feed the win-rate fallback.
+		ph = '%s' if self._pg else '?'
 		clauses = ["outcome IN ('won','lost')", 'bid_score > 0']
 		params: list[Any] = []
 		if naics:
-			clauses.append('naics = ?')
+			clauses.append(f'naics = {ph}')
 			params.append(naics)
 
-		rows = self._rows(
-			f"""SELECT bid_score, outcome FROM rfp_outcomes
-			    WHERE {' AND '.join(clauses)}""",
-			tuple(params),
-		)
+		sql = f"SELECT bid_score, outcome FROM rfp_outcomes WHERE {' AND '.join(clauses)}"
+		rows = self._rows(sql, sql, tuple(params))
 		if len(rows) < min_samples:
 			return None
 
@@ -272,17 +290,16 @@ class FeedbackStore:
 
 		Returns a list of theme strings, most-frequent first.
 		"""
+		ph = '%s' if self._pg else '?'
 		clauses: list[str] = ["outcome IN ('won','lost')"]
 		params: list[Any] = []
 		if naics:
-			clauses.append('naics = ?')
+			clauses.append(f'naics = {ph}')
 			params.append(naics)
 		where = 'WHERE ' + ' AND '.join(clauses)
 
-		rows = self._rows(
-			f"SELECT win_themes, outcome FROM rfp_outcomes {where}",
-			tuple(params),
-		)
+		sql = f'SELECT win_themes, outcome FROM rfp_outcomes {where}'
+		rows = self._rows(sql, sql, tuple(params))
 
 		theme_wins:  dict[str, int] = {}
 		theme_total: dict[str, int] = {}

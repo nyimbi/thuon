@@ -514,6 +514,40 @@ class TestLlmBudgetsPgMode:
 			exercise(pg_store)
 			exercise(cls(**kw))
 
+	def test_tail_batch5b_pg_parity(self, pg_uri, tmp_path):
+		from core.ab_test_store import ABTestStore
+		from core.feedback_store import FeedbackStore
+
+		def exercise_ab(store):
+			eid = store.create_experiment('cap', 'A desc', 'B desc', promotions_needed=2)
+			assert store.get_active_experiment('cap')['id'] == eid
+			for i in range(3):
+				store.record_trial(eid, 'a', f'in{i}', 0.9)
+				store.record_trial(eid, 'b', f'in{i}', 0.1)
+			results = store.get_results(eid)
+			assert len(results['trials_a']) == 3 and results['score_a'] > results['score_b']
+			assert store.check_and_promote(eid) == 'a'
+			assert store.get_winning_variant('cap') == 'A desc'
+
+		def exercise_feedback(store):
+			store.record_outcome('rfp1', title='T1', naics='5415', bid_score=90,
+								 outcome='won', win_themes=['price'])
+			store.record_outcome('rfp2', title='T2', naics='5415', bid_score=40,
+								 outcome='lost')
+			rate = store.win_rate(naics='5415')
+			assert rate['win_pct'] == 50.0 and rate['sample_size'] == 2
+			assert store.similar_outcomes(naics='5415')
+			assert store.best_win_themes(naics='5415', min_win_rate=0.4)
+
+		for exercise, cls, kw in (
+			(exercise_ab, ABTestStore, {'db_path': tmp_path / 'ab.db'}),
+			(exercise_feedback, FeedbackStore, {'db_path': tmp_path / 'fb.db'}),
+		):
+			pg_store = cls(pg_uri=pg_uri)
+			assert pg_store._pg is True
+			exercise(pg_store)
+			exercise(cls(**kw))
+
 	def test_sqlite_mode_unchanged(self, tmp_path):
 		from core.llm_budgets import LlmBudgetStore
 
