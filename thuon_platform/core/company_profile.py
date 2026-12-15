@@ -189,7 +189,7 @@ class CompanyProfile:
 
 			logging.getLogger('thuon.company_profile').warning('Vector indexing failed (BM25 unaffected): %s', exc)
 
-	def ingest_clip(self, title: str, url: str, text: str) -> dict:
+	def ingest_clip(self, title: str, url: str, text: str, valid_from: str = '') -> dict:
 		"""Clip-to-KB single owner: persist the clip as a company markdown
 		file (so the hourly reload re-ingests it instead of dropping it)
 		and ingest the identical text into the live KB under the profile
@@ -204,7 +204,7 @@ class CompanyProfile:
 		with self._lock:
 			self._dir.mkdir(parents=True, exist_ok=True)
 			(self._dir / filename).write_text(content, encoding='utf-8')
-			result = self._kb.ingest_text(content, source=filename)
+			result = self._kb.ingest_text(content, source=filename, valid_from=valid_from)
 		self._index_vectors(result.get('added_chunks') or [])
 		return {'status': 'success', 'clip_file': filename,
 				'chunks_added': result.get('chunks_added', 0),
@@ -229,10 +229,10 @@ class CompanyProfile:
 		with self._lock:
 			return self._kb.all_chunks()
 
-	def active_chunks(self) -> list[dict]:
-		"""Non-superseded chunks (current versions only)."""
+	def active_chunks(self, as_of: str = '') -> list[dict]:
+		"""Current chunks; as_of=YYYY-MM-DD gives valid-time versions."""
 		with self._lock:
-			return self._kb.active_chunks()
+			return self._kb.active_chunks(as_of=as_of)
 
 	def chunks_by_source(self, needle: str) -> list[dict]:
 		"""Chunks whose source path contains needle (case-insensitive)."""
@@ -392,7 +392,7 @@ class CompanyProfile:
 		return {'status': 'success', 'clip_file': f'bookmarks/{filename}',
 				'chunks_added': result.get('chunks_added', 0), 'ingested': result.get('status')}
 
-	def ingest_document(self, rel_path: str, content: str) -> dict:
+	def ingest_document(self, rel_path: str, content: str, valid_from: str = '') -> dict:
 		"""Ingest a normalized markdown document under imports/<rel_path>
 		(directory imports: vaults, Notes exports, document folders)."""
 		with self._lock:
@@ -402,7 +402,8 @@ class CompanyProfile:
 				raise ValueError(f'unsafe ingest path: {rel_path!r}')
 			target.parent.mkdir(parents=True, exist_ok=True)
 			target.write_text(content, encoding='utf-8')
-			result = self._kb.ingest_text(content, source=f'imports/{rel_path}')
+			result = self._kb.ingest_text(content, source=f'imports/{rel_path}',
+										  valid_from=valid_from)
 		self._index_vectors(result.get('added_chunks') or [])
 		return {'status': 'success', 'clip_file': f'imports/{rel_path}',
 				'chunks_added': result.get('chunks_added', 0), 'ingested': result.get('status')}
@@ -422,7 +423,11 @@ class CompanyProfile:
 					# (bookmarks/..., imports/..., plain company files) instead of
 					# absolute filesystem paths.
 					text = md_file.read_text(encoding='utf-8', errors='replace')
-					self._kb.ingest_text(text, source=md_file.relative_to(self._dir).as_posix())
+					import datetime as _dt
+
+					mtime_date = _dt.date.fromtimestamp(md_file.stat().st_mtime).isoformat()
+					self._kb.ingest_text(text, source=md_file.relative_to(self._dir).as_posix(),
+										 valid_from=mtime_date)
 				except Exception as exc:
 					import logging
 					logging.getLogger('thuon.company_profile').warning('Failed to ingest %s: %s', md_file.name, exc)

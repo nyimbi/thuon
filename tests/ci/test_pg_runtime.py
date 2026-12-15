@@ -882,6 +882,27 @@ class TestLlmBudgetsPgMode:
 		exercise(pg_entities)
 		exercise(EntityStore(db_path=tmp_path / 'ent.db'))
 
+	def test_kb_bitemporal_as_of(self, pg_uri, tmp_path):
+		from core.knowledge_ingestion import KnowledgeIngestionPipeline
+
+		v1 = 'Original contract terms apply from January. ' * 40
+		v2 = 'Amended contract terms apply from June. ' * 40
+
+		def exercise(pipe):
+			pipe.ingest_text(v1, source='contract.md', valid_from='2026-01-01')
+			pipe.ingest_text(v2, source='contract.md', valid_from='2026-06-01')
+			# transaction-time current = v2 only
+			assert all('Amended' in c['text'] for c in pipe.active_chunks())
+			# valid-time: March sees v1, July sees v2, December 2025 sees neither
+			march = pipe.active_chunks(as_of='2026-03-01')
+			assert march and all('Original' in c['text'] for c in march)
+			july = pipe.active_chunks(as_of='2026-07-01')
+			assert july and all('Amended' in c['text'] for c in july)
+			assert pipe.active_chunks(as_of='2025-12-01') == []
+
+		exercise(KnowledgeIngestionPipeline(pg_uri=pg_uri))
+		exercise(KnowledgeIngestionPipeline(store_path=str(tmp_path / 'kb.json')))
+
 	def test_sqlite_mode_unchanged(self, tmp_path):
 		from core.llm_budgets import LlmBudgetStore
 

@@ -5,6 +5,7 @@ Deduplicates by SHA-256 content hash. Optionally persists chunk store to JSON.
 """
 
 from __future__ import annotations
+import datetime as _dt
 import hashlib
 import json
 import logging
@@ -234,7 +235,8 @@ class KnowledgeIngestionPipeline:
 		self._chunk_keys = {(str(c.get('source') or ''), str(c.get('text_sha') or _chunk_sha(c.get('text') or '')))
 							for c in self._chunks}
 
-	def ingest_text(self, text: str, source: str = 'text', origin: str = 'text') -> dict:
+	def ingest_text(self, text: str, source: str = 'text', origin: str = 'text',
+					valid_from: str = '') -> dict:
 		# Locked load-modify-save: concurrent ingests on one pipeline
 		# instance cannot lose each other's chunks. Dedupe is per
 		# (source, chunk-text) so the same content may legitimately live
@@ -245,6 +247,14 @@ class KnowledgeIngestionPipeline:
 			sha = hashlib.sha256(str(text).encode()).hexdigest()
 			spans = _chunk_spans(str(text))
 			now = time.time()
+			# Bi-temporal valid time: the document's own date (email Date,
+			# invoice date, file mtime...) when the caller knows it;
+			# otherwise the ingest date. Stored per chunk (extra column).
+			vf = str(valid_from or '')[:10]
+			try:
+				_dt.date.fromisoformat(vf)
+			except ValueError:
+				vf = _dt.date.fromtimestamp(now).isoformat()
 			new_shas = {_chunk_sha(span['text']) for span in spans}
 			superseded = 0
 			for existing in self._chunks:
@@ -271,6 +281,7 @@ class KnowledgeIngestionPipeline:
 					'end_line': span['end_line'],
 					'ingested_at': now,
 					'origin': str(origin or 'text')[:60],
+					'valid_from': vf,
 				}
 				self._chunks.append(chunk)
 				self._chunk_keys.add(key)
@@ -301,9 +312,49 @@ class KnowledgeIngestionPipeline:
 
 	# ── Search ───────────────────────────────────────────────────────────────
 
-	def active_chunks(self) -> list[dict]:
-		"""Non-superseded chunks (the searchable current versions)."""
-		return [dict(c) for c in self._chunks if not c.get('superseded_at')]
+	@staticmethod
+	def _chunk_valid_from(c: dict) -> str:
+		"""Valid-time start for a chunk: explicit valid_from, else ingest date."""
+		vf = str(c.get('valid_from') or '')[:10]
+		if vf:
+			try:
+				_dt.date.fromisoformat(vf)
+				return vf
+			except ValueError:
+				pass
+		try:
+			return _dt.date.fromtimestamp(float(c.get('ingested_at') or 0)).isoformat()
+		except (TypeError, ValueError, OSError):
+			return ''
+
+	def active_chunks(self, as_of: str = '') -> list[dict]:
+		"""Current chunks. Default: transaction-time current (not superseded).
+		With *as_of* (YYYY-MM-DD): valid-time current — per source, the
+		chunk versions whose valid_from is the latest one on/before the
+		date (validity intervals derived from each source's version dates)."""
+		if not as_of:
+			return [dict(c) for c in self._chunks if not c.get('superseded_at')]
+		day = str(as_of)[:10]
+		try:
+			_dt.date.fromisoformat(day)
+		except ValueError:
+			return [dict(c) for c in self._chunks if not c.get('superseded_at')]
+		by_source: dict[str, list[str]] = {}
+		for c in self._chunks:
+			vf = self._chunk_valid_from(c)
+			if vf:
+				by_source.setdefault(str(c.get('source') or ''), []).append(vf)
+		out: list[dict] = []
+		for c in self._chunks:
+			vf = self._chunk_valid_from(c)
+			if not vf or vf > day:
+				continue
+			versions = sorted(set(by_source.get(str(c.get('source') or ''), [])))
+			idx = versions.index(vf) if vf in versions else -1
+			next_vf = versions[idx + 1] if 0 <= idx < len(versions) - 1 else ''
+			if not next_vf or day < next_vf:
+				out.append(dict(c))
+		return out
 
 	def search(self, query: str, top_k: int = 5) -> list[dict]:
 		active = self.active_chunks()
