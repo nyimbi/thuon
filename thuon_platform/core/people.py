@@ -53,37 +53,66 @@ def _next_occurrence(mm: int, dd: int, today: date, window_end: date) -> date | 
 	return None
 
 
-class PeopleStore:
-	def __init__(self, db_path: Path | str | None = None):
+from core.pg_runtime import PgDualMixin
+
+
+class PeopleStore(PgDualMixin):
+	def __init__(self, db_path: Path | str | None = None, pg_uri: str | None = None,
+				 runtime=None):
+		self._pg_setup(db_path_given=db_path is not None, pg_uri=pg_uri, runtime=runtime)
 		if db_path is None:
 			from core.bundle import writable_data_dir
 
 			db_path = writable_data_dir() / 'people.db'
 		self.db_path = Path(db_path)
 		self.db_path.parent.mkdir(parents=True, exist_ok=True)
-		with _LOCK, self._connect() as conn:
-			conn.executescript(
-				"""
-				CREATE TABLE IF NOT EXISTS people (
-					id TEXT PRIMARY KEY, name TEXT NOT NULL, relation TEXT NOT NULL DEFAULT '',
-					birthday TEXT NOT NULL DEFAULT '', email TEXT NOT NULL DEFAULT '',
-					phone TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '',
-					gift_ideas TEXT NOT NULL DEFAULT '', last_contact_date TEXT NOT NULL DEFAULT '',
-					created_at REAL NOT NULL
-				);
-				CREATE TABLE IF NOT EXISTS interactions (
-					id TEXT PRIMARY KEY, person_id TEXT NOT NULL, kind TEXT NOT NULL DEFAULT 'contact',
-					summary TEXT NOT NULL DEFAULT '', at_date TEXT NOT NULL,
-					FOREIGN KEY (person_id) REFERENCES people(id)
-				);
-				CREATE TABLE IF NOT EXISTS commitments (
-					id TEXT PRIMARY KEY, person_id TEXT NOT NULL, text TEXT NOT NULL,
-					due_date TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'open',
-					created_at REAL NOT NULL,
-					FOREIGN KEY (person_id) REFERENCES people(id)
-				);
-				"""
-			)
+		if self._pg:
+			with self._pg_connect() as conn, conn.cursor() as cur:
+				cur.execute(
+					'CREATE TABLE IF NOT EXISTS people (id TEXT PRIMARY KEY, '
+					'name TEXT NOT NULL, relation TEXT NOT NULL DEFAULT \'\', '
+					'birthday TEXT NOT NULL DEFAULT \'\', email TEXT NOT NULL DEFAULT \'\', '
+					'phone TEXT NOT NULL DEFAULT \'\', notes TEXT NOT NULL DEFAULT \'\', '
+					'gift_ideas TEXT NOT NULL DEFAULT \'\', '
+					'last_contact_date TEXT NOT NULL DEFAULT \'\', '
+					'created_at DOUBLE PRECISION NOT NULL)')
+				cur.execute(
+					'CREATE TABLE IF NOT EXISTS interactions (id TEXT PRIMARY KEY, '
+					'person_id TEXT NOT NULL REFERENCES people(id), '
+					'kind TEXT NOT NULL DEFAULT \'contact\', summary TEXT NOT NULL DEFAULT \'\', '
+					'at_date TEXT NOT NULL)')
+				cur.execute(
+					'CREATE TABLE IF NOT EXISTS commitments (id TEXT PRIMARY KEY, '
+					'person_id TEXT NOT NULL REFERENCES people(id), text TEXT NOT NULL, '
+					'due_date TEXT NOT NULL DEFAULT \'\', status TEXT NOT NULL DEFAULT \'open\', '
+					'created_at DOUBLE PRECISION NOT NULL)')
+				conn.commit()
+			for t in ('people', 'interactions', 'commitments'):
+				self._import_legacy_tables([t], t, self.db_path)
+		else:
+			with _LOCK, self._connect() as conn:
+				conn.executescript(
+					"""
+					CREATE TABLE IF NOT EXISTS people (
+						id TEXT PRIMARY KEY, name TEXT NOT NULL, relation TEXT NOT NULL DEFAULT '',
+						birthday TEXT NOT NULL DEFAULT '', email TEXT NOT NULL DEFAULT '',
+						phone TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '',
+						gift_ideas TEXT NOT NULL DEFAULT '', last_contact_date TEXT NOT NULL DEFAULT '',
+						created_at REAL NOT NULL
+					);
+					CREATE TABLE IF NOT EXISTS interactions (
+						id TEXT PRIMARY KEY, person_id TEXT NOT NULL, kind TEXT NOT NULL DEFAULT 'contact',
+						summary TEXT NOT NULL DEFAULT '', at_date TEXT NOT NULL,
+						FOREIGN KEY (person_id) REFERENCES people(id)
+					);
+					CREATE TABLE IF NOT EXISTS commitments (
+						id TEXT PRIMARY KEY, person_id TEXT NOT NULL, text TEXT NOT NULL,
+						due_date TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'open',
+						created_at REAL NOT NULL,
+						FOREIGN KEY (person_id) REFERENCES people(id)
+					);
+					"""
+				)
 
 	def _connect(self) -> sqlite3.Connection:
 		conn = sqlite3.connect(str(self.db_path), timeout=30)
@@ -92,7 +121,7 @@ class PeopleStore:
 		return conn
 
 	@staticmethod
-	def _row(row: sqlite3.Row) -> dict:
+	def _row(row) -> dict:
 		return dict(row)
 
 	def add_person(self, name: str, relation: str = '', birthday: str = '', email: str = '',
@@ -105,29 +134,32 @@ class PeopleStore:
 		if birthday and _parse_birthday(str(birthday)) is None:
 			raise ValueError('birthday must be MM-DD or YYYY-MM-DD')
 		pid = uuid.uuid4().hex[:12]
-		with _LOCK, self._connect() as conn:
-			conn.execute(
+		with _LOCK:
+			self._modify(
 				'INSERT INTO people (id, name, relation, birthday, email, phone, notes, created_at) '
 				'VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+				'INSERT INTO people (id, name, relation, birthday, email, phone, notes, created_at) '
+				'VALUES (%s, %s, %s, %s, %s, %s, %s, %s)',
 				(pid, name[:200], str(relation or '')[:120], str(birthday or '')[:20],
 				 str(email or '')[:300], str(phone or '')[:60], str(notes or '')[:4000], time.time()))
 		return self.get(pid) or {}
 
 	def get(self, person_id: str) -> dict | None:
-		with self._connect() as conn:
-			row = conn.execute('SELECT * FROM people WHERE id = ?', (str(person_id),)).fetchone()
+		row = self._query_one(
+			'SELECT * FROM people WHERE id = ?', 'SELECT * FROM people WHERE id = %s',
+			(str(person_id),))
 		return self._row(row) if row else None
 
 	def get_by_name(self, name: str) -> dict | None:
-		with self._connect() as conn:
-			row = conn.execute(
-				'SELECT * FROM people WHERE lower(name) = lower(?) ORDER BY created_at LIMIT 1',
-				(str(name or ''),)).fetchone()
+		row = self._query_one(
+			'SELECT * FROM people WHERE lower(name) = lower(?) ORDER BY created_at LIMIT 1',
+			'SELECT * FROM people WHERE lower(name) = lower(%s) ORDER BY created_at LIMIT 1',
+			(str(name or ''),))
 		return self._row(row) if row else None
 
 	def list_people(self, search: str = '') -> list[dict]:
-		with self._connect() as conn:
-			rows = conn.execute('SELECT * FROM people ORDER BY name').fetchall()
+		sql = 'SELECT * FROM people ORDER BY name'
+		rows = self._query(sql, sql)
 		out = [self._row(r) for r in rows]
 		q = str(search or '').strip().lower()
 		if q:
@@ -147,14 +179,25 @@ class PeopleStore:
 		except ValueError as exc:
 			raise ValueError(f'at_date must be YYYY-MM-DD, got {at_date!r}') from exc
 		iid = uuid.uuid4().hex[:12]
-		with _LOCK, self._connect() as conn:
-			conn.execute(
-				'INSERT INTO interactions (id, person_id, kind, summary, at_date) VALUES (?, ?, ?, ?, ?)',
-				(iid, person['id'], str(kind or 'contact')[:60], str(summary or '')[:2000], when))
-			# Backfilled older interactions must not move last-contact backwards
-			conn.execute(
-				'UPDATE people SET last_contact_date = ? WHERE id = ? AND last_contact_date < ?',
-				(when, person['id'], when))
+		if self._pg:
+			with _LOCK, self._pg_connect() as conn, conn.cursor() as cur:
+				cur.execute(
+					'INSERT INTO interactions (id, person_id, kind, summary, at_date) '
+					'VALUES (%s, %s, %s, %s, %s)',
+					(iid, person['id'], str(kind or 'contact')[:60], str(summary or '')[:2000], when))
+				# Backfilled older interactions must not move last-contact backwards
+				cur.execute(
+					'UPDATE people SET last_contact_date = %s WHERE id = %s AND last_contact_date < %s',
+					(when, person['id'], when))
+				conn.commit()
+		else:
+			with _LOCK, self._connect() as conn:
+				conn.execute(
+					'INSERT INTO interactions (id, person_id, kind, summary, at_date) VALUES (?, ?, ?, ?, ?)',
+					(iid, person['id'], str(kind or 'contact')[:60], str(summary or '')[:2000], when))
+				conn.execute(
+					'UPDATE people SET last_contact_date = ? WHERE id = ? AND last_contact_date < ?',
+					(when, person['id'], when))
 		return {'id': iid, 'person_id': person['id'], 'person': person['name'],
 				'kind': str(kind), 'summary': str(summary or ''), 'at_date': when}
 
@@ -167,9 +210,10 @@ class PeopleStore:
 				raise ValueError(f'no such person: {name}')
 			ideas = [x for x in str(person.get('gift_ideas') or '').split('\n') if x.strip()]
 			ideas.append(str(idea or '')[:500])
-			with self._connect() as conn:
-				conn.execute('UPDATE people SET gift_ideas = ? WHERE id = ?',
-							 ('\n'.join(ideas), person['id']))
+			self._modify(
+				'UPDATE people SET gift_ideas = ? WHERE id = ?',
+				'UPDATE people SET gift_ideas = %s WHERE id = %s',
+				('\n'.join(ideas), person['id']))
 		return self.get(person['id']) or {}
 
 	def occasions(self, days: int = 30) -> list[dict]:
@@ -205,38 +249,45 @@ class PeopleStore:
 			except ValueError as exc:
 				raise ValueError('due_date must be YYYY-MM-DD') from exc
 		cid = uuid.uuid4().hex[:12]
-		with _LOCK, self._connect() as conn:
-			conn.execute(
+		with _LOCK:
+			self._modify(
 				'INSERT INTO commitments (id, person_id, text, due_date, status, created_at) '
 				'VALUES (?, ?, ?, ?, ?, ?)',
+				'INSERT INTO commitments (id, person_id, text, due_date, status, created_at) '
+				'VALUES (%s, %s, %s, %s, %s, %s)',
 				(cid, person['id'], str(text)[:1000], str(due_date or '')[:10], 'open', time.time()))
 		return self._commitment(cid) or {}
 
 	def _commitment(self, cid: str) -> dict | None:
-		with self._connect() as conn:
-			row = conn.execute(
-				'SELECT c.*, p.name AS person_name FROM commitments c '
-				'JOIN people p ON p.id = c.person_id WHERE c.id = ?', (str(cid),)).fetchone()
-		return dict(row) if row else None
+		return self._query_one(
+			'SELECT c.*, p.name AS person_name FROM commitments c '
+			'JOIN people p ON p.id = c.person_id WHERE c.id = ?',
+			'SELECT c.*, p.name AS person_name FROM commitments c '
+			'JOIN people p ON p.id = c.person_id WHERE c.id = %s',
+			(str(cid),))
 
 	def list_commitments(self, status: str = 'open', person_name: str = '') -> list[dict]:
+		ph = '%s' if self._pg else '?'
 		sql = ('SELECT c.*, p.name AS person_name FROM commitments c '
 			   'JOIN people p ON p.id = c.person_id WHERE 1=1')
 		params: list = []
 		if status:
-			sql += ' AND c.status = ?'
+			sql += f' AND c.status = {ph}'
 			params.append(str(status))
 		if person_name:
-			sql += ' AND lower(p.name) = lower(?)'
+			sql += f' AND lower(p.name) = lower({ph})'
 			params.append(str(person_name))
-		sql += ' ORDER BY (c.due_date = ""), c.due_date, c.created_at'
-		with self._connect() as conn:
-			return [dict(r) for r in conn.execute(sql, params).fetchall()]
+		empty_lit = "''" if self._pg else '""'
+		sql += f' ORDER BY (c.due_date = {empty_lit}), c.due_date, c.created_at'
+		return self._query(sql, sql, params)
 
 	def complete_commitment(self, cid: str) -> dict:
-		with _LOCK, self._connect() as conn:
-			cur = conn.execute("UPDATE commitments SET status = 'done' WHERE id = ?", (str(cid),))
-			if cur.rowcount == 0:
+		with _LOCK:
+			changed = self._modify(
+				"UPDATE commitments SET status = 'done' WHERE id = ?",
+				"UPDATE commitments SET status = 'done' WHERE id = %s",
+				(str(cid),))
+			if changed == 0:
 				raise ValueError(f'no such commitment: {cid}')
 		return self._commitment(str(cid)) or {}
 
@@ -244,13 +295,14 @@ class PeopleStore:
 		from datetime import timedelta
 
 		since = (_today() - timedelta(days=int(days))).isoformat()
-		with self._connect() as conn:
-			rows = conn.execute(
-				'SELECT i.*, p.name AS person_name FROM interactions i '
-				'JOIN people p ON p.id = i.person_id WHERE i.at_date >= ? '
-				'ORDER BY i.at_date DESC LIMIT ?',
-				(since, int(limit))).fetchall()
-		return [dict(r) for r in rows]
+		return self._query(
+			'SELECT i.*, p.name AS person_name FROM interactions i '
+			'JOIN people p ON p.id = i.person_id WHERE i.at_date >= ? '
+			'ORDER BY i.at_date DESC LIMIT ?',
+			'SELECT i.*, p.name AS person_name FROM interactions i '
+			'JOIN people p ON p.id = i.person_id WHERE i.at_date >= %s '
+			'ORDER BY i.at_date DESC LIMIT %s',
+			(since, int(limit)))
 
 	def overdue_commitments(self) -> list[dict]:
 		today = _today().isoformat()

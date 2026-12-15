@@ -416,6 +416,47 @@ class TestLlmBudgetsPgMode:
 			exercise(pg_store)
 			exercise(cls(**kw))
 
+	def test_tail_batch3_pg_parity(self, pg_uri, tmp_path):
+		from core.health import HealthStore
+		from core.people import PeopleStore
+
+		def exercise_people(store):
+			p = store.add_person('Ada Example', 'friend', '1990-05-17')
+			assert store.get_by_name('ada example')['id'] == p['id']
+			store.log_interaction('Ada Example', 'coffee', at_date='2026-12-01')
+			assert store.get(p['id'])['last_contact_date'] == '2026-12-01'
+			store.add_gift_idea('Ada Example', 'notebook')
+			assert 'notebook' in store.get(p['id'])['gift_ideas']
+			c = store.add_commitment('Ada Example', 'send the report',
+									 due_date='2020-01-01')
+			assert store.overdue_commitments()
+			assert store.complete_commitment(c['id'])['status'] == 'done'
+			assert store.recent_interactions(days=3650)
+
+		def exercise_health(store):
+			m = store.add_medication('Vitamin D', times='08:00,20:00')
+			assert store.get_medication('vitamin d')['id'] == m['id']
+			store.log_dose(m['id'], taken=True)
+			assert store.due_today()
+			assert store.adherence(days=1)['taken'] >= 1
+			store.log_symptom('headache', severity=2, tags='test')
+			assert store.symptoms_since(days=3650)
+			store.add_appointment('Dentist', '2099-01-01T10:00')
+			assert store.appointments()
+			store.log_workout('Run', 30, workout_date='2026-12-01')
+			assert store.workouts_since(days=3650)['total_minutes'] == 30.0
+			store.log_meal('soup', calories=300)
+			assert store.meals_since(days=3650)
+
+		for exercise, cls, kw in (
+			(exercise_people, PeopleStore, {'db_path': tmp_path / 'people.db'}),
+			(exercise_health, HealthStore, {'db_path': tmp_path / 'health.db'}),
+		):
+			pg_store = cls(pg_uri=pg_uri)
+			assert pg_store._pg is True
+			exercise(pg_store)
+			exercise(cls(**kw))
+
 	def test_sqlite_mode_unchanged(self, tmp_path):
 		from core.llm_budgets import LlmBudgetStore
 
