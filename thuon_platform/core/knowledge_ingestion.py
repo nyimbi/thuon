@@ -151,16 +151,48 @@ class KnowledgeIngestionPipeline:
 		context = pipe.get_context('AI regulation')
 	"""
 
-	def __init__(self, store_path: str | None = None):
+	def __init__(self, store_path: str | None = None, pg_uri: str | None = None,
+				 runtime=None):
 		self.store_path = store_path
+		self._pg_uri = pg_uri
+		self._runtime = runtime
+		# PG mode: explicit pg_uri/runtime (production profile / PG tests).
+		# Plain store_path stays SQLite — the fast, isolated test path.
+		self._pg = pg_uri is not None or runtime is not None
 		self._chunks: list[dict] = []
 		self._index = None
 		self._lock = threading.RLock()
 		self._chunk_keys: set[tuple[str, str]] = set()
 		self._batch_depth = 0
-		if store_path and (os.path.exists(store_path) or os.path.exists(self._db_path())):
+		if self._pg:
+			self._ensure_pg_table()
 			self._load()
 			self._rebuild_chunk_keys()
+		elif store_path and (os.path.exists(store_path) or os.path.exists(self._db_path())):
+			self._load()
+			self._rebuild_chunk_keys()
+
+	def _persists(self) -> bool:
+		return bool(self.store_path) or self._pg
+
+	def _pg_connect(self):
+		import psycopg
+
+		if self._pg_uri:
+			uri = self._pg_uri
+		elif self._runtime is not None:
+			uri = self._runtime.uri()
+		else:
+			raise RuntimeError('KB pipeline: PG mode without uri/runtime')
+		return psycopg.connect(uri)
+
+	def _ensure_pg_table(self) -> None:
+		with self._pg_connect() as conn, conn.cursor() as cur:
+			cur.execute(
+				'CREATE TABLE IF NOT EXISTS kb_chunks ('
+				'seq BIGINT PRIMARY KEY, id TEXT, source TEXT, text TEXT, '
+				'sha256 TEXT, text_sha TEXT, start_line INTEGER, end_line INTEGER, extra TEXT)')
+			conn.commit()
 
 	def _db_path(self) -> str:
 		"""SQLite sibling of the legacy JSON store path (.json -> .db,
@@ -193,7 +225,7 @@ class KnowledgeIngestionPipeline:
 			finally:
 				with self._lock:
 					self._batch_depth -= 1
-					if self._batch_depth == 0 and self.store_path:
+					if self._batch_depth == 0 and self._persists():
 						self._save()
 
 		return _ctx()
@@ -245,7 +277,7 @@ class KnowledgeIngestionPipeline:
 				added_chunks.append(dict(chunk))
 			if added_chunks or superseded:
 				self._index = None
-			if self.store_path and not self._batch_depth:
+			if self._persists() and not self._batch_depth:
 				self._save()
 			status = 'ok' if added_chunks else 'duplicate'
 			return {'status': status, 'source': source, 'chunks_added': len(added_chunks),
@@ -314,7 +346,7 @@ class KnowledgeIngestionPipeline:
 				if new and new != c.get('source'):
 					c['source'] = new
 					changed += 1
-			if changed and self.store_path:
+			if changed and self._persists():
 				self._save(merge=False)
 			return changed
 
@@ -331,6 +363,10 @@ class KnowledgeIngestionPipeline:
 			self._chunks = []
 			self._chunk_keys = set()
 			self._index = None
+			if self._pg:
+				with self._pg_connect() as conn, conn.cursor() as cur:
+					cur.execute('DELETE FROM kb_chunks')
+					conn.commit()
 			if self.store_path:
 				if os.path.exists(self._db_path()):
 					with self._connect_db() as conn:
@@ -385,8 +421,32 @@ class KnowledgeIngestionPipeline:
 		return (str(c.get('source') or ''),
 				str(c.get('text_sha') or _chunk_sha(c.get('text') or '')))
 
+	def _merge_with(self, existing: list[dict]) -> list[dict]:
+		"""Union stored chunks with this instance's snapshot by
+		(source, text_sha), preserving stored order then new appends."""
+		merged: dict[tuple[str, str], dict] = {}
+		order: list[tuple[str, str]] = []
+		for d in existing:
+			k = self._chunk_key(d)
+			merged[k] = d
+			order.append(k)
+		for c in self._chunks:
+			k = self._chunk_key(c)
+			if k not in merged:
+				order.append(k)
+			merged[k] = c
+		return [merged[k] for k in order]
+
+	@staticmethod
+	def _row_to_chunk(d: dict) -> dict:
+		d = dict(d)
+		extra = json.loads(d.pop('extra') or '{}') if d.get('extra') else {}
+		if isinstance(extra, dict):
+			d.update(extra)
+		return d
+
 	def _save(self, merge: bool = True) -> None:
-		if not self.store_path:
+		if not self._persists():
 			return
 		# Transactional rewrite (same all-or-nothing guarantee the old
 		# atomic JSON replace provided; batch() suppresses per-file
@@ -405,36 +465,49 @@ class KnowledgeIngestionPipeline:
 					c.get('start_line'), c.get('end_line'),
 					json.dumps(extra, default=str) if extra else '')
 
+		if self._pg:
+			from psycopg.rows import dict_row
+
+			with self._lock, self._pg_connect() as conn:
+				try:
+					existing: list[dict] = []
+					if merge:
+						with conn.cursor(row_factory=dict_row) as cur:
+							cur.execute(
+								'SELECT id, source, text, sha256, text_sha, start_line, end_line, extra '
+								'FROM kb_chunks ORDER BY seq')
+							existing = [self._row_to_chunk(r) for r in cur.fetchall()]
+					merged_list = self._merge_with(existing)
+					with conn.cursor() as cur:
+						cur.execute('DELETE FROM kb_chunks')
+						cur.executemany(
+							'INSERT INTO kb_chunks (seq, id, source, text, sha256, text_sha, '
+							'start_line, end_line, extra) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)',
+							[(i, *_row_of(c)) for i, c in enumerate(merged_list)])
+					conn.commit()
+				except Exception:
+					conn.rollback()
+					raise
+			return
+
 		with self._lock:
 			conn = self._connect_db()
 			try:
 				conn.execute('BEGIN IMMEDIATE')
-				merged: dict[tuple[str, str], dict] = {}
-				order: list[tuple[str, str]] = []
+				existing = []
 				if merge:
 					try:
-						for r in conn.execute(
-								'SELECT id, source, text, sha256, text_sha, start_line, end_line, extra '
-								'FROM chunks ORDER BY seq'):
-							d = dict(r)
-							extra = json.loads(d.pop('extra') or '{}') if d.get('extra') else {}
-							if isinstance(extra, dict):
-								d.update(extra)
-							k = self._chunk_key(d)
-							merged[k] = d
-							order.append(k)
+						existing = [self._row_to_chunk(dict(r)) for r in conn.execute(
+							'SELECT id, source, text, sha256, text_sha, start_line, end_line, extra '
+							'FROM chunks ORDER BY seq')]
 					except _sq.Error:
-						pass
-				for c in self._chunks:
-					k = self._chunk_key(c)
-					if k not in merged:
-						order.append(k)
-					merged[k] = c
+						existing = []
+				merged_list = self._merge_with(existing)
 				conn.execute('DELETE FROM chunks')
 				conn.executemany(
 					'INSERT INTO chunks (seq, id, source, text, sha256, text_sha, start_line, end_line, extra) '
 					'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-					[(i, *_row_of(merged[k])) for i, k in enumerate(order)])
+					[(i, *_row_of(c)) for i, c in enumerate(merged_list)])
 				conn.commit()
 			except Exception:
 				conn.rollback()
@@ -443,6 +516,26 @@ class KnowledgeIngestionPipeline:
 				conn.close()
 
 	def _load(self) -> None:
+		if self._pg:
+			from psycopg.rows import dict_row
+
+			with self._pg_connect() as conn, conn.cursor(row_factory=dict_row) as cur:
+				cur.execute(
+					'SELECT id, source, text, sha256, text_sha, start_line, end_line, extra '
+					'FROM kb_chunks ORDER BY seq')
+				rows = cur.fetchall()
+			if rows:
+				self._chunks = [self._row_to_chunk(r) for r in rows]
+				return
+			# Empty PG table: one-time legacy import (SQLite sibling or
+			# JSON), persisted straight into PG.
+			self._load_legacy()
+			if self._chunks:
+				self._save(merge=False)
+			return
+		self._load_legacy()
+
+	def _load_legacy(self) -> None:
 		if not self.store_path:
 			return
 		import sqlite3 as _sq

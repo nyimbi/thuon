@@ -40,7 +40,18 @@ class CompanyProfile:
 	def __init__(self, profile_dir: Path | str | None = None):
 		self._dir = _resolve_company_dir(profile_dir)
 		store_path = str(self._dir.parent / '_company_kb.json')
-		self._kb = KnowledgeIngestionPipeline(store_path=store_path)
+		# Embedded-PG cutover: only the real default profile dir runs on
+		# PG (tmp/env-isolated test profiles stay on fast local SQLite).
+		runtime = None
+		try:
+			if self._dir == _default_company_dir():
+				from core.pg_runtime import get_pg_runtime, pg_enabled
+
+				if pg_enabled():
+					runtime = get_pg_runtime()
+		except Exception:
+			runtime = None
+		self._kb = KnowledgeIngestionPipeline(store_path=store_path, runtime=runtime)
 		self._lock = threading.Lock()
 		self._batch_depth = 0
 		self._pending_vector_chunks: list[dict] = []

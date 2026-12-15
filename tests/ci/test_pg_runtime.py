@@ -73,6 +73,60 @@ class TestLlmBudgetsPgMode:
 		rows = store.budgets()
 		assert len(rows) == 1 and rows[0]['capability'] == 'chat'
 
+	def test_kb_pg_parity_and_persistence(self, pg_uri, tmp_path):
+		from core.knowledge_ingestion import KnowledgeIngestionPipeline
+
+		text1 = 'Alpha beta gamma delta. ' * 30
+		text2 = 'Epsilon zeta eta theta iota kappa. ' * 30
+
+		def exercise(pipe):
+			r1 = pipe.ingest_text(text1, source='doc-a.md')
+			pipe.ingest_text('Omega sigma tau upsilon phi chi psi. ' * 30,
+							 source='doc-b.md')
+			pipe.ingest_text('Radiation astronomy telescope orbit satellite. ' * 30,
+							 source='doc-c.md')
+			r2 = pipe.ingest_text(text1, source='doc-a.md')  # dedupe
+			r3 = pipe.ingest_text(text2, source='doc-a.md')  # supersedes v1
+			results = pipe.search('epsilon zeta', top_k=3)
+			return r1, r2, r3, results
+
+		pg_pipe = KnowledgeIngestionPipeline(pg_uri=pg_uri)
+		r1, r2, r3, results = exercise(pg_pipe)
+		assert r1['chunks_added'] >= 1 and r2['status'] == 'duplicate'
+		assert r3['superseded'] >= 1
+		assert results and results[0]['source'] == 'doc-a.md'
+
+		sqlite_pipe = KnowledgeIngestionPipeline(store_path=str(tmp_path / 'kb.json'))
+		s1, s2, s3, sresults = exercise(sqlite_pipe)
+		assert (s1['chunks_added'], s3['superseded']) == (r1['chunks_added'], r3['superseded'])
+		assert len(sresults) == len(results)
+
+		# Persistence: fresh PG instance loads the same chunks.
+		fresh = KnowledgeIngestionPipeline(pg_uri=pg_uri)
+		assert fresh.chunk_count == pg_pipe.chunk_count
+		assert fresh.active_chunks()[0]['text'] == pg_pipe.active_chunks()[0]['text']
+
+		fresh.clear()
+		assert KnowledgeIngestionPipeline(pg_uri=pg_uri).chunk_count == 0
+
+	def test_kb_pg_legacy_import(self, pg_uri, tmp_path):
+		from core.knowledge_ingestion import KnowledgeIngestionPipeline
+
+		store = str(tmp_path / '_company_kb.json')
+		legacy = KnowledgeIngestionPipeline(store_path=store)
+		legacy.ingest_text('Legacy import sentence one. ' * 20, source='legacy.md')
+		legacy.ingest_text('Completely different zebra content here. ' * 20,
+						   source='other.md')
+		legacy.ingest_text('Third unrelated tractor manual excerpt. ' * 20,
+						   source='third.md')
+		expected = legacy.chunk_count
+		assert expected >= 1
+
+		# First PG start with the same store_path imports the SQLite rows.
+		pg_pipe = KnowledgeIngestionPipeline(store_path=store, pg_uri=pg_uri)
+		assert pg_pipe.chunk_count == expected
+		assert pg_pipe.search('legacy import')[0]['source'] == 'legacy.md'
+
 	def test_sqlite_mode_unchanged(self, tmp_path):
 		from core.llm_budgets import LlmBudgetStore
 
