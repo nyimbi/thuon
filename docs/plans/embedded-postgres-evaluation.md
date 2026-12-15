@@ -82,3 +82,25 @@ use one session server + `CREATE DATABASE … TEMPLATE` cloning.
 
 Non-goal: running Thuon against an external/system PostgreSQL.
 Embedded-only keeps the worldwide install story identical everywhere.
+
+## Apache AGE for the KB graph? No (2026-12-15)
+
+AGE (openCypher graph extension) is **not** in the embedded build —
+the wheel ships PG contrib + pgvector only (verified against the
+installed extension list; no `age.control`). Adding AGE would mean
+maintaining our own per-OS PostgreSQL builds — the opposite of the
+small/minimal-management criteria that chose embedded-postgres.
+
+It is also unnecessary for Thuon's graph shape. The ontology/entities
+stores already are a relational property graph: `relations
+(subject, predicate, object)` triples + `mentions` co-occurrence.
+Every current query is an equality lookup, a GROUP BY aggregate
+(conflicts, predicates), or a 1-hop self-join (`related()`), and the
+roadmap needs (entity-neighbourhood context assembly, alias
+resolution, invoice↔ledger matching) are 1–2-hop joins. Arbitrary-depth
+traversal, if ever needed, is a recursive CTE in vanilla PG — the
+bundled `ltree` extension covers hierarchy paths. At OPC scale
+(~7k entities) AGE's Cypher ergonomics buy nothing while its agtype
+planner costs and dual data model (labels/edges beside triples
+tables) add drift risk. Revisit only if variable-length path queries
+become the dominant KB workload *and* profiling shows CTE pain.
