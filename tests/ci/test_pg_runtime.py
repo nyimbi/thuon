@@ -1341,6 +1341,31 @@ class TestLlmBudgetsPgMode:
 		exercise(pg_store)
 		exercise(ReadingQueueStore(db_path=tmp_path / 'reading.db'))
 
+	def test_bill_calendar_pg_parity(self, pg_uri, tmp_path):
+		import datetime as _dt
+
+		from core.bill_calendar import BillCalendarStore
+
+		today = _dt.date.today()
+		past = (today - _dt.timedelta(days=2)).isoformat()
+
+		def exercise(store):
+			store.add_bill('Rent', amount=1500, day_of_month='1',
+						   recurrence='monthly')
+			store.add_bill('Old util', amount=100, next_due=past)
+			r = store.radar(days=30, today=today)
+			assert r['overdue_count'] == 1
+			assert r['window_total_known'] == 1600.0
+			pay = store.mark_paid('rent', paid_date=today.isoformat())
+			assert pay['next_due'] is not None and pay['amount'] == 1500.0
+			assert len(store.payments('Rent')) == 1
+			assert len(store.bills(today)) == 2
+
+		pg_store = BillCalendarStore(pg_uri=pg_uri)
+		assert pg_store._pg is True
+		exercise(pg_store)
+		exercise(BillCalendarStore(db_path=tmp_path / 'bills.db'))
+
 	def test_sqlite_mode_unchanged(self, tmp_path):
 		from core.llm_budgets import LlmBudgetStore
 

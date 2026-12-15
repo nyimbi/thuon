@@ -1,8 +1,8 @@
 # Thuon Platform — Capability Catalog
 
-191 capabilities across 10 business categories (plus the skills meta-tools). This
+192 capabilities across 10 business categories (plus the skills meta-tools). This
 catalog gives every capability a full entry: the 36 core business capabilities
-are documented inline by category, and the remaining 155 appear under
+are documented inline by category, and the remaining 156 appear under
 [Additional capabilities](#additional-capabilities) at the end.
 `CAPABILITY_REGISTRY` in `thuon_platform/interfaces/web_app.py` is the source of
 truth for both the web UI and the pipeline runner.
@@ -37,7 +37,7 @@ All capabilities are accessible via:
 | [Analytics & Finance](#analytics--finance) | `analytics` | financial_forecasting_analyst, financial_accountant, process_optimization_analyst, sustainability_impact_simulator |
 | [Strategy & Operations](#strategy--operations) | `strategy` | negotiation_strategy_builder, supply_chain_resilience_planner, crisis_simulation_response_architect, cultural_transformation_designer, workflow_automator, social_media_manager, brand_sentiment_orchestrator, intellectual_property_strategist, niche_finder |
 | [HR & People](#hr--people) | `hr` | human_resource_manager, talent_analytics_succession_forecaster, project_task_manager, cultural_transformation_designer |
-| [Personal Life](#additional-capabilities) | `personal` | expiry_radar, spaced_repetition, price_watch, watch, personal_crm, household, agent_notes, meal_planner, habit_tracker, recipe_vault, fridge_expiry, workout_planner, nutrition_log, home_maintenance, insurance_vault, pet_care, school_radar, language_tutor, teach_back, reading_queue |
+| [Personal Life](#additional-capabilities) | `personal` | expiry_radar, spaced_repetition, price_watch, watch, personal_crm, household, agent_notes, meal_planner, habit_tracker, recipe_vault, fridge_expiry, workout_planner, nutrition_log, home_maintenance, insurance_vault, pet_care, school_radar, language_tutor, teach_back, reading_queue, bill_calendar |
 | [Risk & Compliance](#risk--compliance) | `risk` | ethical_ai_governance_engine, cybersecurity_guardian, legal_compliance_officer, accessibility_compliance_verifier, crisis_simulation_response_architect, regulatory_change_manager |
 | [Data](#data) | `data` | customer_relationship_manager, data_integrator |
 | [Dev](#dev) | `dev` | code_writer, deep_researcher, niche_finder |
@@ -5288,3 +5288,13 @@ Reading queue: read-later triage over saved links — manual add (URL-deduped) o
 **Parameters (summary):** `add_item(url, title, tags, priority, est_minutes)`, `import_bookmarks(file_path, limit)`, `next_up(limit)`, `list_items(status, limit)`, `set_status(item_id, status)`, `stats()`.
 
 **Output schema:** `{status, total, by_status, oldest_queued_days, done_last_7d}` for `stats`.
+
+### `bill_calendar`
+
+Bill calendar: recurring bills (rent, utilities, subscriptions) with amounts/currency, autopay flags, day-anchored monthly/quarterly/annual schedules (month-end clamped), a payment ledger that advances from the schedule anchor, and an overdue/due-soon radar with known-amount window totals (unknown amounts reported, never estimated).
+
+**Dependencies:** none
+
+**Parameters (summary):** `add_bill(name, amount, currency, category, day_of_month, recurrence, autopay, next_due, notes)`, `mark_paid(name, date, amount, method, notes)`, `list_bills()`, `payment_history(name, limit)`, `radar(days)`.
+
+**Output schema:** `{status, overdue_count, due_today_count, due_soon_count, window_total_known, window_unknown_amount, overdue, due_today, due_soon}` for `radar`.
