@@ -32,37 +32,72 @@ def _db_path() -> Path:
 	return data_dir() / fname
 
 
-class SituationStore:
-	def __init__(self, db_path: Path | None = None):
+from core.pg_runtime import PgDualMixin
+
+
+class SituationStore(PgDualMixin):
+	_pg_schema = 'situation'
+
+	def __init__(self, db_path: Path | None = None, pg_uri: str | None = None,
+				 runtime=None):
+		# THUON_SITUATION_DB env pin keeps sqlite (test isolation).
+		if not os.environ.get('THUON_SITUATION_DB'):
+			self._pg_setup(db_path_given=db_path is not None, pg_uri=pg_uri, runtime=runtime)
+		else:
+			self._pg_uri, self._runtime = pg_uri, runtime
+			self._pg = pg_uri is not None or runtime is not None
+			self._is_default_pg = False
 		self.db_path = Path(db_path) if db_path else _db_path()
 		self.db_path.parent.mkdir(parents=True, exist_ok=True)
 		self._lock = threading.Lock()
-		self._connect().executescript(
-			"""
-			CREATE TABLE IF NOT EXISTS suggestions (
-				id TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, kind TEXT NOT NULL,
-				message TEXT NOT NULL, priority REAL NOT NULL DEFAULT 50,
-				status TEXT NOT NULL DEFAULT 'proposed', action_json TEXT NOT NULL DEFAULT '{}',
-				created_at REAL NOT NULL, decided_at REAL
-			);
-			CREATE INDEX IF NOT EXISTS idx_sugg_fp ON suggestions(fingerprint, status);
-			CREATE TABLE IF NOT EXISTS kind_stats (
-				kind TEXT PRIMARY KEY, accepted INTEGER NOT NULL DEFAULT 0,
-				dismissed INTEGER NOT NULL DEFAULT 0
-			);
-			CREATE TABLE IF NOT EXISTS watermarks (
-				source TEXT PRIMARY KEY, last_seen REAL NOT NULL DEFAULT 0
-			);
-			"""
-		)
+		if self._pg:
+			with self._pg_connect() as conn, conn.cursor() as cur:
+				cur.execute(
+					'CREATE TABLE IF NOT EXISTS suggestions (id TEXT PRIMARY KEY, '
+					'fingerprint TEXT NOT NULL, kind TEXT NOT NULL, message TEXT NOT NULL, '
+					"priority DOUBLE PRECISION NOT NULL DEFAULT 50, "
+					"status TEXT NOT NULL DEFAULT 'proposed', "
+					"action_json TEXT NOT NULL DEFAULT '{}', "
+					'created_at DOUBLE PRECISION NOT NULL, decided_at DOUBLE PRECISION)')
+				cur.execute('CREATE INDEX IF NOT EXISTS idx_sugg_fp ON suggestions(fingerprint, status)')
+				cur.execute(
+					'CREATE TABLE IF NOT EXISTS kind_stats (kind TEXT PRIMARY KEY, '
+					'accepted INTEGER NOT NULL DEFAULT 0, dismissed INTEGER NOT NULL DEFAULT 0)')
+				cur.execute(
+					'CREATE TABLE IF NOT EXISTS watermarks (source TEXT PRIMARY KEY, '
+					'last_seen DOUBLE PRECISION NOT NULL DEFAULT 0)')
+				conn.commit()
+			for _t in ('suggestions', 'kind_stats', 'watermarks'):
+				self._import_legacy_tables([_t], _t, self.db_path)
+		else:
+			self._connect().executescript(
+				"""
+				CREATE TABLE IF NOT EXISTS suggestions (
+					id TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, kind TEXT NOT NULL,
+					message TEXT NOT NULL, priority REAL NOT NULL DEFAULT 50,
+					status TEXT NOT NULL DEFAULT 'proposed', action_json TEXT NOT NULL DEFAULT '{}',
+					created_at REAL NOT NULL, decided_at REAL
+				);
+				CREATE INDEX IF NOT EXISTS idx_sugg_fp ON suggestions(fingerprint, status);
+				CREATE TABLE IF NOT EXISTS kind_stats (
+					kind TEXT PRIMARY KEY, accepted INTEGER NOT NULL DEFAULT 0,
+					dismissed INTEGER NOT NULL DEFAULT 0
+				);
+				CREATE TABLE IF NOT EXISTS watermarks (
+					source TEXT PRIMARY KEY, last_seen REAL NOT NULL DEFAULT 0
+				);
+				"""
+			)
 
 	def _connect(self) -> sqlite3.Connection:
 		conn = sqlite3.connect(str(self.db_path), check_same_thread=False)
 		conn.row_factory = sqlite3.Row
 		return conn
 
-	def _rate(self, conn: sqlite3.Connection, kind: str) -> float:
-		row = conn.execute('SELECT accepted, dismissed FROM kind_stats WHERE kind = ?', (kind,)).fetchone()
+	def _rate_kind(self, kind: str) -> float:
+		row = self._query_one(
+			'SELECT accepted, dismissed FROM kind_stats WHERE kind = ?',
+			'SELECT accepted, dismissed FROM kind_stats WHERE kind = %s', (kind,))
 		if row is None or (row['accepted'] + row['dismissed']) == 0:
 			return 0.5
 		return row['accepted'] / (row['accepted'] + row['dismissed'])
@@ -70,71 +105,107 @@ class SituationStore:
 	def suggest(self, kind: str, fingerprint: str, message: str, base_priority: float, action: dict | None = None) -> dict:
 		"""Create-or-refresh a proposed advisory; returns the row as dict
 		with effective priority adjusted by this kind's acceptance rate."""
-		with self._lock, self._connect() as conn:
-			rate = self._rate(conn, kind)
+		with self._lock:
+			rate = self._rate_kind(kind)
 			effective = round(min(100.0, float(base_priority) * (0.5 + rate)), 1)
-			existing = conn.execute(
-				"SELECT * FROM suggestions WHERE fingerprint = ? AND status = 'proposed'",
-				(fingerprint,),
-			).fetchone()
-			if existing:
-				conn.execute(
-					'UPDATE suggestions SET message = ?, priority = ?, action_json = ? WHERE id = ?',
-					(message, effective, json.dumps(action or {}, default=str), existing['id']),
-				)
-				sid = existing['id']
+			if self._pg:
+				with self._pg_connect() as conn, conn.cursor() as cur:
+					cur.execute(
+						"SELECT * FROM suggestions WHERE fingerprint = %s AND status = 'proposed'",
+						(fingerprint,))
+					existing = cur.fetchone()
+					cols = [d.name for d in cur.description] if existing else []
+					existing_d = dict(zip(cols, existing, strict=False)) if existing else None
+					if existing_d:
+						cur.execute(
+							'UPDATE suggestions SET message = %s, priority = %s, action_json = %s WHERE id = %s',
+							(message, effective, json.dumps(action or {}, default=str), existing_d['id']))
+						sid = existing_d['id']
+					else:
+						sid = 'sugg-' + hashlib.sha256(fingerprint.encode()).hexdigest()[:12]
+						cur.execute(
+							'INSERT INTO suggestions (id, fingerprint, kind, message, priority, status, action_json, created_at) VALUES (%s,%s,%s,%s,%s,%s,%s,%s)',
+							(sid, fingerprint, kind, message, effective, 'proposed',
+							 json.dumps(action or {}, default=str), time.time()))
+					conn.commit()
+				row = self._query_one(
+					'SELECT * FROM suggestions WHERE id = ?', 'SELECT * FROM suggestions WHERE id = %s',
+					(sid,))
 			else:
-				sid = 'sugg-' + hashlib.sha256(fingerprint.encode()).hexdigest()[:12]
-				conn.execute(
-					'INSERT INTO suggestions (id, fingerprint, kind, message, priority, status, action_json, created_at) VALUES (?,?,?,?,?,?,?,?)',
-					(sid, fingerprint, kind, message, effective, 'proposed',
-					 json.dumps(action or {}, default=str), time.time()),
-				)
-			row = conn.execute('SELECT * FROM suggestions WHERE id = ?', (sid,)).fetchone()
-		d = dict(row)
-		d['action'] = json.loads(d.pop('action_json') or '{}')
-		d['acceptance_rate'] = round(rate, 3)
-		return d
+				with self._connect() as conn:
+					existing = conn.execute(
+						"SELECT * FROM suggestions WHERE fingerprint = ? AND status = 'proposed'",
+						(fingerprint,),
+					).fetchone()
+					if existing:
+						conn.execute(
+							'UPDATE suggestions SET message = ?, priority = ?, action_json = ? WHERE id = ?',
+							(message, effective, json.dumps(action or {}, default=str), existing['id']),
+						)
+						sid = existing['id']
+					else:
+						sid = 'sugg-' + hashlib.sha256(fingerprint.encode()).hexdigest()[:12]
+						conn.execute(
+							'INSERT INTO suggestions (id, fingerprint, kind, message, priority, status, action_json, created_at) VALUES (?,?,?,?,?,?,?,?)',
+							(sid, fingerprint, kind, message, effective, 'proposed',
+							 json.dumps(action or {}, default=str), time.time()),
+						)
+					row = conn.execute('SELECT * FROM suggestions WHERE id = ?', (sid,)).fetchone()
+					row = dict(row) if row else {}
+			d = dict(row)
+			d['action'] = json.loads(d.pop('action_json') or '{}')
+			d['acceptance_rate'] = round(rate, 3)
+			return d
 
 	def decide(self, suggestion_id: str, accepted: bool) -> bool:
-		with self._lock, self._connect() as conn:
-			row = conn.execute('SELECT kind, status FROM suggestions WHERE id = ?', (str(suggestion_id or ''),)).fetchone()
+		with self._lock:
+			row = self._query_one(
+				'SELECT kind, status FROM suggestions WHERE id = ?',
+				'SELECT kind, status FROM suggestions WHERE id = %s',
+				(str(suggestion_id or ''),))
 			if row is None or row['status'] != 'proposed':
 				return False
-			conn.execute(
+			self._modify(
 				'UPDATE suggestions SET status = ?, decided_at = ? WHERE id = ?',
+				'UPDATE suggestions SET status = %s, decided_at = %s WHERE id = %s',
 				('accepted' if accepted else 'dismissed', time.time(), str(suggestion_id)),
 			)
 			col = 'accepted' if accepted else 'dismissed'
-			conn.execute(
+			self._modify(
 				f'INSERT INTO kind_stats (kind, accepted, dismissed) VALUES (?, ?, ?) '
 				f'ON CONFLICT(kind) DO UPDATE SET {col} = {col} + 1',
+				f'INSERT INTO kind_stats (kind, accepted, dismissed) VALUES (%s, %s, %s) '
+				f'ON CONFLICT (kind) DO UPDATE SET {col} = kind_stats.{col} + 1',
 				(row['kind'], 1 if accepted else 0, 0 if accepted else 1),
 			)
 		return True
 
 	def list_suggestions(self, status: str = 'proposed', limit: int = 50) -> list[dict]:
-		with self._connect() as conn:
-			if status == 'all':
-				rows = conn.execute('SELECT * FROM suggestions ORDER BY priority DESC, created_at DESC LIMIT ?', (int(limit),)).fetchall()
-			else:
-				rows = conn.execute(
-					'SELECT * FROM suggestions WHERE status = ? ORDER BY priority DESC, created_at DESC LIMIT ?',
-					(status, int(limit)),
-				).fetchall()
+		if status == 'all':
+			rows = self._query(
+				'SELECT * FROM suggestions ORDER BY priority DESC, created_at DESC LIMIT ?',
+				'SELECT * FROM suggestions ORDER BY priority DESC, created_at DESC LIMIT %s',
+				(int(limit),))
+		else:
+			rows = self._query(
+				'SELECT * FROM suggestions WHERE status = ? ORDER BY priority DESC, created_at DESC LIMIT ?',
+				'SELECT * FROM suggestions WHERE status = %s ORDER BY priority DESC, created_at DESC LIMIT %s',
+				(status, int(limit)))
 		out = []
-		for row in rows:
-			d = dict(row)
+		for d in rows:
 			d['action'] = json.loads(d.pop('action_json') or '{}')
 			out.append(d)
 		return out
 
 	def watermark(self, source: str, seen_ts: float) -> float:
-		with self._lock, self._connect() as conn:
-			row = conn.execute('SELECT last_seen FROM watermarks WHERE source = ?', (source,)).fetchone()
+		with self._lock:
+			row = self._query_one(
+				'SELECT last_seen FROM watermarks WHERE source = ?',
+				'SELECT last_seen FROM watermarks WHERE source = %s', (source,))
 			prev = float(row['last_seen']) if row else 0.0
-			conn.execute(
+			self._modify(
 				'INSERT INTO watermarks (source, last_seen) VALUES (?, ?) ON CONFLICT(source) DO UPDATE SET last_seen = excluded.last_seen',
+				'INSERT INTO watermarks (source, last_seen) VALUES (%s, %s) ON CONFLICT (source) DO UPDATE SET last_seen = EXCLUDED.last_seen',
 				(source, max(prev, float(seen_ts or 0))),
 			)
 		return prev

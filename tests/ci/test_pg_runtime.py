@@ -695,6 +695,28 @@ class TestLlmBudgetsPgMode:
 		exercise_prices(pg_price)
 		exercise_prices(PriceStore(db_path=tmp_path / 'pw.db'))
 
+	def test_situation_pg_parity(self, pg_uri, tmp_path):
+		from capabilities.situation_picture import SituationStore
+
+		def exercise(store):
+			s = store.suggest('approvals', 'fp1', 'approve please', 80.0,
+							  action={'kind': 'open_approvals'})
+			assert s['acceptance_rate'] == 0.5
+			again = store.suggest('approvals', 'fp1', 'approve please v2', 80.0)
+			assert again['id'] == s['id']
+			assert store.decide(s['id'], True) is True
+			assert store.decide(s['id'], True) is False
+			assert store.list_suggestions(status='accepted')
+			prev = store.watermark('approvals', 123.0)
+			assert prev == 0.0
+			assert store.watermark('approvals', 100.0) == 123.0
+			assert store._rate_kind('approvals') == 1.0
+
+		pg_store = SituationStore(pg_uri=pg_uri)
+		assert pg_store._pg is True
+		exercise(pg_store)
+		exercise(SituationStore(db_path=tmp_path / 'sit.db'))
+
 	def test_sqlite_mode_unchanged(self, tmp_path):
 		from core.llm_budgets import LlmBudgetStore
 
