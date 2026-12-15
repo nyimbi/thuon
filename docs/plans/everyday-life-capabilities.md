@@ -167,6 +167,59 @@ Nothing. Missing, all **[new]** (expiry_radar above covers documents):
 - `pet_care` — feeding/meds/vet schedules.
 - `school_radar` — term dates, permission slips, kit lists from email/docs.
 
+### Making big decisions (life + business) — from strategy-execution-platform
+
+Exists: `decision_log` (forecast %, outcome resolution, Brier calibration —
+adopted from PersonalOS round 1), and a shallow import of SEP's
+110-framework catalog (`data/strategy_frameworks.json`: identity, theory
+principles, limitations — used as prompt grounding in
+`corporate_strategy`, `strategic_planning`, `market_entry`).
+What that import missed is the *application layer* in SEP's
+`lib/frameworks/definitions/*.ts` (113 files): `stepByStepProcess`,
+`keyQuestions`, `dataRequirements`, `outputDeliverables`,
+`successCriteria`, `commonMistakes`, `whenToRecommend` triggers.
+Missing, in import order:
+- **Framework application data [SEP]** — deepen the catalog JSON with the
+  application fields above (extract via the platform's own `tsx`:
+  definitions are serializable typed objects; strip functions/zod).
+  Then upgrade the 3 grounding caps to *run* frameworks: collect the
+  framework's `dataRequirements` as inputs, execute its steps in order,
+  score deterministically where the framework is arithmetic (BCG
+  quadrants, GE-McKinsey/EFE/IFE weighted matrices), LLM only for
+  narrative. Saves the analysis as a KB source + decision_log entry.
+- **`recommend_framework` [SEP adapt]** — SEP's recommender
+  (`lib/frameworks/recommender.ts` 925 ln + `framework-selector/` 631 ln)
+  simplified onto Thuon catalog fields (tags, `whenToRecommend`,
+  `questionsTrigger`, archetype): "decision about X, stakes Y,
+  reversibility Z" → ranked frameworks with why.
+- **`big_decision` workflow cap [new glue]** — frame (focal question,
+  deadline, reversibility) → recommend_framework → evidence from KB/web
+  → options → weighted criteria scoring (deterministic) → scenario
+  stress (SEP scenario-planning steps; driver impact×uncertainty matrix
+  computed, narratives by LLM) → pre-mortem/devil's-advocate pass (Thuon
+  skill pattern; SEP has no pre-mortem definition) → decision recorded
+  in decision_log with forecast % + review date + obligations (below).
+  Same workflow serves a job change, a house purchase, a market entry.
+- **Decision follow-through [SEP adapt]** — SEP's decision ledger
+  (`lib/decisions/service.ts`: expectedOutcome + reviewAt, one-way
+  grading PENDING→ACHIEVED/MISSED/INCONCLUSIVE, append-only) merged into
+  `decision_log`; Guardian obligation lifecycle (acceptance criteria,
+  grace/lapse, cadence compliance) as obligations spawned by a decision,
+  surfaced when lapsed in situation_picture, compliance in weekly review.
+  Today Thuon records forecasts but nothing tracks *doing* the thing.
+- **OKR completion forecast [SEP adapt]** — Forecast Agent pattern
+  (pace-based completion probability) into `strategic_planning`/
+  `project_task_manager` milestones. Deterministic, cheap.
+- Phase 2: cross-framework coherence check (SEP framework-analysis
+  agent / drift signals): contradictions across frameworks applied to
+  the same decision. The Monte Carlo scenario simulation engine
+  (`lib/scenarios/simulation-engine.ts`, Prisma-coupled) — adapt the
+  concept (seeded sampling over decision variables) only if a numeric
+  decision needs it; do not port.
+- Skip: Nerve Center UI (Thuon home/situation surfaces exist), the 8
+  autonomous agents as daemons (patterns fold into situation_picture +
+  scheduled pipelines), multi-tenancy/collaboration/billing (single-user).
+
 ## Cross-cutting enablers (build once, many caps consume)
 
 1. **Reminder/deadline entity** — pipelines can schedule, but there is
@@ -197,6 +250,9 @@ Nothing. Missing, all **[new]** (expiry_radar above covers documents):
 11. `language_tutor`, `teach_back`, `reading_queue` **[new]**; skill_tree
     **[POS adapt]**; journal **[POS adapt]**; AST gate + audit receipts
     **[POS adapt]** platform hardening alongside.
+12. Big decisions **[SEP]**: deepen framework catalog with application
+    data → `recommend_framework` → `big_decision` workflow → decision
+    follow-through obligations in decision_log/situation_picture.
 
 ## Appendix: PersonalOS items deliberately not adopted
 
