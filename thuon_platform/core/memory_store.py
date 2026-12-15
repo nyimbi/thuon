@@ -93,11 +93,21 @@ CREATE TABLE IF NOT EXISTS sessions (
 
 # ── MemoryStore ────────────────────────────────────────────────────────────────
 
-class MemoryStore:
-	"""Thread-safe, file + SQLite backed memory store."""
+from core.pg_runtime import PgDualMixin
 
-	def __init__(self, mem_dir: Path | None = None) -> None:
-		self._dir = mem_dir or _MEM_DIR
+
+class MemoryStore(PgDualMixin):
+	"""Thread-safe file + episodic memory (PG episodes by default).
+
+	Episodic search: sqlite FTS5 in legacy mode; native tsvector +
+	GIN + ts_rank on PG (plainto_tsquery terms, AND semantics)."""
+
+	_pg_schema = 'memory'
+
+	def __init__(self, mem_dir: Path | None = None, pg_uri: str | None = None,
+				 runtime=None) -> None:
+		self._pg_setup(db_path_given=mem_dir is not None, pg_uri=pg_uri, runtime=runtime)
+		self._dir = Path(mem_dir) if mem_dir else _MEM_DIR
 		self._dir.mkdir(parents=True, exist_ok=True)
 		self._user_file = self._dir / 'USER.md'
 		self._mem_file  = self._dir / 'MEMORY.md'
@@ -105,7 +115,29 @@ class MemoryStore:
 		self._lock = threading.RLock()
 
 		self._ensure_files()
-		self._db = self._open_db()
+		self._db: Any = None
+		if self._pg:
+			with self._pg_connect() as conn, conn.cursor() as cur:
+				cur.execute(
+					'CREATE TABLE IF NOT EXISTS episodes ('
+					'id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY, '
+					'session_id TEXT NOT NULL, event_type TEXT NOT NULL, content TEXT NOT NULL, '
+					"metadata TEXT DEFAULT '{}', created_at DOUBLE PRECISION NOT NULL, "
+					"content_tsv tsvector GENERATED ALWAYS AS (to_tsvector('english', content)) STORED)")
+				cur.execute('CREATE INDEX IF NOT EXISTS episodes_tsv_idx ON episodes USING gin(content_tsv)')
+				cur.execute(
+					'CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, title TEXT, '
+					"source TEXT DEFAULT 'web', created_at DOUBLE PRECISION NOT NULL, "
+					'updated_at DOUBLE PRECISION NOT NULL)')
+				conn.commit()
+			self._import_legacy_tables(['episodes'], 'episodes', self._db_path, exclude_cols=('id',))
+			self._import_legacy_tables(['sessions'], 'sessions', self._db_path)
+			self._db = None
+		else:
+			self._db = self._open_db()
+
+	def _connect(self):
+		return self._db
 
 	# ── file-backed tiers ─────────────────────────────────────────────────────
 
@@ -154,6 +186,15 @@ class MemoryStore:
 	def log_episode(self, session_id: str, event_type: str, content: str, metadata: dict | None = None) -> int | None:
 		import json
 		with self._lock:
+			if self._pg:
+				with self._pg_connect() as conn, conn.cursor() as cur:
+					cur.execute(
+						'INSERT INTO episodes (session_id, event_type, content, metadata, created_at) '
+						'VALUES (%s, %s, %s, %s, %s) RETURNING id',
+						(session_id, event_type, content, json.dumps(metadata or {}), time.time()))
+					row = cur.fetchone()
+					conn.commit()
+				return int(row[0]) if row else None
 			cur = self._db.execute(
 				'INSERT INTO episodes (session_id, event_type, content, metadata, created_at) VALUES (?,?,?,?,?)',
 				(session_id, event_type, content, json.dumps(metadata or {}), time.time()),
@@ -178,6 +219,18 @@ class MemoryStore:
 		return ' '.join(f'"{t}"' for t in terms)
 
 	def search_episodes(self, query: str, limit: int = 10) -> list[dict]:
+		if self._pg:
+			terms = [w.replace('"', '') for w in str(query or '').split() if w.strip()]
+			if not terms:
+				return self.recent_episodes(limit=limit)
+			rows = self._query(
+				'',
+				"SELECT id, session_id, event_type, content, created_at FROM episodes "
+				"WHERE content_tsv @@ plainto_tsquery('english', %s) "
+				"ORDER BY ts_rank(content_tsv, plainto_tsquery('english', %s)) DESC LIMIT %s",
+				(' '.join(terms), ' '.join(terms), int(limit)))
+			return [{'id': r['id'], 'session_id': r['session_id'], 'type': r['event_type'],
+					 'content': r['content'], 'created_at': r['created_at']} for r in rows]
 		fts_query = self._fts_query(query)
 		if not fts_query:
 			return self.recent_episodes(limit=limit)
@@ -196,6 +249,21 @@ class MemoryStore:
 		return [{'id': r[0], 'session_id': r[1], 'type': r[2], 'content': r[3], 'created_at': r[4]} for r in rows]
 
 	def recent_episodes(self, limit: int = 20, session_id: str | None = None) -> list[dict]:
+		if self._pg:
+			if session_id:
+				rows = self._query(
+					'',
+					'SELECT id, session_id, event_type, content, created_at FROM episodes '
+					'WHERE session_id=%s ORDER BY created_at DESC LIMIT %s',
+					(session_id, limit))
+			else:
+				rows = self._query(
+					'',
+					'SELECT id, session_id, event_type, content, created_at FROM episodes '
+					'ORDER BY created_at DESC LIMIT %s',
+					(limit,))
+			return [{'id': r['id'], 'session_id': r['session_id'], 'type': r['event_type'],
+					 'content': r['content'], 'created_at': r['created_at']} for r in rows]
 		with self._lock:
 			if session_id:
 				rows = self._db.execute(
@@ -212,6 +280,15 @@ class MemoryStore:
 	def ensure_session(self, session_id: str, title: str = '', source: str = 'web') -> None:
 		now = time.time()
 		with self._lock:
+			if self._pg:
+				with self._pg_connect() as conn, conn.cursor() as cur:
+					cur.execute(
+						'INSERT INTO sessions (id, title, source, created_at, updated_at) '
+						'VALUES (%s, %s, %s, %s, %s) ON CONFLICT (id) DO NOTHING',
+						(session_id, title, source, now, now))
+					cur.execute('UPDATE sessions SET updated_at=%s WHERE id=%s', (now, session_id))
+					conn.commit()
+				return
 			self._db.execute(
 				'INSERT OR IGNORE INTO sessions (id, title, source, created_at, updated_at) VALUES (?,?,?,?,?)',
 				(session_id, title, source, now, now),
@@ -254,9 +331,15 @@ class MemoryStore:
 	# ── stats ─────────────────────────────────────────────────────────────────
 
 	def stats(self) -> dict[str, Any]:
-		with self._lock:
-			episode_count = self._db.execute('SELECT COUNT(*) FROM episodes').fetchone()[0]
-			session_count = self._db.execute('SELECT COUNT(*) FROM sessions').fetchone()[0]
+		if self._pg:
+			ep_row = self._query_one('SELECT 1 WHERE 0=1', 'SELECT COUNT(*) AS n FROM episodes')
+			ses_row = self._query_one('SELECT 1 WHERE 0=1', 'SELECT COUNT(*) AS n FROM sessions')
+			episode_count = ep_row['n'] if ep_row else 0
+			session_count = ses_row['n'] if ses_row else 0
+		else:
+			with self._lock:
+				episode_count = self._db.execute('SELECT COUNT(*) FROM episodes').fetchone()[0]
+				session_count = self._db.execute('SELECT COUNT(*) FROM sessions').fetchone()[0]
 		user_facts    = self.read_user().count(_DELIM)
 		mem_facts     = self.read_memory().count(_DELIM)
 		return {

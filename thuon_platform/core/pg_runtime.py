@@ -144,9 +144,11 @@ class PgDualMixin:
 			# Per-store schema isolation: generic table names (e.g.
 			# 'interactions' in people vs crm) must not collide in the
 			# shared embedded database.
+			from typing import Any, cast
+
 			with conn.cursor() as cur:
-				cur.execute(f'CREATE SCHEMA IF NOT EXISTS {schema}')
-				cur.execute(f'SET search_path TO {schema}, public')
+				cur.execute(cast(Any, f'CREATE SCHEMA IF NOT EXISTS {schema}'))
+				cur.execute(cast(Any, f'SET search_path TO {schema}, public'))
 			conn.commit()
 		return conn
 
@@ -180,7 +182,7 @@ class PgDualMixin:
 			return cur.rowcount
 
 	def _import_legacy_tables(self, tables: list[str], count_table: str,
-							  db_path: Path) -> int:
+							  db_path: Path, exclude_cols: tuple[str, ...] = ()) -> int:
 		"""Copy rows from the legacy SQLite file into PG tables (same
 		names/columns) when the PG count_table is empty. Default-PG
 		stores only; never overwrites existing PG data."""
@@ -208,7 +210,7 @@ class PgDualMixin:
 					for d in rows:
 						from typing import Any, cast
 
-						cols = list(d.keys())
+						cols = [c for c in d.keys() if c not in exclude_cols]
 						ph = ', '.join(['%s'] * len(cols))
 						cur.execute(
 							cast(Any, f'INSERT INTO {table} ({", ".join(cols)}) VALUES ({ph}) '

@@ -646,6 +646,26 @@ class TestLlmBudgetsPgMode:
 		exercise(FinanceLedgerStore(db_path=tmp_path / 'fin.db'),
 				 AccountingStore(db_path=tmp_path / 'acc.db'))
 
+	def test_memory_pg_parity(self, pg_uri, tmp_path):
+		from core.memory_store import MemoryStore
+
+		def exercise(store):
+			store.ensure_session('s1', 'Title')
+			eid = store.log_episode('s1', 'user', 'the rocket launch was amazing')
+			assert eid
+			hits = store.search_episodes('rocket')
+			assert hits and hits[0]['content'].startswith('the rocket')
+			assert store.recent_episodes(session_id='s1')
+			stats = store.stats()
+			assert stats['episodes'] >= 1 and stats['sessions'] >= 1
+			store.add_user_fact('Likes tea')
+			assert 'Likes tea' in store.read_user()
+
+		pg_store = MemoryStore(mem_dir=tmp_path / 'mem_pg', pg_uri=pg_uri)
+		assert pg_store._pg is True
+		exercise(pg_store)
+		exercise(MemoryStore(mem_dir=tmp_path / 'mem_lite'))
+
 	def test_sqlite_mode_unchanged(self, tmp_path):
 		from core.llm_budgets import LlmBudgetStore
 
