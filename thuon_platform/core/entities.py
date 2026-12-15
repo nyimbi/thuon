@@ -17,6 +17,7 @@ import sqlite3
 import threading
 import time
 from pathlib import Path
+from typing import Any, cast
 
 _LOCK = threading.RLock()
 
@@ -96,6 +97,14 @@ def _eid(name: str) -> str:
 	return hashlib.sha1(name.lower().encode()).hexdigest()[:12]
 
 
+def _normalize_name(name: str) -> str:
+	"""Alias key: casefolded, punctuation-as-space, collapsed whitespace."""
+	import re as _re
+
+	return _re.sub(r'\s+', ' ', _re.sub(r'[^a-z0-9]+', ' ',
+										  str(name or '').casefold())).strip()
+
+
 class EntityStore:
 	"""Entities/mentions store. Dual-backend: embedded PG by default in
 	production (no explicit path, PG available, no data-dir env
@@ -141,6 +150,11 @@ class EntityStore:
 						text_sha TEXT NOT NULL DEFAULT '', created_at REAL NOT NULL,
 						PRIMARY KEY (entity_id, chunk_id)
 					);
+					CREATE TABLE IF NOT EXISTS entity_aliases (
+						alias_key TEXT PRIMARY KEY, canonical_id TEXT NOT NULL,
+						alias_name TEXT NOT NULL DEFAULT '', reason TEXT NOT NULL DEFAULT '',
+						created_at REAL NOT NULL
+					);
 					"""
 				)
 
@@ -167,6 +181,10 @@ class EntityStore:
 				'chunk_id TEXT NOT NULL, source TEXT NOT NULL, '
 				'text_sha TEXT NOT NULL DEFAULT \'\', created_at DOUBLE PRECISION NOT NULL, '
 				'PRIMARY KEY (entity_id, chunk_id))')
+			cur.execute(
+				'CREATE TABLE IF NOT EXISTS entity_aliases (alias_key TEXT PRIMARY KEY, '
+				'canonical_id TEXT NOT NULL, alias_name TEXT NOT NULL DEFAULT \'\', '
+				"reason TEXT NOT NULL DEFAULT '', created_at DOUBLE PRECISION NOT NULL)")
 			conn.commit()
 
 	def _import_legacy_sqlite(self) -> int:
@@ -224,6 +242,19 @@ class EntityStore:
 		rows = self._query(sqlite_sql, pg_sql, params)
 		return rows[0] if rows else None
 
+	def _modify(self, sqlite_sql: str, pg_sql: str, params=()) -> int:
+		if self._pg:
+			from typing import Any, cast
+
+			with self._pg_connect() as conn, conn.cursor() as cur:
+				cur.execute(cast(Any, pg_sql), params)
+				affected = cur.rowcount
+				conn.commit()
+			return affected
+		with _LOCK, self._connect() as conn:
+			cur = conn.execute(sqlite_sql, params)
+			return cur.rowcount
+
 	def rebuild(self, chunks: list[dict]) -> dict:
 		"""Rebuild entities+mentions from scratch over chunk dicts."""
 		now = time.time()
@@ -274,6 +305,16 @@ class EntityStore:
 				'SELECT * FROM entities WHERE id = ?', 'SELECT * FROM entities WHERE id = %s',
 				(str(name or ''),))
 		if out is None:
+			# Alias resolution: merged names resolve to the canonical entity.
+			alias = self._query_one(
+				'SELECT canonical_id FROM entity_aliases WHERE alias_key = ?',
+				'SELECT canonical_id FROM entity_aliases WHERE alias_key = %s',
+				(_normalize_name(name),))
+			if alias is not None:
+				out = self._query_one(
+					'SELECT * FROM entities WHERE id = ?', 'SELECT * FROM entities WHERE id = %s',
+					(str(alias['canonical_id']),))
+		if out is None:
 			return None
 		out['mentions'] = self._query(
 			'SELECT * FROM mentions WHERE entity_id = ? ORDER BY created_at DESC LIMIT 50',
@@ -321,5 +362,187 @@ class EntityStore:
 			'SELECT type, COUNT(*) AS n FROM entities GROUP BY type',
 			'SELECT type, COUNT(*) AS n FROM entities GROUP BY type')
 		types = {str(r['type']): int(r['n']) for r in type_rows}
+		alias_row = self._query_one('SELECT COUNT(*) AS n FROM entity_aliases',
+									'SELECT COUNT(*) AS n FROM entity_aliases')
 		return {'entities': int(ent['n']) if ent else 0, 'mentions': int(men['n']) if men else 0,
-				'by_type': types}
+				'by_type': types, 'aliases': int(alias_row['n']) if alias_row else 0}
+
+	# ── entity resolution (aliases + merges) ────────────────────────────────
+
+	def _resolve_entity_id(self, ref: str) -> str | None:
+		"""Entity id for a name/id/alias reference, or None."""
+		got = self.get(ref)
+		return str(got['id']) if got else None
+
+	def suggested_merges(self, people_store=None, limit: int = 20,
+						 similarity: float = 0.88) -> list[dict]:
+		"""Deterministic merge candidates ranked by signal strength.
+
+		Signals: shared email/phone via PeopleStore (strongest),
+		normalized-name collisions, then name similarity within
+		first-token blocks. Already-merged pairs are excluded."""
+		entities = self.list_entities(limit=100000)
+		by_id = {str(e['id']): e for e in entities}
+		scores: dict[tuple[str, str], dict[str, Any]] = {}
+
+		def offer(a: str, b: str, score: float, reason: str) -> None:
+			if a == b or a not in by_id or b not in by_id:
+				return
+			key = tuple(sorted((a, b)))
+			cur = scores.setdefault(key, {'score': 0.0, 'reasons': cast(list, [])})
+			cur['score'] += score
+			if reason not in cur['reasons']:
+				cur['reasons'].append(reason)
+
+		# 1) normalized-name collisions (case/punctuation variants)
+		groups: dict[str, list[dict]] = {}
+		for e in entities:
+			groups.setdefault(_normalize_name(e['name']), []).append(e)
+		for _key, members in groups.items():
+			for i in range(len(members)):
+				for j in range(i + 1, len(members)):
+					offer(str(members[i]['id']), str(members[j]['id']), 3.0,
+						  'normalized-name match')
+
+		# 2) name similarity within first-token blocks (bounded pairwise)
+		import difflib
+
+		blocks: dict[str, list[dict]] = {}
+		for e in entities:
+			toks = _normalize_name(e['name']).split()
+			if toks:
+				blocks.setdefault(toks[0], []).append(e)
+		for members in blocks.values():
+			if len(members) > 200:
+				continue
+			for i in range(len(members)):
+				for j in range(i + 1, len(members)):
+					a, b = members[i], members[j]
+					if str(a.get('type') or '') != str(b.get('type') or ''):
+						continue
+					ratio = difflib.SequenceMatcher(
+						None, _normalize_name(a['name']), _normalize_name(b['name'])).ratio()
+					if ratio >= similarity:
+						offer(str(a['id']), str(b['id']), round(2.0 * ratio, 2),
+							  f'name similarity {ratio:.2f}')
+
+		# 3) shared email/phone via PeopleStore (name-matched people)
+		try:
+			store = people_store
+			if store is None:
+				from core.people import PeopleStore
+
+				store = PeopleStore()
+			people = store.list_people()
+		except Exception:
+			people = []
+		by_contact: dict[str, list[str]] = {}
+		for person in people:
+			name = str(person.get('name') or '')
+			ent = self.get(name) if name else None
+			if ent is None:
+				continue
+			for field in ('email', 'phone'):
+				value = str(person.get(field) or '').strip().lower()
+				if value:
+					by_contact.setdefault(f'{field}:{value}', []).append(str(ent['id']))
+		for key, ids in by_contact.items():
+			uniq = sorted(set(ids))
+			for i in range(len(uniq)):
+				for j in range(i + 1, len(uniq)):
+					offer(uniq[i], uniq[j], 5.0, f'shared {key}')
+
+		out = []
+		for (a, b), info in scores.items():
+			ea, eb = by_id[a], by_id[b]
+			out.append({'a_id': a, 'a_name': ea['name'], 'a_type': ea.get('type', ''),
+						'b_id': b, 'b_name': eb['name'], 'b_type': eb.get('type', ''),
+						'score': round(info['score'], 2), 'reasons': info['reasons']})
+		out.sort(key=lambda r: (-r['score'], r['a_name'], r['b_name']))
+		return out[:max(1, int(limit or 20))]
+
+	def merge_entity(self, canonical_ref: str, alias_ref: str,
+					 reason: str = 'manual merge') -> dict:
+		"""Merge *alias_ref* into *canonical_ref*: alias rows recorded,
+		mentions repointed (deduped on chunk), counts recomputed."""
+		canonical_id = self._resolve_entity_id(canonical_ref)
+		alias_id = self._resolve_entity_id(alias_ref)
+		if canonical_id is None:
+			raise ValueError(f'no such entity: {canonical_ref!r}')
+		if alias_id is None:
+			raise ValueError(f'no such entity: {alias_ref!r}')
+		if canonical_id == alias_id:
+			raise ValueError('cannot merge an entity into itself')
+		now = time.time()
+		with _LOCK:
+			if self._pg:
+				with self._pg_connect() as conn, conn.cursor() as cur:
+					cur.execute(
+						'SELECT id, name FROM entities WHERE id IN (%s, %s)', (canonical_id, alias_id))
+					names = {str(r[0]): str(r[1]) for r in cur.fetchall()}
+					cur.execute(
+						'DELETE FROM mentions WHERE entity_id = %s AND chunk_id IN '
+						'(SELECT chunk_id FROM mentions WHERE entity_id = %s)',
+						(alias_id, canonical_id))
+					cur.execute('UPDATE mentions SET entity_id = %s WHERE entity_id = %s',
+								(canonical_id, alias_id))
+					cur.execute(
+						'INSERT INTO entity_aliases (alias_key, canonical_id, alias_name, reason, created_at) '
+						'VALUES (%s, %s, %s, %s, %s) ON CONFLICT (alias_key) DO UPDATE '
+						'SET canonical_id = EXCLUDED.canonical_id, reason = EXCLUDED.reason',
+						(_normalize_name(names.get(alias_id, '')), canonical_id,
+						 names.get(alias_id, ''), str(reason or 'manual merge')[:300], now))
+					cur.execute(
+						'UPDATE entity_aliases SET canonical_id = %s WHERE canonical_id = %s',
+						(canonical_id, alias_id))
+					cur.execute(
+						'SELECT COUNT(*), MIN(created_at), MAX(created_at) FROM mentions WHERE entity_id = %s',
+						(canonical_id,))
+					agg_row = cur.fetchone()
+					cnt, first_seen, last_seen = agg_row if agg_row else (0, now, now)
+					cur.execute(
+						'UPDATE entities SET mention_count = %s, first_seen = LEAST(first_seen, %s), '
+						'last_seen = GREATEST(last_seen, %s) WHERE id = %s',
+						(int(cnt or 0), float(first_seen or now), float(last_seen or now), canonical_id))
+					cur.execute('DELETE FROM entities WHERE id = %s', (alias_id,))
+					conn.commit()
+			else:
+				with self._connect() as conn:
+					row = conn.execute(
+						'SELECT name FROM entities WHERE id = ?', (alias_id,)).fetchone()
+					alias_name = str(row['name']) if row else ''
+					conn.execute(
+						'DELETE FROM mentions WHERE entity_id = ? AND chunk_id IN '
+						'(SELECT chunk_id FROM mentions WHERE entity_id = ?)',
+						(alias_id, canonical_id))
+					conn.execute('UPDATE mentions SET entity_id = ? WHERE entity_id = ?',
+								(canonical_id, alias_id))
+					conn.execute(
+						'INSERT INTO entity_aliases (alias_key, canonical_id, alias_name, reason, created_at) '
+						'VALUES (?, ?, ?, ?, ?) ON CONFLICT(alias_key) DO UPDATE SET '
+						'canonical_id = excluded.canonical_id, reason = excluded.reason',
+						(_normalize_name(alias_name), canonical_id, alias_name,
+						 str(reason or 'manual merge')[:300], now))
+					conn.execute(
+						'UPDATE entity_aliases SET canonical_id = ? WHERE canonical_id = ?',
+						(canonical_id, alias_id))
+					agg = conn.execute(
+						'SELECT COUNT(*), MIN(created_at), MAX(created_at) FROM mentions WHERE entity_id = ?',
+						(canonical_id,)).fetchone()
+					conn.execute(
+						'UPDATE entities SET mention_count = ?, '
+						'first_seen = MIN(first_seen, ?), last_seen = MAX(last_seen, ?) WHERE id = ?',
+						(int(agg[0] or 0), float(agg[1] or now), float(agg[2] or now), canonical_id))
+					conn.execute('DELETE FROM entities WHERE id = ?', (alias_id,))
+		result = self.get(canonical_id)
+		assert result is not None
+		return result
+
+	def list_aliases(self, canonical_ref: str) -> list[dict]:
+		canonical_id = self._resolve_entity_id(canonical_ref)
+		if canonical_id is None:
+			return []
+		return self._query(
+			'SELECT * FROM entity_aliases WHERE canonical_id = ? ORDER BY created_at',
+			'SELECT * FROM entity_aliases WHERE canonical_id = %s ORDER BY created_at',
+			(canonical_id,))

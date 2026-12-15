@@ -64,10 +64,28 @@ class KnowledgeGraphCap:
 		out = self._store.stats()
 		return {'status': 'success', **out}
 
+	def suggested_merges(self, limit: str = '20') -> dict:
+		"""Deterministic merge candidates (shared contact details,
+		normalized-name collisions, name similarity), ranked."""
+		lim = int(clamp(limit, 1, 100, default=20))
+		items = self._store.suggested_merges(limit=lim)
+		return {'status': 'success', 'count': len(items), 'suggestions': items}
+
+	def merge_entity(self, canonical: str = '', alias: str = '',
+					 reason: str = 'manual merge') -> dict:
+		"""Merge *alias* entity into *canonical* (alias recorded,
+		mentions repointed, counts recomputed)."""
+		require_text(canonical=canonical, alias=alias)
+		try:
+			row = self._store.merge_entity(canonical, alias, reason=reason)
+		except ValueError as exc:
+			return {'status': 'error', 'error': str(exc)}
+		return {'status': 'success', 'entity': row}
+
 
 CAPABILITIES: dict[str, dict] = {
 	'knowledge_graph': {
-		'description': 'Knowledge graph over the KB: deterministic entity extraction (names, acronyms, contacts, sources), mentions per chunk, co-occurrence relatedness, and cross-source duplicate groups.',
+		'description': 'Knowledge graph over the KB: deterministic entity extraction (names, acronyms, contacts, sources), mentions per chunk, co-occurrence relatedness, cross-source duplicate groups, and entity resolution (suggested merges + alias-aware merges).',
 		'method': 'stats',
 		'params': [],
 		'deps': [],
@@ -76,6 +94,6 @@ CAPABILITIES: dict[str, dict] = {
 		'category': 'data',
 		'builder': True,
 		'effects': 'read',
-		'method_effects': {'build_graph': 'write'},
+		'method_effects': {'build_graph': 'write', 'merge_entity': 'write'},
 	},
 }

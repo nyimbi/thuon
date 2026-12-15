@@ -835,6 +835,53 @@ class TestLlmBudgetsPgMode:
 		exercise(pg_mgr)
 		exercise(AgentTerminalManager(db_path=tmp_path / 'at_lite.db'))
 
+	def test_entity_resolution_pg_parity(self, pg_uri, tmp_path):
+		from core.entities import EntityStore
+
+		chunks = [
+			{'id': 'c1', 'source': 'a.md', 'text_sha': 't1',
+			 'text': 'Ada Example met Grace Hopper in Nairobi.'},
+			{'id': 'c2', 'source': 'b.md', 'text_sha': 't2',
+			 'text': 'Grace Hopper wrote a memo about Ada Example.'},
+		]
+
+		class _FakePeople:
+			def list_people(self):
+				return [
+					{'name': 'Ada Example', 'email': 'shared@acme.test', 'phone': ''},
+					{'name': 'Ada Byron', 'email': 'shared@acme.test', 'phone': ''},
+				]
+
+		def exercise(store):
+			store.rebuild(chunks)
+			# variant-name entity (case/punctuation) inserted directly
+			store._modify(
+				'INSERT OR IGNORE INTO entities (id, name, type, mention_count, first_seen, last_seen) VALUES (?, ?, ?, ?, ?, ?)',
+				'INSERT INTO entities (id, name, type, mention_count, first_seen, last_seen) VALUES (%s, %s, %s, %s, %s, %s) ON CONFLICT (id) DO NOTHING',
+				('ada-variant', 'ADA EXAMPLE.', 'person', 0, 1.0, 1.0))
+			byron = store.get('Grace Hopper')
+			assert byron is not None
+			store._modify(
+				'INSERT OR IGNORE INTO entities (id, name, type, mention_count, first_seen, last_seen) VALUES (?, ?, ?, ?, ?, ?)',
+				'INSERT INTO entities (id, name, type, mention_count, first_seen, last_seen) VALUES (%s, %s, %s, %s, %s, %s) ON CONFLICT (id) DO NOTHING',
+				('ada-byron', 'Ada Byron', 'person', 0, 1.0, 1.0))
+			suggestions = store.suggested_merges(people_store=_FakePeople())
+			pairs = {(s['a_name'].lower(), s['b_name'].lower()) for s in suggestions}
+			assert any('ada example' in p and 'ada example.' in p for p in pairs), pairs
+			assert any('shared email' in r for s in suggestions for r in s['reasons'])
+			before = store.get('Ada Example')['mention_count']
+			merged = store.merge_entity('Ada Example', 'ADA EXAMPLE.',
+										reason='normalized-name match')
+			assert merged['mention_count'] >= before
+			assert store.get('ADA EXAMPLE.')['id'] == merged['id']  # alias-aware get
+			assert store.list_aliases(merged['id'])
+			assert store.stats()['aliases'] >= 1
+
+		pg_entities = EntityStore(pg_uri=pg_uri)
+		assert pg_entities._pg is True
+		exercise(pg_entities)
+		exercise(EntityStore(db_path=tmp_path / 'ent.db'))
+
 	def test_sqlite_mode_unchanged(self, tmp_path):
 		from core.llm_budgets import LlmBudgetStore
 
