@@ -43,7 +43,11 @@ def _next_occurrence(mm: int, dd: int, today: date, window_end: date) -> date | 
 		try:
 			d = date(year, mm, dd)
 		except ValueError:
-			continue
+			# Feb 29 birthdays are observed on Feb 28 in non-leap years
+			try:
+				d = date(year, mm, dd - 1)
+			except ValueError:
+				continue
 		if today <= d <= window_end:
 			return d
 	return None
@@ -76,8 +80,9 @@ class PeopleStore:
 			)
 
 	def _connect(self) -> sqlite3.Connection:
-		conn = sqlite3.connect(str(self.db_path))
+		conn = sqlite3.connect(str(self.db_path), timeout=30)
 		conn.row_factory = sqlite3.Row
+		conn.execute('PRAGMA busy_timeout=5000')
 		return conn
 
 	@staticmethod
@@ -129,12 +134,19 @@ class PeopleStore:
 		if not person:
 			raise ValueError(f'no such person: {name}')
 		when = str(at_date or _today().isoformat())[:10]
+		try:
+			date.fromisoformat(when)
+		except ValueError as exc:
+			raise ValueError(f'at_date must be YYYY-MM-DD, got {at_date!r}') from exc
 		iid = uuid.uuid4().hex[:12]
 		with _LOCK, self._connect() as conn:
 			conn.execute(
 				'INSERT INTO interactions (id, person_id, kind, summary, at_date) VALUES (?, ?, ?, ?, ?)',
 				(iid, person['id'], str(kind or 'contact')[:60], str(summary or '')[:2000], when))
-			conn.execute('UPDATE people SET last_contact_date = ? WHERE id = ?', (when, person['id']))
+			# Backfilled older interactions must not move last-contact backwards
+			conn.execute(
+				'UPDATE people SET last_contact_date = ? WHERE id = ? AND last_contact_date < ?',
+				(when, person['id'], when))
 		return {'id': iid, 'person_id': person['id'], 'person': person['name'],
 				'kind': str(kind), 'summary': str(summary or ''), 'at_date': when}
 

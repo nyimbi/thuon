@@ -40,8 +40,9 @@ class AgentNotesStore:
 			)
 
 	def _connect(self) -> sqlite3.Connection:
-		conn = sqlite3.connect(str(self.db_path))
+		conn = sqlite3.connect(str(self.db_path), timeout=30)
 		conn.row_factory = sqlite3.Row
+		conn.execute('PRAGMA busy_timeout=5000')
 		return conn
 
 	def add(self, scope: str, text: str, kind: str = 'note') -> dict:
@@ -75,10 +76,11 @@ class AgentNotesStore:
 		q = str(query or '').strip()
 		if not q:
 			return self.list_notes(limit=limit)
+		escaped = q[:200].replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
 		with self._connect() as conn:
 			rows = conn.execute(
-				'SELECT * FROM agent_notes WHERE text LIKE ? ORDER BY created_at DESC LIMIT ?',
-				(f'%{q[:200]}%', int(limit))).fetchall()
+				"SELECT * FROM agent_notes WHERE text LIKE ? ESCAPE '\\' ORDER BY created_at DESC LIMIT ?",
+				(f'%{escaped}%', int(limit))).fetchall()
 		return [dict(r) for r in rows]
 
 	def delete(self, note_id: str) -> bool:

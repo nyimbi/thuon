@@ -471,8 +471,18 @@ class PipelineRunner:
 						fn = getattr(proxy, step_method, None)
 						if not callable(fn):
 							raise ValueError(f'capability {_cap_name!r} has no method {step_method!r}')
-						return fn(**_params)
-					return proxy(**_params)
+						_res = fn(**_params)
+					else:
+						_res = proxy(**_params)
+					# Effects-gated steps (pending approval / always-you
+					# block) are failures, not results: raise so retry/
+					# on-error/continue_on_error semantics apply and the
+					# pipeline never reports success past a gated step.
+					if isinstance(_res, dict) and ('pending_approval' in _res or _res.get('blocked_always_you')):
+						raise RuntimeError(
+							f"effects gate: {_res.get('error')} "
+							f"(pending_approval={_res.get('approval_id')})")
+					return _res
 
 				_for_each = step.get('for_each')
 				if _for_each:

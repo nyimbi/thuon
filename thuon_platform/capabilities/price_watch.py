@@ -90,8 +90,9 @@ class _Store:
 			)
 
 	def _connect(self) -> sqlite3.Connection:
-		conn = sqlite3.connect(str(self.db_path))
+		conn = sqlite3.connect(str(self.db_path), timeout=30)
 		conn.row_factory = sqlite3.Row
+		conn.execute('PRAGMA busy_timeout=5000')
 		return conn
 
 	def add_watch(self, name: str, url: str, target_price: float | None) -> dict:
@@ -156,10 +157,14 @@ class PriceWatchCap:
 			return {'status': 'error', 'error': 'blocked host (SSRF guard)'}
 		target: float | None = None
 		if str(target_price or '').strip():
+			import math
+
 			try:
 				target = float(str(target_price).replace(',', '').replace('$', '').strip())
 			except ValueError:
 				return {'status': 'error', 'error': 'target_price must be numeric'}
+			if not math.isfinite(target) or target < 0:
+				return {'status': 'error', 'error': 'target_price must be finite and >= 0'}
 		row = self._store.add_watch(str(name), url, target)
 		return {'status': 'success', 'watch': row}
 

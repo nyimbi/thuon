@@ -147,7 +147,11 @@ def create_app() -> Flask:
 
 	@app.before_request
 	def _require_token():
-		if not _auth_token:
+		# Resolved per request (same source as auth_routes login): token
+		# rotation/revocation takes effect without restart, and the gate
+		# can never disagree with the login check.
+		_auth_token_now = resolve_auth_token(settings)
+		if not _auth_token_now:
 			return None
 		if (request.path in ('/login', '/health') or request.path.startswith('/static')
 				or request.path.startswith('/api/auth/passkey/login')
@@ -162,11 +166,13 @@ def create_app() -> Flask:
 			or (auth_header[7:] if auth_header.startswith('Bearer ') else '')
 			or str(session.get('thuon_token') or '')
 		)
-		if supplied and hmac.compare_digest(supplied, _auth_token):
+		if supplied and hmac.compare_digest(supplied, _auth_token_now):
 			return None
-		if _clip_token and request.path in ('/api/clip', '/api/import') and supplied and hmac.compare_digest(supplied, _clip_token):
+		_clip_token_now = (os.environ.get('THUON_CLIP_TOKEN') or '').strip()
+		if _clip_token_now and request.path in ('/api/clip', '/api/import') and supplied and hmac.compare_digest(supplied, _clip_token_now):
 			return None
-		if _wearable_token and request.method == 'POST' and request.path == '/api/wearables/events' and supplied and hmac.compare_digest(supplied, _wearable_token):
+		_wearable_token_now = (os.environ.get('THUON_WEARABLE_TOKEN') or '').strip()
+		if _wearable_token_now and request.method == 'POST' and request.path == '/api/wearables/events' and supplied and hmac.compare_digest(supplied, _wearable_token_now):
 			return None
 		if request.method == 'GET' and request.accept_mimetypes.accept_html and not request.path.startswith('/api/'):
 			_kwargs = {'next': request.path}
@@ -653,6 +659,7 @@ def create_app() -> Flask:
 			'postgres': 'connected' if svc.get('db_handler') else 'unavailable',
 			'weaviate': 'connected' if svc.get('rag_engine') else 'unavailable',
 			'capabilities_registered': len(CAPABILITY_REGISTRY),
+			'registry_load_errors': list(__import__('core.registry', fromlist=['_LOAD_ERRORS'])._LOAD_ERRORS),
 		}
 		_failures = app.config.setdefault('health_down_since', {})
 		for _svc, _key in (('ollama', 'ollama'), ('postgres', 'postgres'), ('weaviate', 'weaviate')):
@@ -713,6 +720,12 @@ def create_app() -> Flask:
 		for p in cfg['params']:
 			if p['name'] not in params and not p.get('required') and 'default' in p:
 				params[p['name']] = p['default']
+
+		if not skill_only:
+			_gate = _effects_gate(cap_name, str(cfg['method']), cfg, params)
+			if _gate is not None:
+				_code = 403 if _gate.get('blocked_always_you') else 202
+				return jsonify(_gate), _code
 
 		# Render SKILL.md body — substitute $ARGUMENTS with the original instruction
 		# and inject into any 'prompt' param the capability accepts.

@@ -412,6 +412,12 @@ def rfp_discover():
 	tracker = get_rfp_tracker()
 	bus     = get_notification_bus()
 	try:
+		_gate = ctx.effects_gate('rfp_ingester', 'ingest',
+								 CAPABILITY_REGISTRY.get('rfp_ingester') or {},
+								 {'rfp_source': source})
+		if _gate is not None:
+			_code = 403 if _gate.get('blocked_always_you') else 202
+			return jsonify(_gate), _code
 		instance = ctx.build_instance('rfp_ingester')
 		parsed   = instance.ingest(rfp_source=source)
 		record   = tracker.create(
@@ -1079,6 +1085,11 @@ def voice_invoke():
 		)
 		if first_param is None:
 			return jsonify({'transcription': text, 'error': f'{cap_name} takes no text input'}), 200
+
+		_gate = ctx.effects_gate(cap_name, cfg['method'], cfg, {first_param: text})
+		if _gate is not None:
+			_code = 403 if _gate.get('blocked_always_you') else 202
+			return jsonify({'transcription': text, **_gate}), _code
 
 		instance = ctx.build_instance(cap_name)
 		result   = getattr(instance, cfg['method'])(**{first_param: text})

@@ -2032,6 +2032,124 @@ class TestPipelineEffectsEnforcement:
 		assert 'pending_approval' not in json.dumps(resp2.get_json(), default=str)
 
 
+class TestReviewLaneFixes:
+	"""Regression tests for the adversarial review of the migration diff."""
+
+	def test_kb_empty_db_falls_back_to_legacy_json(self, tmp_path):
+		import json as _json
+		import sqlite3
+
+		from core.knowledge_ingestion import KnowledgeIngestionPipeline
+
+		store = tmp_path / 'kb.json'
+		store.write_text(_json.dumps([{'id': 'c1', 'source': 'a.md', 'text': 'legacy chunk text here',
+										'sha256': 's', 'text_sha': 't1', 'start_line': 1, 'end_line': 2}]))
+		# simulate crash after connect, before first write: empty table db
+		db = tmp_path / 'kb.db'
+		conn = sqlite3.connect(str(db))
+		conn.execute('CREATE TABLE chunks (seq INTEGER PRIMARY KEY, id TEXT, source TEXT, text TEXT, '
+					 'sha256 TEXT, text_sha TEXT, start_line INTEGER, end_line INTEGER)')
+		conn.commit(); conn.close()
+		pipe = KnowledgeIngestionPipeline(store_path=str(store))
+		assert pipe.chunk_count == 1
+		# and rows survive a reload from db alone
+		assert KnowledgeIngestionPipeline(store_path=str(store)).chunk_count == 1
+
+	def test_kb_corrupt_db_falls_back_to_json(self, tmp_path):
+		import json as _json
+
+		from core.knowledge_ingestion import KnowledgeIngestionPipeline
+
+		store = tmp_path / 'kb.json'
+		store.write_text(_json.dumps([{'id': 'c1', 'source': 'a.md', 'text': 'legacy chunk text here'}]))
+		(tmp_path / 'kb.db').write_bytes(b'this is not a sqlite file at all')
+		pipe = KnowledgeIngestionPipeline(store_path=str(store))
+		assert pipe.chunk_count == 1
+
+	def test_kb_corrupt_json_types_start_empty(self, tmp_path):
+		from core.knowledge_ingestion import KnowledgeIngestionPipeline
+
+		store = tmp_path / 'kb.json'
+		store.write_text('["hello"]')
+		pipe = KnowledgeIngestionPipeline(store_path=str(store))
+		assert pipe.chunk_count == 0
+
+	def test_kb_cross_instance_merge_no_lost_updates(self, tmp_path):
+		from core.knowledge_ingestion import KnowledgeIngestionPipeline
+
+		path = str(tmp_path / 'kb.json')
+		a = KnowledgeIngestionPipeline(store_path=path)
+		b = KnowledgeIngestionPipeline(store_path=path)
+		a.ingest_text('alpha chunk text with enough words to persist properly here', source='a.md')
+		b.ingest_text('beta chunk text with enough words to persist properly here', source='b.md')
+		fresh = KnowledgeIngestionPipeline(store_path=path)
+		sources = {c['source'] for c in fresh.all_chunks()}
+		assert sources == {'a.md', 'b.md'}, sources
+
+	def test_auth_token_rotation_takes_effect_without_restart(self, tmp_path, monkeypatch):
+		monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
+		monkeypatch.setenv('THUON_APPROVALS_DB', str(tmp_path / 'appr.db'))
+		monkeypatch.setenv('THUON_AUTH_TOKEN', 'token-AAA')
+		from tests.ci.test_core_nodes import _create_test_app
+
+		client = _create_test_app().test_client()
+		assert client.post('/api/calculator', json={'expression': '1+1'},
+						   headers={'X-API-Token': 'token-AAA'}).status_code == 200
+		monkeypatch.setenv('THUON_AUTH_TOKEN', 'token-BBB')
+		assert client.post('/api/calculator', json={'expression': '1+1'},
+						   headers={'X-API-Token': 'token-AAA'}).status_code == 401
+		assert client.post('/api/calculator', json={'expression': '1+1'},
+						   headers={'X-API-Token': 'token-BBB'}).status_code == 200
+
+	def test_stream_route_gated(self, tmp_path, monkeypatch):
+		monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
+		monkeypatch.setenv('THUON_APPROVALS_DB', str(tmp_path / 'appr.db'))
+		from tests.ci.test_core_nodes import _create_test_app
+
+		client = _create_test_app().test_client()
+		resp = client.post('/api/stream/email_sender',
+						   json={'to': 'a@example.com', 'subject': 'x', 'body': 'y'})
+		assert resp.status_code == 202
+		assert resp.get_json()['status'] == 'pending_approval'
+
+	def test_subworkflow_proxy_gated(self, tmp_path, monkeypatch):
+		monkeypatch.setenv('THUON_APPROVALS_DB', str(tmp_path / 'appr.db'))
+		from capabilities.sub_workflow import _Proxy
+		from core.registry import CAPABILITY_REGISTRY
+
+		proxy = _Proxy('email_sender', CAPABILITY_REGISTRY['email_sender'])
+		out = proxy(to='a@example.com', subject='x', body='y')
+		assert out['status'] == 'pending_approval'
+
+	def test_watch_case_variant_duplicate_rejected(self, tmp_path):
+		from core.watches import WatchStore
+
+		store = WatchStore(tmp_path / 'w.db')
+		store.create('MyWatch', 'mandate one')
+		import pytest
+
+		with pytest.raises(ValueError, match='already exists'):
+			store.create('mywatch', 'mandate two')
+
+	def test_people_feb29_and_backfill(self, tmp_path):
+		from capabilities.personal_crm import PersonalCrmCap
+		from core.people import PeopleStore
+
+		cap = PersonalCrmCap(store=PeopleStore(tmp_path / 'p.db'))
+		cap.add_person(name='Leap Born', birthday='2000-02-29')
+		occ = cap.occasions(days='366')
+		assert occ['count'] == 1  # observed Feb 28 in non-leap years
+		cap.log_interaction(name='Leap Born', summary='newer', kind='contact')
+		# explicit older at_date via store (cap API uses today): backfill must not regress
+		cap._store.log_interaction('Leap Born', summary='old backfill', at_date='2020-01-01')
+		person = cap.list_people(search='Leap')['people'][0]
+		assert person['last_contact_date'] >= '2026'
+		import pytest
+
+		with pytest.raises(ValueError):
+			cap._store.log_interaction('Leap Born', summary='x', at_date='not-a-date')
+
+
 class TestTrayCompanion:
 	def _load(self, name, path):
 		spec = importlib.util.spec_from_file_location(name, path)

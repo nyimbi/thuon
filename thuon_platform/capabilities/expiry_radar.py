@@ -66,5 +66,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'class': 'ExpiryRadarCap',
 	 'category': 'personal',
 	 'builder': True,
-	 'effects': 'read'},
+	 'effects': 'read',
+	 'method_effects': {'add_expiry': 'write', 'mark_done': 'write', 'delete_expiry': 'write'}},
 }

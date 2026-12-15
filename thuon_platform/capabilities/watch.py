@@ -131,5 +131,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'class': 'WatchCap',
 	 'category': 'personal',
 	 'builder': True,
-	 'effects': 'read'},
+	 'effects': 'read',
+	 'method_effects': {'create_watch': 'write', 'run_watch': 'write', 'delete_watch': 'write'}},
 }

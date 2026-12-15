@@ -23,7 +23,25 @@ class _Proxy:
 		cls = getattr(importlib.import_module(self._cfg['module']), self._cfg['class'])
 		return cls()
 
+	def _gate(self, method_name: str, kwargs: dict) -> dict | None:
+		# Same effects policy as every other dispatch seam: this proxy
+		# backs standalone sub-workflow and ai_agent tool calls.
+		from core.approvals import get_approval_store
+		from core.effects_policy import evaluate
+
+		decision, reason = evaluate(self._cap, method_name, self._cfg, get_approval_store())
+		if decision == 'allow':
+			return None
+		if decision == 'block':
+			return {'status': 'error', 'error': reason, 'blocked_always_you': True}
+		pending = get_approval_store().create(
+			f'Irreversible action pending approval: {self._cap}.{method_name} ({reason})')
+		return {'status': 'pending_approval', 'approval_id': pending.id, 'error': reason}
+
 	def __call__(self, **kwargs):
+		gate = self._gate(str(self._cfg['method']), kwargs)
+		if gate is not None:
+			return gate
 		inst = self._instance()
 		fn = getattr(inst, self._cfg['method'])
 		raw = fn(**kwargs)
@@ -34,6 +52,9 @@ class _Proxy:
 			raise AttributeError(method_name)
 
 		def _call(**kwargs):
+			gate = self._gate(method_name, kwargs)
+			if gate is not None:
+				return gate
 			inst = self._instance()
 			raw = getattr(inst, method_name)(**kwargs)
 			return raw if isinstance(raw, dict) else {'result': raw}

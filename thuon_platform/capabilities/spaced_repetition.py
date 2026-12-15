@@ -18,7 +18,7 @@ from pathlib import Path
 
 from core.capability_support import clamp, require_text
 
-_LOCK = threading.Lock()
+_LOCK = threading.RLock()
 _GRADES = {'again': 1, 'hard': 3, 'good': 4, 'easy': 5}
 
 
@@ -53,8 +53,9 @@ class _Store:
 			)
 
 	def _connect(self) -> sqlite3.Connection:
-		conn = sqlite3.connect(str(self.db_path))
+		conn = sqlite3.connect(str(self.db_path), timeout=30)
 		conn.row_factory = sqlite3.Row
+		conn.execute('PRAGMA busy_timeout=5000')
 		return conn
 
 	@staticmethod
@@ -189,8 +190,10 @@ class SpacedRepetitionCap:
 			card, _ = self._store.add_card(str(front), str(back or ''))
 		if not card:
 			return {'status': 'error', 'error': 'no such card (give card_id, or front to create+review)'}
-		updated = _sm2(card, grade_key)
-		saved = self._store.save({**card, **updated})
+		with _LOCK:
+			card = self._store.get(card['id']) or card
+			updated = _sm2(card, grade_key)
+			saved = self._store.save({**card, **updated})
 		return {'status': 'success', 'card': saved}
 
 	def list_cards(self, due_only: str = 'false') -> dict:
@@ -225,5 +228,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'class': 'SpacedRepetitionCap',
 	 'category': 'personal',
 	 'builder': True,
-	 'effects': 'read'},
+	 'effects': 'read',
+	 'method_effects': {'import_cards': 'write', 'review': 'write'}},
 }

@@ -57,7 +57,11 @@ def load_generated_registry() -> dict[str, dict[str, Any]]:
 			continue
 		caps = getattr(mod, 'CAPABILITIES', None)
 		if isinstance(caps, dict):
-			out.update(caps)
+			for cap_name, cap_entry in caps.items():
+				if cap_name in out:
+					errors.append(f'duplicate capability {cap_name!r} in {module_name} (keeping first)')
+					continue
+				out[cap_name] = cap_entry
 	_LOAD_ERRORS[:] = errors
 	return out
 

@@ -465,6 +465,11 @@ def stream_capability(cap_name):
 		if val is None and not p['required'] and 'default' in p:
 			body[p['name']] = p['default']
 
+	_gate = ctx.effects_gate(cap_name, cfg['method'], cfg, body)
+	if _gate is not None:
+		_code = 403 if _gate.get('blocked_always_you') else 202
+		return jsonify(_gate), _code
+
 	def _generate():
 		import json as _json, inspect as _inspect
 

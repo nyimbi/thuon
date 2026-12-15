@@ -44,8 +44,9 @@ class WatchStore:
 			)
 
 	def _connect(self) -> sqlite3.Connection:
-		conn = sqlite3.connect(str(self.db_path))
+		conn = sqlite3.connect(str(self.db_path), timeout=30)
 		conn.row_factory = sqlite3.Row
+		conn.execute('PRAGMA busy_timeout=5000')
 		return conn
 
 	def create(self, name: str, mandate: str, collection: str = '', cadence_minutes: int = 60,
@@ -55,6 +56,8 @@ class WatchStore:
 			raise ValueError('name must be non-empty')
 		if not str(mandate or '').strip():
 			raise ValueError('mandate must be non-empty')
+		if self.get_by_name(name) is not None:
+			raise ValueError(f'watch already exists: {name}')
 		row_id = uuid.uuid4().hex[:12]
 		with _LOCK, self._connect() as conn:
 			conn.execute(

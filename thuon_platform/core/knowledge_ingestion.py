@@ -295,7 +295,7 @@ class KnowledgeIngestionPipeline:
 					c['source'] = new
 					changed += 1
 			if changed and self.store_path:
-				self._save()
+				self._save(merge=False)
 			return changed
 
 	@property
@@ -329,41 +329,128 @@ class KnowledgeIngestionPipeline:
 	def _connect_db(self):
 		import sqlite3
 
-		conn = sqlite3.connect(self._db_path())
-		conn.row_factory = sqlite3.Row
-		conn.execute('PRAGMA journal_mode=WAL')
-		conn.execute(
-			'CREATE TABLE IF NOT EXISTS chunks ('
-			'seq INTEGER PRIMARY KEY, id TEXT, source TEXT, text TEXT, '
-			'sha256 TEXT, text_sha TEXT, start_line INTEGER, end_line INTEGER)')
-		return conn
+		def _open():
+			conn = sqlite3.connect(self._db_path(), timeout=30)
+			conn.row_factory = sqlite3.Row
+			conn.execute('PRAGMA journal_mode=WAL')
+			conn.execute('PRAGMA busy_timeout=5000')
+			conn.execute(
+				'CREATE TABLE IF NOT EXISTS chunks ('
+				'seq INTEGER PRIMARY KEY, id TEXT, source TEXT, text TEXT, '
+				'sha256 TEXT, text_sha TEXT, start_line INTEGER, end_line INTEGER, extra TEXT)')
+			cols = {r[1] for r in conn.execute('PRAGMA table_info(chunks)').fetchall()}
+			if 'extra' not in cols:
+				conn.execute('ALTER TABLE chunks ADD COLUMN extra TEXT')
+			return conn
 
-	def _save(self) -> None:
+		try:
+			return _open()
+		except sqlite3.DatabaseError:
+			# Corrupt/garbage db file: quarantine it (and WAL sidecars)
+			# and start fresh — callers with a legacy JSON store fall
+			# back to it in _load, so data survives either way.
+			import time as _time
+
+			q = f'{self._db_path()}.corrupt-{int(_time.time())}'
+			_log_.warning('Quarantining corrupt KB sqlite store: %s -> %s', self._db_path(), q)
+			for suffix in ('', '-wal', '-shm'):
+				src = self._db_path() + suffix
+				if os.path.exists(src):
+					os.replace(src, q + suffix)
+			return _open()
+
+	_KNOWN_COLS = ('id', 'source', 'text', 'sha256', 'text_sha', 'start_line', 'end_line')
+
+	def _chunk_key(self, c: dict) -> tuple[str, str]:
+		return (str(c.get('source') or ''),
+				str(c.get('text_sha') or _chunk_sha(c.get('text') or '')))
+
+	def _save(self, merge: bool = True) -> None:
 		if not self.store_path:
 			return
 		# Transactional rewrite (same all-or-nothing guarantee the old
 		# atomic JSON replace provided; batch() suppresses per-file
 		# saves so this runs once per bulk ingest, not per document).
-		rows = [(i, str(c.get('id') or ''), str(c.get('source') or ''), str(c.get('text') or ''),
-				 str(c.get('sha256') or ''), str(c.get('text_sha') or ''),
-				 c.get('start_line'), c.get('end_line'))
-				for i, c in enumerate(self._chunks)]
-		with self._lock, self._connect_db() as conn:
-			conn.execute('DELETE FROM chunks')
-			conn.executemany(
-				'INSERT INTO chunks (seq, id, source, text, sha256, text_sha, start_line, end_line) '
-				'VALUES (?, ?, ?, ?, ?, ?, ?, ?)', rows)
+		# merge=True (ingest path): another instance/process may have
+		# written since our snapshot — union by (source, text_sha)
+		# under BEGIN IMMEDIATE so concurrent writers cannot silently
+		# erase each other. merge=False (retag/clear paths) rewrites
+		# authoritatively from memory.
+		import sqlite3 as _sq
+
+		def _row_of(c: dict) -> tuple:
+			extra = {k: v for k, v in c.items() if k not in self._KNOWN_COLS}
+			return (str(c.get('id') or ''), str(c.get('source') or ''), str(c.get('text') or ''),
+					str(c.get('sha256') or ''), str(c.get('text_sha') or _chunk_sha(c.get('text') or '')),
+					c.get('start_line'), c.get('end_line'),
+					json.dumps(extra, default=str) if extra else '')
+
+		with self._lock:
+			conn = self._connect_db()
+			try:
+				conn.execute('BEGIN IMMEDIATE')
+				merged: dict[tuple[str, str], dict] = {}
+				order: list[tuple[str, str]] = []
+				if merge:
+					try:
+						for r in conn.execute(
+								'SELECT id, source, text, sha256, text_sha, start_line, end_line, extra '
+								'FROM chunks ORDER BY seq'):
+							d = dict(r)
+							extra = json.loads(d.pop('extra') or '{}') if d.get('extra') else {}
+							if isinstance(extra, dict):
+								d.update(extra)
+							k = self._chunk_key(d)
+							merged[k] = d
+							order.append(k)
+					except _sq.Error:
+						pass
+				for c in self._chunks:
+					k = self._chunk_key(c)
+					if k not in merged:
+						order.append(k)
+					merged[k] = c
+				conn.execute('DELETE FROM chunks')
+				conn.executemany(
+					'INSERT INTO chunks (seq, id, source, text, sha256, text_sha, start_line, end_line, extra) '
+					'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+					[(i, *_row_of(merged[k])) for i, k in enumerate(order)])
+				conn.commit()
+			except Exception:
+				conn.rollback()
+				raise
+			finally:
+				conn.close()
 
 	def _load(self) -> None:
 		if not self.store_path:
 			return
+		import sqlite3 as _sq
+
 		db_path = self._db_path()
 		if os.path.exists(db_path):
-			with self._connect_db() as conn:
-				rows = conn.execute(
-					'SELECT id, source, text, sha256, text_sha, start_line, end_line '
-					'FROM chunks ORDER BY seq').fetchall()
-			self._chunks = [dict(r) for r in rows]
+			try:
+				with self._connect_db() as conn:
+					rows = conn.execute(
+						'SELECT id, source, text, sha256, text_sha, start_line, end_line, extra '
+						'FROM chunks ORDER BY seq').fetchall()
+				if rows:
+					self._chunks = []
+					for r in rows:
+						d = dict(r)
+						extra = json.loads(d.pop('extra') or '{}') if d.get('extra') else {}
+						if isinstance(extra, dict):
+							d.update(extra)
+						self._chunks.append(d)
+					return
+				# Empty table may mean a crashed first write before the
+				# legacy JSON was migrated — fall through to JSON below
+				# rather than cementing an empty store over real data.
+				_log_.warning('KB sqlite store %s exists but is empty; checking legacy JSON', db_path)
+			except _sq.Error as exc:
+				_log_.warning('Unreadable KB sqlite store %s (%s); falling back to legacy JSON',
+							  db_path, exc)
+		if not os.path.exists(self.store_path):
 			return
 		# Legacy JSON store: migrate in place on first SQLite-era load.
 		with open(self.store_path) as f:
@@ -373,9 +460,12 @@ class KnowledgeIngestionPipeline:
 			# later ingestion call fail, with the parse error as the only clue.
 			# Start empty and say which file to look at.
 			try:
-				self._chunks = json.loads(content)
-			except json.JSONDecodeError as exc:
+				data = json.loads(content)
+				if not isinstance(data, list) or not all(isinstance(c, dict) for c in data):
+					raise ValueError('chunk store JSON must be a list of chunk objects')
+				self._chunks = data
+			except (json.JSONDecodeError, ValueError) as exc:
 				self._chunks = []
 				_log_.warning('Unreadable chunk store %s, starting empty: %s', self.store_path, exc)
 				return
-			self._save()
+			self._save(merge=False)

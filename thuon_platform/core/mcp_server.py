@@ -193,6 +193,8 @@ class ThuonMCPServer:
 		from core.registry import CAPABILITY_REGISTRY as _REG
 
 		_entry = _REG.get(cap_name) or {}
+		if not _entry:
+			raise ValueError(f'Unknown capability: {cap_name!r}')
 		from core.approvals import get_approval_store as _get_store
 
 		_decision, _reason = _evaluate_effects(cap_name, manifest.method, _entry, _get_store())
