@@ -56,13 +56,57 @@ CREATE INDEX IF NOT EXISTS events_type ON events(event_type);
 """
 
 
-class CalendarStore:
-	def __init__(self, db_path: Path | None = None) -> None:
-		self._path = db_path or _DB_PATH
+from core.pg_runtime import PgDualMixin
+
+
+class CalendarStore(PgDualMixin):
+	def __init__(self, db_path: Path | None = None, pg_uri: str | None = None,
+				 runtime=None) -> None:
+		self._pg_setup(db_path_given=db_path is not None, pg_uri=pg_uri, runtime=runtime)
+		self._path = Path(db_path) if db_path else _DB_PATH
 		self._path.parent.mkdir(parents=True, exist_ok=True)
 		self._lock = threading.Lock()
-		self._db   = self._open()
-		self._migrate()
+		if self._pg:
+			self._db = None
+			with self._pg_connect() as conn, conn.cursor() as cur:
+				for stmt in (
+					'CREATE TABLE IF NOT EXISTS events (id TEXT PRIMARY KEY, '
+					'title TEXT NOT NULL, event_type TEXT NOT NULL DEFAULT \'other\', '
+					'date TEXT NOT NULL, time TEXT, end_date TEXT, recurrence TEXT, '
+					'notes TEXT, ref_id TEXT, ref_type TEXT, '
+					'alert_days TEXT DEFAULT \'7,1\', alerted TEXT DEFAULT \'\', '
+					'exceptions TEXT DEFAULT \'[]\', created_at DOUBLE PRECISION NOT NULL, '
+					'updated_at DOUBLE PRECISION NOT NULL)',
+					'CREATE INDEX IF NOT EXISTS events_date ON events(date)',
+					'CREATE INDEX IF NOT EXISTS events_type ON events(event_type)',
+				):
+					cur.execute(stmt)
+				conn.commit()
+			self._import_legacy_tables(['events'], 'events', self._path)
+		else:
+			self._db   = self._open()
+			self._migrate()
+
+	def _query_persists(self, sqlite_sql: str, pg_sql: str, params=()) -> list[dict]:
+		# Reads via the shared sqlite connection (legacy behaviour) or a
+		# fresh PG connection. Write paths use _modify from the mixin.
+		if self._pg:
+			from typing import Any, cast
+
+			from psycopg.rows import dict_row
+
+			with self._pg_connect() as conn, conn.cursor(row_factory=dict_row) as cur:
+				cur.execute(cast(Any, pg_sql), params)
+				return [dict(r) for r in cur.fetchall()]
+		return [dict(r) for r in self._db.execute(sqlite_sql, params).fetchall()]
+
+	def _query_one_persists(self, sqlite_sql: str, pg_sql: str, params=()) -> dict | None:
+		rows = self._query_persists(sqlite_sql, pg_sql, params)
+		return rows[0] if rows else None
+
+	def _connect(self):
+		# Mixin hook: SQLite mode uses the persistent connection.
+		return self._db
 
 	# ── CRUD ──────────────────────────────────────────────────────────────────
 
@@ -87,13 +131,11 @@ class CalendarStore:
 		if recurrence not in (None, '', 'daily', 'weekly', 'monthly', 'yearly'):
 			recurrence = None
 		with self._lock:
-			self._db.execute(
-				"""INSERT INTO events
-				   (id,title,event_type,date,time,end_date,recurrence,notes,ref_id,ref_type,alert_days,created_at,updated_at)
-				   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+			self._modify(
+				'INSERT INTO events (id,title,event_type,date,time,end_date,recurrence,notes,ref_id,ref_type,alert_days,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
+				'INSERT INTO events (id,title,event_type,date,time,end_date,recurrence,notes,ref_id,ref_type,alert_days,created_at,updated_at) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)',
 				(eid, title, event_type, date, time, end_date, recurrence, notes, ref_id, ref_type, alert_days, now, now),
 			)
-			self._db.commit()
 		return self.get(eid)
 
 	def _migrate(self) -> None:
@@ -169,7 +211,8 @@ class CalendarStore:
 		return self.delete(event_id)
 
 	def get(self, event_id: str) -> dict[str, Any] | None:
-		row = self._db.execute('SELECT * FROM events WHERE id=?', (event_id,)).fetchone()
+		row = self._query_one_persists(
+			'SELECT * FROM events WHERE id=?', 'SELECT * FROM events WHERE id=%s', (event_id,))
 		return self._row(row) if row else None
 
 	def update(self, event_id: str, **fields: Any) -> dict[str, Any] | None:
@@ -179,17 +222,18 @@ class CalendarStore:
 		if not updates:
 			return self.get(event_id)
 		updates['updated_at'] = _now()
-		cols = ', '.join(f'{k}=?' for k in updates)
+		ph = '%s' if self._pg else '?'
+		cols = ', '.join(f'{k}={ph}' for k in updates)
 		with self._lock:
-			self._db.execute(f'UPDATE events SET {cols} WHERE id=?', [*updates.values(), event_id])
-			self._db.commit()
+			sql = f'UPDATE events SET {cols} WHERE id={ph}'
+			self._modify(sql, sql, [*updates.values(), event_id])
 		return self.get(event_id)
 
 	def delete(self, event_id: str) -> bool:
 		with self._lock:
-			cur = self._db.execute('DELETE FROM events WHERE id=?', (event_id,))
-			self._db.commit()
-		return cur.rowcount > 0
+			return self._modify(
+				'DELETE FROM events WHERE id=?', 'DELETE FROM events WHERE id=%s',
+				(event_id,)) > 0
 
 	# ── queries ───────────────────────────────────────────────────────────────
 
@@ -288,15 +332,15 @@ class CalendarStore:
 		today  = date.today().isoformat()
 		cutoff = (date.today() + timedelta(days=days)).isoformat()
 		if event_type:
-			rows = self._db.execute(
+			rows = self._query_persists(
 				'SELECT * FROM events WHERE date <= ? AND event_type=? ORDER BY date ASC',
-				(cutoff, event_type),
-			).fetchall()
+				'SELECT * FROM events WHERE date <= %s AND event_type=%s ORDER BY date ASC',
+				(cutoff, event_type))
 		else:
-			rows = self._db.execute(
+			rows = self._query_persists(
 				'SELECT * FROM events WHERE date <= ? ORDER BY date ASC',
-				(cutoff,),
-			).fetchall()
+				'SELECT * FROM events WHERE date <= %s ORDER BY date ASC',
+				(cutoff,))
 		return self._expand([self._row(r) for r in rows], today, cutoff)
 
 	def for_month(self, year: int, month: int) -> list[dict[str, Any]]:
@@ -305,18 +349,18 @@ class CalendarStore:
 		last_day = _cal.monthrange(year, month)[1]
 		start_iso = f'{year:04d}-{month:02d}-01'
 		end_iso = f'{year:04d}-{month:02d}-{last_day:02d}'
-		rows = self._db.execute(
+		rows = self._query_persists(
 			'SELECT * FROM events WHERE date <= ? ORDER BY date ASC, time ASC',
-			(end_iso,),
-		).fetchall()
+			'SELECT * FROM events WHERE date <= %s ORDER BY date ASC, time ASC',
+			(end_iso,))
 		return self._expand([self._row(r) for r in rows], start_iso, end_iso)
 
 	def for_date(self, date_str: str) -> list[dict[str, Any]]:
 		day = str(date_str or '')[:10]
-		rows = self._db.execute(
+		rows = self._query_persists(
 			'SELECT * FROM events WHERE date <= ? ORDER BY time ASC',
-			(day,),
-		).fetchall()
+			'SELECT * FROM events WHERE date <= %s ORDER BY time ASC',
+			(day,))
 		expanded = self._expand([self._row(r) for r in rows], day, day)
 		return [e for e in expanded if str(e.get('date') or '')[:10] == day]
 
@@ -332,10 +376,10 @@ class CalendarStore:
 
 		today = date.today()
 		horizon = today + timedelta(days=366)
-		rows = self._db.execute(
+		rows = self._query_persists(
 			'SELECT * FROM events WHERE date <= ? ORDER BY date ASC',
-			(horizon.isoformat(),),
-		).fetchall()
+			'SELECT * FROM events WHERE date <= %s ORDER BY date ASC',
+			(horizon.isoformat(),))
 		expanded = self._expand([self._row(r) for r in rows], today.isoformat(), horizon.isoformat())
 		alerts: list[dict] = []
 		for ev in expanded:
@@ -367,12 +411,13 @@ class CalendarStore:
 	def all(self, include_past: bool = False) -> list[dict[str, Any]]:
 		from datetime import date
 		if include_past:
-			rows = self._db.execute('SELECT * FROM events ORDER BY date ASC').fetchall()
+			sql = 'SELECT * FROM events ORDER BY date ASC'
+			rows = self._query_persists(sql, sql)
 		else:
-			rows = self._db.execute(
+			rows = self._query_persists(
 				'SELECT * FROM events WHERE date >= ? ORDER BY date ASC',
-				(date.today().isoformat(),),
-			).fetchall()
+				'SELECT * FROM events WHERE date >= %s ORDER BY date ASC',
+				(date.today().isoformat(),))
 		return [self._row(r) for r in rows]
 
 	def sync_rfp_deadlines(self) -> int:
@@ -387,10 +432,10 @@ class CalendarStore:
 		for rfp in tracker.all():
 			if not rfp.deadline:
 				continue
-			existing = self._db.execute(
+			existing = self._query_one_persists(
 				"SELECT id FROM events WHERE ref_id=? AND ref_type='rfp' AND event_type='rfp_deadline'",
-				(rfp.id,),
-			).fetchone()
+				"SELECT id FROM events WHERE ref_id=%s AND ref_type='rfp' AND event_type='rfp_deadline'",
+				(rfp.id,))
 			if not existing:
 				self.create(
 					title=f'RFP Deadline: {rfp.title}',
@@ -414,7 +459,7 @@ class CalendarStore:
 		return conn
 
 	@staticmethod
-	def _row(row: sqlite3.Row) -> dict[str, Any]:
+	def _row(row) -> dict[str, Any]:
 		d = dict(row)
 		d['_type_meta'] = EVENT_TYPES.get(d.get('event_type', 'other'), EVENT_TYPES['other'])
 		try:

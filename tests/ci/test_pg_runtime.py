@@ -457,6 +457,37 @@ class TestLlmBudgetsPgMode:
 			exercise(pg_store)
 			exercise(cls(**kw))
 
+	def test_tail_batch4_pg_parity(self, pg_uri, tmp_path):
+		from core.calendar_store import CalendarStore
+		from core.task_store import TaskStore
+
+		def exercise_calendar(store):
+			e = store.create('Dentist', '2099-01-05', event_type='meeting')
+			assert store.get(e['id'])['title'] == 'Dentist'
+			assert store.for_date('2099-01-05')
+			assert store.update(e['id'], title='Dentist 2')['title'] == 'Dentist 2'
+			assert store.delete(e['id']) is True
+
+		def exercise_tasks(store):
+			t = store.create('Write report', priority=1, due_date='2099-01-01',
+							 project='work')
+			assert store.get(t['id'])['title'] == 'Write report'
+			assert store.all(project='work')
+			assert store.due_soon(days=36500)
+			upd = store.update(t['id'], status='completed')
+			assert upd['status'] == 'completed' and upd['completed_at']
+			assert store.stats()['completed'] >= 1
+			assert store.delete(t['id']) is True
+
+		for exercise, cls, kw in (
+			(exercise_calendar, CalendarStore, {'db_path': tmp_path / 'cal.db'}),
+			(exercise_tasks, TaskStore, {'db_path': tmp_path / 'tasks.db'}),
+		):
+			pg_store = cls(pg_uri=pg_uri)
+			assert pg_store._pg is True
+			exercise(pg_store)
+			exercise(cls(**kw))
+
 	def test_sqlite_mode_unchanged(self, tmp_path):
 		from core.llm_budgets import LlmBudgetStore
 
