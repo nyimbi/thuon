@@ -156,11 +156,34 @@ class KnowledgeIngestionPipeline:
 		self._index = None
 		self._lock = threading.RLock()
 		self._chunk_keys: set[tuple[str, str]] = set()
+		self._batch_depth = 0
 		if store_path and os.path.exists(store_path):
 			self._load()
 			self._rebuild_chunk_keys()
 
 	# ── Ingest ───────────────────────────────────────────────────────────────
+
+	def batch(self):
+		"""Context manager for bulk ingest: suppress the per-call
+		full-store save (and index invalidation churn) until the
+		outermost batch exits, then save exactly once. Without this,
+		_load_all / directory imports rewrite the entire JSON store
+		per file — O(files × store)."""
+		import contextlib
+
+		@contextlib.contextmanager
+		def _ctx():
+			with self._lock:
+				self._batch_depth += 1
+			try:
+				yield self
+			finally:
+				with self._lock:
+					self._batch_depth -= 1
+					if self._batch_depth == 0 and self.store_path:
+						self._save()
+
+		return _ctx()
 
 	def _rebuild_chunk_keys(self) -> None:
 		self._chunk_keys = {(str(c.get('source') or ''), str(c.get('text_sha') or _chunk_sha(c.get('text') or '')))
@@ -196,7 +219,7 @@ class KnowledgeIngestionPipeline:
 				added_chunks.append(dict(chunk))
 			if added_chunks:
 				self._index = None
-			if self.store_path:
+			if self.store_path and not self._batch_depth:
 				self._save()
 			status = 'ok' if added_chunks else 'duplicate'
 			return {'status': status, 'source': source, 'chunks_added': len(added_chunks),
@@ -231,6 +254,7 @@ class KnowledgeIngestionPipeline:
 		return [
 			{'score': float(score), 'source': c['source'], 'text': c['text'],
 			 'id': c.get('id'), 'chunk_id': c.get('id'),
+			 'text_sha': c.get('text_sha') or _chunk_sha(c.get('text') or ''),
 			 'start_line': c.get('start_line'), 'end_line': c.get('end_line')}
 			for score, c in ranked[:top_k]
 			if score > 0

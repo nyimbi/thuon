@@ -73,11 +73,37 @@ class NotebookCap:
 
 	# -- retrieval helpers -------------------------------------------------
 
+	def _collection_needles(self, collection: str) -> list[str]:
+		"""Resolve a collection argument: a first-class notebook name
+		expands to its member source substrings (persisted membership,
+		name != path); anything else is a raw source substring."""
+		name = str(collection or '').strip()
+		if not name:
+			return []
+		try:
+			from core.company_profile import get_company_profile
+
+			members = get_company_profile().notebook_sources(name)
+		except Exception:
+			members = None
+		if members is not None:
+			return [str(m).strip().lower() for m in members if str(m).strip()]
+		return [name.lower()]
+
 	def _retrieve(self, topic: str, collection: str = '', limit: int = 12, sources: str = '') -> list[dict]:
 		# Explicit selection (specific documents / a searched set): chunks
 		# whose source contains any of the comma-separated substrings.
 		# With a topic, selection chunks are ranked by topic-term overlap.
 		selected_needles = [s.strip().lower() for s in str(sources or '').split(',') if s.strip()]
+		notebook_needles: list[str] = []
+		if not selected_needles and str(collection or '').strip():
+			notebook_needles = self._collection_needles(str(collection))
+		if notebook_needles and len(notebook_needles) == 1 and str(topic or '').strip():
+			# Single-member notebook: keep hybrid retrieval, filter to it.
+			collection = notebook_needles[0]
+			notebook_needles = []
+		if notebook_needles and not selected_needles:
+			selected_needles = notebook_needles
 		if selected_needles:
 			from core.company_profile import get_company_profile
 
@@ -91,6 +117,8 @@ class NotebookCap:
 
 				chunks = sorted(chunks, key=lambda c: -_overlap(c))
 			return [{'text': str(c.get('text') or ''), 'source': str(c.get('source') or ''),
+					 'chunk_id': c.get('id'), 'text_sha': c.get('text_sha'),
+					 'start_line': c.get('start_line'), 'end_line': c.get('end_line'),
 					 'score': 0.0, 'sources': ['kb']} for c in chunks[:limit]]
 		from capabilities.kb_query import KbQueryCap
 
@@ -105,10 +133,11 @@ class NotebookCap:
 			# arbitrary chunks must never masquerade as relevant sources.
 			from core.company_profile import get_company_profile
 
-			needle = str(collection or '').lower()
+			needles = self._collection_needles(str(collection or ''))
 			chunks = get_company_profile()._kb.all_chunks()
-			picked = [c for c in chunks if needle in str(c.get('source') or '').lower()] if needle else chunks
+			picked = [c for c in chunks if any(n in str(c.get('source') or '').lower() for n in needles)] if needles else chunks
 			results = [{'text': str(c.get('text') or ''), 'source': str(c.get('source') or ''),
+						'chunk_id': c.get('id'), 'text_sha': c.get('text_sha'),
 						'score': 0.0, 'sources': ['kb']} for c in picked[:limit]]
 		return results
 
@@ -124,6 +153,12 @@ class NotebookCap:
 			entry: dict = {'n': i + 1, 'source': r.get('source'), 'excerpt': str(r.get('text') or '')[:300]}
 			if r.get('chunk_id'):
 				entry['chunk_id'] = r.get('chunk_id')
+			if r.get('text_sha'):
+				entry['text_sha'] = r.get('text_sha')
+			else:
+				from core.knowledge_ingestion import _chunk_sha
+
+				entry['text_sha'] = _chunk_sha(r.get('text') or '')
 			if r.get('start_line') is not None:
 				entry['start_line'] = r.get('start_line')
 				entry['end_line'] = r.get('end_line')
@@ -154,6 +189,45 @@ class NotebookCap:
 		rel = f'notes/{time.strftime("%Y%m%d-%H%M%S")}-{slug}.md'
 		return get_company_profile().ingest_document(rel, f'# {title}\n\n{body}\n')
 
+	# -- first-class notebooks (named membership) -------------------------
+
+	def _profile(self):
+		from core.company_profile import get_company_profile
+
+		return get_company_profile()
+
+	def list_notebooks(self) -> dict:
+		notebooks = self._profile().list_notebooks()
+		return {'status': 'success', 'notebooks': notebooks, 'count': len(notebooks)}
+
+	def create_notebook(self, name: str = '', sources: str = '', description: str = '') -> dict:
+		try:
+			out = self._profile().create_notebook(name, sources, description)
+		except ValueError as exc:
+			return {'status': 'error', 'error': str(exc)}
+		return {'status': 'success', **out}
+
+	def add_to_notebook(self, name: str = '', source: str = '') -> dict:
+		try:
+			out = self._profile().add_notebook_source(name, source)
+		except ValueError as exc:
+			return {'status': 'error', 'error': str(exc)}
+		return {'status': 'success', **out}
+
+	def remove_from_notebook(self, name: str = '', source: str = '') -> dict:
+		try:
+			out = self._profile().remove_notebook_source(name, source)
+		except ValueError as exc:
+			return {'status': 'error', 'error': str(exc)}
+		return {'status': 'success', **out}
+
+	def delete_notebook(self, name: str = '') -> dict:
+		try:
+			out = self._profile().delete_notebook(name)
+		except ValueError as exc:
+			return {'status': 'error', 'error': str(exc)}
+		return {'status': 'success', **out}
+
 	# -- chat / guides / reports ------------------------------------------
 
 	def chat(self, question: str = '', collection: str = '', style: str = 'default',
@@ -163,7 +237,9 @@ class NotebookCap:
 		if not results:
 			return {'status': 'success',
 					'answer': 'No matching sources were found in the knowledge base for this question.',
-					'citations': [], 'sources_used': 0, 'saved_note': None,
+					'citations': [], 'sources_used': 0, 'saved_note': None, 'grounded': False,
+					'citation_checks': [], 'claims_supported': 0, 'refusal': True,
+					'stale_citations': [],
 					'quote_checks': [], 'quotes_verified': 0, 'invalid_citation_refs': []}
 		citations = self._citations(results)
 		style_key = str(style or 'default').strip().lower()
@@ -196,16 +272,29 @@ class NotebookCap:
 		if invalid_refs:
 			answer = re.sub(r'\[(\d+)\]', lambda m: m.group(0) if 1 <= int(m.group(1)) <= len(results) else '', str(answer))
 		valid_refs = {r for r in refs if 1 <= r <= len(results)}
+		# Per-citation support: token coverage of the sentence(s) carrying
+		# each [n] against THAT cited chunk (not any retrieved chunk).
+		citation_checks = self._citation_support(str(answer), results, valid_refs)
+		supported_refs = {c['n'] for c in citation_checks if c['supported']}
 		for c in citations:
 			c['referenced'] = c['n'] in refs
+			check = next((x for x in citation_checks if x['n'] == c['n']), None)
+			if check:
+				c['supported'] = check['supported']
+				c['support_coverage'] = check['coverage']
 		# Prune unreferenced citations from the reply: when the answer cites
 		# nothing (refusal or pure synthesis), presenting retrieved-but-unused
 		# sources as citations would overstate grounding.
-		grounded = bool(valid_refs) or any(q['verified'] for q in quote_checks)
+		refusal = bool(re.search(
+			r"(do not contain|does not contain|no matching|no relevant|not covered|"
+			r"not addressed|not mentioned|insufficient (information|evidence)|"
+			r"cannot be answered from|sources? (do|does) not)", str(answer or '').lower()))
+		grounded = (bool(supported_refs) or any(q['verified'] for q in quote_checks)) and not refusal
 		if refs:
 			citations = [c for c in citations if c['referenced']]
 		elif not grounded:
 			citations = []
+		stale = self._citation_drift(citations)
 		saved = None
 		if str(save_note or 'false').strip().lower() in ('true', '1', 'yes'):
 			body = f'Q: {question}\n\nA: {answer}\n\n## Citations\n' + '\n'.join(
@@ -218,7 +307,71 @@ class NotebookCap:
 				'llm_error': llm_error or None, 'saved_note': saved,
 				'quote_checks': quote_checks,
 				'quotes_verified': sum(1 for q in quote_checks if q['verified']),
-				'invalid_citation_refs': invalid_refs}
+				'invalid_citation_refs': invalid_refs,
+				'citation_checks': citation_checks,
+				'claims_supported': len(supported_refs),
+				'refusal': refusal, 'stale_citations': stale}
+
+	_SUPPORT_STOP = {'the', 'and', 'for', 'with', 'that', 'this', 'from', 'are', 'was', 'were',
+					 'has', 'have', 'had', 'its', 'it', 'in', 'on', 'of', 'to', 'a', 'an', 'is'}
+
+	def _content_tokens(self, text: str) -> set[str]:
+		return {t for t in re.findall(r'[a-z0-9]+', str(text or '').lower())
+				if len(t) > 2 and t not in self._SUPPORT_STOP}
+
+	def _citation_support(self, answer: str, results: list[dict], valid_refs: set[int]) -> list[dict]:
+		"""Entailment-lite per cited ref: content-token coverage of the
+		sentence(s) carrying [n] against the cited chunk's tokens.
+		Supported at >=50% coverage. Presence of a bracket ref alone
+		never counts as support."""
+		sentences = re.split(r'(?<=[.!?])\s+', str(answer or ''))
+		checks: list[dict] = []
+		for n in sorted(valid_refs):
+			chunk_tokens = self._content_tokens(str((results[n - 1] or {}).get('text') or ''))
+			claims = [s for s in sentences if f'[{n}]' in s]
+			coverages: list[float] = []
+			for claim in claims:
+				claim_tokens = self._content_tokens(re.sub(r'\[\d+\]', ' ', claim))
+				if not claim_tokens:
+					continue
+				coverages.append(len(claim_tokens & chunk_tokens) / len(claim_tokens))
+			coverage = round(max(coverages), 3) if coverages else 0.0
+			checks.append({'n': n, 'claims': len(claims), 'coverage': coverage,
+						   'supported': coverage >= 0.5})
+		return checks
+
+	def _citation_drift(self, citations: list[dict]) -> list[dict]:
+		"""Revision-tied check: each cited chunk_id/text_sha is compared
+		against the CURRENT KB. Missing or changed content = stale —
+		citations must detach when their source revision moves on."""
+		if not citations:
+			return []
+		from core.knowledge_ingestion import _chunk_sha
+
+		try:
+			current = {str(c.get('id')): (str(c.get('text_sha') or '') or _chunk_sha(c.get('text') or ''))
+					   for c in self._profile()._kb.all_chunks()}
+		except Exception:
+			return []
+		stale: list[dict] = []
+		for c in citations:
+			cid = str(c.get('chunk_id') or '')
+			if not cid:
+				continue
+			if cid not in current:
+				stale.append({'n': c.get('n'), 'chunk_id': cid, 'reason': 'missing'})
+			elif c.get('text_sha') and str(c['text_sha']) != current[cid]:
+				stale.append({'n': c.get('n'), 'chunk_id': cid, 'reason': 'changed'})
+		return stale
+
+	def citation_drift(self, citations: str = '') -> dict:
+		"""Check a JSON list of citations [{chunk_id, text_sha, n}] for
+		drift against the current KB (e.g. citations saved in a note)."""
+		parsed = _loads_json(citations)
+		if not isinstance(parsed, list):
+			return {'status': 'error', 'error': 'citations must be a JSON array of {chunk_id, text_sha}'}
+		stale = self._citation_drift([c for c in parsed if isinstance(c, dict)])
+		return {'status': 'success', 'stale_citations': stale, 'checked': len(parsed)}
 
 	def _verify_quotes(self, answer: str, results: list[dict]) -> list[dict]:
 		"""Presence-check quoted spans in the answer against retrieved chunks
@@ -455,76 +608,38 @@ class NotebookCap:
 
 	# -- audio overview ----------------------------------------------------
 
-	def audio_overview(self, topic: str = '', format: str = 'deep_dive', collection: str = '',
-					   sources: str = '', length: str = 'default', target_minutes: str = '',
-					   research: str = 'false') -> dict:
-		"""Podcast from a topic search, a collection, or an explicit document
-		selection (sources = comma-separated source-path substrings, e.g. a
-		kb_query searched set). Topic may be empty when sources are given.
-
-		length: short|default|long word-budget scaling, or target_minutes
-		(explicit minutes, ~150 spoken words/min) to size the episode.
-		research=true first gathers fresh web sources on the topic (SOTA
-		context beyond the KB) and folds them into the script context.
-		"""
-		if not str(topic or '').strip() and not str(sources or '').strip():
-			require_text(topic=topic)
-		fmt = str(format or 'deep_dive').strip().lower().replace(' ', '_').replace('-', '_')
-		if fmt not in _AUDIO_FORMATS:
-			fmt = 'deep_dive'
-		budget = self._length_budget(fmt, length, target_minutes)
-		results = self._retrieve(str(topic), str(collection or ''), limit=10, sources=str(sources or ''))
-		web_sources: list[str] = []
-		research_error = ''
-		if str(research or 'false').strip().lower() in ('true', '1', 'yes') and str(topic or '').strip():
-			web_results, web_sources, research_error = self._web_research(str(topic), limit=3)
-			results = results + web_results
-		if not results:
-			return {'status': 'error', 'error': 'no matching sources found for this podcast topic/selection',
-					'research_error': research_error or None}
-		script = self._script(fmt, results, str(topic), word_budget=budget)
-		if not script:
-			return {'status': 'error', 'error': 'could not build an overview script from the sources'}
-		# Script-first artifact: persist the structured script BEFORE any
-		# synthesis, so it exists (and can be edited/re-rendered) even if
-		# TTS fails partway. Runtime estimated at ~150 spoken words/min.
-		from core.bundle import writable_data_dir
-
-		script_stamp = time.strftime('%Y%m%d-%H%M%S')
-		script_dir = writable_data_dir() / 'exports' / 'notebook'
-		script_dir.mkdir(parents=True, exist_ok=True)
-		script_path = script_dir / f'podcast-script-{script_stamp}.md'
-		script_lines_md: list[str] = [
-			f'# Podcast script — {topic or sources or "selection"}', '',
-			f'Format: {fmt} · Estimated runtime: {round(sum(len(l["text"].split()) for l in script) / 2.5)}s · Lines: {len(script)}', '']
-		current_segment = None
-		for entry in script:
-			if entry.get('segment') != current_segment:
-				current_segment = entry.get('segment') or 'body'
-				script_lines_md += [f"## {current_segment.title()}", '']
-			est = round(len(str(entry['text']).split()) / 2.5, 1)
-			script_lines_md.append(f"**{entry['speaker']}:** {entry['text']}  _(~{est}s)_")
-			script_lines_md.append('')
-		script_path.write_text('\n'.join(script_lines_md), encoding='utf-8')
-		estimated_runtime = round(sum(len(l['text'].split()) for l in script) / 2.5)
-		# Split over-long lines at sentence boundaries (TTS engines cap
-		# input length; a truncated line would silently lose its ending).
-		expanded: list[dict] = []
-		for entry in script:
-			text = str(entry.get('text') or '')
-			if len(text) <= 800:
-				expanded.append(entry)
+	def _parse_script_file(self, path: str) -> tuple[list[dict] | None, str]:
+		"""Parse an edited podcast-script artifact back into dialogue
+		lines: `**SPEAKER:** text` entries under ## Intro/Body/Outro
+		headers (the format audio_overview writes). Unknown lines are
+		skipped; per-line runtime estimates are stripped."""
+		p = Path(str(path)).expanduser()
+		if not p.is_file():
+			return None, f'script_path not found: {path}'
+		if p.suffix.lower() not in ('.md', '.txt'):
+			return None, 'script_path must be a .md or .txt script artifact'
+		lines: list[dict] = []
+		segment = 'body'
+		for raw in p.read_text(encoding='utf-8', errors='replace').splitlines():
+			line = raw.strip()
+			m_head = re.match(r'#{2,3}\s+(Intro|Body|Outro)\b', line, re.I)
+			if m_head:
+				segment = m_head.group(1).lower()
 				continue
-			buf = ''
-			for sent in re.split(r'(?<=[.!?])\s+', text):
-				if buf and len(buf) + len(sent) + 1 > 800:
-					expanded.append({'segment': entry.get('segment', 'body'), 'speaker': entry['speaker'], 'text': buf})
-					buf = sent
-				else:
-					buf = (buf + ' ' + sent).strip()
-			if buf:
-				expanded.append({'segment': entry.get('segment', 'body'), 'speaker': entry['speaker'], 'text': buf})
-		script = expanded
+			m = re.match(r'\*\*(.+?)\*\*:?\s*(.*)$', line)
+			if not m:
+				continue
+			text = re.sub(r'\s+_\(~[\d.]+s\)_\s*$', '', m.group(2) or '').strip()
+			if text:
+				lines.append({'segment': segment, 'speaker': _normalize_speaker(m.group(1), len(lines)), 'text': text})
+		if not lines:
+			return None, f'no dialogue lines parsed from {path} (expected **A:**/**B:** entries)'
+		return lines, ''
+
+	def _synthesize_script(self, fmt: str, script: list[dict]):
+		"""Per-line TTS with speaker fallback chain -> joined,
+		peak-normalized audio. Returns (audio, sample_rate,
+		voices_used, error) — audio is None on failure."""
 		from core.tts import synthesize
 
 		import soundfile as sf
@@ -549,7 +664,7 @@ class NotebookCap:
 					break
 			voices_used.append(used_voice)
 			if not out or out.get('status') != 'success':
-				return {'status': 'error', 'error': f"TTS failed for line: {out.get('error') if out else 'unknown'}"}
+				return None, sr, voices_used, f"TTS failed for line: {out.get('error') if out else 'unknown'}"
 			data, this_sr = sf.read(out['path'], dtype='float32')
 			if data.ndim > 1:
 				data = data[:, 0]
@@ -567,6 +682,93 @@ class NotebookCap:
 		peak = float(np.max(np.abs(audio))) if len(audio) else 0.0
 		if peak > 0:
 			audio = audio * np.float32(10 ** (-3.5 / 20) / peak)
+		return audio, sr, voices_used, ''
+
+	def audio_overview(self, topic: str = '', format: str = 'deep_dive', collection: str = '',
+					   sources: str = '', length: str = 'default', target_minutes: str = '',
+					   research: str = 'false', script_path: str = '') -> dict:
+		"""Podcast from a topic search, a collection, or an explicit document
+		selection (sources = comma-separated source-path substrings, e.g. a
+		kb_query searched set). Topic may be empty when sources are given.
+
+		length: short|default|long word-budget scaling, or target_minutes
+		(explicit minutes, ~150 spoken words/min) to size the episode.
+		research=true first gathers fresh web sources on the topic (SOTA
+		context beyond the KB) and folds them into the script context.
+		script_path: re-render an edited podcast-script artifact instead
+		of generating one (the human join-in/edit path) — lines are
+		parsed from `**A:** text` entries under ## Intro/Body/Outro.
+		"""
+		if not str(topic or '').strip() and not str(sources or '').strip() and not str(script_path or '').strip():
+			require_text(topic=topic)
+		fmt = str(format or 'deep_dive').strip().lower().replace(' ', '_').replace('-', '_')
+		if fmt not in _AUDIO_FORMATS:
+			fmt = 'deep_dive'
+		web_sources: list[str] = []
+		research_error = ''
+		script: list[dict] | None = None
+		if str(script_path or '').strip():
+			script, parse_error = self._parse_script_file(str(script_path))
+			if parse_error or not script:
+				return {'status': 'error', 'error': parse_error or 'no dialogue lines found in script_path'}
+			budget = sum(len(l['text'].split()) for l in script)
+			topic = str(topic or Path(str(script_path)).stem)
+		else:
+			budget = self._length_budget(fmt, length, target_minutes)
+			results = self._retrieve(str(topic), str(collection or ''), limit=10, sources=str(sources or ''))
+			if str(research or 'false').strip().lower() in ('true', '1', 'yes') and str(topic or '').strip():
+				web_results, web_sources, research_error = self._web_research(str(topic), limit=3)
+				results = results + web_results
+			if not results:
+				return {'status': 'error', 'error': 'no matching sources found for this podcast topic/selection',
+						'research_error': research_error or None}
+			script = self._script(fmt, results, str(topic), word_budget=budget)
+		if not script:
+			return {'status': 'error', 'error': 'could not build an overview script from the sources'}
+		# Script-first artifact: persist the structured script BEFORE any
+		# synthesis, so it exists (and can be edited/re-rendered) even if
+		# TTS fails partway. Runtime estimated at ~150 spoken words/min.
+		from core.bundle import writable_data_dir
+
+		script_stamp = time.strftime('%Y%m%d-%H%M%S')
+		script_dir = writable_data_dir() / 'exports' / 'notebook'
+		script_dir.mkdir(parents=True, exist_ok=True)
+		script_out_path = script_dir / f'podcast-script-{script_stamp}.md'
+		script_lines_md: list[str] = [
+			f'# Podcast script — {topic or sources or "selection"}', '',
+			f'Format: {fmt} · Estimated runtime: {round(sum(len(l["text"].split()) for l in script) / 2.5)}s · Lines: {len(script)}', '']
+		current_segment = None
+		for entry in script:
+			if entry.get('segment') != current_segment:
+				current_segment = entry.get('segment') or 'body'
+				script_lines_md += [f"## {current_segment.title()}", '']
+			est = round(len(str(entry['text']).split()) / 2.5, 1)
+			script_lines_md.append(f"**{entry['speaker']}:** {entry['text']}  _(~{est}s)_")
+			script_lines_md.append('')
+		script_out_path.write_text('\n'.join(script_lines_md), encoding='utf-8')
+		estimated_runtime = round(sum(len(l['text'].split()) for l in script) / 2.5)
+		# Split over-long lines at sentence boundaries (TTS engines cap
+		# input length; a truncated line would silently lose its ending).
+		expanded: list[dict] = []
+		for entry in script:
+			text = str(entry.get('text') or '')
+			if len(text) <= 800:
+				expanded.append(entry)
+				continue
+			buf = ''
+			for sent in re.split(r'(?<=[.!?])\s+', text):
+				if buf and len(buf) + len(sent) + 1 > 800:
+					expanded.append({'segment': entry.get('segment', 'body'), 'speaker': entry['speaker'], 'text': buf})
+					buf = sent
+				else:
+					buf = (buf + ' ' + sent).strip()
+			if buf:
+				expanded.append({'segment': entry.get('segment', 'body'), 'speaker': entry['speaker'], 'text': buf})
+		script = expanded
+		audio, sr, voices_used, tts_error = self._synthesize_script(fmt, script)
+		if tts_error or audio is None:
+			return {'status': 'error', 'error': tts_error or 'TTS failed'}
+		assert sr is not None  # set from the first synthesized line above
 		from core.bundle import writable_data_dir
 		from core.narration_edit import write_mp3, write_wav
 
@@ -585,9 +787,213 @@ class NotebookCap:
 				'voices_used': voices_used, 'distinct_voices': len(set(voices_used)),
 				'length': str(length or 'default'), 'word_budget': budget, 'web_sources': web_sources,
 				'research_error': research_error,
-				'script_path': str(script_path), 'estimated_runtime_s': estimated_runtime,
+				'script_path': str(script_out_path), 'estimated_runtime_s': estimated_runtime,
+				're_rendered_from': str(script_path) if str(script_path or '').strip() else None,
 				'segments': list(dict.fromkeys(str(l.get('segment') or 'body') for l in script)),
 				'saved_note': saved}
+
+	def import_youtube(self, urls: str = '', label: str = 'youtube') -> dict:
+		"""Import YouTube transcripts into the KB (comma/newline separated
+		URLs): subtitles via yt-dlp (auto captions when no manual subs),
+		VTT cleaned to text, ingested under imports/<label>/youtube-*.md
+		so hourly reloads keep them. Per-URL failures are enumerated."""
+		raw_urls = [u.strip() for u in re.split(r'[,\n]+', str(urls or '')) if u.strip()]
+		if not raw_urls:
+			require_text(urls=urls)
+		try:
+			import yt_dlp
+		except ImportError:
+			return {'status': 'error', 'error': 'yt-dlp is not installed (uv add yt-dlp); transcript import unavailable'}
+		from capabilities.core_nodes import _host_blocked
+		from urllib.parse import urlparse
+
+		label_slug = re.sub(r'[^A-Za-z0-9_-]+', '-', str(label or 'youtube').lower()).strip('-') or 'youtube'
+		imported: list[dict] = []
+		failures: list[dict] = []
+		from typing import Any as _Any, cast as _cast
+
+		opts = _cast(_Any, {'quiet': True, 'no_warnings': True, 'skip_download': True})
+		for url in raw_urls:
+			host = re.sub(r'^www\.', '', str(urlparse(url).hostname or '').lower())
+			if host not in ('youtube.com', 'youtu.be', 'm.youtube.com', 'music.youtube.com'):
+				failures.append({'url': url, 'error': 'not a YouTube URL'})
+				continue
+			if _host_blocked(url):
+				failures.append({'url': url, 'error': 'blocked host (SSRF guard)'})
+				continue
+			try:
+				with yt_dlp.YoutubeDL(opts) as ydl:
+					info = ydl.extract_info(url, download=False) or {}
+				title = str(info.get('title') or 'YouTube video')
+				video_id = str(info.get('id') or 'video')
+				tracks = {}
+				for src in (info.get('subtitles') or {}), (info.get('automatic_captions') or {}):
+					for lang, entries in (src or {}).items():
+						tracks.setdefault(lang, entries)
+				lang = next((l for l in ('en', 'en-US', 'en-GB') if l in tracks),
+							next((l for l in tracks if l.startswith('en')), None))
+				if not lang:
+					failures.append({'url': url, 'error': 'no English subtitles/captions available'})
+					continue
+				vtt_url = next((e.get('url') for e in tracks[lang] if e.get('ext') == 'vtt'), None)
+				if not vtt_url:
+					failures.append({'url': url, 'error': f'no VTT caption track for language {lang}'})
+					continue
+				from capabilities.core_nodes import _checked_request
+
+				resp, _final = _checked_request('GET', str(vtt_url), {'User-Agent': 'Thuon/1.0'}, None, 20.0)
+				vtt = resp.text
+				text = self._vtt_to_text(vtt)
+				if not text:
+					failures.append({'url': url, 'error': 'caption track empty after cleaning'})
+					continue
+				slug = re.sub(r'[^A-Za-z0-9_-]+', '-', title.lower()).strip('-')[:48] or 'video'
+				channel = str(info.get('channel') or info.get('uploader') or '')
+				content = (f'# {title}\n\nSource: {url}\nChannel: {channel}\n'
+						   f'Video ID: {video_id}\n\nTranscript (captions, {lang}):\n\n{text}\n')
+				res = self._profile().ingest_document(f'{label_slug}/youtube-{video_id}-{slug}.md', content)
+				imported.append({'url': url, 'title': title, 'video_id': video_id,
+								 'source': res.get('clip_file'), 'chunks_added': res.get('chunks_added', 0)})
+			except Exception as exc:
+				failures.append({'url': url, 'error': f'{type(exc).__name__}: {str(exc)[:220]}'})
+		return {'status': 'success', 'imported': imported, 'count': len(imported),
+				'failed': len(failures), 'failures_sample': failures[:10]}
+
+	@staticmethod
+	def _vtt_to_text(vtt: str) -> str:
+		seen: list[str] = []
+		for line in str(vtt or '').splitlines():
+			line = line.strip()
+			if not line or line == 'WEBVTT' or '-->' in line or line.startswith(('Kind:', 'Language:')) or line.isdigit():
+				continue
+			line = re.sub(r'<[^>]+>', '', line).strip()
+			line = re.sub(r'^\d{2}:\d{2}:\d{2}\.\d{3}\s*', '', line)
+			if line and (not seen or seen[-1] != line):
+				seen.append(line)
+		return ' '.join(seen).strip()
+
+	def video_overview(self, topic: str = '', format: str = 'deep_dive', collection: str = '',
+					   sources: str = '', length: str = 'default', script_path: str = '') -> dict:
+		"""Video overview: the podcast script rendered as narrated slides
+		(one PIL slide per dialogue line + the two-host TTS audio muxed
+		to MP4 via ffmpeg). The script artifact is saved BEFORE
+		synthesis, same contract as audio_overview; script_path
+		re-renders an edited script (join-in path)."""
+		import shutil
+		import subprocess
+
+		fmt = str(format or 'deep_dive').strip().lower().replace(' ', '_').replace('-', '_')
+		if fmt not in _AUDIO_FORMATS:
+			fmt = 'deep_dive'
+		script: list[dict] | None = None
+		if str(script_path or '').strip():
+			script, parse_error = self._parse_script_file(str(script_path))
+			if parse_error or not script:
+				return {'status': 'error', 'error': parse_error or 'no dialogue lines found in script_path'}
+			topic = str(topic or Path(str(script_path)).stem)
+		else:
+			if not str(topic or '').strip() and not str(sources or '').strip():
+				require_text(topic=topic)
+			results = self._retrieve(str(topic), str(collection or ''), limit=10, sources=str(sources or ''))
+			if not results:
+				return {'status': 'error', 'error': 'no matching sources found for this video topic/selection'}
+			script = self._script(fmt, results, str(topic),
+								  word_budget=self._length_budget(fmt, length, ''))
+		if not script:
+			return {'status': 'error', 'error': 'could not build an overview script from the sources'}
+		from core.bundle import writable_data_dir
+
+		out_dir = writable_data_dir() / 'exports' / 'notebook'
+		out_dir.mkdir(parents=True, exist_ok=True)
+		stamp = time.strftime('%Y%m%d-%H%M%S')
+		script_out = out_dir / f'podcast-script-{stamp}.md'
+		md_lines = [f'# Video overview script — {topic}', '',
+					f'Format: {fmt} · Lines: {len(script)}', '']
+		current = None
+		for entry in script:
+			if entry.get('segment') != current:
+				current = entry.get('segment') or 'body'
+				md_lines += [f'## {current.title()}', '']
+			md_lines.append(f"**{entry['speaker']}:** {entry['text']}")
+			md_lines.append('')
+		script_out.write_text('\n'.join(md_lines), encoding='utf-8')
+		ffmpeg = shutil.which('ffmpeg')
+		if not ffmpeg:
+			return {'status': 'error', 'error': 'ffmpeg not found on PATH; script saved but video not rendered',
+					'script_path': str(script_out)}
+		audio, sr, voices_used, tts_error = self._synthesize_script(fmt, script)
+		if tts_error or audio is None or not sr:
+			return {'status': 'error', 'error': tts_error or 'TTS failed', 'script_path': str(script_out)}
+		work = out_dir / f'video-frames-{stamp}'
+		work.mkdir(parents=True, exist_ok=True)
+		try:
+			from core.narration_edit import write_wav
+			from PIL import Image, ImageDraw, ImageFont
+
+			def _font(size: int):
+				for cand in ('/System/Library/Fonts/Helvetica.ttc',
+							 '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
+							 '/opt/homebrew/share/fonts/DejaVuSans.ttf'):
+					try:
+						return ImageFont.truetype(cand, size)
+					except Exception:
+						continue
+				return ImageFont.load_default()
+
+			title_font, body_font, small_font = _font(44), _font(34), _font(22)
+			total_words = max(1, sum(len(str(l['text']).split()) for l in script))
+			total_s = len(audio) / float(sr)
+			list_lines: list[str] = []
+			for i, entry in enumerate(script):
+				img = Image.new('RGB', (1280, 720), (18, 20, 28))
+				draw = ImageDraw.Draw(img)
+				draw.text((60, 48), str(topic)[:70], fill=(148, 163, 184), font=small_font)
+				speaker = str(entry.get('speaker') or 'A')
+				color = (125, 211, 252) if speaker == 'A' else (253, 186, 116)
+				draw.text((60, 96), f'Host {speaker}', fill=color, font=title_font)
+				words = str(entry['text']).split()
+				wrapped, line = [], ''
+				for w in words:
+					if len(line) + len(w) + 1 > 52:
+						wrapped.append(line)
+						line = w
+					else:
+						line = (line + ' ' + w).strip()
+				if line:
+					wrapped.append(line)
+				y = 190
+				for wl in wrapped[:9]:
+					draw.text((60, y), wl, fill=(226, 232, 240), font=body_font)
+					y += 52
+				frame = work / f'frame-{i:04d}.png'
+				img.save(frame)
+				dur = max(1.5, total_s * len(str(entry['text']).split()) / total_words)
+				list_lines.append(f"file '{frame}'\nduration {dur:.3f}")
+			if list_lines:
+				list_lines.append(list_lines[-1].split('\n')[0])  # concat demuxer repeats last frame
+			list_path = work / 'frames.txt'
+			list_path.write_text('\n'.join(list_lines), encoding='utf-8')
+			wav_path = work / 'narration.wav'
+			write_wav(wav_path, audio, sr)
+			mp4_path = out_dir / f'video-overview-{stamp}.mp4'
+			proc = subprocess.run(
+				[ffmpeg, '-y', '-f', 'concat', '-safe', '0', '-i', str(list_path),
+				 '-i', str(wav_path), '-map', '0:v', '-map', '1:a',
+				 '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', str(mp4_path)],
+				capture_output=True, text=True, timeout=900)
+			if proc.returncode != 0 or not mp4_path.is_file():
+				return {'status': 'error',
+						'error': f'ffmpeg failed ({proc.returncode}): {(proc.stderr or "")[-400:]}',
+						'script_path': str(script_out)}
+		finally:
+			import shutil as _sh
+
+			_sh.rmtree(work, ignore_errors=True)
+		return {'status': 'success', 'format': fmt, 'video_mp4': str(mp4_path),
+				'duration_s': round(total_s, 1), 'lines': len(script),
+				'voices_used': voices_used, 'distinct_voices': len(set(voices_used)),
+				'script_path': str(script_out),
+				're_rendered_from': str(script_path) if str(script_path or '').strip() else None}
 
 	# Length presets in spoken words (~150 wpm): long deep-dive/critique/
 	# debate episodes target ~30 minutes; brief stays brief by definition.

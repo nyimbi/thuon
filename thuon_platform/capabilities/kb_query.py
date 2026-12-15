@@ -46,6 +46,7 @@ def _fuse(bm25_hits: list[dict], vector_hits: list[dict]) -> list[dict]:
 		k = identity(hit, text, str(hit.get('source') or ''))
 		entry = fused.setdefault(k, {'text': text, 'source': str(hit.get('source') or ''), 'score': 0.0, 'sources': [],
 									 'chunk_id': hit.get('chunk_id') or hit.get('id'),
+									 'text_sha': hit.get('text_sha'),
 									 'start_line': hit.get('start_line'), 'end_line': hit.get('end_line')})
 		entry['score'] += 1.0 / (60 + rank + 1)
 		if 'bm25' not in entry['sources']:
@@ -63,7 +64,8 @@ def _fuse(bm25_hits: list[dict], vector_hits: list[dict]) -> list[dict]:
 		if 'vector' not in prev_sources:
 			prev_sources.append('vector')
 		entry = dict(prev) if prev else {'text': text, 'source': source,
-											   'chunk_id': hit.get('chunk_id') or meta.get('chunk_id')}
+											   'chunk_id': hit.get('chunk_id') or meta.get('chunk_id'),
+											   'text_sha': hit.get('text_sha')}
 		entry['score'] = prev_score + 1.0 / (60 + rank + 1)
 		entry['sources'] = prev_sources
 		fused[k] = entry
@@ -100,7 +102,12 @@ class KbQueryCap:
 		bm25_error = ''
 		if mode_key in ('hybrid', 'bm25'):
 			try:
-				bm25_hits = profile.search(str(query), top_k=min(500, lim * 5 + 50))
+				# With a source filter, request the full ranked pool:
+				# BM25 already sorts every positive score, so a capped
+				# pre-filter window is exactly how small collections
+				# starved. The needle filter below then slices fairly.
+				pool = 100_000 if needle else min(500, lim * 5 + 50)
+				bm25_hits = profile.search(str(query), top_k=pool)
 			except Exception as exc:
 				bm25_error = str(exc)
 			# Content-term floor: stopword-only BM25 matches are noise, not
@@ -126,8 +133,16 @@ class KbQueryCap:
 			try:
 				from tools.vector_search import VectorSearchTool
 
-				raw = VectorSearchTool().search(str(query), collection='default',
-												max_results=min(500, lim * 5 + 50))
+				# Filtered searches push the source predicate into SQL
+				# (vec0 source IN (...)); unfiltered keeps the cap.
+				_tool = VectorSearchTool()
+				try:
+					raw = _tool.search(str(query), collection='default',
+									   max_results=min(500, lim * 5 + 50),
+									   source_substring=needle)
+				except TypeError:
+					raw = _tool.search(str(query), collection='default',
+									   max_results=min(500, lim * 5 + 50))
 				if isinstance(raw, dict) and raw.get('status') == 'success':
 					vector_hits = raw.get('results') or []
 				elif isinstance(raw, dict):
@@ -156,13 +171,14 @@ class KbQueryCap:
 		elif mode_key == 'bm25':
 			results = [{'text': str(h.get('text') or ''), 'source': _source_of(h),
 						'score': 1.0 / (60 + rank + 1), 'sources': ['bm25'],
-						'chunk_id': h.get('chunk_id') or h.get('id'),
+						'chunk_id': h.get('chunk_id') or h.get('id'), 'text_sha': h.get('text_sha'),
 						'start_line': h.get('start_line'), 'end_line': h.get('end_line')}
 					   for rank, h in enumerate(bm25_hits)]
 		else:
 			results = [{'text': str(h.get('text') or h.get('content') or ''), 'source': _source_of(h),
 						'score': float(h.get('score') or 0.0), 'sources': ['vector'],
-						'chunk_id': h.get('chunk_id') or (h.get('metadata') or {}).get('chunk_id')}
+						'chunk_id': h.get('chunk_id') or (h.get('metadata') or {}).get('chunk_id'),
+						'text_sha': h.get('text_sha')}
 					   for h in vector_hits]
 
 		rerank_applied = False

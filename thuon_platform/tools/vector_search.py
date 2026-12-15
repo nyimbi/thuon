@@ -35,7 +35,8 @@ class VectorSearchTool:
 	def __init__(self, rag_engine=None):
 		self.rag_engine = rag_engine
 
-	def search(self, query: str, collection: str = 'default', max_results: int = 10) -> dict[str, Any]:
+	def search(self, query: str, collection: str = 'default', max_results: int = 10,
+			   source_substring: str = '') -> dict[str, Any]:
 		try:
 			require_text(query=query)
 			collection = str(collection or 'default').strip() or 'default'
@@ -61,7 +62,8 @@ class VectorSearchTool:
 			# Chroma now supplies only the ONNX embedding function.
 			from core.vector_store import get_vector_store
 
-			results = get_vector_store().search(str(query), top_k=max_results, collection=collection)
+			results = get_vector_store().search(str(query), top_k=max_results, collection=collection,
+												source_substring=str(source_substring or ''))
 			return {'status': 'success', 'query': query, 'collection': collection,
 					'results': results, 'count': len(results)}
 

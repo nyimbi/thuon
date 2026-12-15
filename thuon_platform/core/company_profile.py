@@ -42,6 +42,8 @@ class CompanyProfile:
 		store_path = str(self._dir.parent / '_company_kb.json')
 		self._kb = KnowledgeIngestionPipeline(store_path=store_path)
 		self._lock = threading.Lock()
+		self._batch_depth = 0
+		self._pending_vector_chunks: list[dict] = []
 		self._load_all()
 
 	# ── Public API ────────────────────────────────────────────────────────────
@@ -144,6 +146,11 @@ class CompanyProfile:
 		source chunk no longer exists, so edits/deletes do not linger."""
 		if not chunks:
 			return
+		if self._batch_depth:
+			# Defer embedding until the batch flushes (one sha-incremental
+			# pass over everything the batch added, not one per file).
+			self._pending_vector_chunks.extend(chunks)
+			return
 		try:
 			from tools.vector_search import VectorSearchTool, _stable_ids
 
@@ -186,6 +193,140 @@ class CompanyProfile:
 	def chunk_count(self) -> int:
 		return self._kb.chunk_count
 
+	def batch(self):
+		"""Bulk-ingest context: one store save + one vector-index pass
+		for everything ingested inside (directory imports, reloads)."""
+		import contextlib
+
+		@contextlib.contextmanager
+		def _ctx():
+			with self._lock:
+				self._batch_depth += 1
+			kb_cm = self._kb.batch()
+			kb_cm.__enter__()
+			try:
+				yield self
+			finally:
+				kb_cm.__exit__(None, None, None)
+				with self._lock:
+					self._batch_depth -= 1
+					pending = self._pending_vector_chunks
+					self._pending_vector_chunks = []
+				if pending:
+					self._index_vectors(pending)
+
+		return _ctx()
+
+	# -- First-class notebooks -------------------------------------------
+	# A notebook is a named, persisted membership list of source-path
+	# substrings (name != path): the same source can belong to several
+	# notebooks, and renaming/moving files does not silently change
+	# membership. Stored as notebooks.json beside the KB files.
+
+	def _notebooks_path(self) -> Path:
+		return self._dir / 'notebooks.json'
+
+	def _load_notebooks(self) -> dict:
+		import json as _json
+
+		try:
+			data = _json.loads(self._notebooks_path().read_text(encoding='utf-8'))
+			return data if isinstance(data, dict) else {}
+		except Exception:
+			return {}
+
+	def _save_notebooks(self, notebooks: dict) -> None:
+		import json as _json
+
+		self._dir.mkdir(parents=True, exist_ok=True)
+		tmp = self._notebooks_path().with_suffix('.json.tmp')
+		tmp.write_text(_json.dumps(notebooks, indent=1, sort_keys=True), encoding='utf-8')
+		tmp.replace(self._notebooks_path())
+
+	@staticmethod
+	def _notebook_key(notebooks: dict, name: str) -> str | None:
+		want = str(name or '').strip().lower()
+		for key in notebooks:
+			if key.lower() == want:
+				return key
+		return None
+
+	def list_notebooks(self) -> list[dict]:
+		with self._lock:
+			notebooks = self._load_notebooks()
+		return [{'name': name, 'description': str((nb or {}).get('description') or ''),
+				 'sources': list((nb or {}).get('sources') or [])}
+				for name, nb in sorted(notebooks.items())]
+
+	def notebook_sources(self, name: str) -> list[str] | None:
+		"""Member source substrings for a notebook name, or None when no
+		such notebook exists (callers then treat the name as a raw
+		source-path substring — the legacy behaviour)."""
+		with self._lock:
+			notebooks = self._load_notebooks()
+		key = self._notebook_key(notebooks, name)
+		if key is None:
+			return None
+		return [str(s) for s in (notebooks[key].get('sources') or [])]
+
+	def create_notebook(self, name: str, sources: str = '', description: str = '') -> dict:
+		import time as _time
+
+		name = str(name or '').strip()
+		if not name:
+			raise ValueError('notebook name must be non-empty')
+		members = [s.strip() for s in str(sources or '').split(',') if s.strip()]
+		with self._lock:
+			notebooks = self._load_notebooks()
+			key = self._notebook_key(notebooks, name)
+			if not key:
+				key = name
+				notebooks[key] = {'sources': members, 'description': str(description or ''),
+								  'created': _time.strftime('%Y-%m-%dT%H:%M:%S')}
+			else:
+				entry = notebooks[key]
+				existing = [str(s) for s in (entry.get('sources') or [])]
+				entry['sources'] = existing + [m for m in members if m not in existing]
+			entry = notebooks[key]
+			self._save_notebooks(notebooks)
+			return {'name': key, 'sources': list(entry.get('sources') or [])}
+
+	def _notebook_entry(self, notebooks: dict, name: str) -> tuple[str, dict]:
+		key = self._notebook_key(notebooks, name)
+		if key is None:
+			raise ValueError(f'no such notebook: {name!r}')
+		return key, notebooks[key]
+
+	def add_notebook_source(self, name: str, source: str) -> dict:
+		source = str(source or '').strip()
+		if not source:
+			raise ValueError('source must be non-empty')
+		with self._lock:
+			notebooks = self._load_notebooks()
+			key, entry = self._notebook_entry(notebooks, name)
+			sources = [str(s) for s in (entry.get('sources') or [])]
+			if source not in sources:
+				sources.append(source)
+			entry['sources'] = sources
+			self._save_notebooks(notebooks)
+			return {'name': key, 'sources': sources}
+
+	def remove_notebook_source(self, name: str, source: str) -> dict:
+		with self._lock:
+			notebooks = self._load_notebooks()
+			key, entry = self._notebook_entry(notebooks, name)
+			entry['sources'] = [str(s) for s in (entry.get('sources') or []) if str(s) != str(source).strip()]
+			self._save_notebooks(notebooks)
+			return {'name': key, 'sources': list(entry['sources'])}
+
+	def delete_notebook(self, name: str) -> dict:
+		with self._lock:
+			notebooks = self._load_notebooks()
+			key, _entry = self._notebook_entry(notebooks, name)
+			del notebooks[key]
+			self._save_notebooks(notebooks)
+			return {'name': key, 'deleted': True}
+
 	# ── Internal ─────────────────────────────────────────────────────────────
 
 	def ingest_page(self, filename: str, content: str) -> dict:
@@ -226,16 +367,17 @@ class CompanyProfile:
 		self._kb.retag_sources(
 			lambda s: Path(s).relative_to(self._dir).as_posix()
 			if Path(s).is_absolute() and Path(s).is_relative_to(self._dir) else s)
-		for md_file in sorted(self._dir.rglob('*.md')):
-			try:
-				# Relative source paths keep chunk sources clean/filterable
-				# (bookmarks/..., imports/..., plain company files) instead of
-				# absolute filesystem paths.
-				text = md_file.read_text(encoding='utf-8', errors='replace')
-				self._kb.ingest_text(text, source=md_file.relative_to(self._dir).as_posix())
-			except Exception as exc:
-				import logging
-				logging.getLogger('thuon.company_profile').warning('Failed to ingest %s: %s', md_file.name, exc)
+		with self._kb.batch():
+			for md_file in sorted(self._dir.rglob('*.md')):
+				try:
+					# Relative source paths keep chunk sources clean/filterable
+					# (bookmarks/..., imports/..., plain company files) instead of
+					# absolute filesystem paths.
+					text = md_file.read_text(encoding='utf-8', errors='replace')
+					self._kb.ingest_text(text, source=md_file.relative_to(self._dir).as_posix())
+				except Exception as exc:
+					import logging
+					logging.getLogger('thuon.company_profile').warning('Failed to ingest %s: %s', md_file.name, exc)
 		self._index_vectors(self._kb.all_chunks(), full_sync=True)
 
 

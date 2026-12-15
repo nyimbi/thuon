@@ -1433,6 +1433,238 @@ class TestReviewFixes:
 		reset_company_profile()
 
 
+class TestCloseGaps:
+	"""Residuals from the review architecture lane + completeness gaps."""
+
+	def _reset(self):
+		from core.company_profile import reset_company_profile
+
+		reset_company_profile()
+
+	def test_vector_source_filter_pushdown(self, tmp_path):
+		from core.vector_store import VectorStore
+
+		def fake_embed(texts):
+			# 'beta' texts align with the query vector; others are orthogonal
+			return [[1.0, 0.0, 0.0, 0.0] if 'beta' in str(t) else [0.0, 1.0, 0.0, 0.0]
+					for t in texts]
+
+		vs = VectorStore(path=tmp_path / 'v.sqlite3', embedder=fake_embed, dim=4)
+		vs.add(['alpha handbook content here', 'beta release notes here', 'gamma testing guide here'],
+			   [{'source': 'imports/a/one.md'}, {'source': 'imports/b/two.md'},
+				{'source': 'imports/a/three.md'}])
+		unfiltered = vs.search('beta', top_k=1)
+		assert unfiltered[0]['metadata']['source'] == 'imports/b/two.md'
+		filtered = vs.search('beta', top_k=3, source_substring='imports/a/')
+		assert filtered and all(r['metadata']['source'].startswith('imports/a/') for r in filtered)
+		assert all(r.get('text_sha') for r in filtered)
+		# LIKE metacharacters in the needle are literals, not wildcards
+		assert vs.search('beta', top_k=3, source_substring='imports/%') == []
+
+	def test_small_collection_not_starved(self, tmp_path, monkeypatch):
+		profile = TestKbQuery()._profile(tmp_path, monkeypatch)
+		with profile._kb.batch():
+			for i in range(600):
+				profile._kb.ingest_text('alpha ' * 30 + f'filler{i} padding words to exceed fifty chars total',
+										source=f'filler/doc{i}.md')
+			profile._kb.ingest_text('alpha single mention with enough padding words to pass the chunk size floor',
+									source='tiny/target.md')
+		from capabilities.kb_query import KbQueryCap
+
+		out = KbQueryCap().search(query='alpha', source='tiny/', mode='bm25', limit=5)
+		assert out['status'] == 'success' and out['total'] >= 1
+		assert out['results'][0]['source'] == 'tiny/target.md'
+		self._reset()
+
+	def test_notebook_membership_registry(self, tmp_path, monkeypatch):
+		TestKbQuery()._profile(tmp_path, monkeypatch)
+		from capabilities.notebook import NotebookCap
+
+		cap = NotebookCap()
+		created = cap.create_notebook(name='Gateway research', sources='imports/notes/')
+		assert created['status'] == 'success'
+		added = cap.add_to_notebook(name='gateway research', source='bookmarks/')
+		assert 'bookmarks/' in added['sources']
+		listed = cap.list_notebooks()
+		assert any(nb['name'] == 'Gateway research' for nb in listed['notebooks'])
+		results = cap._retrieve('alpha', collection='Gateway research')
+		assert results and all(('imports/notes/' in r['source'] or 'bookmarks/' in r['source'])
+								for r in results)
+		assert cap.remove_from_notebook(name='Gateway research', source='bookmarks/')['sources'] == ['imports/notes/']
+		assert cap.delete_notebook(name='Gateway research')['status'] == 'success'
+		assert cap._profile().notebook_sources('Gateway research') is None
+		self._reset()
+
+	def test_batch_single_save(self, tmp_path, monkeypatch):
+		from core.knowledge_ingestion import KnowledgeIngestionPipeline
+
+		pipe = KnowledgeIngestionPipeline(store_path=str(tmp_path / 'kb.json'))
+		saves = {'n': 0}
+		orig_save = pipe._save
+
+		def counting_save():
+			saves['n'] += 1
+			return orig_save()
+
+		monkeypatch.setattr(pipe, '_save', counting_save)
+		with pipe.batch():
+			for i in range(3):
+				pipe.ingest_text(' '.join([f'batchword{i}'] * 30), source=f'b{i}.md')
+			assert saves['n'] == 0
+		assert saves['n'] == 1
+		assert pipe.chunk_count == 3
+
+	def test_citation_support_and_refusal(self, tmp_path, monkeypatch):
+		TestKbQuery()._profile(tmp_path, monkeypatch)
+
+		class _LLM:
+			def __init__(self, answer):
+				self.answer = answer
+
+			def generate_text(self, prompt, generation_parameters=None):
+				return self.answer
+
+		from capabilities.notebook import NotebookCap
+
+		results = [{'text': 'gateway routes alphabeta payments securely and reliably', 'source': 'a.md'},
+				 {'text': 'zsh ssh remote login tips and tricks', 'source': 'b.md'}]
+		cap = NotebookCap(ai_engine=_LLM(
+			'The gateway routes alphabeta payments [1]. The sources do not contain sourdough steamer recipes [2].'))
+		monkeypatch.setattr(cap, '_retrieve', lambda *a, **k: results)
+		out = cap.chat(question='gateway payments?')
+		checks = {c['n']: c for c in out['citation_checks']}
+		assert checks[1]['supported'] is True and checks[1]['coverage'] >= 0.5
+		assert checks[2]['supported'] is False
+		assert out['refusal'] is True and out['grounded'] is False
+		cap2 = NotebookCap(ai_engine=_LLM('The gateway routes alphabeta payments [1].'))
+		monkeypatch.setattr(cap2, '_retrieve', lambda *a, **k: results)
+		out2 = cap2.chat(question='gateway payments?')
+		assert out2['grounded'] is True and out2['claims_supported'] == 1
+		self._reset()
+
+	def test_citation_drift(self, tmp_path, monkeypatch):
+		TestKbQuery()._profile(tmp_path, monkeypatch)
+		from capabilities.notebook import NotebookCap
+		from core.company_profile import get_company_profile
+
+		cap = NotebookCap()
+		profile = get_company_profile()
+		res = profile._kb.ingest_text('driftcheck content with enough words to chunk properly here now',
+									  source='drift.md')
+		chunk = res['added_chunks'][0]
+		good = [{'n': 1, 'chunk_id': chunk['id'], 'text_sha': chunk['text_sha']}]
+		assert cap._citation_drift(good) == []
+		tampered = [{'n': 1, 'chunk_id': chunk['id'], 'text_sha': 'deadbeef'}]
+		assert cap._citation_drift(tampered)[0]['reason'] == 'changed'
+		profile._kb.clear()
+		profile._kb.ingest_text('completely different driftcheck replacement text with padding enough',
+								source='drift.md')
+		assert cap._citation_drift(good)[0]['reason'] == 'missing'
+		status = cap.citation_drift(citations=json.dumps(good))
+		assert status['status'] == 'success' and status['stale_citations']
+		self._reset()
+
+	def test_script_rerender(self, tmp_path, monkeypatch):
+		TestKbQuery()._profile(tmp_path, monkeypatch)
+		script = tmp_path / 'edited.md'
+		script.write_text('# Podcast script — mixed\n\n## Intro\n\n'
+						  '**A:** Welcome. Edited intro line here.  _(~5.2s)_\n\n'
+						  '## Body\n\n**B:** A brand new joined-in line from the editor.\n\n'
+						  '**Host 1:** And a closing thought from host one.\n', encoding='utf-8')
+		from capabilities.notebook import NotebookCap
+
+		cap = NotebookCap()
+		parsed, err = cap._parse_script_file(str(script))
+		assert err == '' and [l['speaker'] for l in parsed] == ['A', 'B', 'A']
+		assert [l['segment'] for l in parsed] == ['intro', 'body', 'body']
+		calls = []
+		import numpy as _np
+		import soundfile as _sf
+
+		def fake_synthesize(text, voice='', rate=0, engine=''):
+			calls.append(text)
+			path = str(tmp_path / f'tts-{len(calls)}.wav')
+			_sf.write(path, (_np.sin(_np.arange(800) / 10) * 0.1).astype('float32'), 16000)
+			return {'status': 'success', 'path': path, 'engine': 'fake'}
+
+		monkeypatch.setattr('core.tts.synthesize', fake_synthesize)
+		out = cap.audio_overview(script_path=str(script))
+		assert out['status'] == 'success' and out['lines'] == 3
+		assert out['re_rendered_from'] == str(script)
+		assert any('joined-in' in c for c in calls)
+		self._reset()
+
+	def test_youtube_import_mocked(self, tmp_path, monkeypatch):
+		TestKbQuery()._profile(tmp_path, monkeypatch)
+		from capabilities.notebook import NotebookCap
+
+		class _FakeYDL:
+			def __enter__(self):
+				return self
+
+			def __exit__(self, *a):
+				return False
+
+			def extract_info(self, url, download=False):
+				return {'id': 'vid123', 'title': 'Gateway Talk', 'channel': 'FinTalks',
+						'subtitles': {}, 'automatic_captions': {
+							'en': [{'ext': 'vtt', 'url': 'https://www.youtube.com/api/timedtext?v=vid123'}]}}
+
+		class _Resp:
+			text = ('WEBVTT\n\n00:00.000 --> 00:02.000\nHello gateway world\n\n'
+					'00:02.000 --> 00:04.000\nHello gateway world\n\n00:04.000 --> 00:06.000\nSecond line here\n')
+
+		monkeypatch.setattr('yt_dlp.YoutubeDL', lambda opts: _FakeYDL())
+		monkeypatch.setattr('capabilities.core_nodes._checked_request',
+							lambda *a, **k: (_Resp(), 'https://www.youtube.com/api/timedtext?v=vid123'))
+		cap = NotebookCap()
+		out = cap.import_youtube(urls='https://www.youtube.com/watch?v=vid123, https://example.com/nope')
+		assert out['count'] == 1 and out['imported'][0]['video_id'] == 'vid123'
+		assert out['failed'] == 1 and 'not a YouTube URL' in out['failures_sample'][0]['error']
+		profile = cap._profile()
+		sources = {c['source'] for c in profile._kb.all_chunks()}
+		assert any('youtube-vid123' in s for s in sources)
+		assert NotebookCap._vtt_to_text(_Resp.text) == 'Hello gateway world Second line here'
+		self._reset()
+
+	def test_video_overview_renders(self, tmp_path, monkeypatch):
+		import shutil as _shutil
+
+		if not _shutil.which('ffmpeg'):
+			import pytest
+
+			pytest.skip('ffmpeg not available')
+		TestKbQuery()._profile(tmp_path, monkeypatch)
+		script = tmp_path / 'vscript.md'
+		script.write_text('# Podcast script\n\n## Intro\n\n**A:** Welcome to the video overview episode today.\n\n'
+						  '## Body\n\n**B:** Here is the main point about gateways and routing.\n', encoding='utf-8')
+		from capabilities.notebook import NotebookCap
+
+		import numpy as _np
+		import soundfile as _sf
+
+		def fake_synthesize(text, voice='', rate=0, engine=''):
+			path = str(tmp_path / f'vtts-{abs(hash(text)) % 99999}.wav')
+			_sf.write(path, (_np.sin(_np.arange(1600) / 10) * 0.1).astype('float32'), 16000)
+			return {'status': 'success', 'path': path, 'engine': 'fake'}
+
+		monkeypatch.setattr('core.tts.synthesize', fake_synthesize)
+		out = NotebookCap().video_overview(script_path=str(script), topic='gateway video')
+		assert out['status'] == 'success', out
+		assert out['video_mp4'].endswith('.mp4') and os.path.getsize(out['video_mp4']) > 1000
+		assert os.path.isfile(out['script_path'])
+		self._reset()
+
+	def test_notebook_page_has_player(self, tmp_path, monkeypatch):
+		TestKbQuery()._profile(tmp_path, monkeypatch)
+		from interfaces.web_app import create_app
+
+		page = create_app().test_client().get('/notebook')
+		assert page.status_code == 200
+		assert b'flashcardPlayer' in page.data and b'startFlashcards' in page.data
+		self._reset()
+
+
 class TestTrayCompanion:
 	def _load(self, name, path):
 		spec = importlib.util.spec_from_file_location(name, path)

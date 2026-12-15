@@ -54,6 +54,7 @@ dependencies = [
     "num2words>=0.5.14",
     "lameenc>=1.9.0",
     "scipy>=1.17.1",
+    "yt-dlp>=2026.12.12",
 ]
 
 [tool.pyright]

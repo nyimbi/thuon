@@ -64,8 +64,19 @@
         </select>
         <label style="font-size:12.5px"><input type="checkbox" id="audioResearch"> Research web SOTA</label>
         <button class="nb-btn alt" onclick="artifact('audio_overview')">Podcast</button>
+        <button class="nb-btn alt" onclick="artifact('video_overview')">Video</button>
       </div>
       <div class="nb-status" id="status"></div>
+      <div id="flashcardPlayer" style="display:none; border:2px solid var(--accent); border-radius:12px; padding:28px 20px; text-align:center; margin-bottom:14px; cursor:pointer; min-height:110px">
+        <div id="fcCard" style="font-size:17px; line-height:1.5; white-space:pre-wrap"></div>
+        <div style="margin-top:16px; display:flex; gap:8px; justify-content:center; align-items:center">
+          <button class="nb-btn alt" onclick="event.stopPropagation(); fcMove(-1)">← Prev</button>
+          <span id="fcProgress" style="font-size:12.5px; color:var(--text-muted)"></span>
+          <button class="nb-btn alt" onclick="event.stopPropagation(); fcMove(1)">Next →</button>
+          <button class="nb-btn alt" onclick="event.stopPropagation(); fcShuffle()">Shuffle</button>
+        </div>
+        <div style="font-size:11.5px; color:var(--text-muted); margin-top:8px">Click card to flip · Space flips · ←/→ move</div>
+      </div>
       <div class="nb-answer" id="answer"></div>
       <div class="nb-meta" id="answerMeta"></div>
       <div class="nb-cite" id="citations"></div>
@@ -129,18 +140,21 @@ async function artifact(method) {
   $('status').textContent = 'Generating ' + method + '… (podcasts can take minutes)';
   try {
     const payload = Object.assign({method}, basePayload(topic));
-    if (method === 'audio_overview') Object.assign(payload, {format: $('audioFormat').value, length: $('audioLength').value, research: $('audioResearch').checked ? 'true' : 'false'});
+    if (method === 'audio_overview' || method === 'video_overview') Object.assign(payload, {format: $('audioFormat').value, length: $('audioLength').value, research: $('audioResearch').checked ? 'true' : 'false'});
     const d = await postNotebook(payload);
     if (d.status === 'error') throw new Error(d.error || 'generation failed');
     const bits = [];
     if (d.count != null) bits.push(d.count + ' items');
     if (d.audio_mp3) bits.push('audio: ' + d.audio_mp3);
+    if (d.video_mp4) bits.push('video: ' + d.video_mp4);
     if (d.script_path) bits.push('script: ' + d.script_path);
     if (d.web_sources && d.web_sources.length) bits.push('web: ' + d.web_sources.join(', '));
     if (d.research_error) bits.push('research: ' + d.research_error);
     if (d.saved_note) bits.push('saved: ' + JSON.stringify(d.saved_note));
     $('answer').textContent = d.body || d.outline || JSON.stringify(d, null, 2).slice(0, 4000);
     $('status').textContent = 'Done. ' + bits.join(' · ');
+    if (method === 'flashcards' && Array.isArray(d.cards) && d.cards.length) startFlashcards(d.cards);
+    else $('flashcardPlayer').style.display = 'none';
   } catch (e) { $('status').textContent = 'Error: ' + e.message; }
 }
 
@@ -179,6 +193,36 @@ async function loadDocuments() {
   });
   if (!docs.length) box.textContent = 'No documents.';
 }
+
+let _fcCards = [], _fcIdx = 0, _fcFlipped = false;
+function startFlashcards(cards) {
+  _fcCards = cards; _fcIdx = 0; _fcFlipped = false;
+  $('flashcardPlayer').style.display = '';
+  fcRender();
+  $('flashcardPlayer').scrollIntoView({behavior: 'smooth'});
+}
+function fcRender() {
+  const c = _fcCards[_fcIdx];
+  if (!c) return;
+  $('fcCard').textContent = _fcFlipped ? c.back : c.front;
+  $('fcProgress').textContent = `Card ${_fcIdx + 1} / ${_fcCards.length}` + (_fcFlipped ? ' · answer' : ' · click to reveal');
+}
+function fcFlip() { _fcFlipped = !_fcFlipped; fcRender(); }
+function fcMove(delta) {
+  _fcIdx = Math.max(0, Math.min(_fcCards.length - 1, _fcIdx + delta));
+  _fcFlipped = false; fcRender();
+}
+function fcShuffle() {
+  for (let i = _fcCards.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [_fcCards[i], _fcCards[j]] = [_fcCards[j], _fcCards[i]]; }
+  _fcIdx = 0; _fcFlipped = false; fcRender();
+}
+$('flashcardPlayer').addEventListener('click', fcFlip);
+document.addEventListener('keydown', e => {
+  if ($('flashcardPlayer').style.display === 'none') return;
+  if (e.key === ' ') { e.preventDefault(); fcFlip(); }
+  else if (e.key === 'ArrowRight') fcMove(1);
+  else if (e.key === 'ArrowLeft') fcMove(-1);
+});
 
 $('question').addEventListener('keydown', e => { if (e.key === 'Enter') ask(); });
 $('searchQuery').addEventListener('keydown', e => { if (e.key === 'Enter') search(); });

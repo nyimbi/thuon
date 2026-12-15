@@ -178,20 +178,48 @@ class VectorStore:
 					 for (sha, source, chunk_id, text), vec in zip(fresh, vectors, strict=False)])
 		return {'added': len(fresh), 'skipped': skipped}
 
-	def search(self, query_text: str, top_k: int = 10, collection: str = 'default') -> list[dict]:
+	def search(self, query_text: str, top_k: int = 10, collection: str = 'default',
+			   source_substring: str = '') -> list[dict]:
+		"""Nearest neighbours. With source_substring, the filter is pushed
+		into SQL: vec0 rejects LIKE in KNN queries but allows equality/IN
+		on auxiliary columns, so resolve matching sources with a plain
+		LIKE scan first, then run the KNN with source IN (...) — small
+		collections can no longer starve inside a global top-k window."""
 		qvec = _normalize(self._embed([str(query_text)])[0])
 		k = max(1, int(top_k or 10))
+		needle = str(source_substring or '')
 		with self._connect() as conn:
-			rows = conn.execute(
-				'SELECT sha, source, chunk_id, text, distance FROM vectors_vec '
-				'WHERE collection = ? AND embedding MATCH ? AND k = ? ORDER BY distance',
-				(collection, _vec_literal(qvec), k)).fetchall()
+			if needle:
+				escaped = needle.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
+				sources = [r[0] for r in conn.execute(
+					"SELECT DISTINCT source FROM vectors_vec WHERE collection = ? "
+					"AND source LIKE ? ESCAPE '\\'",
+					(collection, f'%{escaped}%')).fetchall()]
+				if not sources:
+					return []
+				rows = []
+				for i in range(0, len(sources), 400):
+					chunk = sources[i:i + 400]
+					ph = ','.join('?' * len(chunk))
+					rows += conn.execute(
+						'SELECT sha, source, chunk_id, text, distance FROM vectors_vec '
+						f'WHERE collection = ? AND embedding MATCH ? AND k = ? AND source IN ({ph}) '
+						'ORDER BY distance',
+						(collection, _vec_literal(qvec), k, *chunk)).fetchall()
+				rows.sort(key=lambda r: float(r[4] or 0.0))
+				rows = rows[:k]
+			else:
+				rows = conn.execute(
+					'SELECT sha, source, chunk_id, text, distance FROM vectors_vec '
+					'WHERE collection = ? AND embedding MATCH ? AND k = ? ORDER BY distance',
+					(collection, _vec_literal(qvec), k)).fetchall()
 		out = []
 		for sha, source, chunk_id, text, distance in rows:
 			score = max(-1.0, min(1.0, 1.0 - float(distance or 0.0) ** 2 / 2.0))
 			out.append({'text': text, 'score': score,
 						'metadata': {'source': source, 'chunk_id': chunk_id}, 'id': sha,
-						'chunk_id': chunk_id})
+						'chunk_id': chunk_id,
+						'text_sha': hashlib.sha1(str(text or '').encode()).hexdigest()[:16]})
 		return out
 
 	def delete_missing(self, keep_shas: set[str], collection: str = 'default') -> int:

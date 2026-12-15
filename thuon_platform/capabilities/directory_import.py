@@ -134,40 +134,41 @@ class DirectoryImportCap:
 		skipped_existing = 0
 		chunks_added = 0
 		failures: list[dict] = []
-		for f in files:
-			rel = f.relative_to(root)
-			target_rel = f'{label_slug}/{rel.with_suffix(".md")}'
-			target = profile._dir / 'imports' / target_rel
-			if target.exists():
-				skipped_existing += 1
-				continue
-			if f.suffix.lower() in RASTER_SUFFIXES or f.suffix.lower() == '.svg':
-				# Images/drawings: OCR + metadata sidecar into the KB and a
-				# CLIP vector (visual search), instead of text extraction.
-				try:
-					from core.image_index import process_image, slug_for
+		with profile.batch():
+			for f in files:
+				rel = f.relative_to(root)
+				target_rel = f'{label_slug}/{rel.with_suffix(".md")}'
+				target = profile._dir / 'imports' / target_rel
+				if target.exists():
+					skipped_existing += 1
+					continue
+				if f.suffix.lower() in RASTER_SUFFIXES or f.suffix.lower() == '.svg':
+					# Images/drawings: OCR + metadata sidecar into the KB and a
+					# CLIP vector (visual search), instead of text extraction.
+					try:
+						from core.image_index import process_image, slug_for
 
-					res = process_image(f, profile, f'{label_slug}/images/{slug_for(f)}.md')
+						res = process_image(f, profile, f'{label_slug}/images/{slug_for(f)}.md')
+						chunks_added += int(res.get('chunks_added') or 0)
+						imported += 1
+					except Exception as exc:
+						failures.append({'file': str(rel), 'error': f'image ingest failed: {str(exc)[:150]}'})
+					continue
+				try:
+					text = extract_file_text(f)
+				except Exception as exc:
+					failures.append({'file': str(rel), 'error': f'{type(exc).__name__}: {str(exc)[:150]}'})
+					continue
+				if not str(text or '').strip():
+					failures.append({'file': str(rel), 'error': 'no text extracted'})
+					continue
+				content = f'# {rel.as_posix()}\n\nSource: {f}\n\n{text}\n'
+				try:
+					res = profile.ingest_document(target_rel, content)
 					chunks_added += int(res.get('chunks_added') or 0)
 					imported += 1
 				except Exception as exc:
-					failures.append({'file': str(rel), 'error': f'image ingest failed: {str(exc)[:150]}'})
-				continue
-			try:
-				text = extract_file_text(f)
-			except Exception as exc:
-				failures.append({'file': str(rel), 'error': f'{type(exc).__name__}: {str(exc)[:150]}'})
-				continue
-			if not str(text or '').strip():
-				failures.append({'file': str(rel), 'error': 'no text extracted'})
-				continue
-			content = f'# {rel.as_posix()}\n\nSource: {f}\n\n{text}\n'
-			try:
-				res = profile.ingest_document(target_rel, content)
-				chunks_added += int(res.get('chunks_added') or 0)
-				imported += 1
-			except Exception as exc:
-				failures.append({'file': str(rel), 'error': f'ingest failed: {str(exc)[:150]}'})
+					failures.append({'file': str(rel), 'error': f'ingest failed: {str(exc)[:150]}'})
 		return {'status': 'success', 'source': str(root), 'label': label_slug,
 				'matched': matched, 'selected': len(files), 'imported': imported,
 				'skipped_existing': skipped_existing, 'chunks_added': chunks_added,
