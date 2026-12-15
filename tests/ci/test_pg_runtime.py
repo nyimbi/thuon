@@ -1292,6 +1292,32 @@ class TestLlmBudgetsPgMode:
 		exercise(pg_store)
 		exercise(LanguageTutorStore(db_path=tmp_path / 'lang.db'))
 
+	def test_teach_back_pg_parity(self, pg_uri, tmp_path):
+		from core.teach_back import TeachBackStore, grade_explanation
+
+		source = ('Photosynthesis is how plants convert sunlight into chemical '
+				  'energy. Chlorophyll in leaves absorbs light, and the plant '
+				  'uses water and carbon dioxide to produce glucose and oxygen.')
+		expl = ('Photosynthesis is how plants make food from sunlight. '
+				'For example, leaves absorb light thanks to chlorophyll, '
+				'then use water and carbon dioxide to make glucose and '
+				'release oxygen. In short, sunlight becomes chemical energy.')
+
+		def exercise(store):
+			g = grade_explanation('photosynthesis', expl, source)
+			assert g['coverage'] >= 0.4 and g['overall'] >= 0.45
+			row = store.record_attempt(g, expl, source)
+			assert row['id']
+			attempts = store.attempts('photosynthesis')
+			assert len(attempts) == 1 and attempts[0]['gaps'] == g['gaps']
+			prog = store.progress('photosynthesis')
+			assert prog['attempts'] == 1 and prog['best_overall'] == g['overall']
+
+		pg_store = TeachBackStore(pg_uri=pg_uri)
+		assert pg_store._pg is True
+		exercise(pg_store)
+		exercise(TeachBackStore(db_path=tmp_path / 'tb.db'))
+
 	def test_sqlite_mode_unchanged(self, tmp_path):
 		from core.llm_budgets import LlmBudgetStore
 
