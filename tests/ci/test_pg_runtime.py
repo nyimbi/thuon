@@ -1408,6 +1408,31 @@ class TestLlmBudgetsPgMode:
 		exercise(pg_store)
 		exercise(ReceiptVaultStore(db_path=tmp_path / 'receipts.db'))
 
+	def test_meeting_followthrough_pg_parity(self, pg_uri, tmp_path):
+		import datetime as _dt
+
+		from core.meeting_followthrough import MeetingFollowthroughStore
+
+		today = _dt.date.today()
+		past = (today - _dt.timedelta(days=2)).isoformat()
+
+		def exercise(store):
+			store.add_meeting('Weekly sync', meeting_date=past)
+			a = store.add_action('Send numbers', meeting_title='Weekly sync',
+								 owner='Ama', due_date=past)
+			assert a['meeting_title'] == 'Weekly sync'
+			r = store.radar(days=14, today=today)
+			assert r['overdue_count'] == 1 and r['overdue'][0]['owner'] == 'Ama'
+			n = store.record_nudge(a['id'])
+			assert n['reminded_count'] == 1 and 'Ama' in n['nudge_text']
+			assert store.set_status(a['id'], 'done') is True
+			assert store.radar(days=14, today=today)['overdue_count'] == 0
+
+		pg_store = MeetingFollowthroughStore(pg_uri=pg_uri)
+		assert pg_store._pg is True
+		exercise(pg_store)
+		exercise(MeetingFollowthroughStore(db_path=tmp_path / 'ft.db'))
+
 	def test_sqlite_mode_unchanged(self, tmp_path):
 		from core.llm_budgets import LlmBudgetStore
 

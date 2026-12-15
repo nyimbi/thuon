@@ -355,6 +355,23 @@ def _signals(window_hours: float) -> tuple[list[dict], dict]:
 		pass
 
 	try:
+		from core.meeting_followthrough import MeetingFollowthroughStore
+
+		for act in MeetingFollowthroughStore().radar(days=0)['overdue']:
+			candidates.append({
+				'kind': 'action_overdue',
+				'fingerprint': f"followthrough:{act.get('id')}",
+				'message': (f"Follow-through overdue: {act.get('text')} "
+							f"(owner {act.get('owner') or 'unassigned'}, "
+							f"due {act.get('due_date')}, "
+							f"from {act.get('meeting_title') or 'a meeting'})"),
+				'priority': 70,
+				'action': {'type': 'open', 'url': '/capability/meeting_followthrough'}})
+			_note('followthrough', act.get('created_at'))
+	except Exception:
+		pass
+
+	try:
 		from core.agent_terminal import get_agent_terminal_manager
 
 		manager = get_agent_terminal_manager()
