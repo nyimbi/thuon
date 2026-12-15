@@ -1167,6 +1167,32 @@ class TestLlmBudgetsPgMode:
 		exercise(pg_store)
 		exercise(NutritionLogStore(db_path=tmp_path / 'nutrition.db'))
 
+	def test_home_maintenance_pg_parity(self, pg_uri, tmp_path):
+		import datetime as _dt
+
+		from core.home_maintenance import HomeMaintenanceStore
+
+		today = _dt.date.today()
+		past_due = (today - _dt.timedelta(days=2)).isoformat()
+
+		def exercise(store):
+			store.add_schedule('Boiler service', 365, category='heating',
+							   next_due=past_due)
+			r = store.radar(days=30, today=today)
+			assert r['overdue_count'] == 1
+			out = store.log_completion('boiler service',
+									   done_date=today.isoformat(), cost=180)
+			assert out['next_due'] == (today + _dt.timedelta(days=365)).isoformat()
+			r2 = store.radar(days=30, today=today)
+			assert r2['overdue_count'] == 0 and r2['due_soon_count'] == 0
+			assert store.spend(days=365, today=today)['total_cost'] == 180.0
+			assert len(store.completions('Boiler service')) == 1
+
+		pg_store = HomeMaintenanceStore(pg_uri=pg_uri)
+		assert pg_store._pg is True
+		exercise(pg_store)
+		exercise(HomeMaintenanceStore(db_path=tmp_path / 'home.db'))
+
 	def test_sqlite_mode_unchanged(self, tmp_path):
 		from core.llm_budgets import LlmBudgetStore
 

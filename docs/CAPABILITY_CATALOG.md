@@ -1,8 +1,8 @@
 # Thuon Platform — Capability Catalog
 
-184 capabilities across 10 business categories (plus the skills meta-tools). This
+185 capabilities across 10 business categories (plus the skills meta-tools). This
 catalog gives every capability a full entry: the 36 core business capabilities
-are documented inline by category, and the remaining 148 appear under
+are documented inline by category, and the remaining 149 appear under
 [Additional capabilities](#additional-capabilities) at the end.
 `CAPABILITY_REGISTRY` in `thuon_platform/interfaces/web_app.py` is the source of
 truth for both the web UI and the pipeline runner.
@@ -37,7 +37,7 @@ All capabilities are accessible via:
 | [Analytics & Finance](#analytics--finance) | `analytics` | financial_forecasting_analyst, financial_accountant, process_optimization_analyst, sustainability_impact_simulator |
 | [Strategy & Operations](#strategy--operations) | `strategy` | negotiation_strategy_builder, supply_chain_resilience_planner, crisis_simulation_response_architect, cultural_transformation_designer, workflow_automator, social_media_manager, brand_sentiment_orchestrator, intellectual_property_strategist, niche_finder |
 | [HR & People](#hr--people) | `hr` | human_resource_manager, talent_analytics_succession_forecaster, project_task_manager, cultural_transformation_designer |
-| [Personal Life](#additional-capabilities) | `personal` | expiry_radar, spaced_repetition, price_watch, watch, personal_crm, household, agent_notes, meal_planner, habit_tracker, recipe_vault, fridge_expiry, workout_planner, nutrition_log |
+| [Personal Life](#additional-capabilities) | `personal` | expiry_radar, spaced_repetition, price_watch, watch, personal_crm, household, agent_notes, meal_planner, habit_tracker, recipe_vault, fridge_expiry, workout_planner, nutrition_log, home_maintenance |
 | [Risk & Compliance](#risk--compliance) | `risk` | ethical_ai_governance_engine, cybersecurity_guardian, legal_compliance_officer, accessibility_compliance_verifier, crisis_simulation_response_architect, regulatory_change_manager |
 | [Data](#data) | `data` | customer_relationship_manager, data_integrator |
 | [Dev](#dev) | `dev` | code_writer, deep_researcher, niche_finder |
@@ -5218,3 +5218,13 @@ Nutrition log: macro-structured meal diary (calories/protein/carbs/fat per entry
 **Parameters (summary):** `log_meal(text, meal_type, date, calories, protein, carbs, fat, photo_path)`, `estimate_from_photo(photo_path, meal_type, date, calories, protein, carbs, fat)`, `day_summary(date)`, `week_summary(end_date, days)`, `set_targets(calories, protein)`, `list_entries(date)`.
 
 **Output schema:** `{status, date, entry_count, calories, protein, carbs, fat, vs_targets}` for `day_summary`.
+
+### `home_maintenance`
+
+Home maintenance schedules: recurring service jobs per appliance/system (boiler, HVAC filter, alarms) with interval-based next-due tracking, overdue/due-today/due-soon radar, completion history with costs and spend totals.
+
+**Dependencies:** none
+
+**Parameters (summary):** `add_schedule(name, interval_days, category, last_done, next_due, notes)`, `log_completion(name, date, cost, notes)`, `list_schedules(category)`, `radar(days)`, `history(name, limit)`, `spend(days)`.
+
+**Output schema:** `{status, overdue_count, due_today_count, due_soon_count, overdue, due_today, due_soon}` for `radar`.
