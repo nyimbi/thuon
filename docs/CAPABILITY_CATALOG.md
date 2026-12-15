@@ -1,8 +1,8 @@
 # Thuon Platform — Capability Catalog
 
-186 capabilities across 10 business categories (plus the skills meta-tools). This
+187 capabilities across 10 business categories (plus the skills meta-tools). This
 catalog gives every capability a full entry: the 36 core business capabilities
-are documented inline by category, and the remaining 150 appear under
+are documented inline by category, and the remaining 151 appear under
 [Additional capabilities](#additional-capabilities) at the end.
 `CAPABILITY_REGISTRY` in `thuon_platform/interfaces/web_app.py` is the source of
 truth for both the web UI and the pipeline runner.
@@ -37,7 +37,7 @@ All capabilities are accessible via:
 | [Analytics & Finance](#analytics--finance) | `analytics` | financial_forecasting_analyst, financial_accountant, process_optimization_analyst, sustainability_impact_simulator |
 | [Strategy & Operations](#strategy--operations) | `strategy` | negotiation_strategy_builder, supply_chain_resilience_planner, crisis_simulation_response_architect, cultural_transformation_designer, workflow_automator, social_media_manager, brand_sentiment_orchestrator, intellectual_property_strategist, niche_finder |
 | [HR & People](#hr--people) | `hr` | human_resource_manager, talent_analytics_succession_forecaster, project_task_manager, cultural_transformation_designer |
-| [Personal Life](#additional-capabilities) | `personal` | expiry_radar, spaced_repetition, price_watch, watch, personal_crm, household, agent_notes, meal_planner, habit_tracker, recipe_vault, fridge_expiry, workout_planner, nutrition_log, home_maintenance, insurance_vault |
+| [Personal Life](#additional-capabilities) | `personal` | expiry_radar, spaced_repetition, price_watch, watch, personal_crm, household, agent_notes, meal_planner, habit_tracker, recipe_vault, fridge_expiry, workout_planner, nutrition_log, home_maintenance, insurance_vault, pet_care |
 | [Risk & Compliance](#risk--compliance) | `risk` | ethical_ai_governance_engine, cybersecurity_guardian, legal_compliance_officer, accessibility_compliance_verifier, crisis_simulation_response_architect, regulatory_change_manager |
 | [Data](#data) | `data` | customer_relationship_manager, data_integrator |
 | [Dev](#dev) | `dev` | code_writer, deep_researcher, niche_finder |
@@ -5238,3 +5238,13 @@ Insurance vault: policies by kind (health/auto/home/life/travel/device/income) w
 **Parameters (summary):** `add_policy(name, kind, insurer, policy_no, premium, premium_period, renewal_date, coverage_notes, document_path)`, `log_claim(policy, date, amount, status, description)`, `list_policies(kind)`, `list_claims(policy, limit)`, `renewal_radar(days)`, `premium_summary()`, `coverage_gaps(required)`.
 
 **Output schema:** `{status, lapsed_count, renewing_soon_count, unknown_count, lapsed, renewing_soon, unknown_renewal}` for `renewal_radar`.
+
+### `pet_care`
+
+Pet care: pet profiles (species/breed/birth/vet), health-event timeline (vet visits, vaccinations, medication, weight), recurring care tasks (flea treatment, grooming) with overdue/due-soon radar and stale-vet flags (>12 months since last vet visit).
+
+**Dependencies:** none
+
+**Parameters (summary):** `add_pet(name, species, breed, birth_date, vet, notes)`, `log_event(pet, kind, date, weight, notes)`, `pet_history(pet, limit)`, `add_task(pet, task, interval_days, last_done, next_due)`, `complete_task(pet, task, date)`, `list_pets()`, `radar(days)`.
+
+**Output schema:** `{status, overdue_count, due_soon_count, stale_vet_count, overdue_tasks, due_soon_tasks, stale_vet}` for `radar`.

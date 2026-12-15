@@ -1218,6 +1218,32 @@ class TestLlmBudgetsPgMode:
 		exercise(pg_store)
 		exercise(InsuranceVaultStore(db_path=tmp_path / 'insurance.db'))
 
+	def test_pet_care_pg_parity(self, pg_uri, tmp_path):
+		import datetime as _dt
+
+		from core.pet_care import PetCareStore
+
+		today = _dt.date.today()
+		past = (today - _dt.timedelta(days=2)).isoformat()
+
+		def exercise(store):
+			store.add_pet('Miso', species='cat')
+			store.log_event('miso', kind='weight', weight=4.2)
+			store.add_task('Miso', 'Flea treatment', 30, next_due=past)
+			r = store.radar(days=30, today=today)
+			assert r['overdue_count'] == 1 and r['pet_count'] == 1
+			assert r['stale_vet_count'] == 1
+			out = store.complete_task('Miso', 'flea treatment',
+									  done_date=today.isoformat())
+			assert out['next_due'] == (today + _dt.timedelta(days=30)).isoformat()
+			summary = store.pet_summary('Miso', today)
+			assert summary['last_weight'] == 4.2 and summary['events'] == 1
+
+		pg_store = PetCareStore(pg_uri=pg_uri)
+		assert pg_store._pg is True
+		exercise(pg_store)
+		exercise(PetCareStore(db_path=tmp_path / 'pets.db'))
+
 	def test_sqlite_mode_unchanged(self, tmp_path):
 		from core.llm_budgets import LlmBudgetStore
 
