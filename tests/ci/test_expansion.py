@@ -1786,7 +1786,7 @@ class TestNewCaps:
 
 		for name in ('expiry_radar', 'spaced_repetition', 'price_watch', 'watch'):
 			assert name in CAPABILITY_REGISTRY
-		assert len(CAPABILITY_REGISTRY) == 163
+		assert len(CAPABILITY_REGISTRY) == 166
 
 
 class TestEffectsPolicy:
