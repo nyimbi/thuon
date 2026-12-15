@@ -183,6 +183,45 @@ class TestLlmBudgetsPgMode:
 		assert pg_store.count() == 2
 		assert pg_store.search('alpha doc', top_k=1)
 
+	def test_jobstore_pg_parity(self, pg_uri, tmp_path):
+		from core.job_scheduler import JobStore
+
+		def exercise(store):
+			job = store.create('proj', 'nightly', 'capability', 'demo',
+							   {'x': 1}, 'daily:02:30')
+			assert job is not None and job['enabled'] is True
+			assert job['params'] == {'x': 1}
+			assert store.get(job['id'])['name'] == 'nightly'
+			assert any(j['id'] == job['id'] for j in store.list('proj'))
+			assert any(j['id'] == job['id'] for j in store.due_jobs(now=job['next_run_at']))
+			updated = store.update(job['id'], enabled=False)
+			assert updated['enabled'] is False
+			assert store.due_jobs(now=job['next_run_at'] + 10**9) == []
+			recorded = store.record_run(job['id'], 'success')
+			assert recorded['last_status'] == 'success'
+			assert store.delete(job['id']) is True
+			assert store.get(job['id']) is None
+			return job['id']
+
+		pg_store = JobStore(pg_uri=pg_uri)
+		assert pg_store._pg is True
+		exercise(pg_store)
+		exercise(JobStore(db_path=tmp_path / 'jobs.db'))
+
+	def test_jobstore_pg_legacy_import(self, pg_uri, tmp_path):
+		from core.job_scheduler import JobStore
+
+		legacy = JobStore(db_path=tmp_path / 'jobs.db')
+		legacy.create('proj', 'legacy-job', 'builtin', 'demo', {}, 'every:1h')
+		expected = legacy.list()
+		assert len(expected) == 1
+
+		pg_store = JobStore(db_path=tmp_path / 'jobs.db', pg_uri=pg_uri)
+		# pg_uri mode is not the default-import path; explicit helper proves decode.
+		assert pg_store._import_legacy_sqlite() == 1
+		rows = pg_store.list()
+		assert rows[0]['name'] == 'legacy-job' and rows[0]['enabled'] is True
+
 	def test_sqlite_mode_unchanged(self, tmp_path):
 		from core.llm_budgets import LlmBudgetStore
 

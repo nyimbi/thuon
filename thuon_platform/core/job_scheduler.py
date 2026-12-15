@@ -15,6 +15,7 @@ stores the output as a project artifact.
 """
 from __future__ import annotations
 
+import builtins
 import json
 import sqlite3
 import threading
@@ -140,11 +141,102 @@ def compute_next_run(spec: str, from_epoch: float | None = None) -> float | None
 
 
 class JobStore:
-	def __init__(self, db_path: Path | None = None):
+	"""Schedules store. Dual-backend: embedded PG by default in
+	production (no explicit db_path, PG available, no data-dir env
+	override); SQLite for explicit paths (tests). First PG start
+	imports legacy jobs.db rows once while the PG table is empty."""
+
+	def __init__(self, db_path: Path | None = None, pg_uri: str | None = None,
+				 runtime=None):
 		root = data_dir()
 		self.db_path = Path(db_path) if db_path else root / 'jobs.db'
 		self.db_path.parent.mkdir(parents=True, exist_ok=True)
-		self._init_schema()
+		self._pg_uri = pg_uri
+		self._runtime = runtime
+		if pg_uri is None and runtime is None and db_path is None:
+			import os as _os
+
+			if (not _os.environ.get('THUON_DATA_DIR')
+					and not _os.environ.get('THUON_CHAT_DATA_DIR')):
+				from core.pg_runtime import get_pg_runtime, pg_enabled
+
+				if pg_enabled():
+					self._runtime = get_pg_runtime()
+		self._pg = self._pg_uri is not None or self._runtime is not None
+		self._is_default_pg = self._pg and pg_uri is None and db_path is None
+		if self._pg:
+			self._init_pg_schema()
+			if self._is_default_pg:
+				self._import_legacy_sqlite()
+		else:
+			self._init_schema()
+
+	def _pg_connect(self):
+		import psycopg
+
+		if self._pg_uri:
+			uri = self._pg_uri
+		elif self._runtime is not None:
+			uri = self._runtime.uri()
+		else:
+			raise RuntimeError('JobStore: PG mode without uri/runtime')
+		return psycopg.connect(uri)
+
+	def _init_pg_schema(self) -> None:
+		with _LOCK, self._pg_connect() as conn, conn.cursor() as cur:
+			cur.execute(
+				'CREATE TABLE IF NOT EXISTS schedules ('
+				'id TEXT PRIMARY KEY, project_id TEXT NOT NULL DEFAULT \'\', '
+				'name TEXT NOT NULL, kind TEXT NOT NULL, '
+				'target TEXT NOT NULL DEFAULT \'\', params TEXT NOT NULL DEFAULT \'{}\', '
+				'schedule TEXT NOT NULL, enabled BOOLEAN NOT NULL DEFAULT TRUE, '
+				'next_run_at DOUBLE PRECISION, last_run_at DOUBLE PRECISION, '
+				'last_status TEXT NOT NULL DEFAULT \'\', '
+				'last_error TEXT NOT NULL DEFAULT \'\', created_at DOUBLE PRECISION NOT NULL)')
+			cur.execute('CREATE INDEX IF NOT EXISTS idx_sched_due ON schedules(enabled, next_run_at)')
+			conn.commit()
+
+	def _import_legacy_sqlite(self) -> int:
+		if not self.db_path.exists():
+			return 0
+		with self._pg_connect() as conn, conn.cursor() as cur:
+			cur.execute('SELECT COUNT(*) FROM schedules')
+			row = cur.fetchone()
+			if row and int(row[0]) > 0:
+				return 0
+		sconn = sqlite3.connect(str(self.db_path))
+		sconn.row_factory = sqlite3.Row
+		try:
+			rows = [dict(r) for r in sconn.execute('SELECT * FROM schedules').fetchall()]
+		except sqlite3.Error:
+			return 0
+		finally:
+			sconn.close()
+		if not rows:
+			return 0
+		with self._pg_connect() as conn, conn.cursor() as cur:
+			for d in rows:
+				cur.execute(
+					'INSERT INTO schedules (id, project_id, name, kind, target, params, schedule, '
+					'enabled, next_run_at, last_run_at, last_status, last_error, created_at) '
+					'VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) '
+					'ON CONFLICT (id) DO NOTHING',
+					(str(d.get('id') or ''), str(d.get('project_id') or ''), str(d.get('name') or ''),
+					 str(d.get('kind') or ''), str(d.get('target') or ''), str(d.get('params') or '{}'),
+					 str(d.get('schedule') or ''), bool(d.get('enabled')),
+					 d.get('next_run_at'), d.get('last_run_at'), str(d.get('last_status') or ''),
+					 str(d.get('last_error') or ''), float(d.get('created_at') or 0)))
+			conn.commit()
+		return len(rows)
+
+	@staticmethod
+	def _normalize(d: dict) -> dict:
+		try:
+			d['params'] = json.loads(d.get('params') or '{}')
+		except Exception:
+			d['params'] = {}
+		d['enabled'] = bool(d.get('enabled'))
+		return d
 
 	def _connect(self) -> sqlite3.Connection:
 		conn = sqlite3.connect(str(self.db_path))
@@ -172,6 +264,16 @@ class JobStore:
 		if next_run is None:
 			return None
 		job_id = _new_id()
+		if self._pg:
+			with _LOCK, self._pg_connect() as conn, conn.cursor() as cur:
+				cur.execute(
+					'INSERT INTO schedules (id, project_id, name, kind, target, params, schedule, enabled, next_run_at, created_at) '
+					'VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)',
+					(job_id, project_id or '', (name or '').strip()[:200], kind, target or '',
+					 json.dumps(params or {}, default=str), schedule.strip(),
+					 bool(enabled), next_run, time.time()))
+				conn.commit()
+			return self.get(job_id)
 		with _LOCK, self._connect() as conn:
 			conn.execute(
 				"""INSERT INTO schedules (id, project_id, name, kind, target, params, schedule, enabled, next_run_at, created_at)
@@ -182,35 +284,36 @@ class JobStore:
 			)
 		return self.get(job_id)
 
-	def list(self, project_id: str | None = None) -> list[dict]:
+	def list(self, project_id: str | None = None) -> builtins.list[dict]:
+		if self._pg:
+			from psycopg.rows import dict_row
+
+			with self._pg_connect() as conn, conn.cursor(row_factory=dict_row) as cur:
+				if project_id:
+					cur.execute('SELECT * FROM schedules WHERE project_id = %s ORDER BY created_at', (project_id,))
+				else:
+					cur.execute('SELECT * FROM schedules ORDER BY created_at')
+				return [self._normalize(dict(r)) for r in cur.fetchall()]
 		with self._connect() as conn:
 			if project_id:
 				rows = conn.execute('SELECT * FROM schedules WHERE project_id = ? ORDER BY created_at', (project_id,)).fetchall()
 			else:
 				rows = conn.execute('SELECT * FROM schedules ORDER BY created_at').fetchall()
-		out = []
-		for r in rows:
-			d = dict(r)
-			try:
-				d['params'] = json.loads(d.get('params') or '{}')
-			except Exception:
-				d['params'] = {}
-			d['enabled'] = bool(d.get('enabled'))
-			out.append(d)
-		return out
+		return [self._normalize(dict(r)) for r in rows]
 
 	def get(self, job_id: str) -> dict | None:
+		if self._pg:
+			from psycopg.rows import dict_row
+
+			with self._pg_connect() as conn, conn.cursor(row_factory=dict_row) as cur:
+				cur.execute('SELECT * FROM schedules WHERE id = %s', (job_id,))
+				row = cur.fetchone()
+			return self._normalize(dict(row)) if row else None
 		with self._connect() as conn:
 			row = conn.execute('SELECT * FROM schedules WHERE id = ?', (job_id,)).fetchone()
 		if row is None:
 			return None
-		d = dict(row)
-		try:
-			d['params'] = json.loads(d.get('params') or '{}')
-		except Exception:
-			d['params'] = {}
-		d['enabled'] = bool(d.get('enabled'))
-		return d
+		return self._normalize(dict(row))
 
 	def update(self, job_id: str, **fields) -> dict | None:
 		job = self.get(job_id)
@@ -231,24 +334,48 @@ class JobStore:
 			updates['name'] = str(updates['name']).strip()[:200]
 		if not updates:
 			return job
+		if self._pg:
+			assignments = ', '.join(f'{k} = %s' for k in updates)
+			values = [bool(v) if k == 'enabled' else v for k, v in updates.items()]
+			from typing import Any, cast
+
+			with _LOCK, self._pg_connect() as conn, conn.cursor() as cur:
+				cur.execute(cast(Any, f'UPDATE schedules SET {assignments} WHERE id = %s'), (*values, job_id))
+				conn.commit()
+			return self.get(job_id)
 		assignments = ', '.join(f'{k} = ?' for k in updates)
 		with _LOCK, self._connect() as conn:
 			conn.execute(f'UPDATE schedules SET {assignments} WHERE id = ?', (*updates.values(), job_id))
 		return self.get(job_id)
 
 	def delete(self, job_id: str) -> bool:
+		if self._pg:
+			with _LOCK, self._pg_connect() as conn, conn.cursor() as cur:
+				cur.execute('DELETE FROM schedules WHERE id = %s', (job_id,))
+				deleted = cur.rowcount > 0
+				conn.commit()
+			return deleted
 		with _LOCK, self._connect() as conn:
 			cur = conn.execute('DELETE FROM schedules WHERE id = ?', (job_id,))
 		return cur.rowcount > 0
 
-	def due_jobs(self, now: float | None = None) -> list[dict]:
+	def due_jobs(self, now: float | None = None) -> builtins.list[dict]:
 		now = time.time() if now is None else now
+		if self._pg:
+			with self._pg_connect() as conn, conn.cursor() as cur:
+				cur.execute(
+					'SELECT id FROM schedules WHERE enabled AND next_run_at IS NOT NULL '
+					'AND next_run_at <= %s ORDER BY next_run_at',
+					(now,),
+				)
+				ids = [r[0] for r in cur.fetchall()]
+			return [j for j in (self.get(i) for i in ids) if j is not None]
 		with self._connect() as conn:
 			rows = conn.execute(
 				'SELECT id FROM schedules WHERE enabled = 1 AND next_run_at IS NOT NULL AND next_run_at <= ? ORDER BY next_run_at',
 				(now,),
 			).fetchall()
-		return [self.get(r['id']) for r in rows]
+		return [j for j in (self.get(r['id']) for r in rows) if j is not None]
 
 	def record_run(self, job_id: str, status: str, error: str = '', advance: bool = True) -> dict | None:
 		job = self.get(job_id)
@@ -259,6 +386,16 @@ class JobStore:
 		next_run = compute_next_run(job['schedule'], now) if advance else job.get('next_run_at')
 		if is_once and advance:
 			next_run = None  # one-time jobs fire exactly once, then disable
+		if self._pg:
+			with _LOCK, self._pg_connect() as conn, conn.cursor() as cur:
+				cur.execute(
+					'UPDATE schedules SET last_run_at = %s, last_status = %s, last_error = %s, next_run_at = %s WHERE id = %s',
+					(now, status, (error or '')[:500], next_run, job_id),
+				)
+				if is_once and advance:
+					cur.execute('UPDATE schedules SET enabled = FALSE WHERE id = %s', (job_id,))
+				conn.commit()
+			return self.get(job_id)
 		with _LOCK, self._connect() as conn:
 			conn.execute(
 				'UPDATE schedules SET last_run_at = ?, last_status = ?, last_error = ?, next_run_at = ? WHERE id = ?',
