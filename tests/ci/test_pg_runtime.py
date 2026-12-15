@@ -1458,6 +1458,27 @@ class TestLlmBudgetsPgMode:
 		exercise(pg_store)
 		exercise(SchedulerAssistantStore(db_path=tmp_path / 'sched.db'))
 
+	def test_flight_price_watch_pg_parity(self, pg_uri, tmp_path):
+		from core.flight_price_watch import FlightPriceWatchStore
+
+		def exercise(store):
+			w = store.add_watch('NBO', 'LHR', '2027-02-01',
+								return_date='2027-02-08', target_price=500)
+			store.record(w['id'], price=450, airline='TestAir')
+			store.record(w['id'], price=420, airline='TestAir')
+			listed = store.watches()
+			assert listed[0]['best_price'] == 420.0
+			assert listed[0]['last_price'] == 420.0
+			assert listed[0]['below_target'] is True
+			assert len(store.history(w['id'])) == 2
+			assert store.delete_watch(w['id']) is True
+			assert store.watches() == []
+
+		pg_store = FlightPriceWatchStore(pg_uri=pg_uri)
+		assert pg_store._pg is True
+		exercise(pg_store)
+		exercise(FlightPriceWatchStore(db_path=tmp_path / 'flights.db'))
+
 	def test_sqlite_mode_unchanged(self, tmp_path):
 		from core.llm_budgets import LlmBudgetStore
 

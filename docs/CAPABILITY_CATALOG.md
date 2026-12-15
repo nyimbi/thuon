@@ -1,8 +1,8 @@
 # Thuon Platform — Capability Catalog
 
-196 capabilities across 10 business categories (plus the skills meta-tools). This
+197 capabilities across 10 business categories (plus the skills meta-tools). This
 catalog gives every capability a full entry: the 36 core business capabilities
-are documented inline by category, and the remaining 160 appear under
+are documented inline by category, and the remaining 161 appear under
 [Additional capabilities](#additional-capabilities) at the end.
 `CAPABILITY_REGISTRY` in `thuon_platform/interfaces/web_app.py` is the source of
 truth for both the web UI and the pipeline runner.
@@ -37,7 +37,7 @@ All capabilities are accessible via:
 | [Analytics & Finance](#analytics--finance) | `analytics` | financial_forecasting_analyst, financial_accountant, process_optimization_analyst, sustainability_impact_simulator |
 | [Strategy & Operations](#strategy--operations) | `strategy` | negotiation_strategy_builder, supply_chain_resilience_planner, crisis_simulation_response_architect, cultural_transformation_designer, workflow_automator, social_media_manager, brand_sentiment_orchestrator, intellectual_property_strategist, niche_finder |
 | [HR & People](#hr--people) | `hr` | human_resource_manager, talent_analytics_succession_forecaster, project_task_manager, cultural_transformation_designer |
-| [Personal Life](#additional-capabilities) | `personal` | expiry_radar, spaced_repetition, price_watch, watch, personal_crm, household, agent_notes, meal_planner, habit_tracker, recipe_vault, fridge_expiry, workout_planner, nutrition_log, home_maintenance, insurance_vault, pet_care, school_radar, language_tutor, teach_back, reading_queue, bill_calendar, receipt_vault, pantry_scan, meeting_followthrough, scheduler_assistant |
+| [Personal Life](#additional-capabilities) | `personal` | expiry_radar, spaced_repetition, price_watch, watch, personal_crm, household, agent_notes, meal_planner, habit_tracker, recipe_vault, fridge_expiry, workout_planner, nutrition_log, home_maintenance, insurance_vault, pet_care, school_radar, language_tutor, teach_back, reading_queue, bill_calendar, receipt_vault, pantry_scan, meeting_followthrough, scheduler_assistant, flight_price_watch |
 | [Risk & Compliance](#risk--compliance) | `risk` | ethical_ai_governance_engine, cybersecurity_guardian, legal_compliance_officer, accessibility_compliance_verifier, crisis_simulation_response_architect, regulatory_change_manager |
 | [Data](#data) | `data` | customer_relationship_manager, data_integrator |
 | [Dev](#dev) | `dev` | code_writer, deep_researcher, niche_finder |
@@ -5338,3 +5338,13 @@ Scheduler assistant: proposes meeting times across the shared calendar (timed ev
 **Parameters (summary):** `add_busy(start_at, end_at, label)`, `list_busy()`, `find_slots(start_date, days, duration_minutes, participants, limit, include_weekends)` with participants as `Name:+HH:MM,...`.
 
 **Output schema:** `{status, count, participants, slots:[{start_utc, end_utc, fairness_penalty, local_times}]}`.
+
+### `flight_price_watch`
+
+Flight price watch: route+date fare watches sharing the `price_watch` substrate, with injected-fetcher polling (errors recorded per watch — no fares invented when no fetcher is configured), manual fare recording, last/best price tracking and below-target alerts.
+
+**Dependencies:** none
+
+**Parameters (summary):** `add_watch(origin, destination, depart_date, return_date, currency, target_price, cabin)`, `record_price(watch_id, price, airline)`, `check_watches()`, `list_watches()`, `price_history(watch_id, limit)`, `delete_watch(watch_id)`.
+
+**Output schema:** `{status, checked, results, alerts}` for `check_watches`.
