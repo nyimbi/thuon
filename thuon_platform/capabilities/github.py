@@ -110,7 +110,7 @@ class GitHubCap:
 		errors: list[dict] = []
 		for name, fn in (('notifications', lambda: self.notifications(limit=str(lim))),
 						 ('assigned_issues', lambda: self.list_issues(limit=str(lim))),
-						 ('review_requests', lambda: self._review_requests(limit))):
+						 ('review_requests', lambda: self._review_requests(lim))):
 			out = fn()
 			if out.get('status') == 'success':
 				legs[name] = out.get('notifications') or out.get('issues') or out.get('pull_requests') or out
