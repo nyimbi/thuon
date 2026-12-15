@@ -1479,6 +1479,31 @@ class TestLlmBudgetsPgMode:
 		exercise(pg_store)
 		exercise(FlightPriceWatchStore(db_path=tmp_path / 'flights.db'))
 
+	def test_recording_to_notes_pg_parity(self, pg_uri, tmp_path):
+		import datetime as _dt
+
+		from core.recording_to_notes import RecordingNotesStore, resolve_due
+
+		assert resolve_due('tomorrow', today=_dt.date(2026, 12, 21)) == '2026-12-22'
+		assert resolve_due('end of week', today=_dt.date(2026, 12, 21)) == '2026-12-25'
+		assert resolve_due('end of day', today=_dt.date(2026, 12, 21)) == '2026-12-21'
+		assert resolve_due('2027-01-05') == '2027-01-05'
+		assert resolve_due('whenever') == ''
+
+		def exercise(store):
+			row = store.record_processing('Sync', '/tmp/a.wav', 'hello actions',
+										  'm1', 2, 1, 1)
+			got = store.get_recording(row['id'])
+			assert got['transcript'] == 'hello actions'
+			assert got['actions_count'] == 2
+			assert len(store.recordings()) == 1
+			assert store.get_recording('nope') is None
+
+		pg_store = RecordingNotesStore(pg_uri=pg_uri)
+		assert pg_store._pg is True
+		exercise(pg_store)
+		exercise(RecordingNotesStore(db_path=tmp_path / 'recordings.db'))
+
 	def test_sqlite_mode_unchanged(self, tmp_path):
 		from core.llm_budgets import LlmBudgetStore
 
