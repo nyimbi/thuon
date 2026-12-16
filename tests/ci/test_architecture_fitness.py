@@ -96,7 +96,7 @@ def test_every_manifest_declares_effects():
 # Caps grandfathered over the 800-line rule (engine extraction debt).
 # The set must match reality exactly: split a file's engine into core/
 # and delete its entry here; never add without a linked extraction plan.
-SIZE_GRANDFATHER = {'notebook.py', 'long_form_document_engine.py'}
+SIZE_GRANDFATHER = {'long_form_document_engine.py'}
 SIZE_LIMIT = 800
 
 
