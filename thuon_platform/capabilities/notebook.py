@@ -57,6 +57,8 @@ class NotebookCap:
 							 difficulty=difficulty, collection=collection)
 	def infographic(self, topic: str = '', collection: str = '') -> dict:
 		return _nbpod.infographic(self, topic=topic, collection=collection)
+	def site(self, collection: str = '', topic: str = '') -> dict:
+		return _nbpod.site(self, collection=collection, topic=topic)
 
 	# -- retrieval helpers -------------------------------------------------
 
@@ -777,6 +779,7 @@ CAPABILITIES: dict[str, dict] = {
 	                    'flashcards_to_sr': 'write',
 	                    'slides': 'write',
 	                    'infographic': 'write',
+	                    'site': 'write',
 	                    'quiz': 'write',
 	                    'mindmap': 'write',
 	                    'audio_overview': 'write',

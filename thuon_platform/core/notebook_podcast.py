@@ -892,3 +892,76 @@ def infographic(eng, topic: str = '', collection: str = '') -> dict:
 	html_path.write_text(doc, encoding='utf-8')
 	return {'status': 'success', 'stats': stats, 'count': len(stats),
 			'html_path': str(html_path), 'saved_note': saved}
+
+
+def site(eng, collection: str = '', topic: str = '') -> dict:
+	"""Static site artifact for a collection (or the sources a topic
+	retrieves): an index page linking one page per source with its
+	chunks, written under exports/notebook/site-<ts>/ plus a KB note
+	indexing the site contents."""
+	collection = str(collection or '').strip()
+	topic = str(topic or '').strip()
+	if not collection and not topic:
+		return {'status': 'error',
+				'error': 'collection or topic is required'}
+	chunks = eng._profile().active_chunks()
+	if collection:
+		needle = collection.lower()
+		selected = [c for c in chunks
+					if needle in str(c.get('source') or '').lower()]
+	else:
+		hits = eng._retrieve(topic, '', limit=12)
+		if not hits:
+			return {'status': 'error',
+					'error': 'no matching sources found for this topic'}
+		sources = {str(h.get('source') or '') for h in hits}
+		selected = [c for c in chunks
+					if str(c.get('source') or '') in sources]
+	if not selected:
+		return {'status': 'error',
+				'error': f'no sources found for collection {collection!r}'}
+	groups: dict[str, list[dict]] = {}
+	for c in selected:
+		groups.setdefault(str(c.get('source') or 'unknown'), []).append(c)
+	import html as _html
+
+	from core.bundle import writable_data_dir
+
+	site_dir = (writable_data_dir() / 'exports' / 'notebook'
+				/ f'site-{time.strftime("%Y%m%d-%H%M%S")}')
+	site_dir.mkdir(parents=True, exist_ok=True)
+	built = []
+	for i, source in enumerate(sorted(groups), 1):
+		page = f'source-{i}.html'
+		body = ''.join(f"<p>{_html.escape(str(c.get('text') or ''))}</p>"
+					   for c in groups[source])
+		doc = ('<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8">'
+			   f'<title>{_html.escape(source)}</title><style>'
+			   'body{font-family:system-ui,sans-serif;margin:2rem auto;'
+			   'max-width:44rem;line-height:1.6}a{color:#38bdf8}</style>'
+			   f'</head><body><p><a href="index.html">&larr; index</a></p>'
+			   f'<h1>{_html.escape(source)}</h1>{body}</body></html>\n')
+		(site_dir / page).write_text(doc, encoding='utf-8')
+		built.append({'source': source, 'chunks': len(groups[source]),
+					  'page': page})
+	items = ''.join(
+		f'<li><a href="{_html.escape(b["page"])}">'
+		f'{_html.escape(b["source"])}</a> ({b["chunks"]} chunks)</li>'
+		for b in built)
+	title = collection or f'topic: {topic}'
+	index_doc = ('<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8">'
+				 f'<title>{_html.escape(title)} — Thuon notebook site</title>'
+				 '<style>body{font-family:system-ui,sans-serif;margin:2rem auto;'
+				 'max-width:44rem;line-height:1.6}a{color:#38bdf8}</style>'
+				 f'</head><body><h1>{_html.escape(title)}</h1><ul>{items}</ul>'
+				 '</body></html>\n')
+	index_path = site_dir / 'index.html'
+	index_path.write_text(index_doc, encoding='utf-8')
+	note_body = '\n'.join(
+		f"- [{b['source']}] ({b['chunks']} chunks) — {b['page']}" for b in built)
+	saved = eng._save_note('site', f'Site: {title}',
+						   f'Static site at `{site_dir}`:\n\n{note_body}\n')
+	return {'status': 'success', 'site_dir': str(site_dir),
+			'index_path': str(index_path), 'sources': built,
+			'source_count': len(built), 'chunk_count': len(selected),
+			'saved_note': saved}

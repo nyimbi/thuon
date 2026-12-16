@@ -275,3 +275,54 @@ class TestNotebookInfographic:
 			assert out['status'] == 'error'
 		finally:
 			_teardown()
+
+
+class TestNotebookSite:
+	def _seeded(self, tmp_path, monkeypatch):
+		cap = _setup(tmp_path, monkeypatch, transcriber=None)
+		body = ('# Alpha handbook\n'
+				'Alpha beta gamma handbook testing rollout procedures and '
+				'responsibilities for the wider team during launch week. '
+				'Alpha beta gamma handbook testing rollout procedures and '
+				'responsibilities for the wider team during launch week.\n')
+		cap._profile().ingest_document('notes/alpha.md', body)
+		cap._profile().ingest_document(
+			'notes/beta.md', body.replace('Alpha', 'Beta <b>bold</b>'))
+		cap._profile().ingest_document('other/gamma.md',
+									   body.replace('Alpha', 'Gamma'))
+		return cap
+
+	def test_site_from_collection(self, tmp_path, monkeypatch):
+		from pathlib import Path as _Path
+
+		nb = self._seeded(tmp_path, monkeypatch)
+		try:
+			out = nb.site(collection='imports/notes/')
+			assert out['status'] == 'success' and out['source_count'] == 2
+			assert out['chunk_count'] >= 2
+			index = _Path(out['index_path']).read_text(encoding='utf-8')
+			assert 'notes/alpha.md' in index
+			assert 'other/gamma.md' not in index
+			page = _Path(out['site_dir'], out['sources'][1]['page']) \
+				.read_text(encoding='utf-8')
+			assert '&lt;b&gt;bold&lt;/b&gt;' in page
+			assert out['saved_note']
+		finally:
+			_teardown()
+
+	def test_site_from_topic(self, tmp_path, monkeypatch):
+		nb = self._seeded(tmp_path, monkeypatch)
+		try:
+			out = nb.site(topic='alpha handbook')
+			assert out['status'] == 'success' and out['source_count'] >= 1
+			assert any('alpha' in s['source'] for s in out['sources'])
+		finally:
+			_teardown()
+
+	def test_site_requires_selector(self, tmp_path, monkeypatch):
+		nb = self._seeded(tmp_path, monkeypatch)
+		try:
+			assert nb.site()['status'] == 'error'
+			assert nb.site(collection='imports/nonexistent/')['status'] == 'error'
+		finally:
+			_teardown()
