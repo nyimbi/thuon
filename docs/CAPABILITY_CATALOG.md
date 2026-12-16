@@ -5291,11 +5291,11 @@ Reading queue: read-later triage over saved links — manual add (URL-deduped) o
 
 ### `bill_calendar`
 
-Bill calendar: recurring bills (rent, utilities, subscriptions) with amounts/currency, autopay flags, day-anchored monthly/quarterly/annual schedules (month-end clamped), a payment ledger that advances from the schedule anchor, and an overdue/due-soon radar with known-amount window totals (unknown amounts reported, never estimated).
+Bill calendar: recurring bills (rent, utilities, subscriptions) with amounts/currency, autopay flags, day-anchored monthly/quarterly/annual schedules (month-end clamped), a payment ledger that advances from the schedule anchor, an overdue/due-soon radar with known-amount window totals (unknown amounts reported, never estimated), and email harvesting (`ingest_email`: From/Subject headers, largest amount, due-marker-anchored due date; no due date → refused, never guessed; duplicate names deduped).
 
 **Dependencies:** none
 
-**Parameters (summary):** `add_bill(name, amount, currency, category, day_of_month, recurrence, autopay, next_due, notes)`, `mark_paid(name, date, amount, method, notes)`, `list_bills()`, `payment_history(name, limit)`, `radar(days)`.
+**Parameters (summary):** `add_bill(name, amount, currency, category, day_of_month, recurrence, autopay, next_due, notes)`, `ingest_email(email_text, name, category, recurrence, autopay)`, `mark_paid(name, date, amount, method, notes)`, `list_bills()`, `payment_history(name, limit)`, `radar(days)`.
 
 **Output schema:** `{status, overdue_count, due_today_count, due_soon_count, window_total_known, window_unknown_amount, overdue, due_today, due_soon}` for `radar`.
 

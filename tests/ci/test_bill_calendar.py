@@ -64,6 +64,37 @@ class TestBillCalendarCap:
 		assert cap.list_bills()['count'] == 0
 		assert cap.payment_history(limit='5')['count'] == 1
 
+	def test_ingest_email_harvests_bill(self, tmp_path):
+		cap = _cap(tmp_path)
+		email = (
+			'From: Nairobi Water <billing@water.example>\n'
+			'Subject: Your water bill is ready\n'
+			'Date: Mon, 01 Dec 2026 09:00:00 +0300\n\n'
+			'Dear customer, total amount due is KES 4,250.00.\n'
+			'Please pay by 15 January 2027 to avoid disconnection.\n')
+		out = cap.ingest_email(email_text=email, category='utilities')
+		assert out['status'] == 'success' and out['duplicate'] is False
+		bill = out['bill']
+		assert bill['name'] == 'Your water bill is ready'
+		assert bill['amount'] == 4250.0 and bill['currency'] == 'KES'
+		assert bill['next_due'] == '2027-01-15'
+		assert 'water.example' in bill['notes']
+		# Re-ingest dedupes by bill name.
+		again = cap.ingest_email(email_text=email)
+		assert again['duplicate'] is True and again['bill']['id'] == bill['id']
+		assert cap.list_bills()['count'] == 1
+
+	def test_ingest_email_iso_due_and_no_date_refused(self, tmp_path):
+		cap = _cap(tmp_path)
+		out = cap.ingest_email(
+			email_text='Subject: Rent reminder\n\nAmount due: KES 85,000.00\n'
+					   'Due date: 2027-02-01\n', name='Rent')
+		assert out['status'] == 'success'
+		assert out['bill']['next_due'] == '2027-02-01'
+		no_date = cap.ingest_email(
+			email_text='Subject: Hello\n\nNo dates or amounts here.')
+		assert no_date['status'] == 'error' and 'no due date' in no_date['error']
+
 	def test_validation(self, tmp_path):
 		cap = _cap(tmp_path)
 		cap.add_bill(name='Rent', amount='100', day_of_month='1')

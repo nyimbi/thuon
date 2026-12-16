@@ -6,7 +6,7 @@ autopay flags and cash-window totals (known amounts only).
 """
 
 from core.capability_support import clamp, require_text
-from core.bill_calendar import BillCalendarStore
+from core.bill_calendar import BillCalendarStore, parse_bill_email
 
 
 class BillCalendarCap:
@@ -27,6 +27,46 @@ class BillCalendarCap:
 		except (ValueError, TypeError) as exc:
 			return {'status': 'error', 'error': str(exc)}
 		return {'status': 'success', 'bill': row}
+
+	def ingest_email(self, email_text: str = '', name: str = '',
+					 category: str = '', recurrence: str = 'monthly',
+					 autopay: str = 'false') -> dict:
+		"""Harvest a bill from an email (.eml text or pasted message).
+
+		Parses From/Subject headers, the largest currency amount,
+		and the due date anchored near due-markers in the body.
+		No due date found → structured error (never guessed).
+		Duplicate bill names return the existing row flagged.
+		"""
+		require_text(email_text=email_text)
+		parsed = parse_bill_email(str(email_text))
+		if parsed['due_date'] is None:
+			return {'status': 'error',
+					'error': 'no due date found in email; pass add_bill with next_due'}
+		bill_name = str(name or parsed['subject'] or parsed['name_hint']).strip()
+		if not bill_name:
+			return {'status': 'error',
+					'error': 'no bill name (subject/From empty); pass name='}
+		existing = next(
+			(b for b in self._store.bills()
+			 if str(b.get('name') or '').lower() == bill_name.lower()), None)
+		if existing is not None:
+			return {'status': 'success', 'bill': existing, 'duplicate': True,
+					'extracted_amount': parsed['amount'] is not None}
+		try:
+			row = self._store.add_bill(
+				bill_name, amount=parsed['amount'],
+				currency=parsed['currency'] or 'KES', category=category,
+				recurrence=recurrence,
+				autopay=str(autopay or '').strip().lower() in ('true', '1', 'yes'),
+				next_due=parsed['due_date'].isoformat(),
+				notes=f"from email: {parsed['sender']}"[:1000])
+		except (ValueError, TypeError) as exc:
+			return {'status': 'error', 'error': str(exc)}
+		return {'status': 'success', 'bill': row, 'duplicate': False,
+				'extracted_amount': parsed['amount'] is not None,
+				'email_subject': parsed['subject'],
+				'email_sender': parsed['sender']}
 
 	def list_bills(self) -> dict:
 		items = self._store.bills()
@@ -64,6 +104,7 @@ CAPABILITIES: dict[str, dict] = {
 		'category': 'personal',
 		'builder': True,
 		'effects': 'read',
-		'method_effects': {'add_bill': 'write', 'mark_paid': 'write'},
+		'method_effects': {'add_bill': 'write', 'mark_paid': 'write',
+						   'ingest_email': 'write'},
 	},
 }

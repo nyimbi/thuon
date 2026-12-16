@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import calendar as _cal
 import datetime as _dt
+import re
 import sqlite3
 import threading
 import time
@@ -36,6 +37,87 @@ def parse_day(value: str, field: str = 'date') -> _dt.date | None:
 		return _dt.date.fromisoformat(day)
 	except ValueError:
 		raise ValueError(f'invalid {field} (want YYYY-MM-DD): {value!r}') from None
+
+
+_MONTHS_BY_NAME = {m: i + 1 for i, m in enumerate(
+	('jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'))}
+_DUE_MARKER_RE = re.compile(
+	r'(?:payment\s+due|due\s+date|due\s+by|due\s+on|pay\s+by|please\s+pay\s+by|deadline)\s*[:\-]?\s*',
+	re.I)
+_ISO_RE = re.compile(r'\b(\d{4}-\d{2}-\d{2})\b')
+_DMY_RE = re.compile(r'\b(\d{1,2})[/-](\d{1,2})[/-](\d{4})\b')
+_LONG_RE = re.compile(
+	r'\b(\d{1,2})(?:st|nd|rd|th)?\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+(\d{4})\b'
+	r'|\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})\b',
+	re.I)
+
+
+def _parse_any_date(text: str) -> _dt.date | None:
+	m = _ISO_RE.search(text)
+	if m:
+		try:
+			return _dt.date.fromisoformat(m.group(1))
+		except ValueError:
+			pass
+	m = _LONG_RE.search(text)
+	if m:
+		if m.group(1):
+			day, mon, year = int(m.group(1)), _MONTHS_BY_NAME[m.group(2).lower()[:3]], int(m.group(3))
+		else:
+			mon, day, year = _MONTHS_BY_NAME[m.group(4).lower()[:3]], int(m.group(5)), int(m.group(6))
+		try:
+			return _dt.date(year, mon, day)
+		except ValueError:
+			return None
+	m = _DMY_RE.search(text)
+	if m:
+		try:
+			return _dt.date(int(m.group(3)), int(m.group(2)), int(m.group(1)))
+		except ValueError:
+			return None
+	return None
+
+
+def extract_due_date(text: str) -> _dt.date | None:
+	"""Due date anchored near due-markers first, else first date in text."""
+	blob = str(text or '')
+	for m in _DUE_MARKER_RE.finditer(blob):
+		day = _parse_any_date(blob[m.end():m.end() + 48])
+		if day is not None:
+			return day
+	return _parse_any_date(blob)
+
+
+def parse_bill_email(text: str) -> dict:
+	"""Parse a bill email (headers + body) into bill fields.
+
+	Amount reuses receipt_vault.extract_total (largest currency
+	amount). Anything not found stays None/'' — callers must not
+	invent a due date from a dateless email.
+	"""
+	import email.utils as _eu
+
+	from core.receipt_vault import extract_total
+
+	raw = str(text or '')
+	head, _, body = raw.partition('\n\n')
+	headers: dict[str, str] = {}
+	for line in head.splitlines():
+		if ':' in line and len(line.split(':', 1)[0]) < 40:
+			k, v = line.split(':', 1)
+			headers[k.strip().lower()] = v.strip()
+	subject = headers.get('subject', '')
+	sender = headers.get('from', '')
+	name_hint = ''
+	if sender:
+		disp, addr = _eu.parseaddr(sender)
+		name_hint = disp or (addr.split('@')[-1].split('.')[0] if '@' in addr else addr)
+		name_hint = name_hint.strip().title()[:120]
+	amount, currency = extract_total(f'{subject}\n{body}')
+	return {'name_hint': name_hint, 'subject': subject[:300],
+			'sender': sender[:300], 'amount': amount, 'currency': currency,
+			'due_date': extract_due_date(f'{subject}\n{body}'),
+			'body': body[:4000]}
 
 
 def add_months(day: _dt.date, months: int) -> _dt.date:
