@@ -1756,6 +1756,27 @@ class TestLlmBudgetsPgMode:
 		exercise(pg_store)
 		exercise(ProactiveScanStore(db_path=tmp_path / 'scan.db'))
 
+	def test_grocery_list_pg_parity(self, pg_uri, tmp_path):
+		from core.grocery_list import GroceryListStore
+
+		def exercise(store):
+			a = store.add_item('Milk', qty=2, unit='l')
+			b = store.add_item('milk', qty=1, unit='l')
+			assert b['merged'] is True and b['qty'] == 3.0
+			assert b['id'] == a['id']
+			store.add_item('Eggs', qty=12, unit='pc')
+			out = store.set_status(a['id'], 'bought')
+			assert out['bought_at'] is not None
+			stats = store.stats()
+			assert stats['by_status'] == {'pending': 1, 'bought': 1, 'skipped': 0}
+			assert store.clear_finished() == 1
+			assert len(store.list_items(status='pending')) == 1
+
+		pg_store = GroceryListStore(pg_uri=pg_uri)
+		assert pg_store._pg is True
+		exercise(pg_store)
+		exercise(GroceryListStore(db_path=tmp_path / 'grocery.db'))
+
 	def test_sqlite_mode_unchanged(self, tmp_path):
 		from core.llm_budgets import LlmBudgetStore
 
