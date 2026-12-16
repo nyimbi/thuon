@@ -62,6 +62,18 @@ class CompanyProfile:
 			self._kb = KnowledgeIngestionPipeline(store_path=store_path, runtime=runtime)
 		else:
 			self._kb = KnowledgeIngestionPipeline(store_path=store_path)
+		# Notebook memberships: PG-backed in cutover mode (legacy JSON
+		# imported once, still mirrored to notebooks.json on save).
+		self._notebook_store = None
+		if runtime is not None:
+			try:
+				from core.notebooks import NotebookStore
+
+				self._notebook_store = NotebookStore(runtime=runtime)
+				self._notebook_store.import_legacy_json(
+					self._dir / 'notebooks.json')
+			except Exception:
+				self._notebook_store = None
 		self._lock = threading.Lock()
 		self._batch_depth = 0
 		self._pending_vector_chunks: list[dict] = []
@@ -269,7 +281,8 @@ class CompanyProfile:
 	# A notebook is a named, persisted membership list of source-path
 	# substrings (name != path): the same source can belong to several
 	# notebooks, and renaming/moving files does not silently change
-	# membership. Stored as notebooks.json beside the KB files.
+	# membership. PG-backed (core/notebooks.py) in cutover mode with
+	# notebooks.json kept as a mirror beside the KB files.
 
 	def _notebooks_path(self) -> Path:
 		return self._dir / 'notebooks.json'
@@ -277,6 +290,12 @@ class CompanyProfile:
 	def _load_notebooks(self) -> dict:
 		import json as _json
 
+		store = getattr(self, '_notebook_store', None)
+		if store is not None:
+			try:
+				return store.load_all()
+			except Exception:
+				pass  # fall through to the JSON mirror
 		try:
 			data = _json.loads(self._notebooks_path().read_text(encoding='utf-8'))
 			return data if isinstance(data, dict) else {}
@@ -286,6 +305,9 @@ class CompanyProfile:
 	def _save_notebooks(self, notebooks: dict) -> None:
 		import json as _json
 
+		store = getattr(self, '_notebook_store', None)
+		if store is not None:
+			store.save_all(notebooks)
 		self._dir.mkdir(parents=True, exist_ok=True)
 		tmp = self._notebooks_path().with_suffix('.json.tmp')
 		tmp.write_text(_json.dumps(notebooks, indent=1, sort_keys=True), encoding='utf-8')
