@@ -1,8 +1,9 @@
 # capabilities/meeting_followthrough.py
 """Meeting follow-through: owned action items, nudges, overdue radar.
 
-Nudges are composed and recorded here; *sending* them goes through
-chat/messaging-cap dispatch (effects-gated like everything else).
+Nudges are composed and recorded here. With notify=true the nudge
+is also published to the notification bus (user-facing delivery via
+its subscribers, e.g. Telegram) — opt-in, never on by default.
 Overdue actions also escalate into situation_picture.
 """
 
@@ -11,8 +12,17 @@ from core.meeting_followthrough import MeetingFollowthroughStore
 
 
 class MeetingFollowthroughCap:
-	def __init__(self, store: MeetingFollowthroughStore | None = None):
+	def __init__(self, store: MeetingFollowthroughStore | None = None,
+				 notification_bus=None):
 		self._store = store or MeetingFollowthroughStore()
+		self._notification_bus = notification_bus
+
+	def _bus(self):
+		if self._notification_bus is not None:
+			return self._notification_bus
+		from core.notification_bus import get_notification_bus
+
+		return get_notification_bus()
 
 	def add_meeting(self, title: str = '', date: str = '', notes: str = '') -> dict:
 		require_text(title=title)
@@ -41,16 +51,34 @@ class MeetingFollowthroughCap:
 		out = self._store.radar(days=int(clamp(days, 0, 3650, default=14)))
 		return {'status': 'success', **out}
 
-	def nudge(self, action_id: str = '') -> dict:
-		"""Compose (and record) a follow-up nudge for one open action."""
+	def nudge(self, action_id: str = '', notify: str = 'false') -> dict:
+		"""Compose (and record) a follow-up nudge for one open action.
+
+		notify=true also publishes it to the notification bus
+		(user-facing delivery); bus failures are reported, not hidden,
+		and never roll back the recorded reminder.
+		"""
 		require_text(action_id=action_id)
 		try:
 			row = self._store.record_nudge(action_id)
 		except ValueError as exc:
 			return {'status': 'error', 'error': str(exc)}
-		return {'status': 'success', 'action_id': action_id,
-				'nudge_text': row['nudge_text'],
-				'reminded_count': row['reminded_count']}
+		out = {'status': 'success', 'action_id': action_id,
+			   'nudge_text': row['nudge_text'],
+			   'reminded_count': row['reminded_count'], 'notified': False}
+		if str(notify or '').strip().lower() in ('true', '1', 'yes'):
+			try:
+				self._bus().publish(
+					event='followthrough_nudge',
+					title=f"Follow-up: {str(row.get('text') or '')[:60]}",
+					body=row['nudge_text'],
+					url='/capability/meeting_followthrough',
+					data={'action_id': action_id,
+						  'owner': row.get('owner') or ''})
+				out['notified'] = True
+			except Exception as exc:
+				out['notify_error'] = str(exc)
+		return out
 
 	def complete_action(self, action_id: str = '', status: str = 'done') -> dict:
 		require_text(action_id=action_id)

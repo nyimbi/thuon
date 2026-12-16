@@ -60,6 +60,31 @@ class TestMeetingFollowthroughCap:
 		assert out['action']['meeting_title'] == 'Brand New Meeting'
 		assert out['action']['meeting_id']
 
+	def test_nudge_notify_publishes_to_bus(self, tmp_path):
+		from capabilities.meeting_followthrough import MeetingFollowthroughCap
+		from core.meeting_followthrough import MeetingFollowthroughStore
+
+		published = []
+
+		class FakeBus:
+			def publish(self, event='', title='', body='', url='', data=None):
+				published.append({'event': event, 'title': title, 'body': body,
+								  'url': url, 'data': data})
+
+		cap = MeetingFollowthroughCap(
+			store=MeetingFollowthroughStore(db_path=tmp_path / 'ft.db'),
+			notification_bus=FakeBus())
+		a = cap.add_action(text='Send numbers', meeting='Sync', owner='Ama',
+						   due_date='2026-12-20')['action']
+		quiet = cap.nudge(action_id=a['id'])
+		assert quiet['notified'] is False and published == []
+		loud = cap.nudge(action_id=a['id'], notify='true')
+		assert loud['notified'] is True and loud['reminded_count'] == 2
+		assert len(published) == 1
+		assert published[0]['event'] == 'followthrough_nudge'
+		assert 'Ama' in published[0]['body']
+		assert published[0]['data']['action_id'] == a['id']
+
 	def test_validation(self, tmp_path):
 		cap = _cap(tmp_path)
 		assert cap.add_action(text='x', due_date='Friday')['status'] == 'error'

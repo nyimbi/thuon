@@ -5321,11 +5321,11 @@ Pantry scan: fridge/pantry photo (vision caption) or pasted shelf text → lexic
 
 ### `meeting_followthrough`
 
-Meeting follow-through: meetings with owned, dated action items; overdue/due-soon/unowned radar; deterministic nudge composition with per-action reminder counts (sending stays with messaging caps via chat dispatch); overdue actions escalate into `situation_picture`.
+Meeting follow-through: meetings with owned, dated action items; overdue/due-soon/unowned radar; deterministic nudge composition with per-action reminder counts, optionally published to the notification bus with `nudge(action_id, notify=true)`; overdue actions escalate into `situation_picture`.
 
 **Dependencies:** none
 
-**Parameters (summary):** `add_meeting(title, date, notes)`, `add_action(text, meeting, owner, due_date)`, `list_actions(status, owner)`, `radar(days)`, `nudge(action_id)`, `complete_action(action_id, status)`.
+**Parameters (summary):** `add_meeting(title, date, notes)`, `add_action(text, meeting, owner, due_date)`, `list_actions(status, owner)`, `radar(days)`, `nudge(action_id, notify)`, `complete_action(action_id, status)`.
 
 **Output schema:** `{status, open_count, overdue_count, due_soon_count, unowned_count, overdue, due_soon, unowned}` for `radar`.
 
