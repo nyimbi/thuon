@@ -1690,6 +1690,24 @@ class TestLlmBudgetsPgMode:
 		exercise(pg_store)
 		exercise(ScreeningRadarStore(db_path=tmp_path / 'scr.db'))
 
+	def test_lab_trends_pg_parity(self, pg_uri, tmp_path):
+		from core.lab_trends import LabTrendsStore
+
+		def exercise(store):
+			for date, val in [('2026-03-01', 5.9), ('2026-06-01', 6.1),
+							  ('2026-12-01', 6.4)]:
+				store.add_result('Ama', 'HbA1c', val, date, unit='%',
+								 ref_low=4.0, ref_high=5.6)
+			t = store.trend('Ama', 'hba1c')
+			assert t['latest_flag'] == 'high' and t['delta_first_to_latest'] == 0.5
+			assert len(store.out_of_range('Ama')) == 1
+			assert store.list_tests('ama')[0]['readings'] == 3
+
+		pg_store = LabTrendsStore(pg_uri=pg_uri)
+		assert pg_store._pg is True
+		exercise(pg_store)
+		exercise(LabTrendsStore(db_path=tmp_path / 'labs.db'))
+
 	def test_sqlite_mode_unchanged(self, tmp_path):
 		from core.llm_budgets import LlmBudgetStore
 
