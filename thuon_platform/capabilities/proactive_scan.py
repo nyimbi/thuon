@@ -413,9 +413,25 @@ def _default_sources() -> dict[str, Callable[[], list[dict]]]:
 				if c.get('days_until_end', 0) > 30]
 		return out
 
+	def domains() -> list[dict]:
+		from core.domain_radar import DomainRadarStore
+
+		r = DomainRadarStore().radar(days=30)
+		out = [{'kind': 'domain_expired', 'severity': 'high',
+				'message': f"{d['domain']} expired {d.get('expiry_date')} "
+						   f"({d.get('registrar') or 'registrar unknown'})"}
+			   for d in r['expired']]
+		out += [{'kind': 'domain_expiring', 'severity': 'warning',
+				 'message': f"{d['domain']} expires {d.get('expiry_date')}"
+							+ (' (auto-renew on)' if int(d.get('auto_renew') or 0)
+							   else ' (auto-renew OFF)')}
+				for d in r['expiring']]
+		return out
+
 	return {'fridge': fridge, 'bills': bills, 'followthrough': followthrough,
 			'occasions': occasions, 'commitments': commitments,
 			'vehicle': vehicle, 'sleep': sleep, 'contracts': contracts,
+			'domains': domains,
 			'insurance': insurance, 'school': school, 'pets': pets,
 			'home': home, 'screening': screening, 'inbox': inbox,
 			'assets': assets, 'labs': labs, 'habits': habits,
