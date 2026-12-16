@@ -1576,6 +1576,47 @@ class TestLlmBudgetsPgMode:
 		exercise(pg_store)
 		exercise(FocusBlocksStore(db_path=tmp_path / 'focus.db'))
 
+	def test_trip_expenses_pg_parity(self, pg_uri, tmp_path):
+		from core.trip_expenses import TripExpensesStore
+
+		def exercise(store):
+			store.add_expense('Coast trip', 3000, 'Ama', title='Hotel',
+							  split_among='Ama,Kofi,Zuri')
+			store.add_expense('Coast trip', 1200, 'Kofi', title='Fuel',
+							  split_among='Ama,Kofi')
+			s = store.summary('Coast trip')
+			assert s['settlements']['KES']['balances'] == {
+				'Ama': 1400.0, 'Kofi': -400.0, 'Zuri': -1000.0}
+			assert store.trips() == ['Coast trip']
+			assert len(store.expenses('coast trip')) == 2
+
+		pg_store = TripExpensesStore(pg_uri=pg_uri)
+		assert pg_store._pg is True
+		exercise(pg_store)
+		exercise(TripExpensesStore(db_path=tmp_path / 'tripexp.db'))
+
+	def test_local_services_pg_parity(self, pg_uri, tmp_path):
+		from core.local_services import LocalServicesStore
+
+		def exercise(store):
+			store.add_provider('Good Plumber', trade='plumber', area='Westlands',
+							   vetted=True)
+			store.add_provider('New Plumber', trade='plumber', area='Westlands')
+			store.log_job('Good Plumber', description='Fix leak', cost=5000,
+						  rating=5)
+			store.log_job('Good Plumber', description='Tap', cost=2000, rating=4)
+			recs = store.recommend('plumber')
+			assert recs[0]['name'] == 'Good Plumber'
+			assert recs[0]['avg_rating'] == 4.5 and recs[0]['jobs'] == 2
+			assert recs[1]['avg_rating'] is None
+			hist = store.provider_history('good plumber')
+			assert hist['total_spent'] == 7000.0 and len(hist['jobs']) == 2
+
+		pg_store = LocalServicesStore(pg_uri=pg_uri)
+		assert pg_store._pg is True
+		exercise(pg_store)
+		exercise(LocalServicesStore(db_path=tmp_path / 'svc.db'))
+
 	def test_sqlite_mode_unchanged(self, tmp_path):
 		from core.llm_budgets import LlmBudgetStore
 
