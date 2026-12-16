@@ -4959,7 +4959,7 @@ Price watch: watch product pages by URL with an optional target price; checks re
 
 ### `watch`
 
-Standing watch responsibilities: a mandate over KB sources, checked on demand, alerting only when source state changes (diff vs last run, hash-compared). Read-only discovery; alerts publish to the notification bus.
+Standing watch responsibilities: a mandate over KB sources or a scoped Gmail filter (`source_kind=gmail` + `gmail_query` — only matching mail is ever retrieved; source failures never advance the baseline), checked on demand, alerting only when source state changes (diff vs last run, hash-compared). Read-only discovery; alerts publish to the notification bus.
 
 **Dependencies:** ai_engine (optional; extractive fallback)
 

@@ -44,6 +44,8 @@ class WatchStore(PgDualMixin):
 					'prohibitions TEXT NOT NULL DEFAULT \'\', '
 					'last_run_at DOUBLE PRECISION, last_hash TEXT NOT NULL DEFAULT \'\', '
 					'last_summary TEXT NOT NULL DEFAULT \'\', created_at DOUBLE PRECISION NOT NULL)')
+				cur.execute("ALTER TABLE watches ADD COLUMN IF NOT EXISTS source_kind TEXT NOT NULL DEFAULT 'kb'")
+				cur.execute("ALTER TABLE watches ADD COLUMN IF NOT EXISTS gmail_query TEXT NOT NULL DEFAULT ''")
 				conn.commit()
 			self._import_legacy_tables(['watches'], 'watches', self.db_path)
 		else:
@@ -61,6 +63,11 @@ class WatchStore(PgDualMixin):
 					);
 					"""
 				)
+				cols = {r[1] for r in conn.execute('PRAGMA table_info(watches)').fetchall()}
+				if 'source_kind' not in cols:
+					conn.execute("ALTER TABLE watches ADD COLUMN source_kind TEXT NOT NULL DEFAULT 'kb'")
+				if 'gmail_query' not in cols:
+					conn.execute("ALTER TABLE watches ADD COLUMN gmail_query TEXT NOT NULL DEFAULT ''")
 
 	def _connect(self) -> sqlite3.Connection:
 		conn = sqlite3.connect(str(self.db_path), timeout=30)
@@ -69,24 +76,33 @@ class WatchStore(PgDualMixin):
 		return conn
 
 	def create(self, name: str, mandate: str, collection: str = '', cadence_minutes: int = 60,
-			   alert_threshold: str = '', prohibitions: str = '') -> dict:
+			   alert_threshold: str = '', prohibitions: str = '',
+			   source_kind: str = 'kb', gmail_query: str = '') -> dict:
 		name = str(name or '').strip()
 		if not name:
 			raise ValueError('name must be non-empty')
 		if not str(mandate or '').strip():
 			raise ValueError('mandate must be non-empty')
+		source_kind = str(source_kind or 'kb').strip().lower()
+		if source_kind not in ('kb', 'gmail'):
+			raise ValueError("source_kind must be 'kb' or 'gmail'")
+		if source_kind == 'gmail' and not str(gmail_query or '').strip():
+			raise ValueError('gmail watches require a gmail_query filter')
 		if self.get_by_name(name) is not None:
 			raise ValueError(f'watch already exists: {name}')
 		row_id = uuid.uuid4().hex[:12]
 		with _LOCK:
 			self._modify(
 				'INSERT INTO watches (id, name, mandate, collection, cadence_minutes, '
-				'alert_threshold, prohibitions, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+				'alert_threshold, prohibitions, source_kind, gmail_query, created_at) '
+				'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
 				'INSERT INTO watches (id, name, mandate, collection, cadence_minutes, '
-				'alert_threshold, prohibitions, created_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)',
+				'alert_threshold, prohibitions, source_kind, gmail_query, created_at) '
+				'VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)',
 				(row_id, name[:120], str(mandate)[:4000], str(collection or '')[:500],
 				 max(1, int(cadence_minutes or 60)), str(alert_threshold or '')[:1000],
-				 str(prohibitions or '')[:1000], time.time()))
+				 str(prohibitions or '')[:1000], source_kind,
+				 str(gmail_query or '')[:1000], time.time()))
 		return self.get_by_name(name) or {}
 
 	def get_by_name(self, name: str) -> dict | None:

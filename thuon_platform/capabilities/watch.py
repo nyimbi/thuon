@@ -17,23 +17,63 @@ from core.capability_support import clamp, require_text, text_engine
 from core.watches import WatchStore
 
 
+def _gmail_subject_snippet(msg: dict) -> tuple[str, str]:
+	subject = str(msg.get('subject') or '')
+	snippet = str(msg.get('snippet') or '')
+	payload = msg.get('payload') if isinstance(msg.get('payload'), dict) else {}
+	for header in (payload.get('headers') or []):
+		if isinstance(header, dict) and str(header.get('name') or '').lower() == 'subject':
+			subject = subject or str(header.get('value') or '')
+	return subject, snippet
+
+
+def _default_mail_source(query: str, limit: int) -> list[dict]:
+	"""Scoped Gmail ingress: only messages matching the watch's filter."""
+	from capabilities.connectors import GoogleWorkspaceCap
+
+	client = GoogleWorkspaceCap()
+	out = client.gmail_list(query=query, max_results=limit)
+	if not isinstance(out, dict) or out.get('status') != 'success':
+		raise RuntimeError(f'gmail_list failed: {(out or {}).get("error") or out}')
+	results = []
+	for msg_id in out.get('message_ids') or []:
+		entry = {'id': str(msg_id), 'subject': '', 'snippet': ''}
+		try:
+			got = client.gmail_get(str(msg_id))
+			raw = (got or {}).get('message') if isinstance(got, dict) else None
+			if isinstance(raw, dict):
+				subject, snippet = _gmail_subject_snippet(raw)
+				entry['subject'], entry['snippet'] = subject, snippet
+		except Exception:
+			pass  # id-only evidence still diffs correctly
+		results.append(entry)
+	return results
+
+
 class WatchCap:
-	def __init__(self, ai_engine=None, store: WatchStore | None = None, notes_store=None):
+	def __init__(self, ai_engine=None, store: WatchStore | None = None, notes_store=None,
+				 mail_source=None):
 		self.ai_engine = ai_engine
 		self._store = store or WatchStore()
 		self._notes = notes_store  # lazy: AgentNotesStore created on first append
+		self._mail_source = mail_source
 
 	def create_watch(self, name: str = '', mandate: str = '', collection: str = '',
 					 cadence_minutes: str = '60', alert_threshold: str = '',
-					 prohibitions: str = '') -> dict:
-		"""Create a standing watch over KB sources for a mandate."""
+					 prohibitions: str = '', source_kind: str = 'kb',
+					 gmail_query: str = '') -> dict:
+		"""Create a standing watch: KB sources, or scoped Gmail ingress
+		(source_kind='gmail' with a gmail_query filter — the watch only
+		ever sees mail matching that filter)."""
 		require_text(name=name, mandate=mandate)
 		cadence = int(clamp(cadence_minutes, 1, 10080, default=60))
 		try:
 			row = self._store.create(name, mandate, collection=collection,
 									 cadence_minutes=cadence,
 									 alert_threshold=alert_threshold,
-									 prohibitions=prohibitions)
+									 prohibitions=prohibitions,
+									 source_kind=source_kind,
+									 gmail_query=gmail_query)
 		except ValueError as exc:
 			return {'status': 'error', 'error': str(exc)}
 		return {'status': 'success', 'watch': row}
@@ -77,11 +117,32 @@ class WatchCap:
 		watch = self._store.get_by_name(str(name))
 		if not watch:
 			return {'status': 'error', 'error': f'no such watch: {name}'}
-		from capabilities.kb_query import KbQueryCap
+		if str(watch.get('source_kind') or 'kb') == 'gmail':
+			# Scoped ingress: only mail matching this watch's filter is
+			# ever retrieved. A source failure returns an error and does
+			# NOT advance the baseline (no record_run).
+			try:
+				fetch = self._mail_source or _default_mail_source
+				raw = fetch(str(watch.get('gmail_query') or ''), 8) or []
+			except Exception as exc:
+				return {'status': 'error',
+						'error': f'gmail source failed: {exc}'}
+			results = []
+			for item in raw:
+				if not isinstance(item, dict):
+					continue
+				mid = str(item.get('id') or item.get('message_id') or '')
+				if not mid:
+					continue
+				text = (str(item.get('snippet') or item.get('subject') or mid))[:500]
+				results.append({'source': f'gmail:{mid}', 'text_sha': mid,
+								'text': text})
+		else:
+			from capabilities.kb_query import KbQueryCap
 
-		hits = KbQueryCap().search(query=str(watch['mandate']),
-								   source=str(watch.get('collection') or ''), limit=8)
-		results = hits.get('results') or []
+			hits = KbQueryCap().search(query=str(watch['mandate']),
+									   source=str(watch.get('collection') or ''), limit=8)
+			results = hits.get('results') or []
 		state_hash = self._state_hash(results)
 		first_run = not str(watch.get('last_hash') or '')
 		changed = (not first_run) and state_hash != str(watch.get('last_hash') or '')
@@ -121,8 +182,10 @@ class WatchCap:
 
 
 CAPABILITIES: dict[str, dict] = {
-	'watch': {'description': 'Standing watch responsibilities: a mandate over KB sources checked on '
-	                'demand/cadence, alerting only when source state changes (diff vs last run). '
+	'watch': {'description': 'Standing watch responsibilities: a mandate over KB sources or a scoped '
+	                'Gmail filter (source_kind=gmail + gmail_query — only matching mail is ever '
+	                'retrieved) checked on demand/cadence, alerting only when source state changes '
+	                '(diff vs last run). '
 	                'Read-only discovery; alerts publish to the notification bus.',
 	 'method': 'list_watches',
 	 'params': [],
