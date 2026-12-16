@@ -36,16 +36,24 @@ import logging
 import re
 import subprocess
 import time
-from collections import defaultdict
 from pathlib import Path
-from unicodedata import normalize
 
 logger = logging.getLogger('thuon.long_form_document_engine')
 
-from pydantic import BaseModel, ConfigDict, Field
 
 from core.ai_engine import AIModel
 from core.capability_support import clamp as _clamp
+from core import long_form_engine_parts as _parts
+from core.long_form_models import (
+	DocumentPlan,
+	ExhibitSpec,
+	GeneratedSection,
+	LongDocResult,
+	RefRegistry,
+	SectionSpec,
+	_build_toc,
+	_parse_headings,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -116,176 +124,6 @@ _MERMAID_KEYWORD_MAP = {
 # Pydantic models
 # ---------------------------------------------------------------------------
 
-class ExhibitSpec(BaseModel):
-	model_config = ConfigDict(extra='forbid', validate_by_name=True)
-	id:          str
-	type:        str              # "table" | "mermaid" | "chart"
-	title:       str
-	description: str = ''
-	data:        dict | None = None
-
-class SectionSpec(BaseModel):
-	model_config = ConfigDict(extra='forbid', validate_by_name=True)
-	id:           str
-	title:        str
-	level:        int = 1
-	parent_id:    str | None = None
-	key_points:   list[str] = Field(default_factory=list)
-	word_target:  int = 500
-	exhibits:     list[ExhibitSpec] = Field(default_factory=list)
-	dependencies: list[str] = Field(default_factory=list)
-	is_key:       bool = False
-
-class DocumentPlan(BaseModel):
-	model_config = ConfigDict(extra='forbid', validate_by_name=True)
-	title:                   str
-	subtitle:                str = ''
-	document_type:           str = 'report'
-	target_audience:         str = ''
-	executive_summary_brief: str = ''
-	sections:                list[SectionSpec]
-	total_word_target:       int = _DEFAULT_WORD_TARGET
-
-class GeneratedSection(BaseModel):
-	model_config = ConfigDict(extra='forbid', validate_by_name=True)
-	spec:       SectionSpec
-	content:    str
-	raw:        str
-	word_count: int
-	summary:    str
-	issues:     list[str] = Field(default_factory=list)
-
-class LongDocResult(BaseModel):
-	model_config = ConfigDict(extra='forbid', validate_by_name=True)
-	title:           str
-	markdown:        str
-	toc:             str
-	index:           str = ''
-	word_count:      int
-	section_count:   int
-	exhibit_count:   int
-	issues:          list[str] = Field(default_factory=list)
-	elapsed_seconds: float = 0.0
-	output_path:     str | None = None
-	pdf_path:        str | None = None
-	docx_path:       str | None = None
-	status:          str = 'ok'
-
-
-# ---------------------------------------------------------------------------
-# Reference registry
-# ---------------------------------------------------------------------------
-
-_TOKEN_RE = re.compile(r'\[\[([A-Z]+):([\w\-]+)\]\]')
-
-
-class RefRegistry:
-	"""
-	Pre-assigns all section and exhibit numbers before any LLM call.
-
-	Section numbering uses a parent_id tree walk — not a linear counter —
-	so nested hierarchies are correct regardless of section order in the
-	list or topological reordering for generation.
-	"""
-
-	def __init__(self, plan: DocumentPlan):
-		self.sections: dict[str, str] = {}
-		self.exhibits: dict[str, str] = {}
-		self._build(plan)
-
-	def _build(self, plan: DocumentPlan) -> None:
-		# Tree walk keyed by parent_id — correct for any nesting depth
-		children: dict[str | None, list[SectionSpec]] = defaultdict(list)
-		for sec in plan.sections:
-			children[sec.parent_id].append(sec)
-
-		def walk(parent_id: str | None, prefix: list[int]) -> None:
-			for i, sec in enumerate(children[parent_id], start=1):
-				num = prefix + [i]
-				self.sections[sec.id] = '.'.join(str(n) for n in num)
-				walk(sec.id, num)
-		walk(None, [])
-
-		# Exhibit flat numbering in document order (preserves plan.sections order)
-		ex_counter = 0
-		for sec in plan.sections:
-			for exhibit in sec.exhibits:
-				ex_counter += 1
-				self.exhibits[exhibit.id] = f'Exhibit {ex_counter}'
-
-	def to_prompt_block(self) -> str:
-		lines = [
-			'REFERENCE REGISTRY (use ONLY these tokens — '
-			'NEVER write bare numbers like "Section 3"):'
-		]
-		if self.sections:
-			lines.append('Sections:')
-			for sid, num in self.sections.items():
-				lines.append(f'  [[SEC:{sid}]] → Section {num}')
-		if self.exhibits:
-			lines.append('Exhibits:')
-			for eid, label in self.exhibits.items():
-				lines.append(f'  [[EX:{eid}]] → {label}')
-		return '\n'.join(lines)
-
-	def resolve(self, text: str) -> str:
-		def sub(m: re.Match) -> str:
-			kind, key = m.group(1), m.group(2)
-			if kind == 'SEC':
-				num = self.sections.get(key)
-				return f'Section {num}' if num else f'[§{key}]'
-			if kind == 'EX':
-				return self.exhibits.get(key, f'[Exhibit:{key}]')
-			return m.group(0)
-		return _TOKEN_RE.sub(sub, text)
-
-	def audit(self, raw_text: str) -> list[str]:
-		"""Audit raw LLM output (pre-resolution) for bare number leakage."""
-		bare = re.findall(r'(?:Section|Exhibit|Figure|Table)\s+\d+[\.\d]*', raw_text, re.IGNORECASE)
-		if bare:
-			return [f'Bare number leakage (LLM bypassed token system): {bare[:5]}']
-		return []
-
-
-# ---------------------------------------------------------------------------
-# ToC utilities
-# ---------------------------------------------------------------------------
-
-def _github_slug(text: str) -> str:
-	text = normalize('NFKD', text).encode('ascii', 'ignore').decode()
-	text = text.lower()
-	text = re.sub(r'[^\w\s-]', '', text)
-	return re.sub(r'\s+', '-', text).strip('-')
-
-
-def _parse_headings(markdown: str) -> list[dict]:
-	headings: list[dict] = []
-	seen: dict[str, int] = {}
-	for line in markdown.splitlines():
-		m = re.match(r'^(#{1,6})\s+(.+?)(?:\s+\{#([\w-]+)\})?$', line)
-		if m:
-			level  = len(m.group(1))
-			text   = m.group(2).strip()
-			anchor = m.group(3) or _github_slug(text)
-			if anchor in seen:
-				seen[anchor] += 1
-				anchor = f'{anchor}-{seen[anchor]}'
-			else:
-				seen[anchor] = 0
-			headings.append({'level': level, 'text': text, 'anchor': anchor})
-	return headings
-
-
-def _build_toc(headings: list[dict]) -> str:
-	lines = ['## Table of Contents\n']
-	for h in headings:
-		indent = '  ' * (h['level'] - 1)
-		lines.append(f"{indent}- [{h['text']}](#{h['anchor']})")
-	return '\n'.join(lines)
-
-
-# ---------------------------------------------------------------------------
-# Main engine
 # ---------------------------------------------------------------------------
 
 class LongFormDocumentEngine:
@@ -570,182 +408,27 @@ Return ONLY valid JSON:
 		except Exception:
 			return self._minimal_plan(topic, document_type, audience, word_target)
 
-	def _minimal_plan(self, topic: str, doc_type: str, audience: str, words: int) -> DocumentPlan:
-		n_body = max(4, words // 3_000)
-		sections = [
-			SectionSpec(id='executive_summary', title='Executive Summary',
-			            level=1, word_target=1_000, is_key=True),
-			SectionSpec(id='introduction', title='Introduction and Background',
-			            level=1, word_target=800),
-		]
-		for i in range(1, n_body + 1):
-			sections.append(SectionSpec(
-				id=f'chapter_{i}', title=f'Chapter {i}: Analysis',
-				level=1, word_target=words // n_body,
-			))
-		sections.append(SectionSpec(
-			id='conclusions', title='Conclusions and Recommendations',
-			level=1, word_target=1_000, is_key=True,
-		))
-		return DocumentPlan(
-			title=topic, document_type=doc_type, target_audience=audience,
-			sections=sections, total_word_target=words,
-		)
+	def _minimal_plan(self, *args, **kwargs):
+		return _parts._minimal_plan(self, *args, **kwargs)
 
-	# ── Stage 2: Topological Sort ──────────────────────────────────────────────
+	def _sort_by_dependencies(self, *args, **kwargs):
+		return _parts._sort_by_dependencies(self, *args, **kwargs)
 
-	def _sort_by_dependencies(
-		self, sections: list[SectionSpec]
-	) -> tuple[list[SectionSpec], list[str]]:
-		"""
-		Kahn's algorithm over section dependencies.
-		Returns (generation_order, issues).
-		Cycle members are appended at end with a warning; plan order otherwise preserved.
-		Document order (plan.sections) is NOT modified by this method.
-		"""
-		id_to_sec   = {s.id: s for s in sections}
-		in_degree:  dict[str, int] = {s.id: 0 for s in sections}
-		dependents: dict[str, list[str]] = defaultdict(list)
+	def _generate_exhibit(self, *args, **kwargs):
+		return _parts._generate_exhibit(self, *args, **kwargs)
 
-		for sec in sections:
-			for dep in sec.dependencies:
-				if dep in id_to_sec:
-					in_degree[sec.id] += 1
-					dependents[dep].append(sec.id)
-
-		queue  = [s.id for s in sections if in_degree[s.id] == 0]
-		result: list[SectionSpec] = []
-		while queue:
-			sid = queue.pop(0)
-			result.append(id_to_sec[sid])
-			for nxt in dependents[sid]:
-				in_degree[nxt] -= 1
-				if in_degree[nxt] == 0:
-					queue.append(nxt)
-
-		topo_issues: list[str] = []
-		seen   = {s.id for s in result}
-		cyclic = [sec for sec in sections if sec.id not in seen]
-		if cyclic:
-			ids = [s.id for s in cyclic]
-			topo_issues.append(f'Dependency cycle detected in sections {ids} — appended in declaration order')
-			result.extend(cyclic)
-
-		return result, topo_issues
-
-	# ── Stage 5: Exhibit Generation ───────────────────────────────────────────
-
-	def _generate_exhibit(self, exhibit: ExhibitSpec, section_title: str, doc_topic: str = '') -> str:
-		if exhibit.type == 'table':
-			return self._generate_table_exhibit(exhibit, section_title, doc_topic)
-		if exhibit.type in ('mermaid', 'chart'):
-			return self._generate_mermaid_exhibit(exhibit, section_title, doc_topic)
-		return ''
-
-	def _generate_table_exhibit(self, exhibit: ExhibitSpec, section_title: str, doc_topic: str = '') -> str:
-		"""Two-step: LLM → structured JSON → validated + pipe-escaped GFM table."""
-		domain = doc_topic or section_title
-		prompt = f"""/no_think
-Generate data for the following table. ALL rows MUST be about: {domain}
-
-Exhibit title: {exhibit.title}
-Section: {section_title}
-Description: {exhibit.description}
-
-CRITICAL: Every row must contain data specifically about "{domain}".
-Do NOT include data about unrelated industries (e.g. consumer electronics, automotive, energy, smart home).
-
-Return ONLY valid JSON matching this exact structure:
-{{
-  "headers": ["[column relevant to {domain}]", "[metric 1]", "[metric 2]"],
-  "rows": [
-    ["[{domain} segment or item]", "[value]", "[value]"],
-    ["[{domain} segment or item]", "[value]", "[value]"],
-    ["[{domain} segment or item]", "[value]", "[value]"],
-    ["[{domain} segment or item]", "[value]", "[value]"],
-    ["[{domain} segment or item]", "[value]", "[value]"]
-  ],
-  "source": "[Source relevant to {domain} (Year)]"
-}}
-
-Rules:
-- 5–8 data rows with realistic, specific values
-- Consistent financial units (all $M or all $B, not mixed)
-- Replace the bracketed placeholders with real data about "{domain}" """
-
-		data = self._llm_json(prompt, {})
-		if not data or 'headers' not in data or not isinstance(data.get('rows'), list):
-			return ''
-		return self._render_gfm_table(data)
+	def _generate_table_exhibit(self, *args, **kwargs):
+		return _parts._generate_table_exhibit(self, *args, **kwargs)
 
 	@staticmethod
-	def _escape_cell(s: object) -> str:
-		return str(s).replace('|', '\\|').replace('\n', ' ')
+	def _escape_cell(*args, **kwargs):
+		return _parts._escape_cell(*args, **kwargs)
 
-	def _render_gfm_table(self, data: dict) -> str:
-		headers = data.get('headers', [])
-		rows    = data.get('rows', [])
-		source  = data.get('source', '')
-		if not headers or not isinstance(rows, list):
-			return ''
-		n_cols = len(headers)
-		ec     = self._escape_cell
-		lines: list[str] = []
-		lines.append('| ' + ' | '.join(ec(h) for h in headers) + ' |')
-		lines.append('|' + '|'.join(' :--- ' for _ in headers) + '|')
-		for row in rows:
-			if not isinstance(row, (list, tuple)):
-				continue
-			padded = list(row) + [''] * n_cols
-			lines.append('| ' + ' | '.join(ec(c) for c in padded[:n_cols]) + ' |')
-		if source:
-			lines.append(f'\n*Source: {ec(source)}*')
-		return '\n'.join(lines)
+	def _render_gfm_table(self, *args, **kwargs):
+		return _parts._render_gfm_table(self, *args, **kwargs)
 
-	def _generate_mermaid_exhibit(self, exhibit: ExhibitSpec, section_title: str, doc_topic: str = '') -> str:
-		"""Focused Mermaid generation. Extracts code from fences if model added them."""
-		desc_lower = exhibit.description.lower()
-		chart_type = next(
-			(v for k, v in _MERMAID_KEYWORD_MAP.items() if k in desc_lower),
-			'flowchart LR',
-		)
-		type_guidance = {
-			'flowchart LR':    'Declare all nodes before edges. Use clear labels.',
-			'flowchart TD':    'Top-down. Declare all nodes before edges.',
-			'gantt':           'Use dateFormat YYYY-MM. Organise by phase sections.',
-			'quadrantChart':   'Set both axis labels. Place 5–8 items.',
-			'sequenceDiagram': '3–5 actors, clear message labels.',
-			'pie':             'title line first. 6–8 slices max.',
-			'xychart-beta':    'title + axis labels. bar or line marks.',
-			'classDiagram':    'Show relationships + key attributes.',
-			'erDiagram':       'Correct cardinality notation.',
-			'stateDiagram-v2': 'States and labelled transitions.',
-		}.get(chart_type, '')
-
-		topic_line = f'Document topic: {doc_topic}\n' if doc_topic else ''
-		prompt = f"""/no_think
-Generate a Mermaid diagram specific to the document topic.
-
-{topic_line}Section: {section_title}
-Exhibit: {exhibit.title}
-Description: {exhibit.description}
-Chart type: {chart_type}
-{type_guidance}
-
-Return ONLY the raw Mermaid diagram syntax.
-Do NOT include markdown fences, prose, or explanation."""
-
-		code = self._llm_text(prompt).strip()
-		# Extract content between fences if model added them despite the instruction
-		fence_m = re.search(r'```(?:mermaid)?\s*\n(.*?)```', code, re.DOTALL)
-		if fence_m:
-			code = fence_m.group(1).strip()
-		else:
-			code = re.sub(r'^```(?:mermaid)?\s*\n?', '', code, flags=re.MULTILINE)
-			code = re.sub(r'\n?```\s*$', '', code, flags=re.MULTILINE).strip()
-		return f'```mermaid\n{code}\n```' if code else ''
-
-	# ── Stage 6: Section Generation ───────────────────────────────────────────
+	def _generate_mermaid_exhibit(self, *args, **kwargs):
+		return _parts._generate_mermaid_exhibit(self, *args, **kwargs)
 
 	def _generate_section(
 		self,
@@ -832,253 +515,38 @@ Section content (do not repeat the heading):"""
 			issues     = issues,
 		)
 
-	def _enforce_word_count(self, raw: str, spec: SectionSpec, original_prompt: str) -> str:
-		"""
-		Retry expansion if output < 50% of word target.
-		Keeps the best (longest) candidate — never regresses to a shorter draft.
-		original_prompt is prepended to the expansion for entity-state / registry continuity.
-		"""
-		best = raw
-		for _ in range(_MAX_EXPAND_RETRIES):
-			wc = len(best.split())
-			if wc >= spec.word_target * _WORD_COUNT_MIN_RATIO:
-				break
-			expansion = (
-				f'{original_prompt}\n\n'
-				f'The previous attempt was only {wc} words (target: {spec.word_target}).\n'
-				f'EXPAND significantly — add examples, case studies, data, analysis, implications.\n'
-				f'Previous draft:\n{best}\n\n'
-				f'Write the complete expanded section ({spec.word_target} words):'
-			)
-			candidate = self._llm_text(expansion)
-			if len(candidate.split()) > len(best.split()):
-				best = candidate
-		return best
+	def _enforce_word_count(self, *args, **kwargs):
+		return _parts._enforce_word_count(self, *args, **kwargs)
 
-	# ── Stage 7: Executive Summary Refinement ─────────────────────────────────
+	def _refine_executive_summary(self, *args, **kwargs):
+		return _parts._refine_executive_summary(self, *args, **kwargs)
 
-	def _refine_executive_summary(
-		self,
-		exec_sec:     GeneratedSection,
-		doc_generated: list[GeneratedSection],
-		plan:          DocumentPlan,
-		registry:      RefRegistry,
-	) -> GeneratedSection:
-		other_summaries = '\n'.join(
-			f'- {gs.summary}' for gs in doc_generated
-			if gs.spec.id != exec_sec.spec.id
-		)
-		spec         = exec_sec.spec
-		heading_mark = '#' * spec.level
+	def _contradiction_sweep(self, *args, **kwargs):
+		return _parts._contradiction_sweep(self, *args, **kwargs)
 
-		prompt = f"""/no_think
-Rewrite the executive summary for "{plan.title}" — the full document is now written.
+	def _generate_back_index(self, *args, **kwargs):
+		return _parts._generate_back_index(self, *args, **kwargs)
 
-Section findings:
-{other_summaries}
+	def _init_entity_state(self, *args, **kwargs):
+		return _parts._init_entity_state(self, *args, **kwargs)
 
-Current draft (IMPROVE upon this):
-{exec_sec.content[:2_000]}
+	def _update_entity_state(self, *args, **kwargs):
+		return _parts._update_entity_state(self, *args, **kwargs)
 
-Requirements:
-1. First sentence = governing conclusion (Pyramid Principle)
-2. 2–3 sentences per major section's key finding
-3. 3–5 clear, actionable recommendations
-4. End with critical path / next step
-5. Target: {spec.word_target} words
+	def _build_entity_block(self, *args, **kwargs):
+		return _parts._build_entity_block(self, *args, **kwargs)
 
-Write directly (heading added separately):"""
+	def _build_rolling_context(self, *args, **kwargs):
+		return _parts._build_rolling_context(self, *args, **kwargs)
 
-		candidates = [self._llm_text(prompt) for _ in range(_SELF_CONSISTENCY_N)]
-		best_raw   = max(candidates, key=lambda t: len(t.split()))
-		best_raw   = self._enforce_word_count(best_raw, spec, prompt)
-		best_raw   = re.sub(r'^#{1,6}\s+[^\n]*\n?', '', best_raw.strip(), count=1).strip()
-		best_raw   = re.sub(r'^Section\s+\d[\d\.]*\s*\n?', '', best_raw, flags=re.IGNORECASE, count=1).strip()
+	def _retrieve_section_evidence(self, *args, **kwargs):
+		return _parts._retrieve_section_evidence(self, *args, **kwargs)
 
-		# Re-attach any exhibits from the original exec summary section
-		exhibit_blocks: list[str] = []
-		for ex in spec.exhibits:
-			label   = registry.exhibits.get(ex.id, ex.id)
-			pattern = re.escape(f'**{label}: {ex.title}**')
-			orig_m  = re.search(pattern + r'(.*?)(?=\n\n\*\*|\Z)', exec_sec.content, re.DOTALL)
-			if orig_m:
-				exhibit_blocks.append(f'\n\n**{label}: {ex.title}**{orig_m.group(1)}')
+	def _format_evidence(self, *args, **kwargs):
+		return _parts._format_evidence(self, *args, **kwargs)
 
-		full_raw = f'{heading_mark} {spec.title}\n\n{best_raw.strip()}{"".join(exhibit_blocks)}'
-		resolved = registry.resolve(full_raw)
-
-		return GeneratedSection(
-			spec       = spec,
-			content    = resolved,
-			raw        = full_raw,
-			word_count = len(resolved.split()),
-			summary    = self._summarize_section(spec.title, resolved),
-			issues     = registry.audit(full_raw),
-		)
-
-	# ── Stage 8: Contradiction Sweep ──────────────────────────────────────────
-
-	def _contradiction_sweep(self, generated: list[GeneratedSection], plan: DocumentPlan) -> list[str]:
-		sample = '\n\n'.join(
-			f'[{gs.spec.title}]: {gs.summary}' for gs in generated
-		)
-		result = self._llm_json(
-			f"""/no_think
-Review these section summaries for contradictions in "{plan.title}".
-
-{sample[:3_000]}
-
-Identify ONLY concrete contradictions — where section A states X and section B states not-X.
-
-Return JSON: {{"contradictions": [{{"section_a":"...", "section_b":"...", "issue":"..."}}]}}
-Return {{"contradictions": []}} if none found.""",
-			{'contradictions': []},
-		)
-		return [
-			f'Contradiction: [{c.get("section_a","?")}] vs [{c.get("section_b","?")}] — {c["issue"]}'
-			for c in result.get('contradictions', [])
-			if isinstance(c, dict) and c.get('issue')
-		]
-
-	# ── Stage 9: Back-Matter Index ─────────────────────────────────────────────
-
-	def _generate_back_index(self, generated: list[GeneratedSection], registry: RefRegistry) -> str:
-		# Build listing in document order (generated is already in doc order)
-		section_listing = '\n'.join(
-			f'  Section {registry.sections.get(gs.spec.id, "?")}: {gs.spec.title}'
-			for gs in generated
-		)
-		result = self._llm_json(
-			f"""/no_think
-Extract an alphabetical back-matter index for this document.
-
-Sections:
-{section_listing}
-
-Find the {_INDEX_TERMS_TARGET} most important terms (proper nouns, frameworks, technical concepts).
-Only include terms appearing in ≥2 sections.
-
-Return JSON: {{"entries": [{{"term": "...", "sections": ["1", "2.3"], "see_also": ["..."]}}]}}""",
-			{'entries': []},
-		)
-		entries = result.get('entries', [])
-		if not entries:
-			return ''
-		lines = ['## Index\n']
-		for e in sorted(entries, key=lambda x: x.get('term', '').lower()):
-			if not isinstance(e, dict) or not e.get('term'):
-				continue
-			sections = ', '.join(str(s) for s in e.get('sections', []))
-			see_also = e.get('see_also', [])
-			line     = f'**{e["term"]}** — {sections}'
-			if see_also:
-				line += f' *(see also: {", ".join(see_also)})*'
-			lines.append(line)
-		return '\n'.join(lines)
-
-	# ── Entity State ───────────────────────────────────────────────────────────
-
-	def _init_entity_state(self, topic: str, plan: DocumentPlan) -> dict:
-		return {
-			'topic':          topic,
-			'document_title': plan.title,
-			'defined_terms':  {},
-			'key_statistics': [],
-		}
-
-	def _update_entity_state(self, state: dict, content: str) -> None:
-		# Require currency prefix for bare M/B/T to avoid false positives (4th, 5th, 3M, 1B)
-		stats = re.findall(
-			r'(?:[\$£€]\s?)?\d+(?:\.\d+)?\s*(?:percent\b|million\b|billion\b|trillion\b|bn\b|mn\b)'
-			r'|(?:[\$£€]\s?)\d+(?:\.\d+)?\s*[MBT](?!\w)'
-			r'|\d+(?:\.\d+)?\s*%',
-			content,
-		)
-		combined = list(dict.fromkeys(state['key_statistics'] + stats))
-		state['key_statistics'] = combined[-25:]
-		# Exclude newlines in bold term capture to prevent multi-line garbage
-		for t in re.findall(r'\*\*([A-Z][^*\n]{3,60})\*\*', content):
-			if t not in state['defined_terms']:
-				state['defined_terms'][t] = ''
-
-	def _build_entity_block(self, entity_state: dict) -> str:
-		parts: list[str] = []
-		if entity_state['key_statistics']:
-			parts.append(
-				'ESTABLISHED STATISTICS (do NOT contradict): '
-				+ '; '.join(entity_state['key_statistics'][-12:])
-			)
-		if entity_state['defined_terms']:
-			terms = list(entity_state['defined_terms'].keys())[:10]
-			parts.append(f'DEFINED TERMS (use consistently): {", ".join(terms)}')
-		return '\n'.join(parts)
-
-	# ── Rolling Context ────────────────────────────────────────────────────────
-
-	def _build_rolling_context(
-		self, summaries: list[str], generated: list[GeneratedSection]
-	) -> str:
-		parts: list[str] = []
-		recent = summaries[-_ROLLING_SUMMARY_LIMIT:]
-		if recent:
-			parts.append('PRIOR SECTIONS (maintain consistency):')
-			offset = max(0, len(summaries) - _ROLLING_SUMMARY_LIMIT)
-			for i, s in enumerate(recent):
-				parts.append(f'  {offset + i + 1}. {s}')
-		# Add last section's opening prose for smooth transition.
-		# The last summary is already in `recent` — include the raw excerpt separately
-		# for prose-level continuity, not as a duplicate summary.
-		if generated and summaries:
-			parts.append(f'\nLAST SECTION EXCERPT (for prose transition):\n{generated[-1].content[:800]}')
-		text = '\n'.join(parts)
-		if len(text) > _MAX_CONTEXT_CHARS:
-			text = text[:_MAX_CONTEXT_CHARS]
-			last_nl = text.rfind('\n')
-			if last_nl > _MAX_CONTEXT_CHARS // 2:
-				text = text[:last_nl]
-		return text
-
-	# ── RAG Integration ────────────────────────────────────────────────────────
-
-	def _retrieve_section_evidence(self, spec: SectionSpec) -> str:
-		if not self.search_engine:
-			return ''
-		results: list[dict] = []
-		for q in ([spec.title] + spec.key_points[:2])[:2]:
-			try:
-				r = self.search_engine.search(q, max_results=3)
-				if isinstance(r, list):
-					results.extend(r)
-			except Exception:
-				pass
-		return self._format_evidence(results[:6])
-
-	def _format_evidence(self, results: list[dict]) -> str:
-		lines: list[str] = []
-		for r in results:
-			title   = r.get('title', 'Source')
-			url     = r.get('href', r.get('url', ''))
-			snippet = (r.get('body') or r.get('snippet') or '')[:350]
-			lines.append(f'[{title}]({url})\n{snippet}')
-		return '\n\n'.join(lines)
-
-	# ── Section Summary ────────────────────────────────────────────────────────
-
-	def _summarize_section(self, title: str, content: str) -> str:
-		lines = [
-			l.strip() for l in content.splitlines()
-			if l.strip()
-			and not l.startswith('#')
-			and not l.startswith('|')
-			and not l.startswith('*Source:')
-			and not l.startswith('```')
-		]
-		if lines:
-			text = ' '.join(lines[:3])[:_SUMMARY_MAX_CHARS]
-			return f'{title}: {text}'
-		return title
-
-	# ── Assembly ───────────────────────────────────────────────────────────────
+	def _summarize_section(self, *args, **kwargs):
+		return _parts._summarize_section(self, *args, **kwargs)
 
 	def _build_final_document(self, plan: DocumentPlan, toc: str, body: str) -> str:
 		parts = [f'# {plan.title}']
