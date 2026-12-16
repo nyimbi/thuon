@@ -326,3 +326,48 @@ class TestNotebookSite:
 			assert nb.site(collection='imports/nonexistent/')['status'] == 'error'
 		finally:
 			_teardown()
+
+
+class TestNotebookComics:
+	def _seeded(self, tmp_path, monkeypatch, ai_response):
+		cap = _setup(tmp_path, monkeypatch, transcriber=None)
+		cap._profile().ingest_document(
+			'notes/alpha.md',
+			'# Alpha handbook\n'
+			'Alpha beta gamma handbook testing rollout procedures and '
+			'responsibilities for the wider team during launch week. '
+			'Alpha beta gamma handbook testing rollout procedures and '
+			'responsibilities for the wider team during launch week.\n')
+		class FakeAI:
+			def generate_text(self, prompt, generation_parameters=None):
+				return ai_response
+
+		return cap.__class__(ai_engine=FakeAI())
+
+	def test_comics_from_llm_json(self, tmp_path, monkeypatch):
+		import json as _json
+		from pathlib import Path as _Path
+
+		payload = _json.dumps([
+			{'caption': 'Launch <day>', 'visual': 'team enters office',
+			 'dialogue': [{'speaker': 'Lead', 'text': 'Go <b>now</b>'}]}])
+		nb = self._seeded(tmp_path, monkeypatch, payload)
+		try:
+			out = nb.comics(topic='alpha handbook', panels=4)
+			assert out['status'] == 'success' and out['count'] == 1
+			assert out['panels'][0]['dialogue'][0]['text'] == 'Go <b>now</b>'
+			html = _Path(out['html_path']).read_text(encoding='utf-8')
+			assert 'Launch &lt;day&gt;' in html and 'Go &lt;b&gt;now&lt;/b&gt;' in html
+			assert '<b>now</b>' not in html
+			assert out['saved_note']
+		finally:
+			_teardown()
+
+	def test_comics_extractive_fallback(self, tmp_path, monkeypatch):
+		nb = self._seeded(tmp_path, monkeypatch, 'not json')
+		try:
+			out = nb.comics(topic='alpha handbook', panels=3)
+			assert out['status'] == 'success' and out['count'] >= 1
+			assert out['panels'][0]['caption']
+		finally:
+			_teardown()

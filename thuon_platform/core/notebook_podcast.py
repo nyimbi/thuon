@@ -965,3 +965,94 @@ def site(eng, collection: str = '', topic: str = '') -> dict:
 			'index_path': str(index_path), 'sources': built,
 			'source_count': len(built), 'chunk_count': len(selected),
 			'saved_note': saved}
+
+
+def comics(eng, topic: str = '', panels: int = 6,
+		   collection: str = '') -> dict:
+	"""Comic artifact from grounded sources: panel script (captions,
+	dialogue, visual direction) rendered as an HTML comic page —
+	CSS panel frames carrying the visual descriptions, since Thuon
+	has no image-generation dependency for this artifact — plus a
+	KB note with the full panel script."""
+	require_text(topic=topic)
+	from core.capability_support import clamp as _clamp
+
+	results = eng._retrieve(str(topic), str(collection or ''), limit=12)
+	if not results:
+		return {'status': 'error',
+				'error': 'no matching sources found for this topic'}
+	n = int(_clamp(panels, 2, 16, default=6))
+	prompt = (f'Write a {n}-panel comic script as ONLY a JSON array '
+			  '[{"caption":"...","dialogue":[{"speaker":"...",'
+			  '"text":"..."}],"visual":"<scene description>"}] '
+			  f'from these sources:\n\n' + eng._context(results))
+	parsed = _loads_json(eng._llm(prompt) or '')
+	built: list[dict] = []
+	if isinstance(parsed, list):
+		for p in parsed:
+			if not isinstance(p, dict):
+				continue
+			dialogue = []
+			for d in p.get('dialogue') or []:
+				if isinstance(d, dict) and str(d.get('text') or '').strip():
+					dialogue.append({
+						'speaker': str(d.get('speaker') or 'Narrator')[:60],
+						'text': str(d['text'])[:300]})
+			caption = str(p.get('caption') or '').strip()
+			visual = str(p.get('visual') or '').strip()
+			if not (caption or dialogue or visual):
+				continue
+			built.append({'caption': caption[:500], 'dialogue': dialogue[:4],
+						  'visual': visual[:300]})
+	if not built:  # extractive fallback: source sentences as captions
+		for sent in eng._sentences(results)[:n]:
+			built.append({'caption': sent[:500], 'dialogue': [],
+						  'visual': 'Scene from the sources'})
+	import html as _html
+
+	cells = []
+	for i, p in enumerate(built, 1):
+		bubbles = ''.join(
+			f'<div class="bubble"><b>{_html.escape(d["speaker"])}:</b> '
+			f'{_html.escape(d["text"])}</div>' for d in p['dialogue'])
+		caption = (f'<div class="caption">{_html.escape(p["caption"])}</div>'
+					if p['caption'] else '')
+		cells.append(
+			f'<section class="panel"><div class="visual">'
+			f'<span class="pnum">{i}</span>{_html.escape(p["visual"])}</div>'
+			f'{caption}{bubbles}</section>')
+	doc = ('<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8">'
+			f'<title>{_html.escape(str(topic))} — comic</title><style>'
+			'body{font-family:system-ui,sans-serif;margin:2rem;background:#181818;'
+			'color:#eee}.grid{display:grid;'
+			'grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:1rem}'
+			'.panel{border:3px solid #eee;background:#222;padding:.6rem}'
+			'.visual{min-height:9rem;background:repeating-linear-gradient('
+			'45deg,#2c2c2c,#2c2c2c 12px,#333 12px,#333 24px);padding:.8rem;'
+			'position:relative;font-style:italic;color:#bbb}'
+			'.pnum{position:absolute;top:.3rem;left:.5rem;font-weight:700;'
+			'font-style:normal;color:#fbbf24}.caption{background:#f5f0dc;'
+			'color:#222;padding:.4rem .6rem;margin-top:.5rem;font-size:.9rem}'
+			'.bubble{background:#fff;color:#111;border-radius:10px;'
+			'padding:.4rem .6rem;margin-top:.4rem;font-size:.9rem}</style>'
+			f'</head><body><h1>{_html.escape(str(topic))}</h1>'
+			f'<div class="grid">' + ''.join(cells)
+			+ '</div></body></html>\n')
+	note_lines = []
+	for i, p in enumerate(built, 1):
+		lines = [f'**Panel {i}** — {p["visual"]}']
+		if p['caption']:
+			lines.append(f'Caption: {p["caption"]}')
+		for d in p['dialogue']:
+			lines.append(f'{d["speaker"]}: “{d["text"]}”')
+		note_lines.append('\n'.join(lines))
+	saved = eng._save_note('comics', f'Comic: {topic}',
+						   '\n\n'.join(note_lines) + '\n')
+	from core.bundle import writable_data_dir
+
+	out_dir = writable_data_dir() / 'exports' / 'notebook'
+	out_dir.mkdir(parents=True, exist_ok=True)
+	html_path = out_dir / f'comic-{time.strftime("%Y%m%d-%H%M%S")}.html'
+	html_path.write_text(doc, encoding='utf-8')
+	return {'status': 'success', 'panels': built, 'count': len(built),
+			'html_path': str(html_path), 'saved_note': saved}

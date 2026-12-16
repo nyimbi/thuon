@@ -59,6 +59,8 @@ class NotebookCap:
 		return _nbpod.infographic(self, topic=topic, collection=collection)
 	def site(self, collection: str = '', topic: str = '') -> dict:
 		return _nbpod.site(self, collection=collection, topic=topic)
+	def comics(self, topic: str = '', panels: int = 6, collection: str = '') -> dict:
+		return _nbpod.comics(self, topic=topic, panels=panels, collection=collection)
 
 	# -- retrieval helpers -------------------------------------------------
 
@@ -780,6 +782,7 @@ CAPABILITIES: dict[str, dict] = {
 	                    'slides': 'write',
 	                    'infographic': 'write',
 	                    'site': 'write',
+	                    'comics': 'write',
 	                    'quiz': 'write',
 	                    'mindmap': 'write',
 	                    'audio_overview': 'write',
