@@ -255,6 +255,25 @@ def _default_sources() -> dict[str, Callable[[], list[dict]]]:
 								 f"{cal.get('target')})")}]
 		return []
 
+	def trips() -> list[dict]:
+		from core.trip_expenses import TripExpensesStore
+
+		store = TripExpensesStore()
+		out = []
+		for trip in store.trips():
+			summary = store.summary(trip)
+			pending = []
+			for cur, sett in (summary.get('settlements') or {}).items():
+				for t in sett.get('transfers') or []:
+					pending.append(f"{t['from']}->{t['to']} "
+								   f"{t['amount']} {cur}")
+			if pending:
+				out.append({'kind': 'trip_settlement_pending',
+							'severity': 'info',
+							'message': f"Trip {trip}: unsettled "
+									   f"{', '.join(pending[:3])}"})
+		return out[:5]
+
 	def inbox() -> list[dict]:
 		from core.inbox_triage import InboxTriageStore
 
@@ -279,7 +298,7 @@ def _default_sources() -> dict[str, Callable[[], list[dict]]]:
 			'energy': energy, 'groceries': groceries,
 			'deadlines': deadlines, 'reading': reading, 'finance': finance,
 			'flights': flights, 'receipts': receipts, 'hosting': hosting,
-			'workouts': workouts, 'nutrition': nutrition}
+			'workouts': workouts, 'nutrition': nutrition, 'trips': trips}
 
 
 class ProactiveScanCap:
@@ -312,7 +331,7 @@ class ProactiveScanCap:
 
 CAPABILITIES: dict[str, dict] = {
 	'proactive_scan': {
-		'description': 'Proactive scan: read-only sweep over every life radar (fridge, bills, follow-through, insurance, school, pets, home, screenings, inbox priority, asset warranties, lab flags, habit due-today, energy spikes, stale grocery items, deadlines, stale reading queue, budget alerts, flight fare drops, receipt warranties, hosting RSVPs, missed workouts, nutrition over target) producing severity-ranked findings; runs are recorded.',
+		'description': 'Proactive scan: read-only sweep over every life radar (fridge, bills, follow-through, insurance, school, pets, home, screenings, inbox priority, asset warranties, lab flags, habit due-today, energy spikes, stale grocery items, deadlines, stale reading queue, budget alerts, flight fare drops, receipt warranties, hosting RSVPs, missed workouts, nutrition over target, unsettled trip balances) producing severity-ranked findings; runs are recorded.',
 		'method': 'run_scan',
 		'params': [],
 		'deps': [],

@@ -251,6 +251,20 @@ class TestProactiveScanCap:
 		assert n and n[0]['kind'] == 'nutrition_over_target'
 		assert '150.0%' in n[0]['message']
 
+	def test_default_sources_include_trips(self, tmp_path, monkeypatch):
+		import core.trip_expenses as te_mod
+		from capabilities.proactive_scan import _default_sources
+		from core.trip_expenses import TripExpensesStore
+
+		store = TripExpensesStore(db_path=tmp_path / 'tripexp.db')
+		store.add_expense('ZZ Coast', 3000, 'Ama', title='Hotel',
+						  split_among='Ama,Kofi')
+		monkeypatch.setattr(te_mod, 'TripExpensesStore', lambda: store)
+
+		findings = _default_sources()['trips']()
+		assert findings and findings[0]['kind'] == 'trip_settlement_pending'
+		assert 'Kofi->Ama 1500.0 KES' in findings[0]['message']
+
 	def test_default_sources_do_not_crash(self, tmp_path):
 		# Real stores against tmp data dirs via env-free construction:
 		# default sources hit production PG in dev, tmp sqlite here is
