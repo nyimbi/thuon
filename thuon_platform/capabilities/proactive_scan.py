@@ -295,6 +295,23 @@ def _default_sources() -> dict[str, Callable[[], list[dict]]]:
 									   f"{', '.join(pending[:3])}"})
 		return out[:5]
 
+	def watches() -> list[dict]:
+		import time as _time
+
+		from core.watches import WatchStore
+
+		out = []
+		now = _time.time()
+		for w in WatchStore().list_all():
+			anchor = float(w.get('last_run_at') or w.get('created_at') or 0)
+			cadence_s = int(w.get('cadence_minutes') or 60) * 60
+			if anchor and now - anchor > cadence_s:
+				overdue_h = round((now - anchor - cadence_s) / 3600.0, 1)
+				out.append({'kind': 'watch_due', 'severity': 'info',
+							'message': (f"Watch {w.get('name')} due "
+										f"({overdue_h}h past cadence)")})
+		return out[:5]
+
 	def inbox() -> list[dict]:
 		from core.inbox_triage import InboxTriageStore
 
@@ -320,7 +337,7 @@ def _default_sources() -> dict[str, Callable[[], list[dict]]]:
 			'deadlines': deadlines, 'reading': reading, 'finance': finance,
 			'flights': flights, 'receipts': receipts, 'hosting': hosting,
 			'workouts': workouts, 'nutrition': nutrition, 'trips': trips,
-			'meals': meals}
+			'meals': meals, 'watches': watches}
 
 
 class ProactiveScanCap:
@@ -353,7 +370,7 @@ class ProactiveScanCap:
 
 CAPABILITIES: dict[str, dict] = {
 	'proactive_scan': {
-		'description': 'Proactive scan: read-only sweep over every life radar (fridge, bills, follow-through, insurance, school, pets, home, screenings, inbox priority, asset warranties, lab flags, habit due-today, energy spikes, stale grocery items, deadlines, stale reading queue, budget alerts + negative balance, flight fare drops, receipt warranties, hosting RSVPs, missed workouts, nutrition over target, unsettled trip balances, unplanned meals today) producing severity-ranked findings; runs are recorded.',
+		'description': 'Proactive scan: read-only sweep over every life radar (fridge, bills, follow-through, insurance, school, pets, home, screenings, inbox priority, asset warranties, lab flags, habit due-today, energy spikes, stale grocery items, deadlines, stale reading queue, budget alerts + negative balance, flight fare drops, receipt warranties, hosting RSVPs, missed workouts, nutrition over target, unsettled trip balances, unplanned meals today, due watches) producing severity-ranked findings; runs are recorded.',
 		'method': 'run_scan',
 		'params': [],
 		'deps': [],

@@ -296,6 +296,27 @@ class TestProactiveScanCap:
 		assert f and f[0]['kind'] == 'finance_negative_balance'
 		assert f[0]['severity'] == 'high' and '-250' in f[0]['message']
 
+	def test_default_sources_include_due_watches(self, tmp_path, monkeypatch):
+		import time as _time
+
+		import core.watches as w_mod
+		from capabilities.proactive_scan import _default_sources
+		from core.watches import WatchStore
+
+		store = WatchStore(db_path=tmp_path / 'watches.db')
+		store.create('ZZ Flight prices', 'watch NBO LHR fares', cadence_minutes=60)
+		store.create('ZZ Fresh watch', 'watch local news', cadence_minutes=60)
+		with store._connect() as conn:
+			conn.execute(
+				'UPDATE watches SET last_run_at = ? WHERE name = ?',
+				(_time.time() - 3 * 3600, 'ZZ Flight prices'))
+		monkeypatch.setattr(w_mod, 'WatchStore', lambda: store)
+
+		findings = _default_sources()['watches']()
+		assert findings and findings[0]['kind'] == 'watch_due'
+		assert 'ZZ Flight prices' in findings[0]['message']
+		assert all('Fresh' not in f['message'] for f in findings)
+
 	def test_default_sources_do_not_crash(self, tmp_path):
 		# Real stores against tmp data dirs via env-free construction:
 		# default sources hit production PG in dev, tmp sqlite here is
