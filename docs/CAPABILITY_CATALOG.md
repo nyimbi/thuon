@@ -2243,7 +2243,7 @@ curl -X POST http://localhost:5000/api/email_reader \
 
 ### `email_sender`
 
-Sends a plain-text email (optionally with an HTML alternative, CC, and file attachments) over SMTP with STARTTLS. Attachments are read from local paths and base64-encoded as `application/octet-stream` parts. SMTP host, port, credentials, and from-address are pulled from `tools.email.*` settings.
+Sends a plain-text email (optionally with an HTML alternative, CC, and file attachments) over SMTP with STARTTLS. Attachments are read from local paths and base64-encoded as `application/octet-stream` parts. SMTP host, port, credentials, and from-address are pulled from `tools.email.*` settings. Also schedules sends: `schedule_send(to, subject, body, send_at, ...)` queues an immutable payload in the email outbox (declared irreversible, like sending itself), flushed every 5 minutes by the `email_outbox_flush` builtin job with up to 3 attempts; `list_scheduled` and `cancel_scheduled` inspect and cancel queued mail before it fires.
 
 **Dependencies:** none
 

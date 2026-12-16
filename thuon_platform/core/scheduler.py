@@ -166,6 +166,16 @@ def _job_bill_reminders() -> None:
 			 int(out.get('skipped_duplicates') or 0))
 
 
+def _job_email_outbox_flush() -> None:
+	from core.email_outbox import flush_outbox
+
+	out = flush_outbox()
+	if out.get('sent') or out.get('failed'):
+		log.info('email_outbox_flush job ran (%d sent, %d failed, %d retried)',
+				 int(out.get('sent') or 0), int(out.get('failed') or 0),
+				 int(out.get('retried') or 0))
+
+
 def _due_watches(watches: list[dict], now: float) -> list[dict]:
 	"""Watches whose cadence has elapsed (or that never ran)."""
 	due = []
@@ -213,6 +223,7 @@ _BUILTIN_JOBS = {
 	'proactive_scan': _job_proactive_scan,
 	'bill_reminders': _job_bill_reminders,
 	'watch_checks': _job_watch_checks,
+	'email_outbox_flush': _job_email_outbox_flush,
 }
 
 
@@ -248,6 +259,7 @@ def _builtin_specs(settings) -> list[tuple[str, str]]:
 		('proactive_scan', 'daily:07:00'),
 		('bill_reminders', 'daily:07:30'),
 		('watch_checks', 'every:1h'),
+		('email_outbox_flush', 'every:5m'),
 	]
 
 

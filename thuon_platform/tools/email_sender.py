@@ -40,6 +40,52 @@ def _attachment_paths(attachments) -> list[Path]:
 
 class EmailSender:
 
+	def __init__(self, outbox_store=None):
+		self._outbox_store = outbox_store
+
+	def _outbox(self):
+		if self._outbox_store is not None:
+			return self._outbox_store
+		from core.email_outbox import EmailOutboxStore
+
+		return EmailOutboxStore()
+
+	def schedule_send(self, to: str, subject: str, body: str, send_at: str,
+					  attachments: list = [], cc: str = '',
+					  html_body: str = '') -> dict[str, Any]:
+		"""Queue an email for future delivery (flushed by the
+		email_outbox_flush builtin job). Payload is immutable once
+		queued; cancel and re-queue to change it."""
+		try:
+			require_text(to=to, subject=subject, body=body, send_at=send_at)
+			for name, value in (('to', to), ('subject', subject), ('cc', cc)):
+				_check_header(name, value)
+			invalid = [a for a in _addresses(to) + _addresses(cc)
+					   if not _EMAIL_RE.match(a)]
+			if invalid:
+				return {'status': 'error',
+						'error': f'invalid recipient(s): {invalid}'}
+			_attachment_paths(attachments)  # fail fast on missing/oversized
+			paths = [str(p) for p in attachments] if isinstance(attachments, list) else []
+			row = self._outbox().queue_email(
+				to, subject, body, send_at, cc=cc, html_body=html_body,
+				attachments=paths)
+			return {'status': 'success', 'queued': True, 'email': row}
+		except ValueError as exc:
+			return {'status': 'error', 'error': str(exc)}
+
+	def list_scheduled(self, status: str = 'queued') -> dict[str, Any]:
+		rows = self._outbox().list_queued(status=str(status or ''))
+		return {'status': 'success', 'count': len(rows), 'emails': rows}
+
+	def cancel_scheduled(self, email_id: str) -> dict[str, Any]:
+		try:
+			require_text(email_id=email_id)
+			row = self._outbox().cancel(email_id)
+			return {'status': 'success', 'email': row}
+		except ValueError as exc:
+			return {'status': 'error', 'error': str(exc)}
+
 	def send(self, to: str, subject: str, body: str, attachments: list = [], cc: str = '', html_body: str = '') -> dict[str, Any]:
 		try:
 			require_text(to=to, subject=subject, body=body)
@@ -139,6 +185,8 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'tools.email_sender',
 	 'class': 'EmailSender',
 	 'category': 'data',
-	 'builder': False,
-	 'effects': 'irreversible'},
+	 'builder': True,
+	 'effects': 'irreversible',
+	 'method_effects': {'schedule_send': 'irreversible',
+	                    'cancel_scheduled': 'write'}},
 }
