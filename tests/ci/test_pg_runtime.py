@@ -1732,6 +1732,30 @@ class TestLlmBudgetsPgMode:
 		exercise(pg_store)
 		exercise(ReviewEvidenceStore(db_path=tmp_path / 'review.db'))
 
+	def test_proactive_scan_pg_parity(self, pg_uri, tmp_path):
+		from core.proactive_scan import ProactiveScanStore, run_sweep
+
+		sources = {
+			'bills': lambda: [{'kind': 'bill_overdue', 'severity': 'high',
+							   'message': 'Rent overdue'}],
+			'broken': lambda: (_ for _ in ()).throw(RuntimeError('down')),
+		}
+
+		def exercise(store):
+			findings = run_sweep(sources)
+			assert [f['kind'] for f in findings] == ['bill_overdue', 'source_error']
+			row = store.record_run(findings)
+			assert row['findings_count'] == 2
+			latest = store.latest()
+			assert latest['id'] == row['id']
+			assert latest['findings'][1]['severity'] == 'warning'
+			assert len(store.runs()) == 1
+
+		pg_store = ProactiveScanStore(pg_uri=pg_uri)
+		assert pg_store._pg is True
+		exercise(pg_store)
+		exercise(ProactiveScanStore(db_path=tmp_path / 'scan.db'))
+
 	def test_sqlite_mode_unchanged(self, tmp_path):
 		from core.llm_budgets import LlmBudgetStore
 

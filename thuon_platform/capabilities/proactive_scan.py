@@ -1,0 +1,145 @@
+# capabilities/proactive_scan.py
+"""Proactive scan: read-only sweep across every life radar.
+
+Aggregates fridge/bills/follow-through/insurance/school/pets/
+home/screening/inbox signals into severity-ranked findings.
+The sweep never writes to those stores — only the scan-run
+record is persisted here.
+"""
+
+from typing import Any, Callable
+
+from core.capability_support import clamp
+from core.proactive_scan import ProactiveScanStore, run_sweep
+
+
+def _default_sources() -> dict[str, Callable[[], list[dict]]]:
+	def fridge() -> list[dict]:
+		from core.fridge_expiry import FridgeExpiryStore
+
+		r = FridgeExpiryStore().radar(days=7)
+		return [{'kind': 'fridge_expired', 'severity': 'warning',
+				 'message': f"{i['name']} expired {abs(i['days_until'])}d ago"}
+				for i in r['expired']] + [
+				{'kind': 'fridge_expiring', 'severity': 'info',
+				 'message': f"{i['name']} expires in {i['days_until']}d"}
+				for i in r['expiring_soon']]
+
+	def bills() -> list[dict]:
+		from core.bill_calendar import BillCalendarStore
+
+		r = BillCalendarStore().radar(days=14)
+		return [{'kind': 'bill_overdue', 'severity': 'high',
+				 'message': f"{b['name']} overdue since {b['next_due']}"}
+				for b in r['overdue']] + [
+				{'kind': 'bill_due_soon', 'severity': 'info',
+				 'message': f"{b['name']} due {b['next_due']}"}
+				for b in r['due_soon']]
+
+	def followthrough() -> list[dict]:
+		from core.meeting_followthrough import MeetingFollowthroughStore
+
+		r = MeetingFollowthroughStore().radar(days=7)
+		return [{'kind': 'action_overdue', 'severity': 'high',
+				 'message': f"{a['text']} (owner {a.get('owner') or 'unassigned'})"}
+				for a in r['overdue']]
+
+	def insurance() -> list[dict]:
+		from core.insurance_vault import InsuranceVaultStore
+
+		r = InsuranceVaultStore().renewal_radar(days=60)
+		return [{'kind': 'policy_lapsed', 'severity': 'high',
+				 'message': f"{p['name']} lapsed {p['renewal_date']}"}
+				for p in r['lapsed']]
+
+	def school() -> list[dict]:
+		from core.school_radar import SchoolRadarStore
+
+		r = SchoolRadarStore().radar(days=14)
+		return [{'kind': 'school_overdue', 'severity': 'warning',
+				 'message': f"{e['title']} was due {e['event_date']}"}
+				for e in r['overdue']]
+
+	def pets() -> list[dict]:
+		from core.pet_care import PetCareStore
+
+		r = PetCareStore().radar(days=14)
+		return [{'kind': 'pet_task_overdue', 'severity': 'warning',
+				 'message': f"{t.get('pet_name')}: {t['task']} overdue"}
+				for t in r['overdue_tasks']] + [
+				{'kind': 'pet_vet_stale', 'severity': 'info',
+				 'message': f"{s['pet']} vet visit stale (last: {s['last_vet_visit'] or 'never'})"}
+				for s in r['stale_vet']]
+
+	def home() -> list[dict]:
+		from core.home_maintenance import HomeMaintenanceStore
+
+		r = HomeMaintenanceStore().radar(days=14)
+		return [{'kind': 'home_overdue', 'severity': 'warning',
+				 'message': f"{s['name']} was due {s['next_due']}"}
+				for s in r['overdue']]
+
+	def screening() -> list[dict]:
+		from core.screening_radar import ScreeningRadarStore
+
+		r = ScreeningRadarStore().radar(days=30)
+		return [{'kind': 'screening_overdue', 'severity': 'warning',
+				 'message': f"{s['person']}: {s['name']} overdue since {s['next_due']}"}
+				for s in r['overdue']]
+
+	def inbox() -> list[dict]:
+		from core.inbox_triage import InboxTriageStore
+
+		stats = InboxTriageStore().stats()
+		if stats.get('new'):
+			return [{'kind': 'inbox_new', 'severity': 'info',
+					 'message': f"{stats['new']} untriaged message(s)"}]
+		return []
+
+	return {'fridge': fridge, 'bills': bills, 'followthrough': followthrough,
+			'insurance': insurance, 'school': school, 'pets': pets,
+			'home': home, 'screening': screening, 'inbox': inbox}
+
+
+class ProactiveScanCap:
+	def __init__(self, store: ProactiveScanStore | None = None,
+				 sources: dict[str, Callable[[], list[dict]]] | None = None):
+		self._store = store or ProactiveScanStore()
+		self._sources = sources
+
+	def run_scan(self) -> dict:
+		sources: dict[str, Any] = self._sources or _default_sources()
+		findings = run_sweep(sources)
+		row = self._store.record_run(findings)
+		by_sev: dict[str, int] = {}
+		for f in findings:
+			by_sev[f['severity']] = by_sev.get(f['severity'], 0) + 1
+		return {'status': 'success', 'scan_id': row['id'],
+				'findings_count': len(findings), 'by_severity': by_sev,
+				'findings': findings}
+
+	def list_scans(self, limit: str = '20') -> dict:
+		items = self._store.runs(limit=int(clamp(limit, 1, 1000, default=20)))
+		return {'status': 'success', 'count': len(items), 'scans': items}
+
+	def latest_scan(self) -> dict:
+		row = self._store.latest()
+		if row is None:
+			return {'status': 'success', 'scan': None}
+		return {'status': 'success', 'scan': row}
+
+
+CAPABILITIES: dict[str, dict] = {
+	'proactive_scan': {
+		'description': 'Proactive scan: read-only sweep over every life radar (fridge, bills, follow-through, insurance, school, pets, home, screenings, inbox) producing severity-ranked findings; runs are recorded.',
+		'method': 'run_scan',
+		'params': [],
+		'deps': [],
+		'module': 'capabilities.proactive_scan',
+		'class': 'ProactiveScanCap',
+		'category': 'personal',
+		'builder': True,
+		'effects': 'read',
+		'method_effects': {'run_scan': 'write'},
+	},
+}
