@@ -110,13 +110,15 @@ class StrategicPlanner:
 			out['raw_response'] = result.get('raw_response', '')
 		return out
 
-	def forecast_objectives(self, objectives: str = '', today: str = '') -> dict:
+	def forecast_objectives(self, objectives_spec: str = '', today: str = '') -> dict:
 		"""Deterministic pace forecast per objective/KPI (no LLM).
 
 		Spec: 'Name|start|current|target|start_date|due_date;…' —
 		decreasing targets (e.g. churn) are handled by span sign.
+		Param named objectives_spec: 'objectives' is the default
+		method's list param and would be coerced by dispatch.
 		"""
-		require_text(objectives=objectives)
+		require_text(objectives_spec=objectives_spec)
 		import datetime as _dt
 
 		from core.okr_forecast import forecast_items, parse_objectives
@@ -124,7 +126,7 @@ class StrategicPlanner:
 		try:
 			day = _dt.date.fromisoformat(str(today)[:10]) if str(today or '').strip() \
 				else _dt.date.today()
-			items = parse_objectives(str(objectives))
+			items = parse_objectives(str(objectives_spec))
 			if not items:
 				return {'status': 'error', 'error': 'no objectives parsed from spec'}
 			out = forecast_items(items, today=day)

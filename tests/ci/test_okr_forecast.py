@@ -70,8 +70,8 @@ class TestOkrForecastCapMethods:
 
 		cap = StrategicPlanner(ai_engine=lambda prompt: '{}')
 		out = cap.forecast_objectives(
-			objectives='Cut churn|10|7|4|2026-12-01|2026-12-31',
+			objectives_spec='Cut churn|10|7|4|2026-12-01|2026-12-31',
 			today='2026-12-16')
 		assert out['status'] == 'success'
 		assert out['items'][0]['progress_pct'] == 50.0
-		assert cap.forecast_objectives(objectives='X|1|2')['status'] == 'error'
+		assert cap.forecast_objectives(objectives_spec='X|1|2')['status'] == 'error'
