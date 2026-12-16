@@ -81,6 +81,50 @@ class TestProactiveScanCap:
 		assert lab_findings and lab_findings[0]['kind'] == 'lab_out_of_range'
 		assert 'HbA1c' in lab_findings[0]['message']
 
+	def test_default_sources_include_habits_energy_groceries_inbox(self, tmp_path,
+															 monkeypatch):
+		import time as _time
+
+		import core.energy_dashboard as ed_mod
+		import core.grocery_list as gl_mod
+		import core.habit_tracker as ht_mod
+		import core.inbox_triage as it_mod
+		from capabilities.proactive_scan import _default_sources
+		from core.energy_dashboard import EnergyDashboardStore
+		from core.grocery_list import GroceryListStore
+		from core.habit_tracker import HabitTrackerStore
+		from core.inbox_triage import InboxTriageStore
+
+		habits = HabitTrackerStore(db_path=tmp_path / 'habits.db')
+		habits.create_habit('Meditate')
+		monkeypatch.setattr(ht_mod, 'HabitTrackerStore', lambda: habits)
+
+		energy = EnergyDashboardStore(db_path=tmp_path / 'energy.db')
+		for date, usage in [('2026-09-01', 400), ('2026-10-01', 420),
+							('2026-11-01', 410), ('2026-12-01', 700)]:
+			energy.add_reading('electricity', date, usage, unit='kWh')
+		monkeypatch.setattr(ed_mod, 'EnergyDashboardStore', lambda: energy)
+
+		groceries = GroceryListStore(db_path=tmp_path / 'grocery.db')
+		row = groceries.add_item('ZZ Old Milk', qty=1, unit='l')
+		with groceries._connect() as conn:
+			conn.execute('UPDATE items SET added_at = ? WHERE id = ?',
+						 (_time.time() - 10 * 86400, row['id']))
+		monkeypatch.setattr(gl_mod, 'GroceryListStore', lambda: groceries)
+
+		inbox = InboxTriageStore(db_path=tmp_path / 'inbox.db')
+		inbox.ingest([{'id': 'm1', 'subject': 'URGENT overdue invoice',
+					   'from': 'Billing <b@corp.example>',
+					   'snippet': 'action required'}])
+		monkeypatch.setattr(it_mod, 'InboxTriageStore', lambda: inbox)
+
+		sources = _default_sources()
+		assert sources['habits']()[0]['kind'] == 'habit_due_today'
+		assert sources['energy']()[0]['kind'] == 'energy_spike'
+		assert sources['groceries']()[0]['kind'] == 'grocery_stale'
+		assert sources['inbox']()[0]['kind'] == 'inbox_high_priority'
+		assert sources['inbox']()[0]['severity'] == 'high'
+
 	def test_default_sources_do_not_crash(self, tmp_path):
 		# Real stores against tmp data dirs via env-free construction:
 		# default sources hit production PG in dev, tmp sqlite here is

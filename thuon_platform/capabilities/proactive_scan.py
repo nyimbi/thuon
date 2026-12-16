@@ -107,19 +107,61 @@ def _default_sources() -> dict[str, Callable[[], list[dict]]]:
 							 f"({t['latest_flag']}, {t['latest_date']})")}
 				for t in LabTrendsStore().out_of_range()]
 
+	def habits() -> list[dict]:
+		from core.habit_tracker import HabitTrackerStore
+
+		due = HabitTrackerStore().summary().get('due_today') or []
+		return [{'kind': 'habit_due_today', 'severity': 'info',
+				 'message': f'Habit due today: {name}'} for name in due]
+
+	def energy() -> list[dict]:
+		from core.energy_dashboard import EnergyDashboardStore
+
+		out = []
+		for util, info in EnergyDashboardStore().summary()['utilities'].items():
+			if info.get('spike_count'):
+				out.append({'kind': 'energy_spike', 'severity': 'warning',
+							'message': (f"{util} usage spiked "
+										f"({info['spike_count']} reading(s) "
+										f">30% over trailing mean)")})
+		return out
+
+	def groceries() -> list[dict]:
+		import time as _time
+
+		from core.grocery_list import GroceryListStore
+
+		rows = GroceryListStore().list_items(status='pending')
+		stale = [r for r in rows
+				 if _time.time() - float(r.get('added_at') or 0) > 7 * 86400]
+		if not stale:
+			return []
+		names = ', '.join(str(r.get('display_name') or '') for r in stale[:3])
+		return [{'kind': 'grocery_stale', 'severity': 'info',
+				 'message': f'{len(stale)} grocery item(s) pending >7d: {names}'}]
+
 	def inbox() -> list[dict]:
 		from core.inbox_triage import InboxTriageStore
 
-		stats = InboxTriageStore().stats()
-		if stats.get('new'):
-			return [{'kind': 'inbox_new', 'severity': 'info',
-					 'message': f"{stats['new']} untriaged message(s)"}]
-		return []
+		store = InboxTriageStore()
+		stats = store.stats()
+		out = []
+		high_new = store.items(bucket='high', status='new', limit=1000)
+		if high_new:
+			out.append({'kind': 'inbox_high_priority', 'severity': 'high',
+						'message': f"{len(high_new)} high-priority untriaged "
+								   f"message(s), top: "
+								   f"{high_new[0].get('subject') or ''}"[:160]})
+		elif stats.get('new'):
+			out.append({'kind': 'inbox_new', 'severity': 'info',
+						'message': f"{stats['new']} untriaged message(s)"})
+		return out
 
 	return {'fridge': fridge, 'bills': bills, 'followthrough': followthrough,
 			'insurance': insurance, 'school': school, 'pets': pets,
 			'home': home, 'screening': screening, 'inbox': inbox,
-			'assets': assets, 'labs': labs}
+			'assets': assets, 'labs': labs, 'habits': habits,
+			'energy': energy, 'groceries': groceries}
 
 
 class ProactiveScanCap:
@@ -152,7 +194,7 @@ class ProactiveScanCap:
 
 CAPABILITIES: dict[str, dict] = {
 	'proactive_scan': {
-		'description': 'Proactive scan: read-only sweep over every life radar (fridge, bills, follow-through, insurance, school, pets, home, screenings, inbox, asset warranties, lab flags) producing severity-ranked findings; runs are recorded.',
+		'description': 'Proactive scan: read-only sweep over every life radar (fridge, bills, follow-through, insurance, school, pets, home, screenings, inbox priority, asset warranties, lab flags, habit due-today, energy spikes, stale grocery items) producing severity-ranked findings; runs are recorded.',
 		'method': 'run_scan',
 		'params': [],
 		'deps': [],
