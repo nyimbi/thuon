@@ -35,6 +35,8 @@ from core.daily_brief_sections import (
 	followthrough_section,
 	habits_part,
 	habits_section,
+	people_part,
+	people_section,
 	proactive_part,
 	proactive_section,
 )
@@ -103,7 +105,7 @@ class DailyBrief:
 		today   = str(date_str).strip() if date_str else date.today().isoformat()
 		require_date('date_str', today)
 		display = datetime.strptime(today, '%Y-%m-%d').strftime('%A, %d %B %Y')
-		default_sections = {'fx', 'weather', 'news', 'economic_calendar', 'calendar', 'todos', 'emails', 'habits', 'followthrough', 'bills', 'proactive'}
+		default_sections = {'fx', 'weather', 'news', 'economic_calendar', 'calendar', 'todos', 'emails', 'habits', 'followthrough', 'bills', 'people', 'proactive'}
 		if self.market_signal_provider is not None:
 			default_sections.add('market_signals')
 		run = set(include_sections) if include_sections else default_sections
@@ -127,6 +129,7 @@ class DailyBrief:
 		if 'habits'             in run: sec['habits']             = self._habits_section(today)
 		if 'followthrough'      in run: sec['followthrough']      = self._followthrough_section(today)
 		if 'bills'              in run: sec['bills']              = self._bills_section(today)
+		if 'people'             in run: sec['people']             = self._people_section(today)
 		if 'proactive'          in run: sec['proactive']          = self._proactive_section(today)
 
 		sec['synthesis']        = self._synthesize(sec, today)
@@ -538,6 +541,9 @@ class DailyBrief:
 	def _bills_section(self, date_str: str) -> dict:
 		return bills_section(date_str)
 
+	def _people_section(self, date_str: str) -> dict:
+		return people_section(date_str)
+
 	def _proactive_section(self, date_str: str) -> dict:
 		return proactive_section(date_str)
 
@@ -588,6 +594,7 @@ class DailyBrief:
 		for part_fn, key in ((habits_part, 'habits'),
 							 (followthrough_part, 'followthrough'),
 							 (bills_part, 'bills'),
+							 (people_part, 'people'),
 							 (proactive_part, 'proactive')):
 			part = part_fn(sections.get(key, {}))
 			if part:

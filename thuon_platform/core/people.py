@@ -87,8 +87,14 @@ class PeopleStore(PgDualMixin):
 					'person_id TEXT NOT NULL REFERENCES people(id), text TEXT NOT NULL, '
 					'due_date TEXT NOT NULL DEFAULT \'\', status TEXT NOT NULL DEFAULT \'open\', '
 					'created_at DOUBLE PRECISION NOT NULL)')
+				cur.execute(
+					'CREATE TABLE IF NOT EXISTS gifts (id TEXT PRIMARY KEY, '
+					'person_id TEXT NOT NULL REFERENCES people(id), gift TEXT NOT NULL, '
+					'direction TEXT NOT NULL DEFAULT \'given\', '
+					'occasion TEXT NOT NULL DEFAULT \'\', at_date TEXT NOT NULL, '
+					'created_at DOUBLE PRECISION NOT NULL)')
 				conn.commit()
-			for t in ('people', 'interactions', 'commitments'):
+			for t in ('people', 'interactions', 'commitments', 'gifts'):
 				self._import_legacy_tables([t], t, self.db_path)
 		else:
 			with _LOCK, self._connect() as conn:
@@ -110,6 +116,12 @@ class PeopleStore(PgDualMixin):
 						id TEXT PRIMARY KEY, person_id TEXT NOT NULL, text TEXT NOT NULL,
 						due_date TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'open',
 						created_at REAL NOT NULL,
+						FOREIGN KEY (person_id) REFERENCES people(id)
+					);
+					CREATE TABLE IF NOT EXISTS gifts (
+						id TEXT PRIMARY KEY, person_id TEXT NOT NULL, gift TEXT NOT NULL,
+						direction TEXT NOT NULL DEFAULT 'given', occasion TEXT NOT NULL DEFAULT '',
+						at_date TEXT NOT NULL, created_at REAL NOT NULL,
 						FOREIGN KEY (person_id) REFERENCES people(id)
 					);
 					"""
@@ -216,6 +228,54 @@ class PeopleStore(PgDualMixin):
 				'UPDATE people SET gift_ideas = %s WHERE id = %s',
 				('\n'.join(ideas), person['id']))
 		return self.get(person['id']) or {}
+
+	# -- gift journal (given/received log; ideas live on the person row) ---
+
+	def log_gift(self, name: str, gift: str, direction: str = 'given',
+				 occasion: str = '', at_date: str = '') -> dict:
+		person = self.get_by_name(name)
+		if not person:
+			raise ValueError(f'no such person: {name}')
+		gift = str(gift or '').strip()
+		if not gift:
+			raise ValueError('gift must be non-empty')
+		direction = str(direction or 'given').strip().lower()
+		if direction not in ('given', 'received'):
+			raise ValueError("direction must be 'given' or 'received'")
+		when = str(at_date or _today().isoformat())[:10]
+		try:
+			date.fromisoformat(when)
+		except ValueError as exc:
+			raise ValueError(f'at_date must be YYYY-MM-DD, got {at_date!r}') from exc
+		gid = uuid.uuid4().hex[:12]
+		with _LOCK:
+			self._modify(
+				'INSERT INTO gifts (id, person_id, gift, direction, occasion, at_date, created_at) '
+				'VALUES (?, ?, ?, ?, ?, ?, ?)',
+				'INSERT INTO gifts (id, person_id, gift, direction, occasion, at_date, created_at) '
+				'VALUES (%s, %s, %s, %s, %s, %s, %s)',
+				(gid, person['id'], gift[:500], direction,
+				 str(occasion or '')[:120], when, time.time()))
+		return self._gift(gid) or {}
+
+	def _gift(self, gid: str) -> dict | None:
+		return self._query_one(
+			'SELECT g.*, p.name AS person_name FROM gifts g '
+			'JOIN people p ON p.id = g.person_id WHERE g.id = ?',
+			'SELECT g.*, p.name AS person_name FROM gifts g '
+			'JOIN people p ON p.id = g.person_id WHERE g.id = %s',
+			(str(gid),))
+
+	def list_gifts(self, person_name: str = '', limit: int = 50) -> list[dict]:
+		ph = '%s' if self._pg else '?'
+		sql = ('SELECT g.*, p.name AS person_name FROM gifts g '
+			   'JOIN people p ON p.id = g.person_id WHERE 1=1')
+		params: list = []
+		if person_name:
+			sql += f' AND lower(p.name) = lower({ph})'
+			params.append(str(person_name))
+		sql += ' ORDER BY g.at_date DESC, g.created_at DESC'
+		return self._query(sql, sql, params)[:max(1, int(limit))]
 
 	def occasions(self, days: int = 30) -> list[dict]:
 		today = _today()

@@ -4970,7 +4970,7 @@ Standing watch responsibilities: a mandate over KB sources or a scoped Gmail fil
 
 ### `personal_crm`
 
-Personal CRM over the shared people graph: people, relations, birthdays, last-contact tracking, gift ideas, occasion radar and overdue-contact surfacing.
+Personal CRM over the shared people graph: people, relations, birthdays, last-contact tracking, gift ideas + given/received gift journal, occasion radar (also in proactive scan + daily brief), commitments/open loops and overdue-contact surfacing.
 
 **Dependencies:** none
 
@@ -4980,7 +4980,7 @@ Personal CRM over the shared people graph: people, relations, birthdays, last-co
 |---|---|---|---|---|
 | `days` | str | no | `30` | Occasion window in days |
 
-**Output schema:** `{status, days, count, people}`; other methods: `add_person`, `list_people`, `log_interaction`, `add_gift_idea`, `overdue_contacts`.
+**Output schema:** `{status, days, count, people}`; other methods: `add_person`, `list_people`, `log_interaction`, `add_gift_idea`, `log_gift`, `gift_history`, `add_commitment`, `list_commitments`, `complete_commitment`, `communication_digest`, `overdue_contacts`.
 
 ### `household`
 

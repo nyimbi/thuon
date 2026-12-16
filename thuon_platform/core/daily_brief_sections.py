@@ -48,6 +48,38 @@ def bills_section(date_str: str) -> dict:
 				'due_soon': [], 'overdue_count': 0, 'window_total_known': 0.0}
 
 
+def people_section(date_str: str) -> dict:
+	try:
+		from core.people import PeopleStore
+
+		store = PeopleStore()
+		occasions = store.occasions(days=14)
+		overdue = store.overdue_commitments()
+		return {'status': 'ok', 'occasions': occasions,
+				'occasion_count': len(occasions),
+				'overdue_commitments': overdue,
+				'overdue_count': len(overdue)}
+	except Exception:
+		return {'status': 'error', 'occasions': [], 'occasion_count': 0,
+				'overdue_commitments': [], 'overdue_count': 0}
+
+
+def people_part(sec: dict) -> str | None:
+	if not sec.get('occasions') and not sec.get('overdue_commitments'):
+		return None
+	parts = []
+	if sec.get('occasions'):
+		rows = '; '.join(
+			f"{p.get('name')} in {p.get('days_until')}d" for p in sec['occasions'][:3])
+		parts.append(f"Birthdays within 14d: {rows}.")
+	if sec.get('overdue_commitments'):
+		rows = '; '.join(
+			f"{c.get('person_name')}: {str(c.get('text') or '')[:50]}"
+			for c in sec['overdue_commitments'][:3])
+		parts.append(f"Overdue commitments to people ({sec.get('overdue_count', 0)}): {rows}.")
+	return 'People: ' + ' '.join(parts)
+
+
 def proactive_section(date_str: str) -> dict:
 	"""Latest proactive-scan findings; best-effort, date-independent."""
 	try:

@@ -329,7 +329,46 @@ def _default_sources() -> dict[str, Callable[[], list[dict]]]:
 						'message': f"{stats['new']} untriaged message(s)"})
 		return out
 
+	def occasions() -> list[dict]:
+		from core.people import PeopleStore
+
+		out = []
+		for p in PeopleStore().occasions(days=14):
+			d = int(p.get('days_until') or 0)
+			sev = 'warning' if d == 0 else ('warning' if d <= 3 else 'info')
+			when = 'today' if d == 0 else f'in {d}d'
+			ideas = [x for x in str(p.get('gift_ideas') or '').split('\n') if x.strip()]
+			hint = f" (idea: {ideas[0][:60]})" if ideas else ''
+			out.append({'kind': 'occasion', 'severity': sev,
+						'message': f"{p['name']}'s birthday {when} "
+								   f"({p.get('occasion_date')}){hint}"})
+		return out
+
+	def commitments() -> list[dict]:
+		from core.people import PeopleStore
+
+		store = PeopleStore()
+		out = [{'kind': 'commitment_overdue', 'severity': 'high',
+				'message': f"{c['person_name']}: {c['text'][:80]} "
+						   f"(due {c.get('due_date')})"}
+			   for c in store.overdue_commitments()]
+		today = _dt.date.today()
+		for c in store.list_commitments(status='open'):
+			due = str(c.get('due_date') or '')[:10]
+			if not due:
+				continue
+			try:
+				days = (_dt.date.fromisoformat(due) - today).days
+			except ValueError:
+				continue
+			if 0 <= days <= 7:
+				out.append({'kind': 'commitment_due_soon', 'severity': 'warning',
+							'message': f"{c['person_name']}: {c['text'][:80]} "
+									   f"(due {due})"})
+		return out
+
 	return {'fridge': fridge, 'bills': bills, 'followthrough': followthrough,
+			'occasions': occasions, 'commitments': commitments,
 			'insurance': insurance, 'school': school, 'pets': pets,
 			'home': home, 'screening': screening, 'inbox': inbox,
 			'assets': assets, 'labs': labs, 'habits': habits,

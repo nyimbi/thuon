@@ -51,6 +51,21 @@ class PersonalCrmCap:
 			return {'status': 'error', 'error': str(exc)}
 		return {'status': 'success', 'person': row}
 
+	def log_gift(self, name: str = '', gift: str = '', direction: str = 'given',
+				 occasion: str = '', gift_date: str = '') -> dict:
+		require_text(name=name, gift=gift)
+		try:
+			row = self._store.log_gift(name, gift, direction=direction,
+									   occasion=occasion, at_date=gift_date)
+		except ValueError as exc:
+			return {'status': 'error', 'error': str(exc)}
+		return {'status': 'success', 'gift': row}
+
+	def gift_history(self, name: str = '', limit: str = '50') -> dict:
+		items = self._store.list_gifts(person_name=str(name or ''),
+									   limit=int(clamp(limit, 1, 500, default=50)))
+		return {'status': 'success', 'count': len(items), 'gifts': items}
+
 	def add_commitment(self, name: str = '', text: str = '', due: str = '') -> dict:
 		require_text(name=name, text=text)
 		try:
@@ -131,6 +146,7 @@ CAPABILITIES: dict[str, dict] = {
 		'builder': True,
 		'effects': 'read',
 		'method_effects': {'add_person': 'write', 'log_interaction': 'write', 'add_gift_idea': 'write',
+						   'log_gift': 'write',
 						   'add_commitment': 'write', 'complete_commitment': 'write'},
 	},
 }
