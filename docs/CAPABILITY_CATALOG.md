@@ -5295,7 +5295,7 @@ Bill calendar: recurring bills (rent, utilities, subscriptions) with amounts/cur
 
 **Dependencies:** none
 
-**Parameters (summary):** `add_bill(name, amount, currency, category, day_of_month, recurrence, autopay, next_due, notes)`, `ingest_email(email_text, name, category, recurrence, autopay)`, `mark_paid(name, date, amount, method, notes)`, `list_bills()`, `payment_history(name, limit)`, `radar(days)`.
+**Parameters (summary):** `add_bill(name, amount, currency, category, day_of_month, recurrence, autopay, next_due, notes)`, `ingest_email(email_text, name, category, recurrence, autopay)`, `sync_reminders(days)` (creates deduped deadline reminders for bills due within the window), `mark_paid(name, date, amount, method, notes)`, `list_bills()`, `payment_history(name, limit)`, `radar(days)`.
 
 **Output schema:** `{status, overdue_count, due_today_count, due_soon_count, window_total_known, window_unknown_amount, overdue, due_today, due_soon}` for `radar`.
 

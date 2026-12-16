@@ -140,6 +140,23 @@ def _job_website_refresh() -> None:
 	log.info('website_refresh job ran')
 
 
+def _job_proactive_scan() -> None:
+	from capabilities.proactive_scan import ProactiveScanCap
+	from core.notification_bus import get_notification_bus
+
+	out = ProactiveScanCap().run_scan()
+	count = int(out.get('findings_count') or 0)
+	if count:
+		get_notification_bus().publish(
+			event='proactive_scan_findings',
+			title=f'Proactive scan: {count} finding(s)',
+			body='; '.join(str(f.get('message') or '')[:120]
+						   for f in (out.get('findings') or [])[:3]),
+			url='/capability/proactive_scan',
+		)
+	log.info('proactive_scan job ran (%d findings)', count)
+
+
 def _job_kb_reload() -> None:
 	from core.company_profile import get_company_profile
 	get_company_profile().reload()
@@ -153,6 +170,7 @@ _BUILTIN_JOBS = {
 	'calendar_alerts': _job_calendar_alerts,
 	'blog_suggestions': _job_blog_suggestions,
 	'website_refresh': _job_website_refresh,
+	'proactive_scan': _job_proactive_scan,
 }
 
 
@@ -185,6 +203,7 @@ def _builtin_specs(settings) -> list[tuple[str, str]]:
 		('calendar_alerts', 'every:1h'),
 		('blog_suggestions', f"weekly:{blog_day if blog_day in days else 'mon'}:09:00"),
 		('website_refresh', f"weekly:{website_day if website_day in days else 'sun'}:09:00"),
+		('proactive_scan', 'daily:07:00'),
 	]
 
 

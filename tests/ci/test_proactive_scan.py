@@ -42,6 +42,14 @@ class TestProactiveScanCap:
 		out = cap.run_scan()
 		assert out['findings_count'] == 0 and out['by_severity'] == {}
 
+	def test_builtin_job_registered(self, tmp_path):
+		from core import scheduler
+		from core.settings_manager import get_settings
+
+		assert 'proactive_scan' in scheduler._BUILTIN_JOBS
+		specs = dict(scheduler._builtin_specs(get_settings()))
+		assert specs['proactive_scan'] == 'daily:07:00'
+
 	def test_default_sources_do_not_crash(self, tmp_path):
 		# Real stores against tmp data dirs via env-free construction:
 		# default sources hit production PG in dev, tmp sqlite here is

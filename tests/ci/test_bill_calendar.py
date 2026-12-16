@@ -95,6 +95,28 @@ class TestBillCalendarCap:
 			email_text='Subject: Hello\n\nNo dates or amounts here.')
 		assert no_date['status'] == 'error' and 'no due date' in no_date['error']
 
+	def test_sync_reminder_deadlines_dedupes(self, tmp_path):
+		from core.deadlines import DeadlineStore
+
+		cap = _cap(tmp_path)
+		today = _dt.date.today()
+		soon = (today + _dt.timedelta(days=3)).isoformat()
+		cap.add_bill(name='Rent', amount='1500', next_due=soon)
+		cap.add_bill(name='Far tax', amount='900',
+					 next_due=(today + _dt.timedelta(days=90)).isoformat())
+		deadlines = DeadlineStore(db_path=tmp_path / 'deadlines.db')
+		out = cap._store.sync_reminder_deadlines(days=7,
+												 deadline_store=deadlines,
+												 today=today)
+		assert out['created'] == 1
+		assert out['deadlines'][0]['title'] == 'Pay Rent'
+		assert out['deadlines'][0]['kind'] == 'bill'
+		again = cap._store.sync_reminder_deadlines(days=7,
+												   deadline_store=deadlines,
+												   today=today)
+		assert again['created'] == 0 and again['skipped_duplicates'] == 1
+		assert len(deadlines.list_all(kind='bill')) == 1
+
 	def test_validation(self, tmp_path):
 		cap = _cap(tmp_path)
 		cap.add_bill(name='Rent', amount='100', day_of_month='1')

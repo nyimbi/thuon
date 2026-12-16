@@ -1,0 +1,86 @@
+# core/daily_brief_sections.py
+"""Daily-brief section builders extracted from the cap (800-line rule).
+
+Each builder is best-effort: failures return an error-shaped section
+instead of breaking the brief. Synthesis helpers render a section
+dict to one context part (or None when there is nothing to say).
+"""
+
+from __future__ import annotations
+
+import datetime as _dt
+
+
+def _parse_day(date_str: str) -> _dt.date:
+	return _dt.datetime.strptime(str(date_str)[:10], '%Y-%m-%d').date()
+
+
+def habits_section(date_str: str) -> dict:
+	try:
+		from core.habit_tracker import HabitTrackerStore
+
+		summary = HabitTrackerStore().summary(today=_parse_day(date_str))
+		return {'status': 'ok', **summary}
+	except Exception:
+		return {'status': 'error', 'habits': [], 'due_today': []}
+
+
+def followthrough_section(date_str: str) -> dict:
+	try:
+		from core.meeting_followthrough import MeetingFollowthroughStore
+
+		summary = MeetingFollowthroughStore().radar(
+			days=14, today=_parse_day(date_str))
+		return {'status': 'ok', **summary}
+	except Exception:
+		return {'status': 'error', 'overdue': [], 'due_soon': [],
+				'overdue_count': 0, 'due_soon_count': 0}
+
+
+def bills_section(date_str: str) -> dict:
+	try:
+		from core.bill_calendar import BillCalendarStore
+
+		summary = BillCalendarStore().radar(days=14, today=_parse_day(date_str))
+		return {'status': 'ok', **summary}
+	except Exception:
+		return {'status': 'error', 'overdue': [], 'due_today': [],
+				'due_soon': [], 'overdue_count': 0, 'window_total_known': 0.0}
+
+
+def habits_part(sec: dict) -> str | None:
+	if not sec.get('habits'):
+		return None
+	rows = '; '.join(
+		f"{h.get('name')}: streak {h.get('current_streak')}d, "
+		f"7d adherence {round(float(h.get('adherence_7d', {}).get('adherence', 0)) * 100)}%"
+		for h in sec['habits'][:5])
+	return (f'Habits: {rows}. Due today: '
+			f"{', '.join(sec.get('due_today') or []) or 'none'}")
+
+
+def followthrough_part(sec: dict) -> str | None:
+	if not sec.get('overdue') and not sec.get('due_soon'):
+		return None
+	rows = '; '.join(
+		f"{a.get('text')[:50]} (owner {a.get('owner') or 'unassigned'}, "
+		f"due {a.get('due_date')})"
+		for a in (sec.get('overdue') or [])[:3])
+	return (f"Follow-through: {sec.get('overdue_count', 0)} overdue, "
+			f"{sec.get('due_soon_count', 0)} due within 14d."
+			+ (f' Overdue: {rows}' if rows else ''))
+
+
+def bills_part(sec: dict) -> str | None:
+	if not sec.get('overdue') and not sec.get('due_today') \
+			and not sec.get('due_soon'):
+		return None
+	rows = '; '.join(
+		f"{b.get('name')} ({b.get('amount')} {b.get('currency') or ''}, "
+		f"due {b.get('next_due')})"
+		for b in (sec.get('overdue') or [])[:3])
+	currency = (sec.get('due_soon') or [{}])[0].get('currency') or ''
+	return (f"Bills: {sec.get('overdue_count', 0)} overdue, "
+			f"{sec.get('due_today_count', 0)} due today, "
+			f"known due within 14d: {sec.get('window_total_known', 0)} {currency}."
+			+ (f' Overdue: {rows}' if rows else ''))

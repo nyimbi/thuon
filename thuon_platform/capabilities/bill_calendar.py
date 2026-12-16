@@ -88,6 +88,15 @@ class BillCalendarCap:
 			name, limit=int(clamp(limit, 1, 10000, default=50)))
 		return {'status': 'success', 'count': len(items), 'payments': items}
 
+	def sync_reminders(self, days: str = '7') -> dict:
+		"""Create deadline reminders for bills due within `days`."""
+		try:
+			out = self._store.sync_reminder_deadlines(
+				days=int(clamp(days, 0, 3650, default=7)))
+		except Exception as exc:
+			return {'status': 'error', 'error': str(exc)}
+		return {'status': 'success', **out}
+
 	def radar(self, days: str = '30') -> dict:
 		out = self._store.radar(days=int(clamp(days, 0, 3650, default=30)))
 		return {'status': 'success', **out}
@@ -105,6 +114,6 @@ CAPABILITIES: dict[str, dict] = {
 		'builder': True,
 		'effects': 'read',
 		'method_effects': {'add_bill': 'write', 'mark_paid': 'write',
-						   'ingest_email': 'write'},
+						   'ingest_email': 'write', 'sync_reminders': 'write'},
 	},
 }

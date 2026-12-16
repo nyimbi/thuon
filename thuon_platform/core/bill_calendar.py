@@ -355,6 +355,41 @@ class BillCalendarStore(PgDualMixin):
 			f'SELECT * FROM payments ORDER BY paid_date DESC LIMIT {ph}',
 			(int(limit),))
 
+	def sync_reminder_deadlines(self, days: int = 7, deadline_store=None,
+								today: _dt.date | None = None) -> dict:
+		"""Create deadline reminders for bills due within `days` (incl. overdue).
+
+		Deduped on (title, due_date) among open 'bill' deadlines, so
+		re-syncing daily never spams duplicates. Returns created rows.
+		"""
+		if deadline_store is None:
+			from core.deadlines import DeadlineStore
+
+			deadline_store = DeadlineStore()
+		today = today or _dt.date.today()
+		existing = {
+			(str(d.get('title') or ''), str(d.get('due_date') or '')[:10])
+			for d in deadline_store.list_all(status='open', kind='bill')}
+		created: list[dict] = []
+		skipped = 0
+		for bill in self.bills(today):
+			days_until = bill.get('days_until')
+			if days_until is None or days_until > int(days):
+				continue
+			title = f"Pay {bill['name']}"
+			key = (title, str(bill['next_due'])[:10])
+			if key in existing:
+				skipped += 1
+				continue
+			amt = bill.get('amount')
+			notes = (f"bill_id={bill['id']} amount={amt} "
+					 f"{bill.get('currency') or ''}").strip()
+			created.append(deadline_store.add(
+				title, str(bill['next_due'])[:10], kind='bill', notes=notes))
+			existing.add(key)
+		return {'created': len(created), 'skipped_duplicates': skipped,
+				'deadlines': created}
+
 	def radar(self, days: int = 30, today: _dt.date | None = None) -> dict:
 		today = today or _dt.date.today()
 		rows = self.bills(today)

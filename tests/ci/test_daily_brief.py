@@ -159,3 +159,23 @@ class TestFollowthroughSection:
 		assert sec['status'] == 'ok' and sec['overdue_count'] == 1
 		result = brief._synthesize({'followthrough': sec}, today.isoformat())
 		assert result.get('sections_used', 0) >= 1
+
+	def test_bills_section_and_synthesis(self, tmp_path, monkeypatch):
+		import datetime as _dt
+
+		import core.bill_calendar as bc_mod
+		from core.bill_calendar import BillCalendarStore
+
+		store = BillCalendarStore(db_path=tmp_path / 'bills.db')
+		today = _dt.date.today()
+		store.add_bill('ZZ Rent', amount=1500, currency='KES',
+					   next_due=(today - _dt.timedelta(days=1)).isoformat())
+		monkeypatch.setattr(bc_mod, 'BillCalendarStore', lambda: store)
+
+		brief, mock_ai, _ = _make_brief()
+		mock_ai.generate_text.return_value = 'Priorities...'
+		sec = brief._bills_section(today.isoformat())
+		assert sec['status'] == 'ok' and sec['overdue_count'] == 1
+		assert sec['window_total_known'] == 1500.0
+		result = brief._synthesize({'bills': sec}, today.isoformat())
+		assert result.get('sections_used', 0) >= 1
