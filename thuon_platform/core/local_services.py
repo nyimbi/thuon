@@ -196,5 +196,6 @@ class LocalServicesStore(PgDualMixin):
 			'ORDER BY job_date DESC, created_at DESC',
 			(str(provider['id']),))
 		stats = self._stats_for(provider, jobs)
+		stats['jobs_count'] = stats.pop('jobs')
 		return {'provider': {**provider, 'vetted': bool(provider.get('vetted'))},
 				'jobs': jobs, **stats}

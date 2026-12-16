@@ -47,7 +47,8 @@ class TestLocalServicesCap:
 	def test_history(self, tmp_path):
 		cap = _seeded(_cap(tmp_path))
 		h = cap.provider_history(name='good plumber')
-		assert h['status'] == 'success' and h['jobs'] == 2
+		assert h['status'] == 'success' and h['jobs_count'] == 2
+		assert len(h['jobs']) == 2
 		assert h['avg_rating'] == 4.5 and h['rated_jobs'] == 2
 
 	def test_validation(self, tmp_path):
