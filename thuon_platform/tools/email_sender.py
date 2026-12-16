@@ -188,5 +188,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'builder': True,
 	 'effects': 'irreversible',
 	 'method_effects': {'schedule_send': 'irreversible',
+	                    'list_scheduled': 'read',
 	                    'cancel_scheduled': 'write'}},
 }
