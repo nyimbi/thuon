@@ -1708,6 +1708,30 @@ class TestLlmBudgetsPgMode:
 		exercise(pg_store)
 		exercise(LabTrendsStore(db_path=tmp_path / 'labs.db'))
 
+	def test_review_evidence_pg_parity(self, pg_uri, tmp_path):
+		from core.review_evidence import ReviewEvidenceStore
+
+		decs = [{'id': 'dec-1', 'decision': 'Adopt PG', 'rationale': 'concurrency',
+				 'outcome': 'yes', 'actual': 'done', 'expected_outcome': 'no loss',
+				 'created_at': 1767225600.0}]
+
+		def exercise(store):
+			out = store.import_decisions('2026-H1', decs)
+			assert out['added'] == 1
+			again = store.import_decisions('2026-H1', decs)
+			assert again['added'] == 0 and again['skipped_duplicates'] == 1
+			store.add_item('2026-H1', 'Launched v2', category='delivery',
+						   detail='Cut drop-off')
+			pack = store.pack('2026-H1')
+			assert pack['item_count'] == 2
+			assert 'Adopt PG' in pack['pack_text']
+			assert store.periods() == ['2026-H1']
+
+		pg_store = ReviewEvidenceStore(pg_uri=pg_uri)
+		assert pg_store._pg is True
+		exercise(pg_store)
+		exercise(ReviewEvidenceStore(db_path=tmp_path / 'review.db'))
+
 	def test_sqlite_mode_unchanged(self, tmp_path):
 		from core.llm_budgets import LlmBudgetStore
 
