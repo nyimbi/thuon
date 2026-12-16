@@ -2138,7 +2138,7 @@ Desktop RPA node via cua-driver: optionally launch an app (name or bundle id), t
 
 ### `directory_import`
 
-Import a whole directory tree (Obsidian vault, iCloud Notes export, document folders) into the KB: extracts md/txt/docx/pdf/xlsx/pptx text, stores normalized markdown under company/imports/<label>/, BM25 + vector indexed. Resumable, dry-run countable.
+Import a whole directory tree (Obsidian vault, iCloud Notes export, document folders) into the KB: extracts md/txt/docx/pdf/xlsx/pptx/epub/audio text (epub via OPF spine order), stores normalized markdown under company/imports/<label>/, BM25 + vector indexed. Resumable, dry-run countable.
 
 **Dependencies:** none
 
@@ -2147,7 +2147,7 @@ Import a whole directory tree (Obsidian vault, iCloud Notes export, document fol
 | Name | Type | Required | Default | Notes |
 |---|---|---|---|---|
 | `path` | str | yes | `` | Directory to import |
-| `include` | str | no | `` | Comma-separated suffixes (default md,txt,docx,pdf,xlsx,pptx) |
+| `include` | str | no | `` | Comma-separated suffixes (default md,txt,docx,pdf,xlsx,pptx,epub,...) |
 | `label` | str | no | `import` | Subdirectory label under company/imports/ |
 | `limit` | int | no | `0` | Max files to process (0 = all matched) |
 | `dry_run` | str | no | `false` | true = count files/words/chunks without writing |

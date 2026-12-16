@@ -7,7 +7,7 @@ so the hourly reload re-ingests them (BM25) and vectors sync along.
 Resumable: existing target files are skipped. Excluded dir names prune
 build/cache trees (.git, .lake, .obsidian, node_modules...). Extractors:
 md/txt direct, docx/pdf via knowledge_ingestion, xlsx via openpyxl,
-pptx via slide-XML text nodes.
+pptx via slide-XML text nodes, epub via OPF spine XHTML text.
 """
 
 import re
@@ -21,7 +21,7 @@ from core.capability_support import require_text
 _EXCLUDE_DIRS = {'.git', '.obsidian', '.lake', 'node_modules', '__pycache__', '.venv', '.trash'}
 from core.image_index import RASTER_SUFFIXES
 
-_DEFAULT_INCLUDE = 'md,txt,docx,pdf,xlsx,pptx,png,jpg,jpeg,gif,webp,bmp,tif,tiff,svg,mp3,wav,flac,ogg,m4a'
+_DEFAULT_INCLUDE = 'md,txt,docx,pdf,xlsx,pptx,epub,png,jpg,jpeg,gif,webp,bmp,tif,tiff,svg,mp3,wav,flac,ogg,m4a'
 _AUDIO_SUFFIXES = {'.mp3', '.wav', '.flac', '.ogg', '.m4a'}
 
 
@@ -51,6 +51,58 @@ def _extract_pptx(path: Path) -> str:
 	return '\n'.join(parts)
 
 
+def _strip_xhtml(xml: str) -> str:
+	text = re.sub(r'<(script|style)\b[^>]*>.*?</\1>', ' ', xml, flags=re.I | re.S)
+	text = re.sub(r'<br\s*/?>', '\n', text, flags=re.I)
+	text = re.sub(r'</(p|div|h[1-6]|li|tr|section|article)>', '\n', text, flags=re.I)
+	text = re.sub(r'<[^>]+>', '', text)
+	text = _unescape(text)
+	lines = [' '.join(ln.split()) for ln in text.splitlines()]
+	return '\n'.join(ln for ln in lines if ln.strip()).strip()
+
+
+def _extract_epub(path: Path) -> str:
+	"""EPUB -> text in OPF spine order (fallback: sorted XHTML entries)."""
+	with zipfile.ZipFile(str(path)) as zf:
+		names = zf.namelist()
+		opf_name = None
+		try:
+			container = zf.read('META-INF/container.xml').decode('utf-8', errors='replace')
+			m = re.search(r'full-path="([^"]+\.opf)"', container)
+			if m:
+				opf_name = m.group(1)
+		except KeyError:
+			pass
+		if opf_name is None:
+			opf_name = next((n for n in names if n.lower().endswith('.opf')), None)
+		ordered: list[str] = []
+		title = ''
+		if opf_name and opf_name in names:
+			opf = zf.read(opf_name).decode('utf-8', errors='replace')
+			tm = re.search(r'<dc:title[^>]*>([^<]+)</dc:title>', opf)
+			title = tm.group(1).strip() if tm else ''
+			manifest = {
+				m.group(1): m.group(2)
+				for m in re.finditer(r'<item\b[^>]*\bid="([^"]+)"[^>]*\bhref="([^"]+)"', opf)
+			}
+			base = opf_name.rsplit('/', 1)[0] + '/' if '/' in opf_name else ''
+			for ref in re.findall(r'<itemref\b[^>]*\bidref="([^"]+)"', opf):
+				href = manifest.get(ref)
+				if href:
+					ordered.append(base + href.split('#')[0])
+		if not ordered:
+			ordered = sorted(n for n in names
+							 if n.lower().endswith(('.xhtml', '.html', '.htm')))
+		parts = [f'# {title}'] if title else []
+		for name in ordered:
+			if name not in names:
+				continue
+			text = _strip_xhtml(zf.read(name).decode('utf-8', errors='replace'))
+			if text:
+				parts.append(text)
+	return '\n\n'.join(parts).strip()
+
+
 def extract_file_text(path: Path) -> str:
 	suffix = path.suffix.lower().lstrip('.')
 	if suffix == 'pdf':
@@ -65,6 +117,8 @@ def extract_file_text(path: Path) -> str:
 		return _extract_xlsx(path)
 	if suffix == 'pptx':
 		return _extract_pptx(path)
+	if suffix == 'epub':
+		return _extract_epub(path)
 	if f'.{suffix}' in _AUDIO_SUFFIXES:
 		# Audio recordings become transcript sources (local Cohere STT).
 		from core.transcribe import transcribe_file
@@ -97,7 +151,7 @@ class DirectoryImportCap:
 						 limit: int = 0, dry_run: str = 'false') -> dict:
 		"""Import a directory tree into the company KB under imports/<label>/.
 
-		include: comma-separated suffixes (default md,txt,docx,pdf,xlsx,pptx).
+		include: comma-separated suffixes (default md,txt,docx,pdf,xlsx,pptx,epub,...).
 		limit: max files to process (0 = all matched). dry_run=true counts only.
 		"""
 		require_text(path=path)
@@ -260,7 +314,7 @@ CAPABILITIES: dict[str, dict] = {
 	             'type': 'str',
 	             'required': False,
 	             'default': '',
-	             'description': 'Comma-separated suffixes (default md,txt,docx,pdf,xlsx,pptx)'},
+	             'description': 'Comma-separated suffixes (default md,txt,docx,pdf,xlsx,pptx,epub,...)'},
 	            {'name': 'label',
 	             'type': 'str',
 	             'required': False,
