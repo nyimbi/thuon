@@ -110,6 +110,28 @@ class StrategicPlanner:
 			out['raw_response'] = result.get('raw_response', '')
 		return out
 
+	def forecast_objectives(self, objectives: str = '', today: str = '') -> dict:
+		"""Deterministic pace forecast per objective/KPI (no LLM).
+
+		Spec: 'Name|start|current|target|start_date|due_date;…' —
+		decreasing targets (e.g. churn) are handled by span sign.
+		"""
+		require_text(objectives=objectives)
+		import datetime as _dt
+
+		from core.okr_forecast import forecast_items, parse_objectives
+
+		try:
+			day = _dt.date.fromisoformat(str(today)[:10]) if str(today or '').strip() \
+				else _dt.date.today()
+			items = parse_objectives(str(objectives))
+			if not items:
+				return {'status': 'error', 'error': 'no objectives parsed from spec'}
+			out = forecast_items(items, today=day)
+		except ValueError as exc:
+			return {'status': 'error', 'error': str(exc)}
+		return {'status': 'success', **out}
+
 
 # Capability manifest — merged by core.registry.load_registry().
 # Declares this module's cap(s); keep in sync with the class below
@@ -143,5 +165,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'class': 'StrategicPlanner',
 	 'category': 'strategy',
 	 'builder': False,
-	 'effects': 'write'},
+	 'effects': 'write',
+	 'method_effects': {'forecast_objectives': 'read'}},
 }

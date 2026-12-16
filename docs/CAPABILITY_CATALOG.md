@@ -1020,7 +1020,7 @@ Loads employee data from a PostgreSQL table, ranks succession candidates for a g
 
 ### `project_task_manager`
 
-Creates a full project plan with WBS, task dependencies, risk register, and communication plan. Optionally persists to a PostgreSQL `projects` table.
+Creates a full project plan with WBS, task dependencies, risk register, and communication plan. Optionally persists to a PostgreSQL `projects` table. Other methods: `forecast_milestones` (deterministic pace forecast: progress vs linear expectation, status, probability band, projected date; spec `Name|start|due|pct_complete;…`).
 
 **Dependencies:** `ai_engine`, `db_handler` (optional)
 
@@ -4295,7 +4295,7 @@ curl -X POST http://localhost:5000/api/sql_executor \
 
 ### `strategic_planning`
 
-Turns an agreed strategy into a cascaded plan using a named framework from the strategy catalog (Hoshin Kanri, Balanced Scorecard, 4DX, EOS/Traction). Objectives are normalised with measurable KPIs (targets clamped), the review cadence is whitelisted, and duplicates are dropped with warnings.
+Turns an agreed strategy into a cascaded plan using a named framework from the strategy catalog (Hoshin Kanri, Balanced Scorecard, 4DX, EOS/Traction). Objectives are normalised with measurable KPIs (targets clamped), the review cadence is whitelisted, and duplicates are dropped with warnings. Other methods: `forecast_objectives` (deterministic pace forecast per objective/KPI, decreasing targets handled; spec `Name|start|current|target|start_date|due_date;…`).
 
 **Dependencies:** `ai_engine`
 

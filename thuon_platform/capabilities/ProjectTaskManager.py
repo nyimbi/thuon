@@ -283,6 +283,27 @@ class ProjectTaskManager:
 		)
 		return project
 
+	def forecast_milestones(self, milestones: str = '', today: str = '') -> dict:
+		"""Deterministic pace forecast per milestone (no LLM).
+
+		Spec: 'Name|start|due|pct_complete;…' — returns per-milestone
+		progress vs linear expectation, status, completion
+		probability band, and projected completion date.
+		"""
+		require_text(milestones=milestones)
+		from core.okr_forecast import forecast_items, parse_milestones
+
+		try:
+			day = _dt.date.fromisoformat(str(today)[:10]) if str(today or '').strip() \
+				else _dt.date.today()
+			items = parse_milestones(str(milestones))
+			if not items:
+				return {'status': 'error', 'error': 'no milestones parsed from spec'}
+			out = forecast_items(items, today=day)
+		except ValueError as exc:
+			return {'status': 'error', 'error': str(exc)}
+		return {'status': 'success', **out}
+
 
 # Capability manifest — merged by core.registry.load_registry().
 # Declares this module's cap(s); keep in sync with the class below
@@ -300,5 +321,6 @@ CAPABILITIES: dict[str, dict] = {
 	 'class': 'ProjectTaskManager',
 	 'category': 'hr',
 	 'builder': False,
-	 'effects': 'write'},
+	 'effects': 'write',
+	 'method_effects': {'forecast_milestones': 'read'}},
 }
