@@ -167,11 +167,32 @@ def _default_sources() -> dict[str, Callable[[], list[dict]]]:
 								 f"queued item(s), oldest {oldest}d")}]
 		return []
 
+	def meals() -> list[dict]:
+		from core.meal_planner import MealPlannerStore
+
+		store = MealPlannerStore()
+		today = _dt.date.today()
+		recent = store.entries_between(
+			(today - _dt.timedelta(days=7)).isoformat(), days=7)
+		if not recent:
+			return []
+		if store.entries_between(today.isoformat(), days=1):
+			return []
+		return [{'kind': 'meal_plan_gap', 'severity': 'info',
+				 'message': 'No meals planned for today '
+							'(planner was active this week)'}]
+
 	def finance() -> list[dict]:
 		from core.finance_ledger import FinanceLedgerStore
 
-		status = FinanceLedgerStore().budget_status()
+		store = FinanceLedgerStore()
+		status = store.budget_status()
 		out = []
+		balance = store.balance()
+		if balance < 0:
+			out.append({'kind': 'finance_negative_balance',
+						'severity': 'high',
+						'message': f'Ledger balance negative: {balance}'})
 		for a in status.get('alerts') or []:
 			over = str(a.get('state') or '') == 'over'
 			out.append({'kind': 'budget_over' if over else 'budget_warning',
@@ -298,7 +319,8 @@ def _default_sources() -> dict[str, Callable[[], list[dict]]]:
 			'energy': energy, 'groceries': groceries,
 			'deadlines': deadlines, 'reading': reading, 'finance': finance,
 			'flights': flights, 'receipts': receipts, 'hosting': hosting,
-			'workouts': workouts, 'nutrition': nutrition, 'trips': trips}
+			'workouts': workouts, 'nutrition': nutrition, 'trips': trips,
+			'meals': meals}
 
 
 class ProactiveScanCap:
@@ -331,7 +353,7 @@ class ProactiveScanCap:
 
 CAPABILITIES: dict[str, dict] = {
 	'proactive_scan': {
-		'description': 'Proactive scan: read-only sweep over every life radar (fridge, bills, follow-through, insurance, school, pets, home, screenings, inbox priority, asset warranties, lab flags, habit due-today, energy spikes, stale grocery items, deadlines, stale reading queue, budget alerts, flight fare drops, receipt warranties, hosting RSVPs, missed workouts, nutrition over target, unsettled trip balances) producing severity-ranked findings; runs are recorded.',
+		'description': 'Proactive scan: read-only sweep over every life radar (fridge, bills, follow-through, insurance, school, pets, home, screenings, inbox priority, asset warranties, lab flags, habit due-today, energy spikes, stale grocery items, deadlines, stale reading queue, budget alerts + negative balance, flight fare drops, receipt warranties, hosting RSVPs, missed workouts, nutrition over target, unsettled trip balances, unplanned meals today) producing severity-ranked findings; runs are recorded.',
 		'method': 'run_scan',
 		'params': [],
 		'deps': [],

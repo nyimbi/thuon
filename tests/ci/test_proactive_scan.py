@@ -177,7 +177,8 @@ class TestProactiveScanCap:
 
 		findings = _default_sources()['finance']()
 		kinds = {f['kind'] for f in findings}
-		assert kinds == {'budget_over', 'budget_warning'}
+		assert kinds == {'budget_over', 'budget_warning',
+						 'finance_negative_balance'}
 		over = next(f for f in findings if f['kind'] == 'budget_over')
 		assert over['severity'] == 'high' and 'food' in over['message']
 
@@ -264,6 +265,36 @@ class TestProactiveScanCap:
 		findings = _default_sources()['trips']()
 		assert findings and findings[0]['kind'] == 'trip_settlement_pending'
 		assert 'Kofi->Ama 1500.0 KES' in findings[0]['message']
+
+	def test_default_sources_include_meals_and_negative_balance(self, tmp_path,
+															  monkeypatch):
+		import datetime as _dt
+
+		import core.finance_ledger as fin_mod
+		import core.meal_planner as mp_mod
+		from capabilities.proactive_scan import _default_sources
+		from core.finance_ledger import FinanceLedgerStore
+		from core.meal_planner import MealPlannerStore
+
+		today = _dt.date.today()
+		meals = MealPlannerStore(db_path=tmp_path / 'meals.db')
+		r = meals.add_recipe('ZZ Soup', [{'name': 'water', 'qty': 1.0,
+										  'unit': 'l'}], servings=2)
+		meals.plan_meal((today - _dt.timedelta(days=1)).isoformat(), 'lunch',
+						recipe_id=r['id'])
+		monkeypatch.setattr(mp_mod, 'MealPlannerStore', lambda: meals)
+
+		fin = FinanceLedgerStore(db_path=tmp_path / 'fin.db')
+		fin.add_transaction(today.isoformat(), 'ZZ overspend', -250.0,
+							category='food')
+		monkeypatch.setattr(fin_mod, 'FinanceLedgerStore', lambda: fin)
+
+		sources = _default_sources()
+		m = sources['meals']()
+		assert m and m[0]['kind'] == 'meal_plan_gap'
+		f = sources['finance']()
+		assert f and f[0]['kind'] == 'finance_negative_balance'
+		assert f[0]['severity'] == 'high' and '-250' in f[0]['message']
 
 	def test_default_sources_do_not_crash(self, tmp_path):
 		# Real stores against tmp data dirs via env-free construction:
