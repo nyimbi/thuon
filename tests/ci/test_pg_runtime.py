@@ -1617,6 +1617,27 @@ class TestLlmBudgetsPgMode:
 		exercise(pg_store)
 		exercise(LocalServicesStore(db_path=tmp_path / 'svc.db'))
 
+	def test_energy_dashboard_pg_parity(self, pg_uri, tmp_path):
+		from core.energy_dashboard import EnergyDashboardStore
+
+		def exercise(store):
+			for date, usage, cost in [('2026-09-01', 400, 4000),
+									  ('2026-10-01', 420, 4200),
+									  ('2026-11-01', 410, 4100),
+									  ('2026-12-01', 700, 7000)]:
+				store.add_reading('electricity', date, usage, unit='kWh',
+								  cost=cost, currency='KES')
+			t = store.trend('electricity')
+			assert t['points'][3]['spike'] is True
+			assert t['points'][1]['delta_pct'] == 5.0
+			assert t['total_cost_known'] == 19300.0
+			assert store.summary()['tracked'] == ['electricity']
+
+		pg_store = EnergyDashboardStore(pg_uri=pg_uri)
+		assert pg_store._pg is True
+		exercise(pg_store)
+		exercise(EnergyDashboardStore(db_path=tmp_path / 'energy.db'))
+
 	def test_sqlite_mode_unchanged(self, tmp_path):
 		from core.llm_budgets import LlmBudgetStore
 

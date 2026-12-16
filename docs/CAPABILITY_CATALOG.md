@@ -1,8 +1,8 @@
 # Thuon Platform — Capability Catalog
 
-203 capabilities across 10 business categories (plus the skills meta-tools). This
+204 capabilities across 10 business categories (plus the skills meta-tools). This
 catalog gives every capability a full entry: the 36 core business capabilities
-are documented inline by category, and the remaining 167 appear under
+are documented inline by category, and the remaining 168 appear under
 [Additional capabilities](#additional-capabilities) at the end.
 `CAPABILITY_REGISTRY` in `thuon_platform/interfaces/web_app.py` is the source of
 truth for both the web UI and the pipeline runner.
@@ -37,7 +37,7 @@ All capabilities are accessible via:
 | [Analytics & Finance](#analytics--finance) | `analytics` | financial_forecasting_analyst, financial_accountant, process_optimization_analyst, sustainability_impact_simulator |
 | [Strategy & Operations](#strategy--operations) | `strategy` | negotiation_strategy_builder, supply_chain_resilience_planner, crisis_simulation_response_architect, cultural_transformation_designer, workflow_automator, social_media_manager, brand_sentiment_orchestrator, intellectual_property_strategist, niche_finder |
 | [HR & People](#hr--people) | `hr` | human_resource_manager, talent_analytics_succession_forecaster, project_task_manager, cultural_transformation_designer |
-| [Personal Life](#additional-capabilities) | `personal` | expiry_radar, spaced_repetition, price_watch, watch, personal_crm, household, agent_notes, meal_planner, habit_tracker, recipe_vault, fridge_expiry, workout_planner, nutrition_log, home_maintenance, insurance_vault, pet_care, school_radar, language_tutor, teach_back, reading_queue, bill_calendar, receipt_vault, pantry_scan, meeting_followthrough, scheduler_assistant, flight_price_watch, recording_to_notes, hosting_planner, inbox_triage, focus_blocks, trip_expenses, local_services |
+| [Personal Life](#additional-capabilities) | `personal` | expiry_radar, spaced_repetition, price_watch, watch, personal_crm, household, agent_notes, meal_planner, habit_tracker, recipe_vault, fridge_expiry, workout_planner, nutrition_log, home_maintenance, insurance_vault, pet_care, school_radar, language_tutor, teach_back, reading_queue, bill_calendar, receipt_vault, pantry_scan, meeting_followthrough, scheduler_assistant, flight_price_watch, recording_to_notes, hosting_planner, inbox_triage, focus_blocks, trip_expenses, local_services, energy_dashboard |
 | [Risk & Compliance](#risk--compliance) | `risk` | ethical_ai_governance_engine, cybersecurity_guardian, legal_compliance_officer, accessibility_compliance_verifier, crisis_simulation_response_architect, regulatory_change_manager |
 | [Data](#data) | `data` | customer_relationship_manager, data_integrator |
 | [Dev](#dev) | `dev` | code_writer, deep_researcher, niche_finder |
@@ -5408,3 +5408,13 @@ Local services directory: vetted tradespeople by trade/area with contact details
 **Parameters (summary):** `add_provider(name, trade, contact, area, vetted, notes)`, `log_job(provider, description, date, cost, rating)`, `list_providers(trade)`, `recommend(trade, area, limit)`, `provider_history(name)`.
 
 **Output schema:** `{status, count, providers:[{name, trade, vetted, jobs, total_spent, avg_rating}]}`.
+
+### `energy_dashboard`
+
+Energy dashboard: utility readings (electricity/water/gas/solar) with usage and cost, period-over-period trends, cost-per-unit, and spike flags (>30% above the trailing three-reading mean). Missing costs stay unknown.
+
+**Dependencies:** none
+
+**Parameters (summary):** `add_reading(utility, date, usage, unit, cost, currency, notes)`, `trend(utility)`, `list_readings(utility)`, `summary()`.
+
+**Output schema:** `{status, readings, points:[{usage, delta, delta_pct, cost_per_unit, spike}], total_cost_known, spike_count}` for `trend`.
