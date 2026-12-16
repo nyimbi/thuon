@@ -367,8 +367,22 @@ def _default_sources() -> dict[str, Callable[[], list[dict]]]:
 									   f"(due {due})"})
 		return out
 
+	def vehicle() -> list[dict]:
+		from core.vehicle_log import VehicleLogStore
+
+		r = VehicleLogStore().radar(days=30)
+		return [{'kind': 'vehicle_due_overdue', 'severity': 'high',
+				 'message': f"{e.get('vehicle_name')}: {e.get('kind')} was due "
+							f"{e.get('next_due')} ({e.get('description') or ''})".strip()}
+				for e in r['overdue']] + [
+				{'kind': 'vehicle_due_soon', 'severity': 'warning',
+				 'message': f"{e.get('vehicle_name')}: {e.get('kind')} due "
+							f"{e.get('next_due')} ({e.get('description') or ''})".strip()}
+				for e in r['due_soon']]
+
 	return {'fridge': fridge, 'bills': bills, 'followthrough': followthrough,
 			'occasions': occasions, 'commitments': commitments,
+			'vehicle': vehicle,
 			'insurance': insurance, 'school': school, 'pets': pets,
 			'home': home, 'screening': screening, 'inbox': inbox,
 			'assets': assets, 'labs': labs, 'habits': habits,
