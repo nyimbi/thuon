@@ -173,6 +173,40 @@ class MemoryStore(PgDualMixin):
 			self._mem_file.write_text(text.replace(old, new, 1), encoding='utf-8')
 			return True
 
+	def _delete_fact_from(self, path, fact: str) -> bool:
+		target = str(fact or '').strip()
+		if not target:
+			return False
+		with self._lock:
+			lines = path.read_text(encoding='utf-8').splitlines()
+			kept = [ln for ln in lines
+					if ln.strip() != target
+					and not ln.strip().removeprefix(_DELIM).strip() == target]
+			if len(kept) == len(lines):
+				return False
+			path.write_text('\n'.join(kept) + '\n', encoding='utf-8')
+			return True
+
+	def delete_user_fact(self, fact: str) -> bool:
+		return self._delete_fact_from(self._user_file, fact)
+
+	def delete_memory_fact(self, fact: str) -> bool:
+		return self._delete_fact_from(self._mem_file, fact)
+
+	def delete_episode(self, episode_id: int) -> bool:
+		with self._lock:
+			if self._pg:
+				with self._pg_connect() as conn, conn.cursor() as cur:
+					cur.execute('DELETE FROM episodes WHERE id = %s',
+								(int(episode_id),))
+					deleted = cur.rowcount > 0
+					conn.commit()
+				return deleted
+			cur = self._db.execute('DELETE FROM episodes WHERE id = ?',
+								   (int(episode_id),))
+			self._db.commit()
+			return cur.rowcount > 0
+
 	def write_user(self, content: str) -> None:
 		with self._lock:
 			self._user_file.write_text(content, encoding='utf-8')

@@ -115,7 +115,9 @@
       <div class="episode-row">
         <div><span class="ep-type">{{ ep.type }}</span></div>
         <div class="ep-content">{{ ep.content[:200] }}{% if ep.content|length > 200 %}…{% endif %}</div>
-        <div class="ep-time">{{ ep.created_at | int | fromts }}</div>
+        <div class="ep-time">{{ ep.created_at | int | fromts }}
+          <button type="button" class="t-btn t-btn-ghost" title="Delete episode" style="margin-left:8px" onclick="deleteEpisode({{ ep.id }})">✕</button>
+        </div>
       </div>
       {% else %}
       <div style="text-align:center;padding:24px;color:var(--text-muted);font-size:12px">No episodes recorded yet. Episodes are logged as you use Thuon.</div>
@@ -196,6 +198,15 @@ async function addMemFact() {
   setTimeout(() => location.reload(), 400);
 }
 
+async function deleteEpisode(id) {
+  if (!confirm('Delete this episode permanently?')) return;
+  const r = await fetch('/api/memory/episodes/' + id + '/delete', { method: 'POST' });
+  const d = await r.json();
+  if (d.error) { showToast(d.error, '✕'); return; }
+  showToast('Episode deleted', '✓');
+  setTimeout(() => location.reload(), 400);
+}
+
 async function searchEpisodes() {
   const q = document.getElementById('ep-search').value.trim();
   const url = '/api/memory/episodes' + (q ? `?q=${encodeURIComponent(q)}` : '');
@@ -213,7 +224,7 @@ async function searchEpisodes() {
     eps.map(ep => `
     <div class="episode-row">
       <div><span class="ep-type">${ep.type}</span></div>
-      <div class="ep-content">${ep.content.slice(0,200).replace(/</g,'&lt;')}${ep.content.length>200?'…':''}${ep.conversation_id ? ' <a href="/?conversation=' + encodeURIComponent(ep.conversation_id) + '" style="color:var(--accent);font-weight:600;text-decoration:none">↗ chat</a>' : ''}</div>
+      <div class="ep-content">${ep.content.slice(0,200).replace(/</g,'&lt;')}${ep.content.length>200?'…':''}${ep.conversation_id ? ' <a href="/?conversation=' + encodeURIComponent(ep.conversation_id) + '" style="color:var(--accent);font-weight:600;text-decoration:none">↗ chat</a>' : ''} <button type="button" class="t-btn t-btn-ghost" title="Delete episode" style="margin-left:8px" onclick="deleteEpisode(${ep.id})">✕</button></div>
     </div>`).join('')
   ).join('');
 }

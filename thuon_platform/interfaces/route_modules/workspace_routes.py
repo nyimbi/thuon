@@ -870,6 +870,43 @@ def memory_add_fact(mem_type: str):
 		ms.add_memory_fact(fact)
 	return jsonify({'added': fact})
 
+@workspace_bp.route('/api/memory/<mem_type>/delete_fact', methods=['POST'])
+def memory_delete_fact(mem_type: str):
+	from core.memory_store import get_memory_store
+	if mem_type not in ('user', 'memory'):
+		return jsonify({'error': 'invalid type'}), 400
+	body = request.get_json(force=True, silent=True) or {}
+	fact = body.get('fact', '')
+	ms = get_memory_store()
+	deleted = ms.delete_user_fact(fact) if mem_type == 'user' \
+		else ms.delete_memory_fact(fact)
+	if not deleted:
+		return jsonify({'error': 'fact not found'}), 404
+	return jsonify({'deleted': fact})
+
+@workspace_bp.route('/api/memory/<mem_type>/replace_fact', methods=['POST'])
+def memory_replace_fact(mem_type: str):
+	from core.memory_store import get_memory_store
+	if mem_type not in ('user', 'memory'):
+		return jsonify({'error': 'invalid type'}), 400
+	body = request.get_json(force=True, silent=True) or {}
+	old, new = body.get('old', ''), body.get('new', '')
+	if not str(old).strip() or not str(new).strip():
+		return jsonify({'error': 'old and new required'}), 400
+	ms = get_memory_store()
+	replaced = ms.replace_user_fact(old, new) if mem_type == 'user' \
+		else ms.replace_memory_fact(old, new)
+	if not replaced:
+		return jsonify({'error': 'fact not found'}), 404
+	return jsonify({'replaced': new})
+
+@workspace_bp.route('/api/memory/episodes/<int:episode_id>/delete', methods=['POST'])
+def memory_delete_episode(episode_id: int):
+	from core.memory_store import get_memory_store
+	if not get_memory_store().delete_episode(episode_id):
+		return jsonify({'error': 'episode not found'}), 404
+	return jsonify({'deleted': episode_id})
+
 @workspace_bp.route('/api/memory/episodes')
 def memory_episodes():
 	from core.memory_store import get_memory_store
