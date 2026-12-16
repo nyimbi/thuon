@@ -1551,6 +1551,31 @@ class TestLlmBudgetsPgMode:
 		exercise(pg_store)
 		exercise(InboxTriageStore(db_path=tmp_path / 'inbox.db'))
 
+	def test_focus_blocks_pg_parity(self, pg_uri, tmp_path):
+		import datetime as _dt
+
+		from core.focus_blocks import FocusBlocksStore, plan_blocks
+
+		def exercise(store):
+			day = _dt.date(2026, 12, 21)
+			busy = [(_dt.datetime(2026, 12, 21, 9, tzinfo=_dt.timezone.utc),
+					 _dt.datetime(2026, 12, 21, 10, tzinfo=_dt.timezone.utc))]
+			result = plan_blocks(
+				[{'title': 'Deep work', 'estimate_minutes': 75,
+				  'due_date': '2026-12-21', 'priority': 1}],
+				busy, day, horizon_days=1, block_minutes=25)
+			assert len(result['blocks']) == 3 and not result['unscheduled']
+			stored = store.add_blocks(result['blocks'])
+			assert len(store.blocks_on('2026-12-21')) == 3
+			assert store.set_status(stored[0]['id'], 'done') is True
+			summary = store.day_summary('2026-12-21')
+			assert summary['done_minutes'] == 25
+
+		pg_store = FocusBlocksStore(pg_uri=pg_uri)
+		assert pg_store._pg is True
+		exercise(pg_store)
+		exercise(FocusBlocksStore(db_path=tmp_path / 'focus.db'))
+
 	def test_sqlite_mode_unchanged(self, tmp_path):
 		from core.llm_budgets import LlmBudgetStore
 

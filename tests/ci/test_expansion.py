@@ -1786,7 +1786,7 @@ class TestNewCaps:
 
 		for name in ('expiry_radar', 'spaced_repetition', 'price_watch', 'watch'):
 			assert name in CAPABILITY_REGISTRY
-		assert len(CAPABILITY_REGISTRY) == 200
+		assert len(CAPABILITY_REGISTRY) == 201
 
 
 class TestEffectsPolicy:
@@ -1944,7 +1944,7 @@ class TestCoreEntities:
 
 		for name in ('personal_crm', 'household', 'agent_notes'):
 			assert name in CAPABILITY_REGISTRY
-		assert len(CAPABILITY_REGISTRY) == 200
+		assert len(CAPABILITY_REGISTRY) == 201
 
 
 class TestNotificationBusTelegram:
