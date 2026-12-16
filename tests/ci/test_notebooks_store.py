@@ -40,6 +40,26 @@ class TestNotebookStore:
 		assert sqlite_store.import_legacy_json(legacy) == 1
 		assert sqlite_store.load_all() == pg_store.load_all()
 
+	def test_singleton_cutover_attaches_pg_stores(self, monkeypatch):
+		# Regression: get_company_profile() passed the resolved dir
+		# explicitly, defeating CompanyProfile's PG-cutover condition
+		# (profile_dir is None) on the normal server path.
+		import core.company_profile as cp
+		import pytest
+		from core.pg_runtime import pg_enabled
+
+		if not pg_enabled():
+			pytest.skip('embedded-postgres unavailable')
+		for var in ('THUON_DATA_DIR', 'THUON_CHAT_DATA_DIR'):
+			monkeypatch.delenv(var, raising=False)
+		cp.reset_company_profile()
+		try:
+			profile = cp.get_company_profile()
+			assert profile._kb._pg is True
+			assert profile._notebook_store is not None
+		finally:
+			cp.reset_company_profile()
+
 	def test_profile_file_mode_notebooks(self, tmp_path):
 		from core.company_profile import CompanyProfile
 

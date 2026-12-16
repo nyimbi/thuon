@@ -470,7 +470,17 @@ def get_company_profile() -> CompanyProfile:
 	if _instance is None or _instance._dir != desired:
 		with _instance_lock:
 			if _instance is None or _instance._dir != desired:
-				_instance = CompanyProfile(desired)
+				# Pass no explicit dir when the resolved dir is the true
+				# default with no env override: CompanyProfile's PG
+				# cutover only fires when profile_dir is None, and
+				# passing `desired` here previously defeated it on the
+				# normal server path (KB + notebooks silently file-mode).
+				env_override = (os.environ.get('THUON_DATA_DIR')
+								or os.environ.get('THUON_CHAT_DATA_DIR'))
+				if desired == _default_company_dir() and not env_override:
+					_instance = CompanyProfile()
+				else:
+					_instance = CompanyProfile(desired)
 	return _instance
 
 
