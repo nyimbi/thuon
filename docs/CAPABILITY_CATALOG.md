@@ -1,8 +1,8 @@
 # Thuon Platform — Capability Catalog
 
-217 capabilities across 10 business categories (plus the skills meta-tools). This
+218 capabilities across 10 business categories (plus the skills meta-tools). This
 catalog gives every capability a full entry: the 36 core business capabilities
-are documented inline by category, and the remaining 181 appear under
+are documented inline by category, and the remaining 182 appear under
 [Additional capabilities](#additional-capabilities) at the end.
 `CAPABILITY_REGISTRY` in `thuon_platform/interfaces/web_app.py` is the source of
 truth for both the web UI and the pipeline runner.
@@ -37,7 +37,7 @@ All capabilities are accessible via:
 | [Analytics & Finance](#analytics--finance) | `analytics` | financial_forecasting_analyst, financial_accountant, process_optimization_analyst, sustainability_impact_simulator |
 | [Strategy & Operations](#strategy--operations) | `strategy` | negotiation_strategy_builder, supply_chain_resilience_planner, crisis_simulation_response_architect, cultural_transformation_designer, workflow_automator, social_media_manager, brand_sentiment_orchestrator, intellectual_property_strategist, niche_finder |
 | [HR & People](#hr--people) | `hr` | human_resource_manager, talent_analytics_succession_forecaster, project_task_manager, cultural_transformation_designer |
-| [Personal Life](#additional-capabilities) | `personal` | expiry_radar, spaced_repetition, price_watch, watch, personal_crm, household, agent_notes, meal_planner, habit_tracker, recipe_vault, fridge_expiry, workout_planner, nutrition_log, home_maintenance, insurance_vault, pet_care, school_radar, language_tutor, teach_back, reading_queue, bill_calendar, receipt_vault, pantry_scan, meeting_followthrough, scheduler_assistant, flight_price_watch, recording_to_notes, hosting_planner, inbox_triage, focus_blocks, trip_expenses, local_services, energy_dashboard, assets_register, screening_radar, lab_trends, review_evidence, proactive_scan, grocery_list, wish_list, vehicle_log, sleep_log, contracts_register, places_memory, donations_log, domain_radar |
+| [Personal Life](#additional-capabilities) | `personal` | expiry_radar, spaced_repetition, price_watch, watch, personal_crm, household, agent_notes, meal_planner, habit_tracker, recipe_vault, fridge_expiry, workout_planner, nutrition_log, home_maintenance, insurance_vault, pet_care, school_radar, language_tutor, teach_back, reading_queue, bill_calendar, receipt_vault, pantry_scan, meeting_followthrough, scheduler_assistant, flight_price_watch, recording_to_notes, hosting_planner, inbox_triage, focus_blocks, trip_expenses, local_services, energy_dashboard, assets_register, screening_radar, lab_trends, review_evidence, proactive_scan, grocery_list, wish_list, vehicle_log, sleep_log, contracts_register, places_memory, donations_log, domain_radar, garden_log |
 | [Risk & Compliance](#risk--compliance) | `risk` | ethical_ai_governance_engine, cybersecurity_guardian, legal_compliance_officer, accessibility_compliance_verifier, crisis_simulation_response_architect, regulatory_change_manager |
 | [Data](#data) | `data` | customer_relationship_manager, data_integrator |
 | [Dev](#dev) | `dev` | code_writer, deep_researcher, niche_finder |
@@ -5548,3 +5548,13 @@ Domain radar: register of domains (registrar, registration/expiry dates, auto-re
 **Parameters (summary):** `radar(days)`, `add_domain(domain, registrar, registered_date, expiry_date, auto_renew, notes)`, `list_domains(status)`, `retire_domain(domain_id)`, `delete_domain(domain_id)`.
 
 **Output schema:** `{status, days, expired, expiring, no_expiry_date, expired_count, expiring_count, no_expiry_count}`.
+
+### `garden_log`
+
+Garden log: plants (kind, planted date, bed/location, status) with care events (watering, feeding, pruning, harvests with yields, pest notes) and a thirst radar flagging growing plants not watered within the threshold — also surfaced in the proactive scan.
+
+**Dependencies:** none
+
+**Parameters (summary):** `list_plants(status, kind)`, `add_plant(name, kind, planted_date, location, notes)`, `log_care(plant, kind, at_date, details, yield_amount)`, `set_status(plant_id, status)`, `history(plant, limit)`, `radar(thirsty_days)`.
+
+**Output schema:** `{status, count, plants}` / `{status, thirsty, thirsty_count, total_growing}`.

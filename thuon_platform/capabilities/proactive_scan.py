@@ -428,10 +428,24 @@ def _default_sources() -> dict[str, Callable[[], list[dict]]]:
 				for d in r['expiring']]
 		return out
 
+	def garden() -> list[dict]:
+		from core.garden_log import GardenLogStore
+
+		r = GardenLogStore().radar(thirsty_days=7)
+		out = []
+		for p in r['thirsty']:
+			days = p.get('days_since_water')
+			sev = 'warning' if days is None or days >= 10 else 'info'
+			when = 'never watered' if days is None else f'not watered in {days}d'
+			out.append({'kind': 'plant_thirsty', 'severity': sev,
+						'message': f"{p['name']} ({p.get('location') or 'no bed set'}): "
+								   f"{when}"})
+		return out
+
 	return {'fridge': fridge, 'bills': bills, 'followthrough': followthrough,
 			'occasions': occasions, 'commitments': commitments,
 			'vehicle': vehicle, 'sleep': sleep, 'contracts': contracts,
-			'domains': domains,
+			'domains': domains, 'garden': garden,
 			'insurance': insurance, 'school': school, 'pets': pets,
 			'home': home, 'screening': screening, 'inbox': inbox,
 			'assets': assets, 'labs': labs, 'habits': habits,
