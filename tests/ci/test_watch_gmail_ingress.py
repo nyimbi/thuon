@@ -68,6 +68,24 @@ class TestWatchGmailIngress:
 		assert after['last_hash'] == before['last_hash']
 		assert after['last_run_at'] == before['last_run_at']
 
+	def test_watch_checks_job_registered_and_due_selection(self):
+		from core import scheduler
+		from core.settings_manager import get_settings
+
+		assert 'watch_checks' in scheduler._BUILTIN_JOBS
+		specs = dict(scheduler._builtin_specs(get_settings()))
+		assert specs['watch_checks'] == 'every:1h'
+		now = 1_700_000_000.0
+		watches = [
+			{'name': 'never', 'cadence_minutes': 60, 'created_at': now - 7200},
+			{'name': 'fresh', 'cadence_minutes': 60,
+			 'last_run_at': now - 60, 'created_at': now - 7200},
+			{'name': 'overdue', 'cadence_minutes': 60,
+			 'last_run_at': now - 7200, 'created_at': now - 99000},
+		]
+		due = {w['name'] for w in scheduler._due_watches(watches, now)}
+		assert due == {'never', 'overdue'}
+
 	def test_kb_watch_unaffected(self, tmp_path):
 		cap = _cap(tmp_path, mail_source=lambda q, n: [])
 		row = cap.create_watch(name='KB watch', mandate='local news')

@@ -166,6 +166,37 @@ def _job_bill_reminders() -> None:
 			 int(out.get('skipped_duplicates') or 0))
 
 
+def _due_watches(watches: list[dict], now: float) -> list[dict]:
+	"""Watches whose cadence has elapsed (or that never ran)."""
+	due = []
+	for w in watches or []:
+		anchor = float(w.get('last_run_at') or w.get('created_at') or 0)
+		cadence_s = int(w.get('cadence_minutes') or 60) * 60
+		if not anchor or now - anchor >= cadence_s:
+			due.append(w)
+	return due
+
+
+def _job_watch_checks() -> None:
+	import time as _time
+
+	from capabilities.watch import WatchCap
+	from core.watches import WatchStore
+
+	cap = WatchCap()
+	ran = alerted = 0
+	for watch in _due_watches(WatchStore().list_all(), _time.time()):
+		try:
+			out = cap.run_watch(name=str(watch.get('name') or ''))
+		except Exception as exc:
+			log.error('watch check %s failed: %s', watch.get('name'), exc)
+			continue
+		if out.get('status') == 'success':
+			ran += 1
+			alerted += 1 if out.get('alert') else 0
+	log.info('watch_checks job ran (%d due, %d alerts)', ran, alerted)
+
+
 def _job_kb_reload() -> None:
 	from core.company_profile import get_company_profile
 	get_company_profile().reload()
@@ -181,6 +212,7 @@ _BUILTIN_JOBS = {
 	'website_refresh': _job_website_refresh,
 	'proactive_scan': _job_proactive_scan,
 	'bill_reminders': _job_bill_reminders,
+	'watch_checks': _job_watch_checks,
 }
 
 
@@ -215,6 +247,7 @@ def _builtin_specs(settings) -> list[tuple[str, str]]:
 		('website_refresh', f"weekly:{website_day if website_day in days else 'sun'}:09:00"),
 		('proactive_scan', 'daily:07:00'),
 		('bill_reminders', 'daily:07:30'),
+		('watch_checks', 'every:1h'),
 	]
 
 
