@@ -47,8 +47,10 @@ class TestProactiveScanCap:
 		from core.settings_manager import get_settings
 
 		assert 'proactive_scan' in scheduler._BUILTIN_JOBS
+		assert 'bill_reminders' in scheduler._BUILTIN_JOBS
 		specs = dict(scheduler._builtin_specs(get_settings()))
 		assert specs['proactive_scan'] == 'daily:07:00'
+		assert specs['bill_reminders'] == 'daily:07:30'
 
 	def test_default_sources_do_not_crash(self, tmp_path):
 		# Real stores against tmp data dirs via env-free construction:

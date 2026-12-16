@@ -26,6 +26,27 @@ class _ExternalRuntime:
 		return f'{path}/{database}{sep}{tail}' if sep else f'{path}/{database}'
 
 
+@pytest.fixture(scope='session', autouse=True)
+def _isolate_chat_store(tmp_path_factory):
+	"""Point ChatStore at a disposable dir for the whole session.
+
+	HTTP tests build real apps via create_app(); without this their
+	capability runs land in the production PG ledger (observed:
+	~900 test calculator runs polluting usage_stats/audit chain).
+	Only the chat dir is isolated — other stores keep their usual
+	(test PG / explicit tmp) behaviour.
+	"""
+	import os
+
+	prev = os.environ.get('THUON_CHAT_DATA_DIR')
+	os.environ['THUON_CHAT_DATA_DIR'] = str(tmp_path_factory.mktemp('chatdata'))
+	yield
+	if prev is None:
+		os.environ.pop('THUON_CHAT_DATA_DIR', None)
+	else:
+		os.environ['THUON_CHAT_DATA_DIR'] = prev
+
+
 @pytest.fixture(scope='session')
 def pg_runtime(tmp_path_factory):
 	import os

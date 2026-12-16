@@ -157,6 +157,15 @@ def _job_proactive_scan() -> None:
 	log.info('proactive_scan job ran (%d findings)', count)
 
 
+def _job_bill_reminders() -> None:
+	from core.bill_calendar import BillCalendarStore
+
+	out = BillCalendarStore().sync_reminder_deadlines(days=7)
+	log.info('bill_reminders job ran (%d created, %d skipped)',
+			 int(out.get('created') or 0),
+			 int(out.get('skipped_duplicates') or 0))
+
+
 def _job_kb_reload() -> None:
 	from core.company_profile import get_company_profile
 	get_company_profile().reload()
@@ -171,6 +180,7 @@ _BUILTIN_JOBS = {
 	'blog_suggestions': _job_blog_suggestions,
 	'website_refresh': _job_website_refresh,
 	'proactive_scan': _job_proactive_scan,
+	'bill_reminders': _job_bill_reminders,
 }
 
 
@@ -204,6 +214,7 @@ def _builtin_specs(settings) -> list[tuple[str, str]]:
 		('blog_suggestions', f"weekly:{blog_day if blog_day in days else 'mon'}:09:00"),
 		('website_refresh', f"weekly:{website_day if website_day in days else 'sun'}:09:00"),
 		('proactive_scan', 'daily:07:00'),
+		('bill_reminders', 'daily:07:30'),
 	]
 
 
