@@ -37,11 +37,12 @@ _REPORT_INSTRUCTIONS = {
 
 class NotebookCap:
 	def __init__(self, ai_engine=None, search_engine=None, ontology_store=None,
-				 glossary_store=None):
+				 glossary_store=None, transcriber=None):
 		self.ai_engine = ai_engine
 		self.search_engine = search_engine
 		self._ontology_store = ontology_store
 		self._glossary_store = glossary_store
+		self._transcriber = transcriber
 
 	# -- retrieval helpers -------------------------------------------------
 
@@ -623,6 +624,9 @@ class NotebookCap:
 		return {'status': 'success', 'imported': imported, 'count': len(imported),
 				'failed': len(failures), 'failures_sample': failures[:10]}
 
+	def import_audio(self, *args, **kwargs):
+		return _nbpod.import_audio(self, *args, **kwargs)
+
 	@staticmethod
 	def _vtt_to_text(*args, **kwargs):
 		return _nbpod._vtt_to_text(*args, **kwargs)
@@ -780,6 +784,7 @@ CAPABILITIES: dict[str, dict] = {
 	                    'video_overview': 'write',
 	                    'import_urls': 'write',
 	                    'import_youtube': 'write',
+	                    'import_audio': 'write',
 	                    'discover': 'write',
 	                    'create_notebook': 'write',
 	                    'add_to_notebook': 'write',

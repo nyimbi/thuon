@@ -671,3 +671,55 @@ def _sentences(eng, results: list[dict]) -> list[str]:
 				out.append(sent)
 	return out
 
+
+
+def import_audio(eng, audio_paths: str = '', label: str = 'audio') -> dict:
+	"""Import audio files into the KB: transcribe locally (Cohere
+	Transcribe via core.transcribe), ingest under
+	imports/<label>/audio-*.md. Per-file failures enumerated."""
+	raw_paths = [u.strip() for u in re.split(r'[,\n]+', str(audio_paths or '')) if u.strip()]
+	if not raw_paths:
+		require_text(audio_paths=audio_paths)
+	label_slug = re.sub(r'[^A-Za-z0-9_-]+', '-', str(label or 'audio').lower()).strip('-') or 'audio'
+	imported: list[dict] = []
+	failures: list[dict] = []
+	for raw in raw_paths:
+		p = Path(raw).expanduser()
+		if not p.is_file():
+			failures.append({'path': raw, 'error': 'audio file not found'})
+			continue
+		if p.suffix.lower() not in ('.mp3', '.wav', '.m4a', '.ogg',
+									'.opus', '.webm', '.flac', '.aac'):
+			failures.append({'path': raw,
+							 'error': f'unsupported audio extension {p.suffix!r}'})
+			continue
+		try:
+			if eng._transcriber is not None:
+				text = str(eng._transcriber(str(p)) or '')
+			else:
+				from core.transcribe import transcribe_file
+
+				out = transcribe_file(str(p))
+				text = str(out.get('text') or '') if isinstance(out, dict) \
+					else str(out or '')
+		except Exception as exc:
+			failures.append({'path': raw,
+							 'error': f'transcription failed: {type(exc).__name__}: {str(exc)[:200]}'})
+			continue
+		if not text.strip():
+			failures.append({'path': raw, 'error': 'transcription empty'})
+			continue
+		slug = re.sub(r'[^A-Za-z0-9_-]+', '-', p.stem.lower()).strip('-')[:48] or 'audio'
+		content = f'# {p.stem}\n\nSource: {p}\n\nTranscript:\n\n{text.strip()}\n'
+		try:
+			res = eng._profile().ingest_document(
+				f'{label_slug}/audio-{slug}.md', content)
+		except Exception as exc:
+			failures.append({'path': raw,
+							 'error': f'ingest failed: {type(exc).__name__}: {str(exc)[:200]}'})
+			continue
+		imported.append({'path': raw, 'title': p.stem,
+						 'source': res.get('clip_file') if isinstance(res, dict) else None,
+						 'chunks_added': res.get('chunks_added', 0) if isinstance(res, dict) else 0})
+	return {'status': 'success', 'imported': imported, 'count': len(imported),
+			'failed': len(failures), 'failures_sample': failures[:10]}
