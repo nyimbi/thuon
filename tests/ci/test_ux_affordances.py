@@ -215,14 +215,22 @@ def test_fifth_tranche_affordances():
         assert marker in company, marker
 
 
-def test_company_kb_export_zip_and_freshness(tmp_path):
+def test_company_kb_export_zip_and_freshness(tmp_path, monkeypatch):
     import io
-    import os
     import sys
     import zipfile
     from unittest.mock import MagicMock, patch
 
     sys.path.insert(0, str(ROOT / 'thuon_platform'))
+    # Hermetic company dir (session chat isolation relocates data dir).
+    from core.company_profile import reset_company_profile
+
+    company = tmp_path / 'company'
+    company.mkdir(parents=True)
+    (company / 'profile.md').write_text('# Acme\nFederation grade IT.\n', encoding='utf-8')
+    (company / 'capabilities.md').write_text('# Capabilities\nStuff.\n', encoding='utf-8')
+    monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
+    reset_company_profile()
     with patch('interfaces.web_app.OllamaModel', return_value=MagicMock(generate_text=lambda *a, **k: '{}')), \
          patch('interfaces.web_app.DuckDuckGoSearch', return_value=MagicMock(search=lambda *a, **k: [])), \
          patch('interfaces.web_app.DatabaseHandler'), \
@@ -241,6 +249,7 @@ def test_company_kb_export_zip_and_freshness(tmp_path):
     assert names and all(n.endswith('.md') for n in names)
     html = client.get('/settings/company').get_data(as_text=True)
     assert 'kb-fresh' in html and 'data-mtime' in html
+    reset_company_profile()
 
 
 def test_sixth_tranche_affordances():

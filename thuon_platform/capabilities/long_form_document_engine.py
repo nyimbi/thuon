@@ -52,8 +52,13 @@ from core.long_form_models import (
 	RefRegistry,
 	SectionSpec,
 	_build_toc,
+	_github_slug,
 	_parse_headings,
 )
+
+__all__ = ['LongFormDocumentEngine', 'DocumentPlan', 'ExhibitSpec',
+		   'GeneratedSection', 'LongDocResult', 'RefRegistry', 'SectionSpec',
+		   '_build_toc', '_github_slug', '_parse_headings']  # re-exports (tests import these here)
 
 
 # ---------------------------------------------------------------------------

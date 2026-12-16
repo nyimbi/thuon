@@ -106,8 +106,21 @@ class _ExtractAI:
 
 
 class TestKBUIAndEndpoint:
-	def test_settings_page_shows_guidance_and_example(self):
-		html = _create_test_app().test_client().get('/settings/company?file=profile.md').get_data(as_text=True)
+	def test_settings_page_shows_guidance_and_example(self, tmp_path, monkeypatch):
+		# Hermetic company dir: the session chat-isolation fixture points
+		# the data dir at tmp; seed the KB files this page expects.
+		from core.company_profile import reset_company_profile
+
+		company = tmp_path / 'company'
+		company.mkdir(parents=True)
+		(company / 'profile.md').write_text('# Acme\nFederation grade IT.\n', encoding='utf-8')
+		(company / 'capabilities.md').write_text('# Capabilities\nStuff.\n', encoding='utf-8')
+		monkeypatch.setenv('THUON_CHAT_DATA_DIR', str(tmp_path))
+		reset_company_profile()
+		try:
+			html = _create_test_app().test_client().get('/settings/company?file=profile.md').get_data(as_text=True)
+		finally:
+			reset_company_profile()
 		assert 'What goes in profile.md' in html
 		assert 'Insert example as a starting point' in html
 		assert 'Open the setup wizard' in html
