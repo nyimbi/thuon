@@ -167,6 +167,20 @@ def _default_sources() -> dict[str, Callable[[], list[dict]]]:
 								 f"queued item(s), oldest {oldest}d")}]
 		return []
 
+	def finance() -> list[dict]:
+		from core.finance_ledger import FinanceLedgerStore
+
+		status = FinanceLedgerStore().budget_status()
+		out = []
+		for a in status.get('alerts') or []:
+			over = str(a.get('state') or '') == 'over'
+			out.append({'kind': 'budget_over' if over else 'budget_warning',
+						'severity': 'high' if over else 'warning',
+						'message': (f"Budget {a.get('category')}: spent "
+									f"{a.get('spent')} of {a.get('limit_amount')} "
+									f"({a.get('pct_used')}%)")})
+		return out[:5]
+
 	def inbox() -> list[dict]:
 		from core.inbox_triage import InboxTriageStore
 
@@ -189,7 +203,7 @@ def _default_sources() -> dict[str, Callable[[], list[dict]]]:
 			'home': home, 'screening': screening, 'inbox': inbox,
 			'assets': assets, 'labs': labs, 'habits': habits,
 			'energy': energy, 'groceries': groceries,
-			'deadlines': deadlines, 'reading': reading}
+			'deadlines': deadlines, 'reading': reading, 'finance': finance}
 
 
 class ProactiveScanCap:
@@ -222,7 +236,7 @@ class ProactiveScanCap:
 
 CAPABILITIES: dict[str, dict] = {
 	'proactive_scan': {
-		'description': 'Proactive scan: read-only sweep over every life radar (fridge, bills, follow-through, insurance, school, pets, home, screenings, inbox priority, asset warranties, lab flags, habit due-today, energy spikes, stale grocery items, deadlines, stale reading queue) producing severity-ranked findings; runs are recorded.',
+		'description': 'Proactive scan: read-only sweep over every life radar (fridge, bills, follow-through, insurance, school, pets, home, screenings, inbox priority, asset warranties, lab flags, habit due-today, energy spikes, stale grocery items, deadlines, stale reading queue, budget alerts) producing severity-ranked findings; runs are recorded.',
 		'method': 'run_scan',
 		'params': [],
 		'deps': [],

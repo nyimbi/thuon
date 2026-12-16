@@ -159,6 +159,28 @@ class TestProactiveScanCap:
 		assert rd and rd[0]['kind'] == 'reading_stale'
 		assert '20.0d' in rd[0]['message'] or '20' in rd[0]['message']
 
+	def test_default_sources_include_finance_budgets(self, tmp_path, monkeypatch):
+		import datetime as _dt
+
+		import core.finance_ledger as fin_mod
+		from capabilities.proactive_scan import _default_sources
+		from core.finance_ledger import FinanceLedgerStore
+
+		store = FinanceLedgerStore(db_path=tmp_path / 'fin.db')
+		store.set_budget('food', 100.0)
+		store.add_transaction(_dt.date.today().isoformat(), 'ZZ groceries',
+							  -120.0, category='food')
+		store.set_budget('transport', 100.0)
+		store.add_transaction(_dt.date.today().isoformat(), 'ZZ fuel',
+							  -85.0, category='transport')
+		monkeypatch.setattr(fin_mod, 'FinanceLedgerStore', lambda: store)
+
+		findings = _default_sources()['finance']()
+		kinds = {f['kind'] for f in findings}
+		assert kinds == {'budget_over', 'budget_warning'}
+		over = next(f for f in findings if f['kind'] == 'budget_over')
+		assert over['severity'] == 'high' and 'food' in over['message']
+
 	def test_default_sources_do_not_crash(self, tmp_path):
 		# Real stores against tmp data dirs via env-free construction:
 		# default sources hit production PG in dev, tmp sqlite here is
