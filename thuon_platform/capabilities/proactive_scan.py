@@ -225,6 +225,36 @@ def _default_sources() -> dict[str, Callable[[], list[dict]]]:
 										f"on {day}")})
 		return out[:5]
 
+	def workouts() -> list[dict]:
+		from core.workout_planner import WorkoutPlannerStore
+
+		today = _dt.date.today()
+		start = today - _dt.timedelta(days=7)
+		entries = WorkoutPlannerStore().entries_between(start.isoformat(), days=7)
+		missed = [e for e in entries
+				  if str(e.get('entry_date') or '') < today.isoformat()
+				  and not e.get('done')]
+		if not missed:
+			return []
+		names = ', '.join(str(e.get('exercise_name') or '') for e in missed[:3])
+		return [{'kind': 'workout_missed', 'severity': 'info',
+				 'message': f'{len(missed)} planned workout(s) missed '
+							f'in the last 7d: {names}'}]
+
+	def nutrition() -> list[dict]:
+		from core.nutrition_log import NutritionLogStore
+
+		yesterday = (_dt.date.today() - _dt.timedelta(days=1)).isoformat()
+		cal = (NutritionLogStore().day_summary(yesterday)
+			   .get('vs_targets', {}).get('calories') or {})
+		pct = cal.get('pct_of_target')
+		if pct is not None and pct > 100:
+			return [{'kind': 'nutrition_over_target', 'severity': 'info',
+					 'message': (f"Yesterday at {pct}% of calorie target "
+								 f"({cal.get('actual')} of "
+								 f"{cal.get('target')})")}]
+		return []
+
 	def inbox() -> list[dict]:
 		from core.inbox_triage import InboxTriageStore
 
@@ -248,7 +278,8 @@ def _default_sources() -> dict[str, Callable[[], list[dict]]]:
 			'assets': assets, 'labs': labs, 'habits': habits,
 			'energy': energy, 'groceries': groceries,
 			'deadlines': deadlines, 'reading': reading, 'finance': finance,
-			'flights': flights, 'receipts': receipts, 'hosting': hosting}
+			'flights': flights, 'receipts': receipts, 'hosting': hosting,
+			'workouts': workouts, 'nutrition': nutrition}
 
 
 class ProactiveScanCap:
@@ -281,7 +312,7 @@ class ProactiveScanCap:
 
 CAPABILITIES: dict[str, dict] = {
 	'proactive_scan': {
-		'description': 'Proactive scan: read-only sweep over every life radar (fridge, bills, follow-through, insurance, school, pets, home, screenings, inbox priority, asset warranties, lab flags, habit due-today, energy spikes, stale grocery items, deadlines, stale reading queue, budget alerts, flight fare drops, receipt warranties, hosting RSVPs) producing severity-ranked findings; runs are recorded.',
+		'description': 'Proactive scan: read-only sweep over every life radar (fridge, bills, follow-through, insurance, school, pets, home, screenings, inbox priority, asset warranties, lab flags, habit due-today, energy spikes, stale grocery items, deadlines, stale reading queue, budget alerts, flight fare drops, receipt warranties, hosting RSVPs, missed workouts, nutrition over target) producing severity-ranked findings; runs are recorded.',
 		'method': 'run_scan',
 		'params': [],
 		'deps': [],

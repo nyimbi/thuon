@@ -220,6 +220,37 @@ class TestProactiveScanCap:
 		assert h and h[0]['kind'] == 'hosting_rsvp_pending'
 		assert '1 invited' in h[0]['message']
 
+	def test_default_sources_include_workouts_and_nutrition(self, tmp_path,
+														   monkeypatch):
+		import datetime as _dt
+
+		import core.nutrition_log as nl_mod
+		import core.workout_planner as wp_mod
+		from capabilities.proactive_scan import _default_sources
+		from core.nutrition_log import NutritionLogStore
+		from core.workout_planner import WorkoutPlannerStore
+
+		today = _dt.date.today()
+		workouts = WorkoutPlannerStore(db_path=tmp_path / 'workouts.db')
+		ex = workouts.add_exercise('ZZ Probe Squat', muscle='legs')
+		workouts._insert_entry((today - _dt.timedelta(days=2)).isoformat(),
+							   {**ex, '_sets': 3}, '10')
+		monkeypatch.setattr(wp_mod, 'WorkoutPlannerStore', lambda: workouts)
+
+		nutrition = NutritionLogStore(db_path=tmp_path / 'nutrition.db')
+		nutrition.set_targets(calories=1000)
+		nutrition.log_entry('ZZ Probe feast', date=(
+			today - _dt.timedelta(days=1)).isoformat(), calories=1500)
+		monkeypatch.setattr(nl_mod, 'NutritionLogStore', lambda: nutrition)
+
+		sources = _default_sources()
+		w = sources['workouts']()
+		assert w and w[0]['kind'] == 'workout_missed'
+		assert 'ZZ Probe Squat' in w[0]['message']
+		n = sources['nutrition']()
+		assert n and n[0]['kind'] == 'nutrition_over_target'
+		assert '150.0%' in n[0]['message']
+
 	def test_default_sources_do_not_crash(self, tmp_path):
 		# Real stores against tmp data dirs via env-free construction:
 		# default sources hit production PG in dev, tmp sqlite here is
