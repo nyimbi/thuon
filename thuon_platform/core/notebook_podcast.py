@@ -815,3 +815,80 @@ def slides(eng, topic: str = '', count: int = 8, difficulty: str = 'medium',
 	html_path.write_text(doc, encoding='utf-8')
 	return {'status': 'success', 'slides': deck, 'count': len(deck),
 			'html_path': str(html_path), 'saved_note': saved}
+
+
+_NUM_RE = re.compile(r'\$?\d[\d,]*(?:\.\d+)?\s*(?:%|million|billion|thousand|bn|m|k)?',
+					 re.I)
+
+
+def infographic(eng, topic: str = '', collection: str = '') -> dict:
+	"""Infographic artifact from grounded sources: key stats/facts as
+	stat cards in a self-contained HTML page (LLM extraction with a
+	numeric-sentence extractive fallback), plus a KB note."""
+	require_text(topic=topic)
+	results = eng._retrieve(str(topic), str(collection or ''), limit=12)
+	if not results:
+		return {'status': 'error',
+				'error': 'no matching sources found for this topic'}
+	prompt = ('Extract up to 6 key statistics or facts as ONLY a JSON array '
+			  '[{"label":"<short label>","value":"<the number/stat>",'
+			  '"detail":"<one-line context>"}] from these sources:\n\n'
+			  + eng._context(results))
+	parsed = _loads_json(eng._llm(prompt) or '')
+	stats: list[dict] = []
+	if isinstance(parsed, list):
+		for s in parsed:
+			if not isinstance(s, dict):
+				continue
+			value = str(s.get('value') or '').strip()
+			label = str(s.get('label') or '').strip()
+			if not (value or label):
+				continue
+			stats.append({'label': label[:80], 'value': value[:60],
+						  'detail': str(s.get('detail') or '')[:300]})
+	if not stats:  # fallback: sentences carrying numbers, in source order
+		for sent in eng._sentences(results):
+			m = _NUM_RE.search(sent)
+			if not m:
+				continue
+			before = sent[:m.start()].strip(' :—-')
+			label = ' '.join(before.split()[-5:])[:80] or 'Key figure'
+			stats.append({'label': label,
+						  'value': ' '.join(m.group(0).split()),
+						  'detail': sent[:300]})
+			if len(stats) >= 6:
+				break
+	if not stats:
+		return {'status': 'error',
+				'error': 'no statistics found in matching sources'}
+	import html as _html
+
+	cards = []
+	for s in stats:
+		cards.append(
+			'<div class="card"><div class="value">'
+			f'{_html.escape(s["value"])}</div><div class="label">'
+			f'{_html.escape(s["label"])}</div><p>'
+			f'{_html.escape(s["detail"])}</p></div>')
+	doc = ('<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8">'
+			f'<title>{_html.escape(str(topic))} — infographic</title><style>'
+			'body{font-family:system-ui,sans-serif;margin:2rem;background:#0f1420;'
+			'color:#e8ecf3}h1{font-size:1.6rem}.grid{display:grid;'
+			'grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:1rem}'
+			'.card{background:#1a2233;border-radius:12px;padding:1.2rem}'
+			'.value{font-size:2rem;font-weight:700;color:#7dd3fc}'
+			'.label{text-transform:uppercase;letter-spacing:.05em;'
+			'font-size:.8rem;color:#9fb3c8}p{color:#c3cedd}</style></head><body>'
+			f'<h1>{_html.escape(str(topic))}</h1><div class="grid">'
+			+ ''.join(cards) + '</div></body></html>\n')
+	body_md = '\n\n'.join(
+		f"## {s['label']}: {s['value']}\n\n{s['detail']}" for s in stats)
+	saved = eng._save_note('infographic', f'Infographic: {topic}', body_md)
+	from core.bundle import writable_data_dir
+
+	out_dir = writable_data_dir() / 'exports' / 'notebook'
+	out_dir.mkdir(parents=True, exist_ok=True)
+	html_path = out_dir / f'infographic-{time.strftime("%Y%m%d-%H%M%S")}.html'
+	html_path.write_text(doc, encoding='utf-8')
+	return {'status': 'success', 'stats': stats, 'count': len(stats),
+			'html_path': str(html_path), 'saved_note': saved}

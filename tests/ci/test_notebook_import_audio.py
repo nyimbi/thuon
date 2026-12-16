@@ -215,3 +215,63 @@ class TestNotebookSlidesHttp:
 			assert out['status'] == 'success' and out['count'] >= 1
 		finally:
 			_teardown()
+
+
+class TestNotebookInfographic:
+	def _seeded(self, tmp_path, monkeypatch, ai_response, body=None):
+		cap = _setup(tmp_path, monkeypatch, transcriber=None)
+		cap._profile().ingest_document(
+			'notes/alpha.md',
+			body or ('# Alpha handbook\n'
+					 'Alpha beta gamma handbook testing rollout procedures and '
+					 'responsibilities for the wider team during launch week. '
+					 'Alpha beta gamma handbook testing rollout procedures and '
+					 'responsibilities for the wider team during launch week.\n'))
+		class FakeAI:
+			def generate_text(self, prompt, generation_parameters=None):
+				return ai_response
+
+		return cap.__class__(ai_engine=FakeAI())
+
+	def test_infographic_from_llm_json(self, tmp_path, monkeypatch):
+		import json as _json
+		from pathlib import Path as _Path
+
+		payload = _json.dumps([
+			{'label': 'Reach', 'value': '42%',
+			 'detail': 'of <teams> adopted <b>it</b>'}])
+		nb = self._seeded(tmp_path, monkeypatch, payload)
+		try:
+			out = nb.infographic(topic='alpha handbook')
+			assert out['status'] == 'success' and out['count'] == 1
+			assert out['stats'][0]['value'] == '42%'
+			html = _Path(out['html_path']).read_text(encoding='utf-8')
+			assert '42%' in html and '&lt;teams&gt;' in html
+			assert '<b>it</b>' not in html
+			assert out['saved_note']
+		finally:
+			_teardown()
+
+	def test_infographic_numeric_fallback(self, tmp_path, monkeypatch):
+		body = ('# Market numbers\n'
+				'Revenue grew to $4.2 million in 2025 across all regions '
+				'and business units during the year. '
+				'Customer retention reached 87% this quarter overall. '
+				'Alpha beta gamma handbook testing rollout procedures and '
+				'responsibilities for the wider team during launch week.\n')
+		nb = self._seeded(tmp_path, monkeypatch, 'not json', body=body)
+		try:
+			out = nb.infographic(topic='market numbers revenue')
+			assert out['status'] == 'success' and out['count'] >= 1
+			assert any('$4.2 million' in s['value'] or '87%' in s['value']
+					   for s in out['stats'])
+		finally:
+			_teardown()
+
+	def test_infographic_no_sources(self, tmp_path, monkeypatch):
+		nb = self._seeded(tmp_path, monkeypatch, '[]')
+		try:
+			out = nb.infographic(topic='zzqqx nonexistenttopicxyz')
+			assert out['status'] == 'error'
+		finally:
+			_teardown()
