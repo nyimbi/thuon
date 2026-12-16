@@ -398,9 +398,24 @@ def _default_sources() -> dict[str, Callable[[], list[dict]]]:
 									   f"{r['duration_hours']}h"})
 		return out
 
+	def contracts() -> list[dict]:
+		from core.contracts_register import ContractsRegisterStore
+
+		r = ContractsRegisterStore().radar(days=30)
+		out = [{'kind': 'contract_expired', 'severity': 'high',
+				'message': f"{c['name']} ({c.get('counterparty') or 'counterparty'}) "
+						   f"ended {c.get('end_date')}"}
+			   for c in r['expired']]
+		out += [{'kind': 'contract_notice', 'severity': 'warning',
+				 'message': f"{c['name']}: notice by {c.get('notice_by')} "
+							f"(ends {c.get('end_date')})"}
+				for c in r['notice_due']
+				if c.get('days_until_end', 0) > 30]
+		return out
+
 	return {'fridge': fridge, 'bills': bills, 'followthrough': followthrough,
 			'occasions': occasions, 'commitments': commitments,
-			'vehicle': vehicle, 'sleep': sleep,
+			'vehicle': vehicle, 'sleep': sleep, 'contracts': contracts,
 			'insurance': insurance, 'school': school, 'pets': pets,
 			'home': home, 'screening': screening, 'inbox': inbox,
 			'assets': assets, 'labs': labs, 'habits': habits,
