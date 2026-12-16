@@ -107,3 +107,48 @@ class TestFlashcardsToSr:
 			assert len(due) == 2
 		finally:
 			_teardown()
+
+
+class TestNotebookSlides:
+	def _seeded(self, tmp_path, monkeypatch, ai_response):
+		cap = _setup(tmp_path, monkeypatch, transcriber=None)
+		cap._profile().ingest_document(
+			'notes/alpha.md',
+			'# Alpha handbook\n'
+			'Alpha beta gamma handbook testing rollout procedures and '
+			'responsibilities for the wider team during launch week. '
+			'Alpha beta gamma handbook testing rollout procedures and '
+			'responsibilities for the wider team during launch week.\n')
+		class FakeAI:
+			def generate_text(self, prompt, generation_parameters=None):
+				return ai_response
+
+		return cap.__class__(ai_engine=FakeAI())
+
+	def test_slides_from_llm_json(self, tmp_path, monkeypatch):
+		import json as _json
+		from pathlib import Path as _Path
+
+		payload = _json.dumps([
+			{'title': 'Launch <Plan>', 'bullets': ['Alpha <b>step</b>'],
+			 'speaker_note': 'open with context'}])
+		nb = self._seeded(tmp_path, monkeypatch, payload)
+		try:
+			out = nb.slides(topic='alpha handbook', count=4)
+			assert out['status'] == 'success' and out['count'] == 1
+			assert out['slides'][0]['title'] == 'Launch <Plan>'
+			html = _Path(out['html_path']).read_text(encoding='utf-8')
+			assert 'Launch &lt;Plan&gt;' in html
+			assert 'Alpha &lt;b&gt;step&lt;/b&gt;' in html
+			assert out['saved_note']
+		finally:
+			_teardown()
+
+	def test_slides_extractive_fallback(self, tmp_path, monkeypatch):
+		nb = self._seeded(tmp_path, monkeypatch, 'not json')
+		try:
+			out = nb.slides(topic='alpha handbook', count=3)
+			assert out['status'] == 'success' and out['count'] >= 1
+			assert out['slides'][0]['bullets']
+		finally:
+			_teardown()

@@ -3101,7 +3101,7 @@ curl -X POST http://localhost:5000/api/news_searcher \
 
 ### `notebook`
 
-NotebookLM-style grounded work over the KB: cited chat (hybrid retrieval), per-source guides, briefing/study/FAQ/timeline reports, flashcards, quizzes, mind maps, two-host audio overviews, and web discovery + URL import into labelled collections.
+NotebookLM-style grounded work over the KB: cited chat (hybrid retrieval), per-source guides, briefing/study/FAQ/timeline reports, flashcards (incl. one-call import into spaced repetition), quizzes, mind maps, slide decks (HTML artifact), two-host audio/video overviews, audio-file import, and web discovery + URL/YouTube import into labelled collections.
 
 **Dependencies:** ai_engine, search_engine
 

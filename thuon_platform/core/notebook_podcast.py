@@ -748,3 +748,70 @@ def flashcards_to_sr(eng, topic: str = '', count: int = 10,
 			'csv_path': generated.get('csv_path'),
 			'saved_note': generated.get('saved_note'),
 			'imported': imported}
+
+
+def slides(eng, topic: str = '', count: int = 8, difficulty: str = 'medium',
+		   collection: str = '') -> dict:
+	"""Slide deck artifact from grounded sources: LLM JSON slides with
+	extractive fallback, rendered as a self-contained HTML deck and
+	saved as a KB note (mirrors the flashcards/report artifact pattern)."""
+	require_text(topic=topic)
+	from core.capability_support import clamp as _clamp
+
+	results = eng._retrieve(str(topic), str(collection or ''), limit=12)
+	if not results:
+		return {'status': 'error',
+				'error': 'no matching sources found for this topic'}
+	n = int(_clamp(count, 1, 30, default=8))
+	prompt = (f'Create {n} presentation slides ({difficulty} level) as ONLY a JSON array '
+			  '[{"title":"...","bullets":["..."],"speaker_note":"..."}] '
+			  f'from these sources:\n\n' + eng._context(results))
+	parsed = _loads_json(eng._llm(prompt) or '')
+	deck: list[dict] = []
+	if isinstance(parsed, list):
+		for s in parsed:
+			if not isinstance(s, dict) or not str(s.get('title') or '').strip():
+				continue
+			bullets = [str(b) for b in (s.get('bullets') or [])
+					   if str(b).strip()][:6]
+			deck.append({'title': str(s['title'])[:200],
+						 'bullets': bullets,
+						 'speaker_note': str(s.get('speaker_note') or '')[:1000]})
+	if not deck:  # extractive fallback: one slide per top source chunk
+		for i, r in enumerate(results[:n], 1):
+			text = str(r.get('text') or '')
+			head = next((ln.lstrip('# ').strip() for ln in text.splitlines()
+						 if ln.strip()), f'Source {i}')
+			deck.append({'title': head[:120] or f'Source {i}',
+						 'bullets': eng._sentences([r])[:3],
+						 'speaker_note': ''})
+	deck = deck[:n]
+	import html as _html
+
+	sections_html = []
+	for s in deck:
+		items = ''.join(f'<li>{_html.escape(b)}</li>' for b in s['bullets'])
+		note = (f'<aside class="notes">{_html.escape(s["speaker_note"])}</aside>'
+				if s['speaker_note'] else '')
+		sections_html.append(
+			f'<section class="slide"><h2>{_html.escape(s["title"])}</h2>'
+			f'<ul>{items}</ul>{note}</section>')
+	doc = ('<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8">'
+			f'<title>{_html.escape(str(topic))}</title><style>'
+			'body{font-family:system-ui,sans-serif;margin:0;background:#111;color:#eee}'
+			'.slide{min-height:90vh;padding:8vh 10vw;box-sizing:border-box;'
+			'border-bottom:2px solid #333}h2{font-size:2.2rem}.notes{color:#999;'
+			'font-size:.85rem;margin-top:2rem}</style></head><body>'
+			+ '\n'.join(sections_html) + '</body></html>\n')
+	body_md = '\n\n'.join(
+		f"## {s['title']}\n\n" + '\n'.join(f'- {b}' for b in s['bullets'])
+		for s in deck)
+	saved = eng._save_note('slides', f'Slides: {topic}', body_md)
+	from core.bundle import writable_data_dir
+
+	out_dir = writable_data_dir() / 'exports' / 'notebook'
+	out_dir.mkdir(parents=True, exist_ok=True)
+	html_path = out_dir / f'slides-{time.strftime("%Y%m%d-%H%M%S")}.html'
+	html_path.write_text(doc, encoding='utf-8')
+	return {'status': 'success', 'slides': deck, 'count': len(deck),
+			'html_path': str(html_path), 'saved_note': saved}
