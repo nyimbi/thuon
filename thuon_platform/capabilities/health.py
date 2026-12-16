@@ -10,8 +10,38 @@ from core.health import HealthStore
 
 
 class HealthCap:
-	def __init__(self, store: HealthStore | None = None):
+	def __init__(self, store: HealthStore | None = None, labs_store=None,
+				 screening_store=None):
 		self._store = store or HealthStore()
+		self._labs_store = labs_store
+		self._screening_store = screening_store
+
+	def _labs(self):
+		if self._labs_store is not None:
+			return self._labs_store
+		from core.lab_trends import LabTrendsStore
+
+		return LabTrendsStore()
+
+	def _screenings(self):
+		if self._screening_store is not None:
+			return self._screening_store
+		from core.screening_radar import ScreeningRadarStore
+
+		return ScreeningRadarStore()
+
+	def _lab_flags(self) -> list[dict]:
+		try:
+			return self._labs().out_of_range()
+		except Exception:
+			return []
+
+	def _due_screenings(self) -> list[dict]:
+		try:
+			r = self._screenings().radar(days=30)
+			return list(r.get('overdue') or []) + list(r.get('due_soon') or [])
+		except Exception:
+			return []
 
 	def health_summary(self) -> dict:
 		due = self._store.due_today()
@@ -111,9 +141,25 @@ class HealthCap:
 			lines.append(f"- {s['logged_at']}: {s['text']} (severity {s['severity']})")
 		if not symptoms:
 			lines.append('- (none logged)')
+		lab_flags = self._lab_flags()
+		lines += ['', '## Lab flags (out of recorded range)']
+		for t in lab_flags[:10]:
+			lines.append(f"- {t['test_name']}: {t['latest_value']} "
+						 f"{t.get('unit') or ''} ({t['latest_flag']}, "
+						 f"{t['latest_date']}) — {t.get('person') or ''}")
+		if not lab_flags:
+			lines.append('- (none out of range)')
+		due_screenings = self._due_screenings()
+		lines += ['', '## Due screenings (overdue / next 30d)']
+		for s in due_screenings[:10]:
+			lines.append(f"- {s.get('person')}: {s.get('name')} "
+						 f"due {s.get('next_due') or 'unknown'}")
+		if not due_screenings:
+			lines.append('- (none due)')
 		if appt.get('questions'):
 			lines += ['', '## Questions', str(appt['questions'])]
 		return {'status': 'success', 'appointment': appt,
+				'lab_flags': lab_flags, 'due_screenings': due_screenings,
 				'markdown': '\n'.join(lines) + '\n'}
 
 	# -- workouts & meals -----------------------------------------------------------
@@ -160,18 +206,32 @@ class HealthCap:
 			suggestions.append(f"Activity is {workouts['total_minutes']:.0f} min — build toward ~150 min/week.")
 		if symptoms and avg_now > avg_prev + 0.5:
 			suggestions.append('Symptom severity is trending up week-over-week — consider noting triggers or raising it at your next appointment.')
+		lab_flags = self._lab_flags()
+		for t in lab_flags[:3]:
+			suggestions.append(
+				f"Lab {t['test_name']} out of range: {t['latest_value']} "
+				f"{t.get('unit') or ''} ({t['latest_flag']}, {t['latest_date']}) — "
+				'worth raising at your next appointment.')
+		due_screenings = self._due_screenings()
+		overdue_screenings = [s for s in due_screenings
+							  if (s.get('days_until') or 0) < 0]
+		if overdue_screenings:
+			names = ', '.join(str(s.get('name') or '') for s in overdue_screenings[:3])
+			suggestions.append(
+				f"{len(overdue_screenings)} screening(s) overdue ({names}) — book before your next appointment.")
 		if not suggestions:
 			suggestions.append('On track — keep the routine going.')
 		summary = self.health_summary()
 		return {'status': 'success', 'days': window, 'adherence': adherence,
 				'workout_minutes': workouts['total_minutes'], 'by_kind': workouts['by_kind'],
 				'symptom_avg_severity': round(avg_now, 2), 'prev_avg_severity': round(avg_prev, 2),
+				'lab_flags': lab_flags, 'due_screenings': due_screenings,
 				'suggestions': suggestions, 'summary': summary}
 
 
 CAPABILITIES: dict[str, dict] = {
 	'health': {
-		'description': 'Health stack: medication schedule + dose adherence, symptom diary/timeline, appointment prep packs, workout and meal logging, weekly coach summary. Local-first.',
+		'description': 'Health stack: medication schedule + dose adherence, symptom diary/timeline, appointment prep packs (incl. lab flags + due screenings), workout and meal logging, weekly coach summary. Local-first.',
 		'method': 'health_summary',
 		'params': [],
 		'deps': [],

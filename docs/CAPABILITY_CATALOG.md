@@ -5107,7 +5107,7 @@ Federated search: one query across the KB (hybrid BM25+vector) and the web, RRF-
 
 ### `health`
 
-Health stack: medication schedule + dose adherence, symptom diary/timeline, appointment prep packs, workout and meal logging, weekly coach summary. Local-first.
+Health stack: medication schedule + dose adherence, symptom diary/timeline, appointment prep packs (incl. lab flags + due screenings), workout and meal logging, weekly coach summary. Local-first.
 
 **Dependencies:** none
 
