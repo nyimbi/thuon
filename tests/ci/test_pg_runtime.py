@@ -1664,6 +1664,32 @@ class TestLlmBudgetsPgMode:
 		exercise(pg_store)
 		exercise(AssetsRegisterStore(db_path=tmp_path / 'assets.db'))
 
+	def test_screening_radar_pg_parity(self, pg_uri, tmp_path):
+		import datetime as _dt
+
+		from core.screening_radar import ScreeningRadarStore
+
+		today = _dt.date.today()
+		last = (today - _dt.timedelta(days=350)).isoformat()
+
+		def exercise(store):
+			s = store.add_screening('Ama', 'Flu vaccine', interval_days=365,
+									last_done=last)
+			out = store.log_done(s['id'], done_date=today.isoformat(),
+								 provider='Clinic')
+			assert out['next_due'] == (today + _dt.timedelta(days=365)).isoformat()
+			store.add_screening('Kofi', 'Unscheduled')
+			r = store.radar(days=60, today=today)
+			assert r['counts']['unknown'] == 1 and r['counts']['overdue'] == 0
+			hist = store.history(s['id'])
+			assert len(hist['completions']) == 1
+			assert len(store.screenings(person='ama')) == 1
+
+		pg_store = ScreeningRadarStore(pg_uri=pg_uri)
+		assert pg_store._pg is True
+		exercise(pg_store)
+		exercise(ScreeningRadarStore(db_path=tmp_path / 'scr.db'))
+
 	def test_sqlite_mode_unchanged(self, tmp_path):
 		from core.llm_budgets import LlmBudgetStore
 
