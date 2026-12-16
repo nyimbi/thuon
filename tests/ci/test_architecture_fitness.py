@@ -19,10 +19,10 @@ PLAT = ROOT / 'thuon_platform'
 # The gate asserts this set EXACTLY matches the untested set: remove an
 # entry here when you add the test, never add without a reason.
 KNOWN_UNTESTED = {
-	'code_node', 'cybersecurity_guardian', 'fx_rates_tool', 'http_request',
+	'cybersecurity_guardian', 'fx_rates_tool', 'http_request',
 	'human_approval', 'knowledge_reviewer', 'legal_compliance_officer',
-	'loop_items', 'merge_items', 'news_radar', 'poll_source',
-	'sec_edgar_tool', 'subscription_radar', 'wait_node', 'wearable_events',
+	'news_radar', 'poll_source',
+	'sec_edgar_tool', 'subscription_radar', 'wearable_events',
 }
 
 
