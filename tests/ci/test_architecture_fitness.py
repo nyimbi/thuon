@@ -18,12 +18,11 @@ PLAT = ROOT / 'thuon_platform'
 # Caps that pre-date the fitness gate and are not yet named in any test.
 # The gate asserts this set EXACTLY matches the untested set: remove an
 # entry here when you add the test, never add without a reason.
-KNOWN_UNTESTED = {
-	'cybersecurity_guardian',
-	'human_approval', 'knowledge_reviewer', 'legal_compliance_officer',
-	'news_radar',
-	'sec_edgar_tool', 'subscription_radar',
-}
+# Empty: every registered cap is now named in tests/ci (batch-tested
+# fx_rates_tool/http_request/poll_source/wearable_events and the
+# cybersecurity/legal/knowledge/human-approval/news/SEC/subscription
+# caps). Keep it empty — new caps must arrive with tests.
+KNOWN_UNTESTED = set()
 
 
 def _registry():
