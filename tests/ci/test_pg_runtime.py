@@ -1638,6 +1638,32 @@ class TestLlmBudgetsPgMode:
 		exercise(pg_store)
 		exercise(EnergyDashboardStore(db_path=tmp_path / 'energy.db'))
 
+	def test_assets_register_pg_parity(self, pg_uri, tmp_path):
+		import datetime as _dt
+
+		from core.assets_register import AssetsRegisterStore
+
+		today = _dt.date.today()
+		bought = (today - _dt.timedelta(days=340)).isoformat()
+
+		def exercise(store):
+			a = store.add_asset('Laptop', category='electronics',
+								purchase_date=bought, purchase_price=120000,
+								currency='KES', warranty_months=12, receipt_id='r1')
+			assert a['receipt_id'] == 'r1' and a['warranty_until']
+			store.log_service(a['id'], description='Battery swap', cost=8000)
+			r = store.radar(days=90, today=today)
+			assert [x['name'] for x in r['warranty_expiring']] == ['Laptop']
+			assert r['purchase_value_by_currency'] == {'KES': 120000.0}
+			hist = store.service_history(a['id'])
+			assert len(hist['services']) == 1 and hist['service_spend'] == 8000.0
+			assert hist['asset']['name'] == 'Laptop'
+
+		pg_store = AssetsRegisterStore(pg_uri=pg_uri)
+		assert pg_store._pg is True
+		exercise(pg_store)
+		exercise(AssetsRegisterStore(db_path=tmp_path / 'assets.db'))
+
 	def test_sqlite_mode_unchanged(self, tmp_path):
 		from core.llm_budgets import LlmBudgetStore
 
