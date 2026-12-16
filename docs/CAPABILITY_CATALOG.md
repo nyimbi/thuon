@@ -1704,7 +1704,7 @@ curl -X POST http://localhost:5000/api/browser_agent \
 
 ### `browser_automation`
 
-Browser RPA-lite node: drive Chromium through click/fill/press/scroll/wait actions on any URL; returns final URL, title, visible text and the input journal.
+Browser RPA-lite node: drive Chromium through click/fill/press/scroll/wait actions on any URL; returns final URL, title, visible text and the input journal. Optional persistent named profiles (`profile=`, `list_profiles`) so logins survive between calls — takeover: run headed, log in yourself, hand back (Thuon never handles credentials).
 
 **Dependencies:** none
 
