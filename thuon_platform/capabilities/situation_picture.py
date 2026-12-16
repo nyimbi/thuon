@@ -372,6 +372,24 @@ def _signals(window_hours: float) -> tuple[list[dict], dict]:
 		pass
 
 	try:
+		from core.proactive_scan import ProactiveScanStore
+
+		latest = ProactiveScanStore().latest()
+		if latest:
+			sev_priority = {'high': 85, 'warning': 65, 'info': 40}
+			for finding in latest.get('findings') or []:
+				kind = str(finding.get('kind') or 'finding')
+				candidates.append({
+					'kind': f'proactive_{kind}',
+					'fingerprint': f"proactive:{kind}:{finding.get('message')}"[:160],
+					'message': f"Proactive scan: {finding.get('message')}",
+					'priority': sev_priority.get(str(finding.get('severity') or 'info'), 40),
+					'action': {'type': 'open', 'url': '/capability/proactive_scan'}})
+				_note('proactive_scan', latest.get('created_at'))
+	except Exception:
+		pass
+
+	try:
 		from core.agent_terminal import get_agent_terminal_manager
 
 		manager = get_agent_terminal_manager()

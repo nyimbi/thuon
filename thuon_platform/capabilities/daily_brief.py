@@ -93,7 +93,7 @@ class DailyBrief:
 		today   = str(date_str).strip() if date_str else date.today().isoformat()
 		require_date('date_str', today)
 		display = datetime.strptime(today, '%Y-%m-%d').strftime('%A, %d %B %Y')
-		default_sections = {'fx', 'weather', 'news', 'economic_calendar', 'calendar', 'todos', 'emails', 'habits'}
+		default_sections = {'fx', 'weather', 'news', 'economic_calendar', 'calendar', 'todos', 'emails', 'habits', 'followthrough'}
 		if self.market_signal_provider is not None:
 			default_sections.add('market_signals')
 		run = set(include_sections) if include_sections else default_sections
@@ -115,6 +115,7 @@ class DailyBrief:
 		if 'emails'             in run: sec['emails']             = self._email_summaries()
 		if 'market_signals'     in run: sec['market_signals']     = self._market_signals(today)
 		if 'habits'             in run: sec['habits']             = self._habits_section(today)
+		if 'followthrough'      in run: sec['followthrough']      = self._followthrough_section(today)
 
 		sec['synthesis']        = self._synthesize(sec, today)
 		brief['formatted_text'] = self._format(brief)
@@ -527,6 +528,18 @@ class DailyBrief:
 		except Exception:
 			return {'status': 'error', 'habits': [], 'due_today': []}
 
+	def _followthrough_section(self, date_str: str) -> dict:
+		"""Overdue/due-soon meeting actions; best-effort."""
+		try:
+			from core.meeting_followthrough import MeetingFollowthroughStore
+
+			summary = MeetingFollowthroughStore().radar(
+				days=14, today=datetime.strptime(date_str, '%Y-%m-%d').date())
+			return {'status': 'ok', **summary}
+		except Exception:
+			return {'status': 'error', 'overdue': [], 'due_soon': [],
+					'overdue_count': 0, 'due_soon_count': 0}
+
 	def _synthesize(self, sections: dict, date_str: str) -> dict:
 		parts: list[str] = []
 
@@ -579,6 +592,17 @@ class DailyBrief:
 				for h in habits_sec['habits'][:5])
 			parts.append(f'Habits: {rows}. Due today: '
 						 f"{', '.join(habits_sec.get('due_today') or []) or 'none'}")
+
+		ft_sec = sections.get('followthrough', {})
+		if ft_sec.get('overdue') or ft_sec.get('due_soon'):
+			rows = '; '.join(
+				f"{a.get('text')[:50]} (owner {a.get('owner') or 'unassigned'}, "
+				f"due {a.get('due_date')})"
+				for a in (ft_sec.get('overdue') or [])[:3])
+			parts.append(
+				f"Follow-through: {ft_sec.get('overdue_count', 0)} overdue, "
+				f"{ft_sec.get('due_soon_count', 0)} due within 14d."
+				+ (f' Overdue: {rows}' if rows else ''))
 
 		econ = sections.get('economic_calendar', {})
 		if econ.get('events'):

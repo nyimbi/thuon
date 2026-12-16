@@ -136,3 +136,26 @@ class TestFormat:
 		mock_ai.generate_text.return_value = '- AI insight\n- Business update'
 		result = brief.generate(include_sections=['news'])
 		assert '## News' in result['formatted_text']
+
+
+class TestFollowthroughSection:
+	def test_followthrough_section_and_synthesis(self, tmp_path, monkeypatch):
+		import datetime as _dt
+
+		import core.meeting_followthrough as ft_mod
+		from core.meeting_followthrough import MeetingFollowthroughStore
+
+		store = MeetingFollowthroughStore(db_path=tmp_path / 'ft.db')
+		today = _dt.date.today()
+		store.add_meeting('Weekly sync')
+		store.add_action('Send Q3 numbers', meeting_title='Weekly sync',
+						 owner='Ama',
+						 due_date=(today - _dt.timedelta(days=2)).isoformat())
+		monkeypatch.setattr(ft_mod, 'MeetingFollowthroughStore', lambda: store)
+
+		brief, mock_ai, _ = _make_brief()
+		mock_ai.generate_text.return_value = 'Priorities...'
+		sec = brief._followthrough_section(today.isoformat())
+		assert sec['status'] == 'ok' and sec['overdue_count'] == 1
+		result = brief._synthesize({'followthrough': sec}, today.isoformat())
+		assert result.get('sections_used', 0) >= 1
