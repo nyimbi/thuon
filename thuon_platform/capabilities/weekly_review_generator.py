@@ -61,6 +61,11 @@ class WeeklyReviewGenerator:
 		if decisions_summary:
 			context_parts.append(f'## DECISIONS & OBLIGATIONS\n{decisions_summary}')
 
+		# Life context: habits, follow-ups, bills, latest proactive scan
+		life_summary = self._gather_life_context()
+		if life_summary:
+			context_parts.append(f'## LIFE & COMMITMENTS\n{life_summary}')
+
 		# Company context
 		company_context = ''
 		if self._profile:
@@ -262,6 +267,64 @@ Return only the JSON object."""
 		except Exception as exc:
 			self._unavailable.append('decisions_context: ' + str(exc))
 			return ''
+
+	def _gather_life_context(self) -> str:
+		"""Habits + meeting follow-ups + bills + latest proactive scan.
+
+		Best-effort per sub-source: one failing store degrades to a
+		note in _unavailable, never an exception (same pattern as the
+		other gatherers). Returns '' when every source is empty.
+		"""
+		lines: list[str] = []
+		try:
+			from core.habit_tracker import HabitTrackerStore
+
+			summary = HabitTrackerStore().summary()
+			for h in (summary.get('habits') or [])[:5]:
+				adh = (h.get('adherence_7d') or {}).get('adherence')
+				lines.append(
+					f"- habit {h.get('name')}: streak {h.get('current_streak')}d, "
+					f"7d adherence {adh}")
+			if summary.get('due_today'):
+				lines.append(f"- habits due today: {', '.join(summary['due_today'])}")
+		except Exception as exc:
+			self._unavailable.append('habits_context: ' + str(exc))
+		try:
+			from core.meeting_followthrough import MeetingFollowthroughStore
+
+			r = MeetingFollowthroughStore().radar(days=14)
+			if r.get('overdue_count') or r.get('due_soon_count'):
+				lines.append(
+					f"- follow-ups: {r.get('overdue_count', 0)} overdue, "
+					f"{r.get('due_soon_count', 0)} due within 14d")
+				for a in (r.get('overdue') or [])[:3]:
+					lines.append(f"  - OVERDUE {a.get('text')} "
+								 f"(owner {a.get('owner') or 'unassigned'})")
+		except Exception as exc:
+			self._unavailable.append('followthrough_context: ' + str(exc))
+		try:
+			from core.bill_calendar import BillCalendarStore
+
+			r = BillCalendarStore().radar(days=14)
+			if r.get('overdue_count') or r.get('due_today_count') \
+					or r.get('due_soon_count'):
+				lines.append(
+					f"- bills: {r.get('overdue_count', 0)} overdue, "
+					f"{r.get('due_today_count', 0)} due today, "
+					f"known due within 14d: {r.get('window_total_known', 0)}")
+		except Exception as exc:
+			self._unavailable.append('bills_context: ' + str(exc))
+		try:
+			from core.proactive_scan import ProactiveScanStore
+
+			latest = ProactiveScanStore().latest()
+			if latest and latest.get('findings'):
+				lines.append(f"- proactive scan: {len(latest['findings'])} finding(s)")
+				for f in latest['findings'][:3]:
+					lines.append(f"  - [{f.get('severity')}] {f.get('message')}")
+		except Exception as exc:
+			self._unavailable.append('proactive_context: ' + str(exc))
+		return '\n'.join(lines)
 
 	def _gather_memory_context(self) -> str:
 		try:

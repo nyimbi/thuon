@@ -4804,7 +4804,7 @@ curl -X POST http://localhost:5000/api/website_seo_optimizer \
 
 ### `weekly_review_generator`
 
-Builds an executive weekly review by pulling context from the RFP tracker, task store, calendar, memory store, and company profile, then having the model synthesize a structured JSON report. No input is required; `week_ending` defaults to the most recent Friday. Every data source is best-effort, so missing stores simply drop out of the context.
+Builds an executive weekly review by pulling context from the RFP tracker, task store, calendar, memory store, decisions/obligations, life commitments (habits, meeting follow-ups, bills, latest proactive scan), and company profile, then having the model synthesize a structured JSON report. No input is required; `week_ending` defaults to the most recent Friday. Every data source is best-effort, so missing stores simply drop out of the context.
 
 **Dependencies:** `ai_engine`, `company_profile`
 
