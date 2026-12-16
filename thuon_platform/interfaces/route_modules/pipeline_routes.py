@@ -7,6 +7,7 @@ import os
 import re
 import time
 
+from core.capability_support import filter_call_kwargs
 from core.registry import CAPABILITY_REGISTRY
 from core.registry import CATEGORY_MAP as _CATEGORY_MAP
 
@@ -498,7 +499,7 @@ def stream_capability(cap_name):
 			instance    = ctx.build_instance(cap_name, ai_engine_override=proxy)
 			method      = getattr(instance, cfg['method'])
 			sig         = _inspect.signature(method)
-			call_kwargs = {k: v for k, v in body.items() if k in sig.parameters}
+			call_kwargs = filter_call_kwargs(sig, body)
 
 			# For live streaming: run the capability and interleave tokens as they arrive
 			# token_buf is populated by _StreamProxy.generate_text during method execution

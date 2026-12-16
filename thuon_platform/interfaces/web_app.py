@@ -86,7 +86,7 @@ def create_app() -> Flask:
 	if isinstance(_origins, (list, tuple)) and _origins:
 		CORS(app, origins=list(_origins))
 
-	from core.capability_support import CapabilityInputError
+	from core.capability_support import CapabilityInputError, filter_call_kwargs
 
 	@app.errorhandler(CapabilityInputError)
 	def _capability_input_error(exc: CapabilityInputError):
@@ -341,7 +341,7 @@ def create_app() -> Flask:
 		method = getattr(instance, cfg['method'])
 		import inspect as _inspect
 		sig = _inspect.signature(method)
-		call_kwargs = {k: v for k, v in params.items() if k in sig.parameters}
+		call_kwargs = filter_call_kwargs(sig, params)
 		result = method(**call_kwargs)
 		return result if isinstance(result, dict) else {'result': result}
 
@@ -366,6 +366,9 @@ def create_app() -> Flask:
 			try:
 				sig = inspect.signature(method)
 				allowed = set(sig.parameters)
+				if any(p.kind is inspect.Parameter.VAR_KEYWORD
+					   for p in sig.parameters.values()):
+					allowed = None  # **kwargs delegate: pass everything
 			except (TypeError, ValueError):
 				allowed = None
 
@@ -602,7 +605,7 @@ def create_app() -> Flask:
 			method = getattr(instance, method_name)
 			import inspect
 			sig = inspect.signature(method)
-			call_kwargs = {k: v for k, v in body.items() if k in sig.parameters}
+			call_kwargs = filter_call_kwargs(sig, body)
 			result = method(**call_kwargs)
 			elapsed = round(time.time() - t0, 2)
 
@@ -761,7 +764,7 @@ def create_app() -> Flask:
 			sig      = inspect.signature(method)
 
 			# Inject SkillContext if the method declares a `context` parameter
-			call_kwargs = {k: v for k, v in params.items() if k in sig.parameters}
+			call_kwargs = filter_call_kwargs(sig, params)
 			# Inject rendered SKILL.md body as 'prompt' without polluting params
 			if skill_prompt and 'prompt' in sig.parameters and 'prompt' not in call_kwargs:
 				call_kwargs['prompt'] = skill_prompt

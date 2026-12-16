@@ -47,8 +47,14 @@ class NotebookCap:
 	def _sr_cap(self):
 		from capabilities.spaced_repetition import SpacedRepetitionCap
 		return SpacedRepetitionCap(store=self._sr_store)
-	def flashcards_to_sr(self, *args, **kwargs): return _nbpod.flashcards_to_sr(self, *args, **kwargs)
-	def slides(self, *args, **kwargs): return _nbpod.slides(self, *args, **kwargs)
+	def flashcards_to_sr(self, topic: str = '', count: int = 10,
+						 difficulty: str = 'medium', collection: str = '') -> dict:
+		return _nbpod.flashcards_to_sr(self, topic=topic, count=count,
+									   difficulty=difficulty, collection=collection)
+	def slides(self, topic: str = '', count: int = 8,
+			   difficulty: str = 'medium', collection: str = '') -> dict:
+		return _nbpod.slides(self, topic=topic, count=count,
+							 difficulty=difficulty, collection=collection)
 
 	# -- retrieval helpers -------------------------------------------------
 
@@ -338,11 +344,8 @@ class NotebookCap:
 					 'has', 'have', 'had', 'its', 'it', 'in', 'on', 'of', 'to', 'a', 'an', 'is'}
 
 	def _content_tokens(self, *args, **kwargs): return _nbpod._content_tokens(self, *args, **kwargs)
-
 	def _citation_support(self, *args, **kwargs): return _nbpod._citation_support(self, *args, **kwargs)
-
 	def _citation_drift(self, *args, **kwargs): return _nbpod._citation_drift(self, *args, **kwargs)
-
 	def citation_drift(self, citations: str = '') -> dict:
 		"""Check a JSON list of citations [{chunk_id, text_sha, n}] for
 		drift against the current KB (e.g. citations saved in a note)."""
@@ -353,7 +356,6 @@ class NotebookCap:
 		return {'status': 'success', 'stale_citations': stale, 'checked': len(parsed)}
 
 	def _verify_quotes(self, *args, **kwargs): return _nbpod._verify_quotes(self, *args, **kwargs)
-
 	def source_guide(self, source: str = '') -> dict:
 		require_text(source=source)
 		from core.company_profile import get_company_profile
@@ -412,7 +414,6 @@ class NotebookCap:
 	# -- study aids --------------------------------------------------------
 
 	def _sentences(self, *args, **kwargs): return _nbpod._sentences(self, *args, **kwargs)
-
 	def flashcards(self, topic: str = '', count: int = 10, difficulty: str = 'medium',
 				   collection: str = '') -> dict:
 		require_text(topic=topic)
@@ -550,10 +551,15 @@ class NotebookCap:
 	# -- audio overview ----------------------------------------------------
 
 	def _parse_script_file(self, *args, **kwargs): return _nbpod._parse_script_file(self, *args, **kwargs)
-
 	def _synthesize_script(self, *args, **kwargs): return _nbpod._synthesize_script(self, *args, **kwargs)
-
-	def audio_overview(self, *args, **kwargs): return _nbpod.audio_overview(self, *args, **kwargs)
+	def audio_overview(self, topic: str = '', format: str = 'deep_dive',
+					   collection: str = '', sources: str = '',
+					   length: str = 'default', target_minutes: str = '',
+					   research: str = 'false', script_path: str = '') -> dict:
+		return _nbpod.audio_overview(self, topic=topic, format=format,
+									collection=collection, sources=sources,
+									length=length, target_minutes=target_minutes,
+									research=research, script_path=script_path)
 
 	def import_youtube(self, urls: str = '', label: str = 'youtube') -> dict:
 		"""Import YouTube transcripts into the KB (comma/newline separated
@@ -622,25 +628,24 @@ class NotebookCap:
 		return {'status': 'success', 'imported': imported, 'count': len(imported),
 				'failed': len(failures), 'failures_sample': failures[:10]}
 
-	def import_audio(self, *args, **kwargs): return _nbpod.import_audio(self, *args, **kwargs)
+	def import_audio(self, audio_paths: str = '', label: str = 'audio') -> dict:
+		return _nbpod.import_audio(self, audio_paths=audio_paths, label=label)
 
 	@staticmethod
 	def _vtt_to_text(*args, **kwargs): return _nbpod._vtt_to_text(*args, **kwargs)
-
-	def video_overview(self, *args, **kwargs): return _nbpod.video_overview(self, *args, **kwargs)
+	def video_overview(self, topic: str = '', format: str = 'deep_dive',
+					  collection: str = '', sources: str = '',
+					  length: str = 'default', script_path: str = '') -> dict:
+		return _nbpod.video_overview(self, topic=topic, format=format,
+									collection=collection, sources=sources,
+									length=length, script_path=script_path)
 
 	def _length_budget(self, *args, **kwargs): return _nbpod._length_budget(self, *args, **kwargs)
-
 	def _web_research(self, *args, **kwargs): return _nbpod._web_research(self, *args, **kwargs)
-
 	def _outline(self, *args, **kwargs): return _nbpod._outline(self, *args, **kwargs)
-
 	def _intro_lines(self, *args, **kwargs): return _nbpod._intro_lines(self, *args, **kwargs)
-
 	def _outro_lines(self, *args, **kwargs): return _nbpod._outro_lines(self, *args, **kwargs)
-
 	def _script(self, *args, **kwargs): return _nbpod._script(self, *args, **kwargs)
-
 	def discover(self, query: str = '', limit: int = 8) -> dict:
 		require_text(query=query)
 		engine = self.search_engine

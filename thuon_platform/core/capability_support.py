@@ -32,6 +32,21 @@ class CapabilityInputError(ValueError):
 
 # ── Argument validation ──────────────────────────────────────────────────────
 
+def filter_call_kwargs(sig: Any, params: dict[str, Any]) -> dict[str, Any]:
+	"""Filter call params to a signature, respecting **kwargs delegates.
+
+	Methods declared as ``def m(self, *args, **kwargs)`` (cap delegates
+	to core engines) must receive every kwarg; filtering to the literal
+	parameter names ('args'/'kwargs') would silently drop all arguments
+	at every dispatch seam."""
+	import inspect as _inspect
+
+	if any(p.kind is _inspect.Parameter.VAR_KEYWORD
+		   for p in sig.parameters.values()):
+		return dict(params)
+	return {k: v for k, v in params.items() if k in sig.parameters}
+
+
 def require_text(**fields: Any) -> None:
 	for name, value in fields.items():
 		if not isinstance(value, str) or not value.strip():

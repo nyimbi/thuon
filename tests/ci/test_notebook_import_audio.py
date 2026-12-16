@@ -152,3 +152,66 @@ class TestNotebookSlides:
 			assert out['slides'][0]['bullets']
 		finally:
 			_teardown()
+
+
+class TestFilterCallKwargs:
+	def test_varkw_delegate_receives_all(self):
+		import inspect
+
+		from core.capability_support import filter_call_kwargs
+
+		def delegate(*args, **kwargs):
+			return kwargs
+
+		sig = inspect.signature(delegate)
+		assert filter_call_kwargs(sig, {'topic': 'x', 'count': 2}) == {
+			'topic': 'x', 'count': 2}
+
+	def test_explicit_signature_still_filtered(self):
+		import inspect
+
+		from core.capability_support import filter_call_kwargs
+
+		def explicit(topic=''):
+			return topic
+
+		sig = inspect.signature(explicit)
+		assert filter_call_kwargs(sig, {'topic': 'x', 'bogus': 1}) == {'topic': 'x'}
+
+
+class TestNotebookSlidesHttp:
+	def test_slides_over_http_builder_dispatch(self, tmp_path, monkeypatch):
+		# Regression: **kwargs delegates lost all args at HTTP dispatch
+		# (sig filter kept only 'args'/'kwargs'), so topic arrived empty.
+		from unittest.mock import MagicMock, patch
+
+		cap = _setup(tmp_path, monkeypatch, transcriber=None)
+		try:
+			cap._profile().ingest_document(
+				'notes/alpha.md',
+				'# Alpha handbook\n'
+				'Alpha beta gamma handbook testing rollout procedures and '
+				'responsibilities for the wider team during launch week. '
+				'Alpha beta gamma handbook testing rollout procedures and '
+				'responsibilities for the wider team during launch week.\n')
+			with patch('interfaces.web_app.OllamaModel',
+					   return_value=MagicMock(generate_text=lambda *a, **k: '{}')), \
+				 patch('interfaces.web_app.DuckDuckGoSearch',
+					   return_value=MagicMock(search=lambda *a, **k: [])), \
+				 patch('interfaces.web_app.DatabaseHandler'), \
+				 patch('interfaces.web_app.KnowledgeGraphManager'), \
+				 patch('interfaces.web_app.RAGEngine'), \
+				 patch('interfaces.web_app.TemplateManager'):
+				from interfaces.web_app import create_app
+
+				app = create_app()
+				app.config['TESTING'] = True
+			resp = app.test_client().post(
+				'/api/notebook',
+				json={'method': 'slides', 'topic': 'alpha handbook',
+					  'count': 2})
+			assert resp.status_code == 200, resp.get_data(as_text=True)[:500]
+			out = resp.get_json()
+			assert out['status'] == 'success' and out['count'] >= 1
+		finally:
+			_teardown()
