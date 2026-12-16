@@ -87,6 +87,26 @@ def _default_sources() -> dict[str, Callable[[], list[dict]]]:
 				 'message': f"{s['person']}: {s['name']} overdue since {s['next_due']}"}
 				for s in r['overdue']]
 
+	def assets() -> list[dict]:
+		from core.assets_register import AssetsRegisterStore
+
+		r = AssetsRegisterStore().radar(days=30)
+		return [{'kind': 'asset_warranty_expiring', 'severity': 'warning',
+				 'message': f"{a['name']} warranty expires {a['warranty_until']}"}
+				for a in r['warranty_expiring']] + [
+				{'kind': 'asset_warranty_expired', 'severity': 'info',
+				 'message': f"{a['name']} warranty expired {a['warranty_until']}"}
+				for a in r['warranty_expired']]
+
+	def labs() -> list[dict]:
+		from core.lab_trends import LabTrendsStore
+
+		return [{'kind': 'lab_out_of_range', 'severity': 'warning',
+				 'message': (f"{t.get('person')}: {t['test_name']} "
+							 f"{t['latest_value']} {t.get('unit') or ''} "
+							 f"({t['latest_flag']}, {t['latest_date']})")}
+				for t in LabTrendsStore().out_of_range()]
+
 	def inbox() -> list[dict]:
 		from core.inbox_triage import InboxTriageStore
 
@@ -98,7 +118,8 @@ def _default_sources() -> dict[str, Callable[[], list[dict]]]:
 
 	return {'fridge': fridge, 'bills': bills, 'followthrough': followthrough,
 			'insurance': insurance, 'school': school, 'pets': pets,
-			'home': home, 'screening': screening, 'inbox': inbox}
+			'home': home, 'screening': screening, 'inbox': inbox,
+			'assets': assets, 'labs': labs}
 
 
 class ProactiveScanCap:
@@ -131,7 +152,7 @@ class ProactiveScanCap:
 
 CAPABILITIES: dict[str, dict] = {
 	'proactive_scan': {
-		'description': 'Proactive scan: read-only sweep over every life radar (fridge, bills, follow-through, insurance, school, pets, home, screenings, inbox) producing severity-ranked findings; runs are recorded.',
+		'description': 'Proactive scan: read-only sweep over every life radar (fridge, bills, follow-through, insurance, school, pets, home, screenings, inbox, asset warranties, lab flags) producing severity-ranked findings; runs are recorded.',
 		'method': 'run_scan',
 		'params': [],
 		'deps': [],

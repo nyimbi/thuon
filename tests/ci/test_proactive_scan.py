@@ -52,6 +52,35 @@ class TestProactiveScanCap:
 		assert specs['proactive_scan'] == 'daily:07:00'
 		assert specs['bill_reminders'] == 'daily:07:30'
 
+	def test_default_sources_include_assets_and_labs(self, tmp_path, monkeypatch):
+		import datetime as _dt
+
+		import core.assets_register as ar_mod
+		import core.lab_trends as lt_mod
+		from capabilities.proactive_scan import _default_sources
+		from core.assets_register import AssetsRegisterStore
+		from core.lab_trends import LabTrendsStore
+
+		assets = AssetsRegisterStore(db_path=tmp_path / 'assets.db')
+		today = _dt.date.today()
+		assets.add_asset('ZZ Laptop', warranty_until=(
+			today + _dt.timedelta(days=10)).isoformat())
+		monkeypatch.setattr(ar_mod, 'AssetsRegisterStore', lambda: assets)
+
+		labs = LabTrendsStore(db_path=tmp_path / 'labs.db')
+		labs.add_result('Ama', 'HbA1c', 6.4, today.isoformat(), unit='%',
+						ref_low=4.0, ref_high=5.6)
+		monkeypatch.setattr(lt_mod, 'LabTrendsStore', lambda: labs)
+
+		sources = _default_sources()
+		assert 'assets' in sources and 'labs' in sources
+		asset_findings = sources['assets']()
+		assert asset_findings and asset_findings[0]['kind'] == \
+			'asset_warranty_expiring'
+		lab_findings = sources['labs']()
+		assert lab_findings and lab_findings[0]['kind'] == 'lab_out_of_range'
+		assert 'HbA1c' in lab_findings[0]['message']
+
 	def test_default_sources_do_not_crash(self, tmp_path):
 		# Real stores against tmp data dirs via env-free construction:
 		# default sources hit production PG in dev, tmp sqlite here is

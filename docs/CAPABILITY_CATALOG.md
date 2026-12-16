@@ -5461,7 +5461,7 @@ Review evidence: performance-review packs by period from manually recorded evide
 
 ### `proactive_scan`
 
-Proactive scan: scheduled read-only sweep across every life radar (fridge expiry, bills, meeting follow-through, insurance lapses, school dates, pet tasks/vet staleness, home maintenance, screenings, inbox) producing severity-ranked findings, with per-source failure isolation and recorded scan runs.
+Proactive scan: scheduled read-only sweep across every life radar (fridge expiry, bills, meeting follow-through, insurance lapses, school dates, pet tasks/vet staleness, home maintenance, screenings, inbox, asset warranties, lab flags) producing severity-ranked findings, with per-source failure isolation and recorded scan runs.
 
 **Dependencies:** none
 
