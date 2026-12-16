@@ -164,7 +164,7 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.strategic_planning',
 	 'class': 'StrategicPlanner',
 	 'category': 'strategy',
-	 'builder': False,
+	 'builder': True,
 	 'effects': 'write',
 	 'method_effects': {'forecast_objectives': 'read'}},
 }

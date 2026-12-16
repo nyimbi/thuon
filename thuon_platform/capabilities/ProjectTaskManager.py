@@ -320,7 +320,7 @@ CAPABILITIES: dict[str, dict] = {
 	 'module': 'capabilities.ProjectTaskManager',
 	 'class': 'ProjectTaskManager',
 	 'category': 'hr',
-	 'builder': False,
+	 'builder': True,
 	 'effects': 'write',
 	 'method_effects': {'forecast_milestones': 'read'}},
 }
