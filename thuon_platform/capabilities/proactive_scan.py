@@ -181,6 +181,50 @@ def _default_sources() -> dict[str, Callable[[], list[dict]]]:
 									f"({a.get('pct_used')}%)")})
 		return out[:5]
 
+	def flights() -> list[dict]:
+		from core.flight_price_watch import FlightPriceWatchStore
+
+		return [{'kind': 'flight_below_target', 'severity': 'high',
+				 'message': (f"{w['origin']}->{w['destination']} "
+							 f"{w['depart_date']} at {w['last_price']} "
+							 f"{w.get('currency') or ''} "
+							 f"(target {w.get('target_price')})")}
+				for w in FlightPriceWatchStore().watches()
+				if w.get('below_target')][:5]
+
+	def receipts() -> list[dict]:
+		from core.receipt_vault import ReceiptVaultStore
+
+		r = ReceiptVaultStore().radar(days=30)
+		return [{'kind': 'receipt_warranty_expiring', 'severity': 'warning',
+				 'message': (f"{i.get('vendor') or 'receipt'} warranty "
+							 f"expires {i['warranty_until']}")}
+				for i in (r.get('warranty_expiring') or [])[:5]]
+
+	def hosting() -> list[dict]:
+		from core.hosting_planner import HostingPlannerStore
+
+		store = HostingPlannerStore()
+		out = []
+		for ev in store.events(limit=100):
+			day = str(ev.get('event_date') or '')[:10]
+			try:
+				days_until = (_dt.date.fromisoformat(day) - _dt.date.today()).days \
+					if day else None
+			except ValueError:
+				days_until = None
+			if days_until is None or not (0 <= days_until <= 14):
+				continue
+			summary = store.summary(str(ev['id']))
+			pending = int(summary.get('by_status', {}).get('invited') or 0)
+			if pending:
+				out.append({'kind': 'hosting_rsvp_pending',
+							'severity': 'info',
+							'message': (f"{pending} invited guest(s) not yet "
+										f"responded for {ev.get('title')} "
+										f"on {day}")})
+		return out[:5]
+
 	def inbox() -> list[dict]:
 		from core.inbox_triage import InboxTriageStore
 
@@ -203,7 +247,8 @@ def _default_sources() -> dict[str, Callable[[], list[dict]]]:
 			'home': home, 'screening': screening, 'inbox': inbox,
 			'assets': assets, 'labs': labs, 'habits': habits,
 			'energy': energy, 'groceries': groceries,
-			'deadlines': deadlines, 'reading': reading, 'finance': finance}
+			'deadlines': deadlines, 'reading': reading, 'finance': finance,
+			'flights': flights, 'receipts': receipts, 'hosting': hosting}
 
 
 class ProactiveScanCap:
@@ -236,7 +281,7 @@ class ProactiveScanCap:
 
 CAPABILITIES: dict[str, dict] = {
 	'proactive_scan': {
-		'description': 'Proactive scan: read-only sweep over every life radar (fridge, bills, follow-through, insurance, school, pets, home, screenings, inbox priority, asset warranties, lab flags, habit due-today, energy spikes, stale grocery items, deadlines, stale reading queue, budget alerts) producing severity-ranked findings; runs are recorded.',
+		'description': 'Proactive scan: read-only sweep over every life radar (fridge, bills, follow-through, insurance, school, pets, home, screenings, inbox priority, asset warranties, lab flags, habit due-today, energy spikes, stale grocery items, deadlines, stale reading queue, budget alerts, flight fare drops, receipt warranties, hosting RSVPs) producing severity-ranked findings; runs are recorded.',
 		'method': 'run_scan',
 		'params': [],
 		'deps': [],

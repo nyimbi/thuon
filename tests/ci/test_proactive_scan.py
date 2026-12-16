@@ -181,6 +181,45 @@ class TestProactiveScanCap:
 		over = next(f for f in findings if f['kind'] == 'budget_over')
 		assert over['severity'] == 'high' and 'food' in over['message']
 
+	def test_default_sources_include_flights_receipts_hosting(self, tmp_path,
+															 monkeypatch):
+		import datetime as _dt
+
+		import core.flight_price_watch as fw_mod
+		import core.hosting_planner as hp_mod
+		import core.receipt_vault as rv_mod
+		from capabilities.proactive_scan import _default_sources
+		from core.flight_price_watch import FlightPriceWatchStore
+		from core.hosting_planner import HostingPlannerStore
+		from core.receipt_vault import ReceiptVaultStore
+
+		today = _dt.date.today()
+		flights = FlightPriceWatchStore(db_path=tmp_path / 'flights.db')
+		w = flights.add_watch('NBO', 'LHR', '2027-02-01', target_price=500)
+		flights.record(w['id'], price=420)
+		monkeypatch.setattr(fw_mod, 'FlightPriceWatchStore', lambda: flights)
+
+		receipts = ReceiptVaultStore(db_path=tmp_path / 'receipts.db')
+		receipts.add_receipt(vendor='ZZ Shop', receipt_date=(
+			today - _dt.timedelta(days=350)).isoformat(), warranty_days=365)
+		monkeypatch.setattr(rv_mod, 'ReceiptVaultStore', lambda: receipts)
+
+		hosting = HostingPlannerStore(db_path=tmp_path / 'hosting.db')
+		ev = hosting.create_event('ZZ Dinner', event_date=(
+			today + _dt.timedelta(days=5)).isoformat())
+		hosting.add_guest(ev['id'], 'Ama')
+		monkeypatch.setattr(hp_mod, 'HostingPlannerStore', lambda: hosting)
+
+		sources = _default_sources()
+		f = sources['flights']()
+		assert f and f[0]['kind'] == 'flight_below_target'
+		assert f[0]['severity'] == 'high' and '420' in f[0]['message']
+		r = sources['receipts']()
+		assert r and r[0]['kind'] == 'receipt_warranty_expiring'
+		h = sources['hosting']()
+		assert h and h[0]['kind'] == 'hosting_rsvp_pending'
+		assert '1 invited' in h[0]['message']
+
 	def test_default_sources_do_not_crash(self, tmp_path):
 		# Real stores against tmp data dirs via env-free construction:
 		# default sources hit production PG in dev, tmp sqlite here is
