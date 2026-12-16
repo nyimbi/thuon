@@ -73,3 +73,37 @@ class TestNotebookImportAudio:
 			assert 'transcription empty' in out2['failures_sample'][0]['error']
 		finally:
 			_teardown()
+
+
+class TestFlashcardsToSr:
+	def test_generate_and_import(self, tmp_path, monkeypatch):
+		cap = _setup(tmp_path, monkeypatch, transcriber=None)
+		try:
+			# Seed a KB source the fake LLM can turn into cards.
+			cap._profile().ingest_document(
+				'notes/alpha.md',
+				'# Alpha handbook\n'
+				'Alpha beta gamma handbook testing rollout procedures and '
+				'responsibilities for the wider team during launch week. '
+				'Alpha beta gamma handbook testing rollout procedures and '
+				'responsibilities for the wider team during launch week.\n')
+			import json as _json
+
+			class FakeAI:
+				def generate_text(self, prompt, generation_parameters=None):
+					return _json.dumps([
+						{'front': 'What is alpha?', 'back': 'Alpha beta gamma'},
+						{'front': 'What is beta?', 'back': 'Second card'}])
+
+			from capabilities.spaced_repetition import _Store as SrStore
+
+			sr_store = SrStore(db_path=tmp_path / 'sr.sqlite3')
+			nb = cap.__class__(ai_engine=FakeAI(), transcriber=None,
+							   sr_store=sr_store)
+			out = nb.flashcards_to_sr(topic='alpha handbook', count=2)
+			assert out['status'] == 'success', out
+			assert out['generated'] == 2
+			due = sr_store.due(limit=10)
+			assert len(due) == 2
+		finally:
+			_teardown()

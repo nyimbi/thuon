@@ -37,12 +37,18 @@ _REPORT_INSTRUCTIONS = {
 
 class NotebookCap:
 	def __init__(self, ai_engine=None, search_engine=None, ontology_store=None,
-				 glossary_store=None, transcriber=None):
+				 glossary_store=None, transcriber=None, sr_store=None):  # sr_store: spaced-repetition store override
 		self.ai_engine = ai_engine
 		self.search_engine = search_engine
 		self._ontology_store = ontology_store
 		self._glossary_store = glossary_store
 		self._transcriber = transcriber
+		self._sr_store = sr_store
+	def _sr_cap(self):
+		from capabilities.spaced_repetition import SpacedRepetitionCap
+		return SpacedRepetitionCap(store=self._sr_store)
+	def flashcards_to_sr(self, *args, **kwargs):
+		return _nbpod.flashcards_to_sr(self, *args, **kwargs)
 
 	# -- retrieval helpers -------------------------------------------------
 
@@ -778,6 +784,7 @@ CAPABILITIES: dict[str, dict] = {
 	 'effects': 'read',
 	 'method_effects': {'report': 'write',
 	                    'flashcards': 'write',
+	                    'flashcards_to_sr': 'write',
 	                    'quiz': 'write',
 	                    'mindmap': 'write',
 	                    'audio_overview': 'write',

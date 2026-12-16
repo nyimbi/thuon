@@ -723,3 +723,28 @@ def import_audio(eng, audio_paths: str = '', label: str = 'audio') -> dict:
 						 'chunks_added': res.get('chunks_added', 0) if isinstance(res, dict) else 0})
 	return {'status': 'success', 'imported': imported, 'count': len(imported),
 			'failed': len(failures), 'failures_sample': failures[:10]}
+
+
+def flashcards_to_sr(eng, topic: str = '', count: int = 10,
+					 difficulty: str = 'medium', collection: str = '') -> dict:
+	"""Generate flashcards from a topic and import them into the
+	spaced-repetition scheduler in one call (the progress-tracking
+	loop the notebooklm plan left open)."""
+	require_text(topic=topic)
+	generated = eng.flashcards(topic=topic, count=count,
+							   difficulty=difficulty, collection=collection)
+	if not isinstance(generated, dict) or generated.get('status') != 'success':
+		return generated if isinstance(generated, dict) else {
+			'status': 'error', 'error': 'flashcard generation failed'}
+	cards = generated.get('cards') or []
+	if not cards:
+		return {'status': 'error', 'error': 'no flashcards generated'}
+	imported = eng._sr_cap().import_cards(
+		cards_json=json.dumps(cards))
+	if not isinstance(imported, dict) or imported.get('status') != 'success':
+		return {'status': 'error',
+				'error': f"spaced-repetition import failed: {imported}"}
+	return {'status': 'success', 'generated': len(cards),
+			'csv_path': generated.get('csv_path'),
+			'saved_note': generated.get('saved_note'),
+			'imported': imported}
