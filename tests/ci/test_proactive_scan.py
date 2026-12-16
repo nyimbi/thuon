@@ -125,6 +125,40 @@ class TestProactiveScanCap:
 		assert sources['inbox']()[0]['kind'] == 'inbox_high_priority'
 		assert sources['inbox']()[0]['severity'] == 'high'
 
+	def test_default_sources_include_deadlines_and_reading(self, tmp_path,
+														 monkeypatch):
+		import datetime as _dt
+		import time as _time
+
+		import core.deadlines as dl_mod
+		import core.reading_queue as rq_mod
+		from capabilities.proactive_scan import _default_sources
+		from core.deadlines import DeadlineStore
+		from core.reading_queue import ReadingQueueStore
+
+		today = _dt.date.today()
+		deadlines = DeadlineStore(db_path=tmp_path / 'deadlines.db')
+		deadlines.add('ZZ Passport renewal',
+					  (today - _dt.timedelta(days=2)).isoformat(), kind='expiry')
+		deadlines.add('ZZ Soon task',
+					  (today + _dt.timedelta(days=3)).isoformat(), kind='task')
+		monkeypatch.setattr(dl_mod, 'DeadlineStore', lambda: deadlines)
+
+		reading = ReadingQueueStore(db_path=tmp_path / 'reading.db')
+		rq = reading.add_item('https://example.com/old', title='Old')
+		with reading._connect() as conn:
+			conn.execute('UPDATE items SET added_at = ? WHERE id = ?',
+						 (_time.time() - 20 * 86400, rq['id']))
+		monkeypatch.setattr(rq_mod, 'ReadingQueueStore', lambda: reading)
+
+		sources = _default_sources()
+		dl = sources['deadlines']()
+		kinds = [f['kind'] for f in dl]
+		assert 'deadline_overdue' in kinds and 'deadline_due_soon' in kinds
+		rd = sources['reading']()
+		assert rd and rd[0]['kind'] == 'reading_stale'
+		assert '20.0d' in rd[0]['message'] or '20' in rd[0]['message']
+
 	def test_default_sources_do_not_crash(self, tmp_path):
 		# Real stores against tmp data dirs via env-free construction:
 		# default sources hit production PG in dev, tmp sqlite here is

@@ -7,6 +7,7 @@ The sweep never writes to those stores — only the scan-run
 record is persisted here.
 """
 
+import datetime as _dt
 from typing import Any, Callable
 
 from core.capability_support import clamp
@@ -140,6 +141,32 @@ def _default_sources() -> dict[str, Callable[[], list[dict]]]:
 		return [{'kind': 'grocery_stale', 'severity': 'info',
 				 'message': f'{len(stale)} grocery item(s) pending >7d: {names}'}]
 
+	def deadlines() -> list[dict]:
+		from core.deadlines import DeadlineStore
+
+		store = DeadlineStore()
+		overdue = store.upcoming(days=0)
+		soon = [d for d in store.upcoming(days=7)
+				if str(d.get('due_date') or '') >= _dt.date.today().isoformat()]
+		out = [{'kind': 'deadline_overdue', 'severity': 'high',
+				'message': f"{d.get('title')} was due {d.get('due_date')}"}
+			   for d in overdue[:5]]
+		out += [{'kind': 'deadline_due_soon', 'severity': 'info',
+				 'message': f"{d.get('title')} due {d.get('due_date')}"}
+				for d in soon[:5]]
+		return out
+
+	def reading() -> list[dict]:
+		from core.reading_queue import ReadingQueueStore
+
+		stats = ReadingQueueStore().stats()
+		oldest = stats.get('oldest_queued_days')
+		if oldest is not None and oldest > 14:
+			return [{'kind': 'reading_stale', 'severity': 'info',
+					 'message': (f"{stats.get('by_status', {}).get('queue', 0)} "
+								 f"queued item(s), oldest {oldest}d")}]
+		return []
+
 	def inbox() -> list[dict]:
 		from core.inbox_triage import InboxTriageStore
 
@@ -161,7 +188,8 @@ def _default_sources() -> dict[str, Callable[[], list[dict]]]:
 			'insurance': insurance, 'school': school, 'pets': pets,
 			'home': home, 'screening': screening, 'inbox': inbox,
 			'assets': assets, 'labs': labs, 'habits': habits,
-			'energy': energy, 'groceries': groceries}
+			'energy': energy, 'groceries': groceries,
+			'deadlines': deadlines, 'reading': reading}
 
 
 class ProactiveScanCap:
@@ -194,7 +222,7 @@ class ProactiveScanCap:
 
 CAPABILITIES: dict[str, dict] = {
 	'proactive_scan': {
-		'description': 'Proactive scan: read-only sweep over every life radar (fridge, bills, follow-through, insurance, school, pets, home, screenings, inbox priority, asset warranties, lab flags, habit due-today, energy spikes, stale grocery items) producing severity-ranked findings; runs are recorded.',
+		'description': 'Proactive scan: read-only sweep over every life radar (fridge, bills, follow-through, insurance, school, pets, home, screenings, inbox priority, asset warranties, lab flags, habit due-today, energy spikes, stale grocery items, deadlines, stale reading queue) producing severity-ranked findings; runs are recorded.',
 		'method': 'run_scan',
 		'params': [],
 		'deps': [],
