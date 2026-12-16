@@ -1,8 +1,8 @@
 # Thuon Platform — Capability Catalog
 
-212 capabilities across 10 business categories (plus the skills meta-tools). This
+213 capabilities across 10 business categories (plus the skills meta-tools). This
 catalog gives every capability a full entry: the 36 core business capabilities
-are documented inline by category, and the remaining 176 appear under
+are documented inline by category, and the remaining 177 appear under
 [Additional capabilities](#additional-capabilities) at the end.
 `CAPABILITY_REGISTRY` in `thuon_platform/interfaces/web_app.py` is the source of
 truth for both the web UI and the pipeline runner.
@@ -37,7 +37,7 @@ All capabilities are accessible via:
 | [Analytics & Finance](#analytics--finance) | `analytics` | financial_forecasting_analyst, financial_accountant, process_optimization_analyst, sustainability_impact_simulator |
 | [Strategy & Operations](#strategy--operations) | `strategy` | negotiation_strategy_builder, supply_chain_resilience_planner, crisis_simulation_response_architect, cultural_transformation_designer, workflow_automator, social_media_manager, brand_sentiment_orchestrator, intellectual_property_strategist, niche_finder |
 | [HR & People](#hr--people) | `hr` | human_resource_manager, talent_analytics_succession_forecaster, project_task_manager, cultural_transformation_designer |
-| [Personal Life](#additional-capabilities) | `personal` | expiry_radar, spaced_repetition, price_watch, watch, personal_crm, household, agent_notes, meal_planner, habit_tracker, recipe_vault, fridge_expiry, workout_planner, nutrition_log, home_maintenance, insurance_vault, pet_care, school_radar, language_tutor, teach_back, reading_queue, bill_calendar, receipt_vault, pantry_scan, meeting_followthrough, scheduler_assistant, flight_price_watch, recording_to_notes, hosting_planner, inbox_triage, focus_blocks, trip_expenses, local_services, energy_dashboard, assets_register, screening_radar, lab_trends, review_evidence, proactive_scan, grocery_list, wish_list, vehicle_log |
+| [Personal Life](#additional-capabilities) | `personal` | expiry_radar, spaced_repetition, price_watch, watch, personal_crm, household, agent_notes, meal_planner, habit_tracker, recipe_vault, fridge_expiry, workout_planner, nutrition_log, home_maintenance, insurance_vault, pet_care, school_radar, language_tutor, teach_back, reading_queue, bill_calendar, receipt_vault, pantry_scan, meeting_followthrough, scheduler_assistant, flight_price_watch, recording_to_notes, hosting_planner, inbox_triage, focus_blocks, trip_expenses, local_services, energy_dashboard, assets_register, screening_radar, lab_trends, review_evidence, proactive_scan, grocery_list, wish_list, vehicle_log, sleep_log |
 | [Risk & Compliance](#risk--compliance) | `risk` | ethical_ai_governance_engine, cybersecurity_guardian, legal_compliance_officer, accessibility_compliance_verifier, crisis_simulation_response_architect, regulatory_change_manager |
 | [Data](#data) | `data` | customer_relationship_manager, data_integrator |
 | [Dev](#dev) | `dev` | code_writer, deep_researcher, niche_finder |
@@ -5498,3 +5498,13 @@ Vehicle log: vehicles with fuel/service/inspection/insurance entries. Fuel entri
 **Parameters (summary):** `list_vehicles()`, `add_vehicle(name, plate, fuel_type, notes)`, `log_entry(vehicle, kind, at_date, odometer, litres, cost, currency, description, next_due)`, `fuel_stats(vehicle)`, `history(vehicle, kind, limit)`, `radar(days)`.
 
 **Output schema:** `{status, vehicles}` / `{status, fillups, distance, consumption_per_unit, total_cost, avg_cost_per_litre, cost_per_distance_unit}` / `{status, overdue, due_soon, overdue_count, due_soon_count}`.
+
+### `sleep_log`
+
+Sleep log: nightly entries with duration (given directly or computed from bedtime/wake datetimes) and quality 1-5. Window summaries report averages, short nights and sleep debt against a nightly target; persistently short weeks surface in the proactive scan.
+
+**Dependencies:** none
+
+**Parameters (summary):** `summary(days, target_hours)`, `log_sleep(sleep_date, bedtime, wake, hours, quality, notes)`, `recent(days)`, `delete_entry(entry_id)`.
+
+**Output schema:** `{status, days, nights_logged, avg_hours, avg_quality, short_nights, sleep_debt_hours}`.

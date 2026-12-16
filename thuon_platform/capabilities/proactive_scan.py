@@ -380,9 +380,27 @@ def _default_sources() -> dict[str, Callable[[], list[dict]]]:
 							f"{e.get('next_due')} ({e.get('description') or ''})".strip()}
 				for e in r['due_soon']]
 
+	def sleep() -> list[dict]:
+		from core.sleep_log import SleepLogStore
+
+		s = SleepLogStore().summary(days=7)
+		out = []
+		if s['nights_with_hours'] >= 3 and (s['avg_hours'] or 99) < 6.5:
+			out.append({'kind': 'sleep_short_week', 'severity': 'warning',
+						'message': f"Avg sleep {s['avg_hours']}h over "
+								   f"{s['nights_with_hours']} logged night(s) "
+								   f"(debt {s['sleep_debt_hours']}h)"})
+		for r in SleepLogStore().entries(days=3):
+			if r.get('duration_hours') is not None \
+					and float(r['duration_hours']) < 5.0:
+				out.append({'kind': 'sleep_short_night', 'severity': 'info',
+							'message': f"Short night {r['sleep_date']}: "
+									   f"{r['duration_hours']}h"})
+		return out
+
 	return {'fridge': fridge, 'bills': bills, 'followthrough': followthrough,
 			'occasions': occasions, 'commitments': commitments,
-			'vehicle': vehicle,
+			'vehicle': vehicle, 'sleep': sleep,
 			'insurance': insurance, 'school': school, 'pets': pets,
 			'home': home, 'screening': screening, 'inbox': inbox,
 			'assets': assets, 'labs': labs, 'habits': habits,
