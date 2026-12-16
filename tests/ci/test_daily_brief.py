@@ -179,3 +179,20 @@ class TestFollowthroughSection:
 		assert sec['window_total_known'] == 1500.0
 		result = brief._synthesize({'bills': sec}, today.isoformat())
 		assert result.get('sections_used', 0) >= 1
+
+	def test_proactive_section_and_synthesis(self, tmp_path, monkeypatch):
+		import core.proactive_scan as ps_mod
+		from core.proactive_scan import ProactiveScanStore
+
+		store = ProactiveScanStore(db_path=tmp_path / 'scan.db')
+		monkeypatch.setattr(ps_mod, 'ProactiveScanStore', lambda: store)
+		brief, mock_ai, _ = _make_brief()
+		mock_ai.generate_text.return_value = 'Priorities...'
+		empty = brief._proactive_section('2026-12-16')
+		assert empty['findings_count'] == 0 and empty['scan_id'] is None
+		store.record_run([{'kind': 'bill_overdue', 'severity': 'high',
+						   'message': 'Rent overdue', 'source': 'bills'}])
+		sec = brief._proactive_section('2026-12-16')
+		assert sec['findings_count'] == 1 and sec['scan_id']
+		result = brief._synthesize({'proactive': sec}, '2026-12-16')
+		assert result.get('sections_used', 0) >= 1

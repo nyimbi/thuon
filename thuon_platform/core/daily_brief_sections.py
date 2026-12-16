@@ -48,6 +48,32 @@ def bills_section(date_str: str) -> dict:
 				'due_soon': [], 'overdue_count': 0, 'window_total_known': 0.0}
 
 
+def proactive_section(date_str: str) -> dict:
+	"""Latest proactive-scan findings; best-effort, date-independent."""
+	try:
+		from core.proactive_scan import ProactiveScanStore
+
+		latest = ProactiveScanStore().latest()
+		if latest is None:
+			return {'status': 'ok', 'findings': [], 'findings_count': 0,
+					'scan_id': None, 'scan_created_at': None}
+		return {'status': 'ok', 'findings': latest.get('findings') or [],
+				'findings_count': int(latest.get('findings_count') or 0),
+				'scan_id': latest.get('id'),
+				'scan_created_at': latest.get('created_at')}
+	except Exception:
+		return {'status': 'error', 'findings': [], 'findings_count': 0,
+				'scan_id': None, 'scan_created_at': None}
+
+
+def proactive_part(sec: dict) -> str | None:
+	findings = sec.get('findings') or []
+	if not findings:
+		return None
+	rows = '; '.join(str(f.get('message') or '')[:80] for f in findings[:3])
+	return f'Proactive scan: {len(findings)} finding(s). {rows}'
+
+
 def habits_part(sec: dict) -> str | None:
 	if not sec.get('habits'):
 		return None
